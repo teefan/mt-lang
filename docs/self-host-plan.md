@@ -11648,4 +11648,13 @@ guard strict ratchet ok; release split build and release smoke green.
   cross-module defaults such as `ButtonKind.normal`). Added `String.insert`/
   `remove_range`, a UI showcase example, reference-game HUD integration, and
   expanded headless UI tests.
+- **UI parity with Raygui/Dear ImGui (session 329 continued):** extended
+  `std.engine.ui` with numeric fields/spinner/drag/slider bar, multi-line
+  `text_area`, scrollable `list_view`, `grid`, `selectable`,
+  `table_header_bar`, container/header/tree/status/tab/window widgets,
+  `message_box`/`text_input_box`, `popup_menu` with checked/disabled masks and
+  right-mouse support, `plot_lines`/`plot_histogram`, `color_picker_hsv`, and
+  label/image/invisible buttons plus toggle groups. Updated the showcase,
+  expanded headless tests, and documented the Raygui/ImGui parity matrix and
+  deliberate limits.
 

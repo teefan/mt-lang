@@ -112,11 +112,14 @@ rendering; call `reset_camera()` before using it if a `Camera2D` is active.
   / `ui.pop_id()` when labels repeat, or pass an explicit `id` (sliders, text
   inputs, combos, scroll views, modals). Labels are stable ids for buttons,
   checkboxes, radios, toggles, tabs, list rows, and table headers.
-- Mouse input uses press-to-activate and release-over-widget to click. Tab and
+- Mouse input uses press-to-activate and release-over-widget to click. Right
+  button down/pressed/released state is exposed on `Ui.mouse_right_down`,
+  `mouse_right_pressed`, and `mouse_right_released` for context menus. Tab and
   Shift+Tab move keyboard focus through focusable widgets; Return/Space
   activate buttons/checkboxes/radios/toggles/tabs/list rows; arrow keys,
-  Home/End drive sliders; Escape closes popups/modals or cancels text editing.
-  Keyboard focus draws an accent indicator.
+  Home/End drive sliders/numeric fields/lists/grids; Escape closes
+  popups/modals or cancels text editing. Keyboard focus draws an accent
+  indicator, and moving focus with Tab ends single-line/multi-line editing.
 - `EngineContext.input` carries per-frame text and wheel input:
   `FrameInput.text_input` (`push_text_input` for headless tests), and
   `wheel_x`/`wheel_y` (`add_wheel`), both cleared at `begin_frame`. SDL
@@ -127,64 +130,123 @@ rendering; call `reset_camera()` before using it if a `Camera2D` is active.
 
 ### Widgets
 
-- **Surfaces and text:** `panel` (rounded fill/border), `card` (shadow, panel,
-  accent tick, title header, returns the padded content `Rect`), `separator`,
+- **Surfaces and containers:** `panel` (rounded fill/border), `card` (shadow,
+  panel, accent tick, title header, returns the padded content `Rect`),
+  `group_box` (titled bordered frame), `window_box` (title bar, optional close
+  button, returns `WindowBox.content`/`close_requested`), `separator`,
   `section_header`, `label` (size/color/alignment/wrapping, returns height),
-  and `image` (texture handle with tint).
+  `status_bar`, `image` (texture handle with tint), `collapsing_header`, and
+  `tree_node` (indented depth, caller-owned open bool).
 - **Buttons and choices:** `button` with `ButtonKind.normal/primary/active/
-  danger/ghost`, disabled state, and keyboard activation; `checkbox` returns
-  the new bool; `radio` returns whether it was clicked so the caller owns the
-  selected index; `toggle` returns the new bool; `tab` returns whether it was
-  clicked.
-- **Values:** `slider(ctx, id, x, y, width, value, min, max, enabled)` supports
-  mouse drag, wheel adjustment and keyboard stepping (5% per arrow, Home/End);
-  `progress_bar` draws a rounded fill with optional centered label and color;
-  `color_picker(ctx, id, x, y, width, height, color, enabled)` edits RGBA
-  channels through four sliders and returns the updated color; `swatch` draws
-  a bordered color preview.
-- **Lists and tables:** `list_row(ctx, id, title, subtitle, x, y, width,
-  height, selected, enabled, accent)` supports selected/hover states, accent
-  bars, two-line rows, keyboard focus, and click reporting; `table_header`
-  draws sortable headers with `^`/`v` markers and returns click. Callers loop
-  their own data with `scroll_begin`/`scroll_end` for virtualized/clipped
-  views.
-- **Scrolling and clipping:** `UiLayout.column(...)`/`UiLayout.row(...)` provide
-  no-allocation `next`, `skip`, `remaining`, and `end_remaining` rect helpers.
-  `scroll_begin(ctx, id, x, y, width, height, ref[ScrollState], content_height)`
-  clips content, consumes wheel input once (nested scroll areas do not
-  double-scroll), draws a draggable scrollbar on a detail layer, and returns
-  the offset content rect; `scroll_end(ctx)` pops the clip. `push_clip`/
-  `pop_clip` expose nested rect scissor clipping directly.
-- **Text input:** `text_input(ctx, id, x, y, width, height, ref[String],
-  enabled, max_len, password, placeholder)` returns `TextInputResult`
-  (`changed`, `submitted`, `cancelled`, `focused`). It edits caller-owned
-  `std.string.String` in place with UTF-8 cursor movement (Left/Right/Home/
-  End), Shift-selection, Ctrl+A/C/X/V clipboard operations, Backspace/Delete,
-  password masking, horizontal scrolling, and single-line filtering. SDL text
-  input is started/stopped automatically on focus changes; Return submits,
-  Escape cancels editing, and focus loss/click-away blurs.
-- **Dropdowns and menus:** `combo(ctx, id, ..., selected, span[str], enabled,
-  placeholder)` returns the selected index and opens a popup option list on
-  the popup layers. It supports keyboard Up/Down/Return/Escape, mouse selection,
-  outside-click dismissal, and blocks clicks to base widgets while open.
-  `menu_button(...)` is a command-menu wrapper returning the chosen item index
-  (or `-1`).
-- **Overlays:** `tooltip` and `tooltip_over` draw clamped tooltips on tooltip
-  layers without disturbing clipping. `modal_begin(ctx, id, title, x, y, width,
+  danger/ghost`, disabled state, and keyboard activation; `label_button`,
+  `image_button`, and `invisible_button` (dummy hit region for custom widgets);
+  `checkbox` and `toggle` return the new bool; `radio` returns whether it was
+  clicked so the caller owns the selected index; `toggle_group` returns the
+  updated 64-bit active mask; `tab` and `tab_bar` handle active tab selection.
+- **Numeric values:** `slider(ctx, id, x, y, width, value, min, max, enabled)`
+  supports mouse drag, wheel adjustment, and keyboard stepping (5% per arrow,
+  Home/End); `slider_int` rounds/clamps to an integer; `slider_bar` draws a
+  labeled filled bar; `spinner` combines -/+ buttons with a numeric value box;
+  `value_box_int`/`value_box_float` are editable numeric fields with UTF-8
+  selection, sign/decimal filtering, clamping, arrow/wheel stepping, and
+  commit-on-Enter/blur/cancel-on-Escape; `drag_float` changes a value by
+  horizontal drag (keyboard arrows/Home/End and wheel also supported);
+  `progress_bar` draws a rounded fill with optional centered label and color.
+- **Text:** `text_input` and `text_area` edit caller-owned
+  `std.string.String` in place and return `TextInputResult` (`changed`,
+  `submitted`, `cancelled`, `focused`). Both support UTF-8 cursor movement,
+  Shift-selection, Ctrl+A/C/X/V clipboard operations, Backspace/Delete, and
+  `max_len`. `text_input` is single-line with password masking, placeholder,
+  and horizontal scrolling (Return submits, Escape cancels). `text_area` is
+  multiline: Enter inserts newlines, Ctrl+Enter submits, Escape cancels, and
+  the widget wraps lines to its width with vertical scrolling, line-aware
+  Home/End, Up/Down column-preserving navigation, selection highlighting, and
+  wheel scrolling. SDL text input starts/stops automatically on focus changes.
+- **Lists, tables, and grids:** `list_row(ctx, id, title, subtitle, x, y,
+  width, height, selected, enabled, accent)` provides styled two-line rows;
+  `list_view(ctx, id, x, y, width, height, selected, span[str], ref[ScrollState])`
+  provides a complete scrollable single-select list box with click, wheel,
+  keyboard navigation (arrows/PageUp/PageDown/Home/End), clipping, and
+  scrollbar; `selectable` is the compact row primitive; `table_header` and
+  `table_header_bar` draw sortable headers (`^`/`v`) with equal-width columns
+  and return the clicked column; `grid` draws interactive cells (selected,
+  hover, keyboard movement) and returns the selected index. Custom tables
+  compose `table_header_bar`, `selectable`/`list_row`, `scroll_begin`/`end`,
+  and caller-drawn cells.
+- **Color:** `color_picker(ctx, id, x, y, width, height, color, enabled)` edits
+  RGBA channels through four sliders; `color_picker_hsv` provides an HSV
+  saturation/value square plus hue and alpha bars (mouse drag with zones and
+  keyboard arrows; drag state persists hue for grayscale colors);
+  `swatch` draws a bordered preview.
+- **Scrolling, layout, and clipping:** `UiLayout.column(...)`/`UiLayout.row(...)`
+  provide no-allocation `next`, `skip`, `remaining`, and `end_remaining` rect
+  helpers. `scroll_begin(ctx, id, x, y, width, height, ref[ScrollState],
+  content_height)` clips content, consumes wheel input once (nested scroll
+  areas do not double-scroll and non-scrollable regions do not capture wheel),
+  draws a draggable scrollbar on a detail layer, and returns the offset content
+  rect; `scroll_end(ctx)` pops the clip. `push_clip`/`pop_clip` expose nested
+  rect scissor clipping directly.
+- **Dropdowns, menus, and overlays:** `combo(ctx, id, ..., selected, span[str],
+  enabled, placeholder)` returns the selected index and opens a popup list with
+  keyboard Up/Down/Return/Escape, mouse selection, outside-click dismissal, and
+  base-widget input blocking. `menu_button(...)` is a command-menu wrapper.
+  `popup_menu(ctx, id, x, y, width, items, enabled, checked_mask,
+  disabled_mask)` supports right-click context menus, Escape/arrow/Enter
+  navigation skipping disabled items, outside-click dismissal, checked markers,
+  and base-widget blocking; returns `PopupMenuFrame` with `chosen`/`closed`.
+  `tooltip`/`tooltip_over` draw clamped popup-layer tooltips (base tooltips are
+  suppressed while a popup is open). `modal_begin(ctx, id, title, x, y, width,
   height, close_on_backdrop)` draws a full-viewport scrim and popup card, adds
   an Escape/backdrop/close-button request in `ModalFrame.close_requested`, and
-  returns the content rect; `modal_end(ctx)` restores layers. Skip drawing base
-  widgets while a modal is open so clicks do not fall through.
+  returns the content rect; `modal_end(ctx)` restores layers. `message_box` and
+  `text_input_box` compose modal panels with wrapped text, buttons, optional
+  password input, Return-to-submit, and dismissed/chosen results. Skip drawing
+  base widgets while a modal is open so clicks do not fall through.
+- **Plots:** `plot_lines` and `plot_histogram` draw clamped polylines/bars with
+  grid lines on a padded plot panel, taking any `span[float]`, explicit
+  minimum/maximum, and color.
 
 `examples/engine/ui_showcase.mt` exercises the full widget set (cards, buttons,
-toggles, sliders, text input, dropdown, tabs, scrollable list, color picker,
-tooltips, and modal); `examples/engine/reference_game.mt` uses the UI card,
-label, and progress bar for its HUD. Headless coverage lives in
-`test/mt/engine_ui_test.mt` (stable ids, focus/activation, every widget,
-editing/UTF-8/selection/limits, popup blocking, clipping/scrolling, modals).
-Limits: text input is single-line, list contents are caller-looped rather than
-generic virtualized views, and rich text/icon fonts/IME composition UI are not
-part of this module.
+choices, numeric fields, RGBA and HSV color pickers, text input and text area,
+dropdowns, tabs, scrollable lists, collapsing headers, grids, progress bars,
+plots, tooltips, popup/modal/message boxes); `examples/engine/reference_game.mt`
+uses the UI card, label, and progress bar for its HUD. Headless coverage lives
+in `test/mt/engine_ui_test.mt` (stable ids, focus/activation, every widget,
+numeric editing/filtering, UTF-8 single/multi-line selection/clipboard/limits,
+popup blocking, menus, clipping/scrolling, modals, windows, message/text-input
+boxes, plot/color smoke, and Tab blur).
+
+### Raygui and Dear ImGui parity
+
+The widget surface covers every control in `std.raygui` (`GuiButton`,
+`GuiLabelButton`, `GuiToggle`/`GuiToggleGroup`/`GuiToggleSlider`, `GuiCheckBox`,
+`GuiComboBox`/`GuiDropdownBox`, `GuiSpinner`, `GuiValueBox`/`GuiValueBoxFloat`,
+`GuiTextBox`, `GuiSlider`/`GuiSliderBar`, `GuiProgressBar`/`GuiStatusBar`,
+`GuiDummyRec`, `GuiGrid`, `GuiListView`, color picker/panel/bar functionality,
+`GuiLine`, `GuiPanel`/`GuiGroupBox`, `GuiTabBar`, `GuiScrollPanel`,
+`GuiWindowBox`, `GuiMessageBox`, `GuiTextInputBox`, labels, tooltips, and
+rounded/line drawing) with engine-native equivalents. It also covers the core
+Dear ImGui widget families: input text (single and multiline), scalar value/
+drag/slider controls, spinner, color editing (RGBA and HSV), trees/collapsing
+headers, tabs/tab bars, selectables/list boxes/grids, sortable header bars,
+plots, tooltips, context/popup menus with checked/disabled entries, modal and
+message/text-input dialogs, and static window frames.
+
+Relative to Raygui, the engine toolkit replaces global static style/state with
+per-instance `Ui` state and value-type `UiTheme` tokens, recoverable widget
+results with explicit caller-owned models, no per-frame heap allocation, and
+headless deterministic interaction tests. Relative to Dear ImGui, it avoids a
+C++ dependency and secondary render model while preserving the same
+immediate-mode ownership contract and sort-keyed renderer integration.
+
+Deliberate limits: floating windows are static frames rather than draggable/
+dockable multi-viewport OS windows; drag-and-drop payload routing, submenu
+nesting, and IME candidate-window UI are not implemented (SDL text input is
+enabled for typing); HSV gradients are quantized from flat-color primitives
+because `Batch2D` has no per-vertex color gradients; rich text markup/icon
+atlases are replaced by TTF glyph labels and caller-drawn primitives; and
+resizable multi-column tables are composed from header/row/scroll primitives
+rather than a full layout engine.
 
 ## 3D, render targets, runtime shaders, and compute
 

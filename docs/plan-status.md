@@ -18,6 +18,18 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine UI parity with Raygui/Dear ImGui (session 329 continued)**:
+  expanded `std.engine.ui` to cover the full Raygui control surface and core
+  ImGui widget families: `spinner`, editable `value_box_int`/`value_box_float`,
+  `drag_float`, `slider_int`/`slider_bar`, multi-line `text_area`
+  (wrap/scroll/selection/clipboard/line navigation), `list_view`, `grid`,
+  `selectable`, `table_header_bar`, `group_box`, `tab_bar`, `status_bar`,
+  `collapsing_header`, `tree_node`, `label_button`, `image_button`,
+  `invisible_button`, `toggle_group`, `window_box`, `message_box`,
+  `text_input_box`, `popup_menu` (right-click, checked/disabled masks),
+  `plot_lines`/`plot_histogram`, and `color_picker_hsv` (SV square + hue/alpha
+  bars) alongside the RGBA color picker. Added right-mouse state, Tab-blur
+  cleanup, expanded showcase/tests, and a documented parity/limitations matrix.
 - **std.engine complete immediate-mode UI toolkit (session 329 continued)**:
   expanded `std.engine.ui` into a themed immediate-mode GUI with stable hashed
   ids, keyboard focus/Tab traversal, `UiLayout` row/column cursors, cards,

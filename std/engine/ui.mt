@@ -6,6 +6,7 @@
 ## order, and optionally call `ui.end(ctx)`. Widgets render through the 2D
 ## batch in screen-space layers above world rendering.
 
+import std.color as color_mod
 import std.encoding as encoding
 import std.engine.context as context_mod
 import std.engine.gfx.batch2d as batch2d_mod
@@ -15,6 +16,7 @@ import std.engine.handle as handle_mod
 import std.engine.input as input_mod
 import std.engine.types as types_mod
 import std.mem.arena as arena_mod
+import std.parse as parse_mod
 import std.sdl3 as sdl
 import std.string as string_mod
 import std.str as str_ops
@@ -307,6 +309,23 @@ public struct ModalFrame:
     content: types_mod.Rect
     close_requested: bool
 
+public struct WindowBox:
+    content: types_mod.Rect
+    close_requested: bool
+
+public struct MessageBoxResult:
+    button_index: int
+    dismissed: bool
+
+public struct PopupMenuFrame:
+    chosen: int
+    closed: bool
+
+public struct TextInputBoxResult:
+    button_index: int
+    submitted: bool
+    dismissed: bool
+
 
 struct LayerFrame:
     shape: uint
@@ -347,6 +366,9 @@ public struct Ui:
     mouse_down: bool
     mouse_pressed: bool
     mouse_released: bool
+    mouse_right_down: bool
+    mouse_right_pressed: bool
+    mouse_right_released: bool
     wheel: float
     wheel_consumed: bool
     shift_down: bool
@@ -367,6 +389,20 @@ public struct Ui:
     edit_cursor: ptr_uint
     edit_anchor: ptr_uint
     edit_scroll: float
+    edit_scroll_y: float
+    number_edit_id: ulong
+    number_buffer: str_buffer[64]
+    number_cursor: ptr_uint
+    number_anchor: ptr_uint
+    number_scroll: float
+    drag_start_value: float
+    drag_start_mouse: float
+    hsv_id: ulong
+    hsv_h: float
+    hsv_s: float
+    hsv_v: float
+    hsv_a: float
+    hsv_drag_zone: ubyte
     open_popup_id: ulong
     popup_frame_open: bool
     popup_rect: types_mod.Rect
@@ -451,6 +487,9 @@ extending Ui:
             mouse_down = false,
             mouse_pressed = false,
             mouse_released = false,
+            mouse_right_down = false,
+            mouse_right_pressed = false,
+            mouse_right_released = false,
             wheel = 0.0,
             wheel_consumed = false,
             shift_down = false,
@@ -471,6 +510,20 @@ extending Ui:
             edit_cursor = 0z,
             edit_anchor = 0z,
             edit_scroll = 0.0,
+            edit_scroll_y = 0.0,
+            number_edit_id = 0ul,
+            number_buffer = zero[str_buffer[64]],
+            number_cursor = 0z,
+            number_anchor = 0z,
+            number_scroll = 0.0,
+            drag_start_value = 0.0,
+            drag_start_mouse = 0.0,
+            hsv_id = 0ul,
+            hsv_h = 0.0,
+            hsv_s = 0.0,
+            hsv_v = 0.0,
+            hsv_a = 255.0,
+            hsv_drag_zone = 0ub,
             open_popup_id = 0ul,
             popup_frame_open = false,
             popup_rect = types_mod.Rect(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
@@ -560,7 +613,7 @@ extending Ui:
             let _ = ctx.window.stop_text_input()
 
     public editable function clear_focus(ctx: ref[context_mod.EngineContext]) -> void:
-        if this.edit_id != 0ul:
+        if this.edit_id != 0ul or this.number_edit_id != 0ul:
             this.stop_text_input(ctx)
         this.focus_id = 0ul
         this.edit_id = 0ul
@@ -571,6 +624,9 @@ extending Ui:
         this.mouse_down = ctx.input.mouse_button_down(input_mod.MOUSE_BUTTON_LEFT)
         this.mouse_pressed = ctx.input.mouse_button_pressed(input_mod.MOUSE_BUTTON_LEFT)
         this.mouse_released = ctx.input.mouse_button_released(input_mod.MOUSE_BUTTON_LEFT)
+        this.mouse_right_down = ctx.input.mouse_button_down(input_mod.MOUSE_BUTTON_RIGHT)
+        this.mouse_right_pressed = ctx.input.mouse_button_pressed(input_mod.MOUSE_BUTTON_RIGHT)
+        this.mouse_right_released = ctx.input.mouse_button_released(input_mod.MOUSE_BUTTON_RIGHT)
         this.wheel = ctx.input.wheel_y_delta()
         this.wheel_consumed = false
         this.shift_down = (
@@ -616,6 +672,9 @@ extending Ui:
                 target = (found + 1) % count
             this.focus_id = this.focus_previous[target]
             this.focus_visible = true
+            if this.edit_id != 0ul and this.focus_id != this.edit_id:
+                this.stop_text_input(ctx)
+                this.edit_id = 0ul
         if this.mouse_pressed:
             this.clear_focus(ctx)
 
@@ -2827,6 +2886,2967 @@ extending Ui:
             ubyte<-(clampf(alpha, 0.0, 255.0) + 0.5),
         )
 
+    editable function number_field(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: float,
+        minimum: float,
+        maximum: float,
+        is_int: bool,
+        step: float,
+        enabled: bool,
+    ) -> float:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let mouse_allowed = enabled and not popup_blocked
+        let over = mouse_allowed and this.pointer_in(rect)
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let padding = this.theme.padding * 0.75
+        let inner = types_mod.Rect(
+            x = x + padding,
+            y = y + 2.0,
+            width = if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            height = if height > 4.0: height - 4.0 else: height,
+        )
+        if over:
+            this.hot_id = id
+        var result = clampf(value, minimum, maximum)
+        var editing = enabled and this.number_edit_id == id
+        if enabled and over and this.mouse_pressed:
+            this.focus_id = id
+            this.focus_visible = false
+            if this.number_edit_id != id:
+                this.number_edit_id = id
+                this.number_scroll = 0.0
+                if is_int:
+                    let whole = round_int(result)
+                    this.number_buffer.assign_format(f"#{whole}")
+                else:
+                    this.number_buffer.assign_format(f"#{result:.2}")
+                this.number_cursor = this.number_buffer.len()
+                this.number_anchor = this.number_cursor
+                this.start_text_input(ctx)
+            let target_x = this.mouse.x - inner.x + this.number_scroll
+            let click_pos = cursor_from_x(
+                font,
+                this.number_buffer.as_str(),
+                size,
+                target_x,
+            )
+            this.number_cursor = click_pos
+            this.number_anchor = click_pos
+            editing = true
+        else if editing and (not enabled or not mouse_allowed):
+            this.number_edit_id = 0ul
+            this.number_cursor = 0z
+            this.number_anchor = 0z
+            this.stop_text_input(ctx)
+            editing = false
+        else if (
+            editing
+            and this.focus_id != id
+            and not (over and this.mouse_pressed)
+        ):
+            result = parse_numeric_buffer(
+                this.number_buffer.as_str(),
+                is_int,
+                minimum,
+                maximum,
+                result,
+            )
+            this.number_edit_id = 0ul
+            this.number_cursor = 0z
+            this.number_anchor = 0z
+            this.stop_text_input(ctx)
+            editing = false
+        if editing:
+            if this.number_cursor > this.number_buffer.len():
+                this.number_cursor = this.number_buffer.len()
+            if this.number_anchor > this.number_buffer.len():
+                this.number_anchor = this.number_buffer.len()
+            let enter = ctx.input.key_pressed(input_mod.KEY_RETURN)
+            let escape = ctx.input.key_pressed(input_mod.KEY_ESCAPE)
+            if escape:
+                this.number_edit_id = 0ul
+                this.number_cursor = 0z
+                this.number_anchor = 0z
+                this.stop_text_input(ctx)
+                editing = false
+            else if enter:
+                result = parse_numeric_buffer(
+                    this.number_buffer.as_str(),
+                    is_int,
+                    minimum,
+                    maximum,
+                    result,
+                )
+                this.number_edit_id = 0ul
+                this.number_cursor = 0z
+                this.number_anchor = 0z
+                this.stop_text_input(ctx)
+                editing = false
+            else:
+                var bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                var sel_start = bounds.start
+                var sel_end = bounds.end
+                if this.ctrl_down and ctx.input.key_pressed(input_mod.KEY_A):
+                    this.number_anchor = 0z
+                    this.number_cursor = this.number_buffer.len()
+                    bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                    sel_start = bounds.start
+                    sel_end = bounds.end
+                if ctx.input.key_pressed(input_mod.KEY_BACKSPACE):
+                    if sel_end > sel_start:
+                        buffer_remove_range(ref_of(this.number_buffer), sel_start, sel_end - sel_start)
+                        this.number_cursor = sel_start
+                        this.number_anchor = sel_start
+                    else if this.number_cursor > 0z:
+                        let previous = utf8_prev_boundary(
+                            this.number_buffer.as_str(),
+                            this.number_cursor,
+                        )
+                        if previous < this.number_cursor:
+                            buffer_remove_range(
+                                ref_of(this.number_buffer),
+                                previous,
+                                this.number_cursor - previous,
+                            )
+                            this.number_cursor = previous
+                            this.number_anchor = previous
+                if ctx.input.key_pressed(input_mod.KEY_DELETE):
+                    bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                    sel_start = bounds.start
+                    sel_end = bounds.end
+                    if sel_end > sel_start:
+                        buffer_remove_range(ref_of(this.number_buffer), sel_start, sel_end - sel_start)
+                        this.number_cursor = sel_start
+                        this.number_anchor = sel_start
+                    else if this.number_cursor < this.number_buffer.len():
+                        let next_pos = utf8_next_boundary(
+                            this.number_buffer.as_str(),
+                            this.number_cursor,
+                        )
+                        if next_pos > this.number_cursor:
+                            buffer_remove_range(
+                                ref_of(this.number_buffer),
+                                this.number_cursor,
+                                next_pos - this.number_cursor,
+                            )
+                            this.number_anchor = this.number_cursor
+                if ctx.input.key_pressed(input_mod.KEY_LEFT):
+                    bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                    if not this.shift_down and bounds.end > bounds.start:
+                        this.number_cursor = bounds.start
+                        this.number_anchor = bounds.start
+                    else:
+                        let previous = utf8_prev_boundary(
+                            this.number_buffer.as_str(),
+                            this.number_cursor,
+                        )
+                        this.number_cursor = previous
+                        if not this.shift_down:
+                            this.number_anchor = previous
+                if ctx.input.key_pressed(input_mod.KEY_RIGHT):
+                    bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                    if not this.shift_down and bounds.end > bounds.start:
+                        this.number_cursor = bounds.end
+                        this.number_anchor = bounds.end
+                    else:
+                        let next_pos = utf8_next_boundary(
+                            this.number_buffer.as_str(),
+                            this.number_cursor,
+                        )
+                        this.number_cursor = next_pos
+                        if not this.shift_down:
+                            this.number_anchor = next_pos
+                if ctx.input.key_pressed(input_mod.KEY_HOME):
+                    this.number_cursor = 0z
+                    if not this.shift_down:
+                        this.number_anchor = 0z
+                if ctx.input.key_pressed(input_mod.KEY_END):
+                    this.number_cursor = this.number_buffer.len()
+                    if not this.shift_down:
+                        this.number_anchor = this.number_cursor
+                let typed = ctx.input.text_input.as_str()
+                if typed.len > 0:
+                    let current = this.number_buffer.as_str()
+                    let typed_bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                    var accepted: str_buffer[64]
+                    var typed_index: ptr_uint = 0
+                    while typed_index < typed.len:
+                        let decoded = encoding.decode_utf8_codepoint(typed, typed_index)
+                        match decoded:
+                            Option.some as payload:
+                                let codepoint = payload.value
+                                let length = encoding.utf8_codepoint_length(
+                                    typed.byte_at(typed_index),
+                                )
+                                let advance = if length == 0: 1z else: length
+                                if codepoint >= 48u and codepoint <= 57u:
+                                    if accepted.len() < accepted.capacity():
+                                        accepted.append(typed.slice(typed_index, advance))
+                                else if (
+                                    (codepoint == 45u or codepoint == 43u)
+                                    and typed_bounds.start == 0z
+                                    and not buffer_contains_sign_outside(
+                                        current,
+                                        typed_bounds.start,
+                                        typed_bounds.end,
+                                    )
+                                ):
+                                    if accepted.len() < accepted.capacity():
+                                        accepted.append(typed.slice(typed_index, advance))
+                                else if (
+                                    (codepoint == 46u or codepoint == 44u)
+                                    and not is_int
+                                    and not buffer_contains_dot_outside(
+                                        current,
+                                        typed_bounds.start,
+                                        typed_bounds.end,
+                                    )
+                                ):
+                                    if accepted.len() < accepted.capacity():
+                                        accepted.append(".")
+                                typed_index += advance
+                            Option.none:
+                                typed_index += 1
+                    if accepted.len() > 0:
+                        if typed_bounds.end > typed_bounds.start:
+                            buffer_remove_range(
+                                ref_of(this.number_buffer),
+                                typed_bounds.start,
+                                typed_bounds.end - typed_bounds.start,
+                            )
+                            this.number_cursor = typed_bounds.start
+                            this.number_anchor = typed_bounds.start
+                        buffer_insert(
+                            ref_of(this.number_buffer),
+                            this.number_cursor,
+                            accepted.as_str(),
+                        )
+                        this.number_cursor += accepted.len()
+                        this.number_anchor = this.number_cursor
+        else if (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.focus_visible
+        ):
+            if ctx.input.key_pressed(input_mod.KEY_LEFT) or ctx.input.key_pressed(input_mod.KEY_DOWN):
+                result = clampf(result - step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_RIGHT) or ctx.input.key_pressed(input_mod.KEY_UP):
+                result = clampf(result + step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_HOME):
+                result = minimum
+            if ctx.input.key_pressed(input_mod.KEY_END):
+                result = maximum
+            if (
+                ctx.input.key_pressed(input_mod.KEY_RETURN)
+                or ctx.input.key_pressed(input_mod.KEY_SPACE)
+            ):
+                this.number_edit_id = id
+                this.number_scroll = 0.0
+                if is_int:
+                    let whole = round_int(result)
+                    this.number_buffer.assign_format(f"#{whole}")
+                else:
+                    this.number_buffer.assign_format(f"#{result:.2}")
+                this.number_cursor = this.number_buffer.len()
+                this.number_anchor = this.number_cursor
+                this.start_text_input(ctx)
+                editing = true
+        if (
+            not editing
+            and over
+            and enabled
+            and not this.wheel_consumed
+            and ctx.input.wheel_y_delta() != 0.0
+        ):
+            result = clampf(
+                result + ctx.input.wheel_y_delta() * step,
+                minimum,
+                maximum,
+            )
+            this.wheel_consumed = true
+        var formatted: str_buffer[64]
+        if is_int:
+            let whole_value = round_int(result)
+            formatted.assign_format(f"#{whole_value}")
+        else:
+            formatted.assign_format(f"#{result:.2}")
+        let focused = editing or (this.focus_id == id and this.focus_visible)
+        var fill = if enabled: this.theme.input_bg else: this.theme.disabled_bg
+        var border = if not enabled: this.theme.border else: if focused: this.theme.accent else: if over: this.theme.border_bright else: this.theme.border
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            fill,
+            border,
+            1.0,
+        )
+        if inner.width > 0.0 and inner.height > 0.0:
+            this.push_clip(ctx, inner)
+            let line_h = font.line_height(size)
+            let text_y = y + (height - line_h) * 0.5
+            if editing:
+                let display = this.number_buffer.as_str()
+                let bounds = selection_bounds(this.number_cursor, this.number_anchor)
+                var cursor_px: float = 0.0
+                var full_width: float = 0.0
+                if display.len > 0:
+                    full_width = font.measure(display, size).width
+                    if this.number_cursor > 0:
+                        cursor_px = font.measure(
+                            display.slice(0, this.number_cursor),
+                            size,
+                        ).width
+                let available_width = if inner.width > 2.0: inner.width - 2.0 else: 0.0
+                if cursor_px - this.number_scroll > available_width:
+                    this.number_scroll = cursor_px - available_width
+                if cursor_px - this.number_scroll < 0.0:
+                    this.number_scroll = cursor_px
+                let maximum_scroll = if full_width > available_width: full_width - available_width else: 0.0
+                if this.number_scroll > maximum_scroll:
+                    this.number_scroll = maximum_scroll
+                if this.number_scroll < 0.0:
+                    this.number_scroll = 0.0
+                if bounds.end > bounds.start:
+                    let first_px = font.measure(display.slice(0, bounds.start), size).width
+                    let second_px = font.measure(
+                        display.slice(bounds.start, bounds.end - bounds.start),
+                        size,
+                    ).width
+                    this.draw_rect_direct(
+                        ctx,
+                        inner.x + first_px - this.number_scroll,
+                        y + 4.0,
+                        second_px,
+                        if height > 8.0: height - 8.0 else: 0.0,
+                        this.theme.selection,
+                        this.shape_layer,
+                    )
+                let text_width = if full_width > available_width: full_width + 8.0 else: available_width + 8.0
+                this.draw_text_raw(
+                    ctx,
+                    display,
+                    inner.x - this.number_scroll,
+                    text_y,
+                    text_width,
+                    size,
+                    this.theme.text,
+                    text_mod.TextAlign.left,
+                    false,
+                    this.text_layer,
+                )
+                var caret = batch2d_mod.LineDesc.create()
+                caret.from = vec2(
+                    x = inner.x + cursor_px - this.number_scroll,
+                    y = y + 4.0,
+                )
+                caret.to = vec2(
+                    x = inner.x + cursor_px - this.number_scroll,
+                    y = y + height - 4.0,
+                )
+                caret.thickness = 1.5
+                caret.color = this.theme.accent
+                caret.layer = this.detail_layer
+                caret.order = this.next_draw_order()
+                ctx.draw_line(caret)
+            else:
+                this.draw_text_raw(
+                    ctx,
+                    formatted.as_str(),
+                    inner.x,
+                    text_y,
+                    inner.width,
+                    size,
+                    if enabled: this.theme.text else: this.theme.disabled_text,
+                    text_mod.TextAlign.center,
+                    false,
+                    this.text_layer,
+                )
+            this.pop_clip(ctx)
+        if (
+            this.focus_visible
+            and this.focus_id == id
+            and enabled
+            and not editing
+        ):
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return clampf(result, minimum, maximum)
+
+    public editable function value_box_int(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: int,
+        minimum: int,
+        maximum: int,
+        enabled: bool = true,
+    ) -> int:
+        let result = this.number_field(
+            ctx,
+            id_label,
+            x,
+            y,
+            width,
+            height,
+            float<-value,
+            float<-minimum,
+            float<-maximum,
+            true,
+            1.0,
+            enabled,
+        )
+        let rounded = round_int(result)
+        if rounded < minimum:
+            return minimum
+        if rounded > maximum:
+            return maximum
+        return rounded
+
+    public editable function value_box_float(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: float,
+        minimum: float,
+        maximum: float,
+        enabled: bool = true,
+        step: float = 0.1,
+    ) -> float:
+        let actual_step = if step > 0.0: step else: 0.1
+        return this.number_field(
+            ctx,
+            id_label,
+            x,
+            y,
+            width,
+            height,
+            value,
+            minimum,
+            maximum,
+            false,
+            actual_step,
+            enabled,
+        )
+
+    public editable function spinner(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: int,
+        minimum: int,
+        maximum: int,
+        step: int = 1,
+        enabled: bool = true,
+    ) -> int:
+        let actual_step = if step > 0: step else: 1
+        let button_w = if height > 20.0: height else: 20.0
+        var result = value
+        if result < minimum:
+            result = minimum
+        if result > maximum:
+            result = maximum
+        this.push_id(id_label)
+        if this.button(
+            ctx,
+            "-",
+            x,
+            y,
+            button_w,
+            height,
+            enabled,
+            ButtonKind.normal,
+        ):
+            result = result - actual_step
+            if result < minimum:
+                result = minimum
+        let field_x = x + button_w + 2.0
+        let field_w = width - button_w * 2.0 - 4.0
+        if field_w > 0.0:
+            result = this.value_box_int(
+                ctx,
+                "value",
+                field_x,
+                y,
+                field_w,
+                height,
+                result,
+                minimum,
+                maximum,
+                enabled,
+            )
+        if this.button(
+            ctx,
+            "+",
+            x + width - button_w,
+            y,
+            button_w,
+            height,
+            enabled,
+            ButtonKind.normal,
+        ):
+            result = result + actual_step
+            if result > maximum:
+                result = maximum
+        this.pop_id()
+        return result
+
+    public editable function drag_float(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: float,
+        minimum: float,
+        maximum: float,
+        enabled: bool = true,
+        speed: float = 0.1,
+    ) -> float:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let over = enabled and not popup_blocked and this.pointer_in(rect)
+        if over:
+            this.hot_id = id
+        if over and this.mouse_pressed:
+            this.active_id = id
+            this.focus_id = id
+            this.focus_visible = false
+            this.drag_start_value = clampf(value, minimum, maximum)
+            this.drag_start_mouse = this.mouse.x
+        if this.active_id == id and this.mouse_released:
+            this.active_id = 0ul
+        var result = clampf(value, minimum, maximum)
+        let actual_speed = if speed > 0.0: speed else: 0.01
+        if (
+            enabled
+            and this.active_id == id
+            and this.mouse_down
+        ):
+            result = clampf(
+                this.drag_start_value + (this.mouse.x - this.drag_start_mouse) * actual_speed,
+                minimum,
+                maximum,
+            )
+        else if (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.focus_visible
+        ):
+            let keyboard_step = actual_speed * 10.0
+            if ctx.input.key_pressed(input_mod.KEY_LEFT) or ctx.input.key_pressed(input_mod.KEY_DOWN):
+                result = clampf(result - keyboard_step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_RIGHT) or ctx.input.key_pressed(input_mod.KEY_UP):
+                result = clampf(result + keyboard_step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_HOME):
+                result = minimum
+            if ctx.input.key_pressed(input_mod.KEY_END):
+                result = maximum
+        if (
+            over
+            and enabled
+            and not popup_blocked
+            and this.active_id != id
+            and not this.wheel_consumed
+            and ctx.input.wheel_y_delta() != 0.0
+        ):
+            result = clampf(
+                result + ctx.input.wheel_y_delta() * actual_speed * 10.0,
+                minimum,
+                maximum,
+            )
+            this.wheel_consumed = true
+        let focused = this.active_id == id or (this.focus_id == id and this.focus_visible)
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            if enabled: this.theme.input_bg else: this.theme.disabled_bg,
+            if not enabled: this.theme.border else: if focused: this.theme.accent else: if over: this.theme.border_bright else: this.theme.border,
+            1.0,
+        )
+        var formatted: str_buffer[64]
+        formatted.assign_format(f"#{result:.2}")
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let padding = this.theme.padding * 0.75
+        let line_h = font.line_height(size)
+        this.draw_wrapped_clipped(
+            ctx,
+            formatted.as_str(),
+            x + padding,
+            y + (height - line_h) * 0.5,
+            if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            height,
+            size,
+            if enabled: this.theme.text else: this.theme.disabled_text,
+            text_mod.TextAlign.center,
+            false,
+        )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return result
+
+    public editable function slider_int(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        value: int,
+        minimum: int,
+        maximum: int,
+        enabled: bool = true,
+    ) -> int:
+        let result = this.slider(
+            ctx,
+            id_label,
+            x,
+            y,
+            width,
+            float<-value,
+            float<-minimum,
+            float<-maximum,
+            enabled,
+        )
+        let rounded = round_int(result)
+        if rounded < minimum:
+            return minimum
+        if rounded > maximum:
+            return maximum
+        return rounded
+
+    public editable function label_button(
+        ctx: ref[context_mod.EngineContext],
+        label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        enabled: bool = true,
+    ) -> bool:
+        let id = this.make_id(label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        let hovered = enabled and this.hot_id == id
+        if hovered:
+            this.draw_rounded(
+                ctx,
+                x,
+                y,
+                width,
+                height,
+                this.theme.radius,
+                with_alpha(this.theme.panel_hover, 150ub),
+            )
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let metrics = font.measure(label, size)
+        let text_color = if not enabled: this.theme.disabled_text else: if hovered: this.theme.text else: this.theme.accent
+        this.draw_wrapped_clipped(
+            ctx,
+            label,
+            x + 6.0,
+            y + (height - metrics.height) * 0.5,
+            if width > 12.0: width - 12.0 else: 0.0,
+            height,
+            size,
+            text_color,
+            text_mod.TextAlign.center,
+            false,
+        )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x + 6.0,
+                y + height - 2.0,
+                if width > 12.0: width - 12.0 else: 0.0,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return clicked
+
+    public editable function invisible_button(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        enabled: bool = true,
+    ) -> bool:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return clicked
+
+    public editable function group_box(
+        ctx: ref[context_mod.EngineContext],
+        title: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+    ) -> types_mod.Rect:
+        let radius = this.theme.radius + 1.0
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            radius,
+            this.theme.panel,
+            this.theme.border,
+            1.0,
+        )
+        let padding = this.theme.padding
+        if title.len == 0:
+            return types_mod.Rect(
+                x = x + padding,
+                y = y + padding,
+                width = if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+                height = if height > padding * 2.0: height - padding * 2.0 else: 0.0,
+            )
+        let title_size = this.theme.small_size
+        let header_h = title_size + 12.0
+        this.draw_wrapped_clipped(
+            ctx,
+            title,
+            x + padding,
+            y + 5.0,
+            if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            title_size + 4.0,
+            title_size,
+            this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+        )
+        this.draw_rect_direct(
+            ctx,
+            x + padding,
+            y + header_h - 4.0,
+            if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            1.0,
+            this.theme.border,
+            this.detail_layer,
+        )
+        return types_mod.Rect(
+            x = x + padding,
+            y = y + header_h + 2.0,
+            width = if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            height = if height > header_h + 2.0 + padding: height - header_h - 2.0 - padding else: 0.0,
+        )
+
+    public editable function tab_bar(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        labels: span[str],
+        active: int,
+        enabled: bool = true,
+    ) -> int:
+        let count = int<-labels.len
+        if count <= 0:
+            return active
+        var result = active
+        let gap = 4.0
+        let tab_width = (width - gap * float<-(count - 1)) / float<-count
+        this.push_id(id_label)
+        var index: ptr_uint = 0
+        var tab_x = x
+        while index < labels.len:
+            let tab_label = unsafe: read(labels.data + index)
+            if this.tab(
+                ctx,
+                tab_label,
+                tab_x,
+                y,
+                tab_width,
+                height,
+                int<-index == active,
+                enabled,
+            ):
+                result = int<-index
+            tab_x += tab_width + gap
+            index += 1z
+        this.pop_id()
+        return result
+
+    public editable function status_bar(
+        ctx: ref[context_mod.EngineContext],
+        left: str,
+        right: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float = 24.0,
+    ) -> void:
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            3.0,
+            this.theme.panel_alt,
+            this.theme.border,
+            1.0,
+        )
+        let size = this.theme.small_size
+        let font = this.active_font(ctx)
+        let line_h = font.line_height(size)
+        let text_y = y + (height - line_h) * 0.5
+        let right_width = if width > 20.0: width * 0.42 else: width * 0.5
+        let left_width = if width - right_width - 16.0 > 0.0: width - right_width - 16.0 else: 0.0
+        this.draw_wrapped_clipped(
+            ctx,
+            left,
+            x + 8.0,
+            text_y,
+            left_width,
+            height,
+            size,
+            this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+        )
+        if right.len > 0:
+            this.draw_wrapped_clipped(
+                ctx,
+                right,
+                x + width - right_width - 8.0,
+                text_y,
+                right_width,
+                height,
+                size,
+                this.theme.muted,
+                text_mod.TextAlign.right,
+                false,
+            )
+
+    public editable function collapsing_header(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        title: str,
+        x: float,
+        y: float,
+        width: float,
+        open: bool,
+        enabled: bool = true,
+    ) -> bool:
+        let id = this.make_id(id_label)
+        let height = this.theme.control_height
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        let hovered = enabled and this.hot_id == id
+        if hovered:
+            this.draw_rounded(
+                ctx,
+                x,
+                y,
+                width,
+                height,
+                this.theme.radius,
+                with_alpha(this.theme.panel_hover, 150ub),
+            )
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let arrow = if open: "v" else: ">"
+        let arrow_size = this.theme.small_size
+        let arrow_metrics = font.measure(arrow, arrow_size)
+        this.draw_text_raw(
+            ctx,
+            arrow,
+            x + 4.0,
+            y + (height - arrow_metrics.height) * 0.5,
+            16.0,
+            arrow_size,
+            if enabled: this.theme.muted else: this.theme.disabled_text,
+            text_mod.TextAlign.left,
+            false,
+            this.text_layer,
+        )
+        let metrics = font.measure(title, size)
+        this.draw_wrapped_clipped(
+            ctx,
+            title,
+            x + 22.0,
+            y + (height - metrics.height) * 0.5,
+            if width > 28.0: width - 28.0 else: 0.0,
+            height,
+            size,
+            if not enabled: this.theme.disabled_text else: if open: this.theme.text else: this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+        )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        if clicked and enabled:
+            return not open
+        return open
+
+    public editable function tree_node(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        title: str,
+        x: float,
+        y: float,
+        width: float,
+        open: bool,
+        depth: int = 0,
+        enabled: bool = true,
+    ) -> bool:
+        let id = this.make_id(id_label)
+        let indent = float<-(if depth > 0: depth else: 0) * 14.0
+        let height = 22.0
+        let node_x = x + indent
+        let node_width = if width > indent: width - indent else: 0.0
+        let rect = types_mod.Rect(x = node_x, y = y, width = node_width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        let hovered = enabled and this.hot_id == id
+        if hovered:
+            this.draw_rounded(
+                ctx,
+                node_x,
+                y,
+                node_width,
+                height,
+                this.theme.radius,
+                with_alpha(this.theme.panel_hover, 130ub),
+            )
+        let font = this.active_font(ctx)
+        let arrow = if open: "v" else: ">"
+        let arrow_size = this.theme.small_size
+        let arrow_metrics = font.measure(arrow, arrow_size)
+        this.draw_text_raw(
+            ctx,
+            arrow,
+            node_x + 2.0,
+            y + (height - arrow_metrics.height) * 0.5,
+            14.0,
+            arrow_size,
+            this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+            this.text_layer,
+        )
+        let size = this.theme.small_size
+        let metrics = font.measure(title, size)
+        this.draw_wrapped_clipped(
+            ctx,
+            title,
+            node_x + 18.0,
+            y + (height - metrics.height) * 0.5,
+            if node_width > 24.0: node_width - 24.0 else: 0.0,
+            height,
+            size,
+            if not enabled: this.theme.disabled_text else: if open: this.theme.text else: this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+        )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                node_x,
+                y + height - 2.0,
+                node_width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        if clicked and enabled:
+            return not open
+        return open
+
+    public editable function list_view(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        selected: int,
+        items: span[str],
+        scroll: ref[ScrollState],
+        enabled: bool = true,
+        row_height: float = 24.0,
+    ) -> int:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let count = int<-items.len
+        let row_h = if row_height > 0.0: row_height else: 24.0
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let over_box = enabled and not popup_blocked and this.pointer_in(rect)
+        if over_box and this.mouse_pressed:
+            this.focus_id = id
+            this.focus_visible = false
+        var result = selected
+        if result < -1:
+            result = -1
+        let padding = 2.0
+        let scroll_height = if height > padding * 2.0: height - padding * 2.0 else: 0.0
+        let scroll_width = if width > padding * 2.0: width - padding * 2.0 else: 0.0
+        let visible_rows = if row_h > 0.0 and scroll_height > 0.0: int<-(scroll_height / row_h) else: 1
+        let page_rows = if visible_rows > 0: visible_rows else: 1
+        let keyboard_focus = (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.focus_visible
+        )
+        if keyboard_focus and count > 0:
+            if ctx.input.key_pressed(input_mod.KEY_DOWN):
+                if result < 0:
+                    result = 0
+                else if result + 1 < count:
+                    result += 1
+            if ctx.input.key_pressed(input_mod.KEY_UP):
+                if result < 0:
+                    result = count - 1
+                else if result > 0:
+                    result -= 1
+            if ctx.input.key_pressed(input_mod.KEY_PAGEUP):
+                result -= page_rows
+            if ctx.input.key_pressed(input_mod.KEY_PAGEDOWN):
+                result += page_rows
+            if ctx.input.key_pressed(input_mod.KEY_HOME):
+                result = 0
+            if ctx.input.key_pressed(input_mod.KEY_END):
+                result = count - 1
+            if result >= count:
+                result = count - 1
+            if (
+                result < 0
+                and (ctx.input.key_pressed(input_mod.KEY_PAGEUP) or ctx.input.key_pressed(input_mod.KEY_PAGEDOWN))
+            ):
+                result = 0
+        if result >= 0 and result < count and row_h > 0.0 and scroll_height > 0.0:
+            let row_top = float<-result * row_h
+            let row_bottom = row_top + row_h
+            if row_top < scroll.offset:
+                scroll.offset = row_top
+            if row_bottom > scroll.offset + scroll_height:
+                scroll.offset = row_bottom - scroll_height
+        let content_height = float<-count * row_h + 4.0
+        let maximum_offset = if content_height > scroll_height: content_height - scroll_height else: 0.0
+        if scroll.offset < 0.0:
+            scroll.offset = 0.0
+        if scroll.offset > maximum_offset:
+            scroll.offset = maximum_offset
+        let focused = this.focus_id == id and this.focus_visible
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            if enabled: this.theme.input_bg else: this.theme.disabled_bg,
+            if focused: this.theme.accent else: this.theme.border,
+            1.0,
+        )
+        let content = this.scroll_begin(
+            ctx,
+            id_label,
+            x + padding,
+            y + padding,
+            scroll_width,
+            scroll_height,
+            scroll,
+            content_height,
+        )
+        var clicked_index: int = -1
+        var index: ptr_uint = 0
+        while index < items.len:
+            let item_label = unsafe: read(items.data + index)
+            let row_y = content.y + 2.0 + float<-index * row_h
+            let row_rect = types_mod.Rect(
+                x = content.x,
+                y = row_y,
+                width = content.width,
+                height = if row_h > 1.0: row_h - 1.0 else: row_h,
+            )
+            let in_view = row_rect.y + row_rect.height >= y + padding and row_rect.y <= y + height - padding
+            if in_view:
+                let hovered = enabled and not popup_blocked and this.pointer_in(row_rect)
+                if hovered and this.mouse_pressed:
+                    this.focus_id = id
+                    this.focus_visible = false
+                    this.active_id = id
+                if hovered and this.active_id == id and this.mouse_released:
+                    clicked_index = int<-index
+                    this.active_id = 0ul
+                if int<-index == result:
+                    this.draw_rounded(
+                        ctx,
+                        row_rect.x,
+                        row_rect.y,
+                        row_rect.width,
+                        row_rect.height,
+                        this.theme.radius,
+                        mix_color(this.theme.panel, this.theme.accent, 0.18),
+                    )
+                    this.draw_rect_direct(
+                        ctx,
+                        row_rect.x,
+                        row_rect.y + 3.0,
+                        3.0,
+                        if row_rect.height > 6.0: row_rect.height - 6.0 else: 0.0,
+                        this.theme.accent,
+                        this.detail_layer,
+                    )
+                else if hovered:
+                    this.draw_rounded(
+                        ctx,
+                        row_rect.x,
+                        row_rect.y,
+                        row_rect.width,
+                        row_rect.height,
+                        this.theme.radius,
+                        with_alpha(this.theme.panel_hover, 160ub),
+                    )
+                let font = this.active_font(ctx)
+                let size = this.theme.font_size
+                let metrics = font.measure(item_label, size)
+                this.draw_wrapped_clipped(
+                    ctx,
+                    item_label,
+                    row_rect.x + 9.0,
+                    row_rect.y + (row_rect.height - metrics.height) * 0.5,
+                    if row_rect.width > 18.0: row_rect.width - 18.0 else: 0.0,
+                    row_rect.height,
+                    size,
+                    if not enabled: this.theme.disabled_text else: if int<-index == result: this.theme.text else: this.theme.muted,
+                    text_mod.TextAlign.left,
+                    false,
+                )
+            index += 1z
+        if this.active_id == id and this.mouse_released:
+            this.active_id = 0ul
+        this.scroll_end(ctx)
+        if clicked_index >= 0:
+            result = clicked_index
+        return result
+
+    public editable function grid(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        columns: int,
+        rows: int,
+        selected: int = -1,
+        enabled: bool = true,
+        gap: float = 2.0,
+    ) -> int:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        if enabled:
+            this.register_focus(id)
+        if columns <= 0 or rows <= 0:
+            return selected
+        let actual_gap = if gap > 0.0: gap else: 0.0
+        let cell_w = (width - actual_gap * float<-(columns - 1)) / float<-columns
+        let cell_h = (height - actual_gap * float<-(rows - 1)) / float<-rows
+        let popup_blocked = this.popup_frame_open
+        let over_box = enabled and not popup_blocked and this.pointer_in(rect)
+        if over_box and this.mouse_pressed and this.focus_id != id:
+            this.focus_id = id
+            this.focus_visible = false
+        var hovered_index: int = -1
+        if over_box and cell_w > 0.0 and cell_h > 0.0:
+            let local_x = this.mouse.x - x
+            let local_y = this.mouse.y - y
+            let column = int<-(local_x / (cell_w + actual_gap))
+            let row = int<-(local_y / (cell_h + actual_gap))
+            if column >= 0 and column < columns and row >= 0 and row < rows:
+                let within_x = local_x - float<-column * (cell_w + actual_gap)
+                let within_y = local_y - float<-row * (cell_h + actual_gap)
+                if within_x <= cell_w and within_y <= cell_h:
+                    hovered_index = row * columns + column
+        var result = selected
+        let keyboard_focus = (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.focus_visible
+        )
+        if keyboard_focus:
+            var current = if result >= 0 and result < columns * rows: result else: 0
+            var column = current % columns
+            var row = current / columns
+            var moved = false
+            if ctx.input.key_pressed(input_mod.KEY_LEFT) and column > 0:
+                column -= 1
+                moved = true
+            if ctx.input.key_pressed(input_mod.KEY_RIGHT) and column + 1 < columns:
+                column += 1
+                moved = true
+            if ctx.input.key_pressed(input_mod.KEY_UP) and row > 0:
+                row -= 1
+                moved = true
+            if ctx.input.key_pressed(input_mod.KEY_DOWN) and row + 1 < rows:
+                row += 1
+                moved = true
+            if ctx.input.key_pressed(input_mod.KEY_HOME):
+                column = 0
+                row = 0
+                moved = true
+            if ctx.input.key_pressed(input_mod.KEY_END):
+                column = columns - 1
+                row = rows - 1
+                moved = true
+            if moved:
+                result = row * columns + column
+        if enabled and not popup_blocked and over_box and this.mouse_pressed and hovered_index >= 0:
+            this.focus_id = id
+            this.focus_visible = false
+            this.active_id = id
+        if this.active_id == id and this.mouse_released:
+            if enabled and not popup_blocked and hovered_index >= 0:
+                result = hovered_index
+            this.active_id = 0ul
+        if cell_w > 0.0 and cell_h > 0.0:
+            var row_index: int = 0
+            while row_index < rows:
+                var column_index: int = 0
+                while column_index < columns:
+                    let cell_index = row_index * columns + column_index
+                    let cell_x = x + float<-column_index * (cell_w + actual_gap)
+                    let cell_y = y + float<-row_index * (cell_h + actual_gap)
+                    let is_selected = cell_index == result
+                    let is_hover = enabled and cell_index == hovered_index
+                    var fill = this.theme.panel_alt
+                    if is_selected:
+                        fill = mix_color(this.theme.panel_alt, this.theme.accent, 0.22)
+                    else if is_hover:
+                        fill = this.theme.panel_hover
+                    if is_selected:
+                        this.draw_box(
+                            ctx,
+                            cell_x,
+                            cell_y,
+                            cell_w,
+                            cell_h,
+                            this.theme.radius * 0.5,
+                            fill,
+                            this.theme.accent,
+                            1.0,
+                        )
+                    else:
+                        this.draw_rounded(
+                            ctx,
+                            cell_x,
+                            cell_y,
+                            cell_w,
+                            cell_h,
+                            this.theme.radius * 0.5,
+                            if enabled: fill else: this.theme.disabled_bg,
+                        )
+                    column_index += 1
+                row_index += 1
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return result
+
+    public editable function plot_lines(
+        ctx: ref[context_mod.EngineContext],
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        values: span[float],
+        minimum: float = 0.0,
+        maximum: float = 1.0,
+        color: types_mod.Color = types_mod.TRANSPARENT,
+    ) -> void:
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            this.theme.input_bg,
+            this.theme.border,
+            1.0,
+        )
+        let plot_color = if color.a == 0ub: this.theme.accent else: color
+        let range = maximum - minimum
+        let span_valid = range > 0.0
+        let pad = 4.0
+        let inner_w = if width > pad * 2.0: width - pad * 2.0 else: 0.0
+        let inner_h = if height > pad * 2.0: height - pad * 2.0 else: 0.0
+        if inner_w <= 0.0 or inner_h <= 0.0 or values.len == 0:
+            return
+        var grid_row: int = 1
+        while grid_row < 4:
+            let grid_y = y + pad + inner_h * (float<-grid_row / 4.0)
+            this.draw_rect_direct(
+                ctx,
+                x + pad,
+                grid_y,
+                inner_w,
+                1.0,
+                with_alpha(this.theme.border, 80ub),
+                this.detail_layer,
+            )
+            grid_row += 1
+        let count = int<-values.len
+        var previous_x = x + pad
+        var previous_y = y + pad + inner_h * 0.5
+        var index: ptr_uint = 0
+        while index < values.len:
+            let sample = unsafe: read(values.data + index)
+            let fraction = if span_valid: clampf((sample - minimum) / range, 0.0, 1.0) else: 0.0
+            let point_y = y + pad + inner_h * (1.0 - fraction)
+            var point_x = x + pad + inner_w * 0.5
+            if count > 1:
+                point_x = x + pad + inner_w * (float<-index / float<-(count - 1))
+            if index > 0:
+                var line = batch2d_mod.LineDesc.create()
+                line.from = vec2(x = previous_x, y = previous_y)
+                line.to = vec2(x = point_x, y = point_y)
+                line.thickness = 2.0
+                line.color = plot_color
+                line.layer = this.detail_layer
+                line.order = this.next_draw_order()
+                ctx.draw_line(line)
+            previous_x = point_x
+            previous_y = point_y
+            index += 1z
+
+    public editable function plot_histogram(
+        ctx: ref[context_mod.EngineContext],
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        values: span[float],
+        minimum: float = 0.0,
+        maximum: float = 1.0,
+        color: types_mod.Color = types_mod.TRANSPARENT,
+    ) -> void:
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            this.theme.input_bg,
+            this.theme.border,
+            1.0,
+        )
+        let plot_color = if color.a == 0ub: this.theme.accent else: color
+        let range = maximum - minimum
+        let span_valid = range > 0.0
+        let count = int<-values.len
+        if count <= 0:
+            return
+        let pad = 4.0
+        let inner_w = if width > pad * 2.0: width - pad * 2.0 else: 0.0
+        let inner_h = if height > pad * 2.0: height - pad * 2.0 else: 0.0
+        if inner_w <= 0.0 or inner_h <= 0.0:
+            return
+        let bar_gap = if count > 1: 1.0 else: 0.0
+        let bar_width = (inner_w - bar_gap * float<-(count - 1)) / float<-count
+        if bar_width <= 0.0:
+            return
+        var index: ptr_uint = 0
+        while index < values.len:
+            let sample = unsafe: read(values.data + index)
+            let fraction = if span_valid: clampf((sample - minimum) / range, 0.0, 1.0) else: 0.0
+            let bar_height = inner_h * fraction
+            let bar_x = x + pad + float<-index * (bar_width + bar_gap)
+            this.draw_rect_direct(
+                ctx,
+                bar_x,
+                y + pad + inner_h - bar_height,
+                bar_width,
+                bar_height,
+                plot_color,
+                this.detail_layer,
+            )
+            index += 1z
+
+    editable function draw_picker_dot(
+        ctx: ref[context_mod.EngineContext],
+        center_x: float,
+        center_y: float,
+        radius: float,
+        color: types_mod.Color,
+    ) -> void:
+        var circle = batch2d_mod.CircleDesc.create()
+        circle.center = vec2(x = center_x, y = center_y)
+        circle.radius = radius
+        circle.color = color
+        circle.layer = this.detail_layer
+        circle.order = this.next_draw_order()
+        ctx.draw_circle(circle)
+
+    public editable function color_picker_hsv(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        color: types_mod.Color,
+        enabled: bool = true,
+    ) -> types_mod.Color:
+        let id = this.make_id(id_label)
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let generated = color_mod.Color.from_hsv(
+            this.hsv_h,
+            this.hsv_s,
+            this.hsv_v,
+        )
+        let stored_alpha = ubyte<-(clampf(this.hsv_a, 0.0, 255.0) + 0.5)
+        if (
+            this.hsv_id != id
+            or generated.r != color.r
+            or generated.g != color.g
+            or generated.b != color.b
+            or stored_alpha != color.a
+        ):
+            let (hue, saturation, value) = color.to_hsv()
+            this.hsv_id = id
+            this.hsv_h = hue
+            this.hsv_s = saturation
+            this.hsv_v = value
+            this.hsv_a = float<-color.a
+            this.hsv_drag_zone = 0ub
+        let bar_width = 14.0
+        let bar_gap = 5.0
+        let bar_count = if width >= 140.0: 2 else: if width >= 52.0: 1 else: 0
+        var bars_total: float = 0.0
+        if bar_count > 0:
+            bars_total = float<-bar_count * bar_width + bar_gap * float<-bar_count
+        let sv_width = if width > bars_total: width - bars_total else: width
+        let sv_rect = types_mod.Rect(x = x, y = y, width = sv_width, height = height)
+        let hue_x = x + sv_width + bar_gap
+        let hue_rect = types_mod.Rect(
+            x = hue_x,
+            y = y,
+            width = bar_width,
+            height = height,
+        )
+        let alpha_rect = types_mod.Rect(
+            x = hue_x + bar_width + bar_gap,
+            y = y,
+            width = bar_width,
+            height = height,
+        )
+        let over_sv = enabled and not popup_blocked and this.pointer_in(sv_rect)
+        let over_hue = enabled and not popup_blocked and bar_count >= 1 and this.pointer_in(hue_rect)
+        let over_alpha = enabled and not popup_blocked and bar_count >= 2 and this.pointer_in(alpha_rect)
+        let over_any = over_sv or over_hue or over_alpha
+        if over_any:
+            this.hot_id = id
+        if over_any and this.mouse_pressed:
+            this.active_id = id
+            this.focus_id = id
+            this.focus_visible = false
+            if over_sv:
+                this.hsv_drag_zone = 0ub
+            else if over_hue:
+                this.hsv_drag_zone = 1ub
+            else:
+                this.hsv_drag_zone = 2ub
+        if this.active_id == id and enabled and not popup_blocked:
+            if this.mouse_down:
+                let zone = this.hsv_drag_zone
+                if zone == 0ub and sv_rect.width > 0.0 and sv_rect.height > 0.0:
+                    this.hsv_s = clampf((this.mouse.x - sv_rect.x) / sv_rect.width, 0.0, 1.0)
+                    this.hsv_v = 1.0 - clampf((this.mouse.y - sv_rect.y) / sv_rect.height, 0.0, 1.0)
+                else if zone == 1ub and hue_rect.height > 0.0:
+                    this.hsv_h = clampf((this.mouse.y - hue_rect.y) / hue_rect.height, 0.0, 1.0) * 360.0
+                else if zone == 2ub and alpha_rect.height > 0.0:
+                    this.hsv_a = 255.0 * (1.0 - clampf((this.mouse.y - alpha_rect.y) / alpha_rect.height, 0.0, 1.0))
+            if this.mouse_released:
+                this.active_id = 0ul
+        else if (
+            enabled
+            and not popup_blocked
+            and this.active_id != id
+            and this.focus_id == id
+            and this.focus_visible
+        ):
+            if ctx.input.key_pressed(input_mod.KEY_LEFT):
+                if this.shift_down:
+                    this.hsv_h = this.hsv_h - 5.0
+                else:
+                    this.hsv_s = clampf(this.hsv_s - 0.04, 0.0, 1.0)
+            if ctx.input.key_pressed(input_mod.KEY_RIGHT):
+                if this.shift_down:
+                    this.hsv_h = this.hsv_h + 5.0
+                else:
+                    this.hsv_s = clampf(this.hsv_s + 0.04, 0.0, 1.0)
+            if ctx.input.key_pressed(input_mod.KEY_UP):
+                this.hsv_v = clampf(this.hsv_v + 0.04, 0.0, 1.0)
+            if ctx.input.key_pressed(input_mod.KEY_DOWN):
+                this.hsv_v = clampf(this.hsv_v - 0.04, 0.0, 1.0)
+            if this.hsv_h < 0.0:
+                this.hsv_h = this.hsv_h + 360.0
+            if this.hsv_h >= 360.0:
+                this.hsv_h = this.hsv_h - 360.0
+        let preview_color = color_mod.Color.from_hsv(
+            this.hsv_h,
+            this.hsv_s,
+            this.hsv_v,
+        )
+        this.draw_box(
+            ctx,
+            sv_rect.x,
+            sv_rect.y,
+            sv_rect.width,
+            sv_rect.height,
+            3.0,
+            this.theme.input_bg,
+            this.theme.border,
+            1.0,
+        )
+        if sv_rect.width > 2.0 and sv_rect.height > 2.0:
+            let grid_cols: int = 12
+            let grid_rows: int = 10
+            let inner_x = sv_rect.x + 1.0
+            let inner_y = sv_rect.y + 1.0
+            let inner_w = sv_rect.width - 2.0
+            let inner_h = sv_rect.height - 2.0
+            let col_w = inner_w / float<-grid_cols
+            let row_h = inner_h / float<-grid_rows
+            var row_index: int = 0
+            while row_index < grid_rows:
+                let row_value = 1.0 - (float<-row_index + 0.5) / float<-grid_rows
+                var col_index: int = 0
+                while col_index < grid_cols:
+                    let col_sat = (float<-col_index + 0.5) / float<-grid_cols
+                    let cell_color = color_mod.Color.from_hsv(
+                        this.hsv_h,
+                        col_sat,
+                        row_value,
+                    )
+                    this.draw_rect_direct(
+                        ctx,
+                        inner_x + float<-col_index * col_w,
+                        inner_y + float<-row_index * row_h,
+                        col_w + 0.5,
+                        row_h + 0.5,
+                        cell_color,
+                        this.shape_layer,
+                    )
+                    col_index += 1
+                row_index += 1
+        if bar_count >= 1:
+            this.draw_box(
+                ctx,
+                hue_rect.x,
+                hue_rect.y,
+                hue_rect.width,
+                hue_rect.height,
+                3.0,
+                this.theme.track,
+                this.theme.border,
+                1.0,
+            )
+            if hue_rect.height > 2.0:
+                let strips: int = 24
+                let strip_h = (hue_rect.height - 2.0) / float<-strips
+                var strip_index: int = 0
+                while strip_index < strips:
+                    let hue = (float<-strip_index + 0.5) / float<-strips * 360.0
+                    let strip_color = color_mod.Color.from_hsv(hue, 1.0, 1.0)
+                    this.draw_rect_direct(
+                        ctx,
+                        hue_rect.x + 1.0,
+                        hue_rect.y + 1.0 + float<-strip_index * strip_h,
+                        hue_rect.width - 2.0,
+                        strip_h + 0.5,
+                        strip_color,
+                        this.shape_layer,
+                    )
+                    strip_index += 1
+        if bar_count >= 2:
+            this.draw_box(
+                ctx,
+                alpha_rect.x,
+                alpha_rect.y,
+                alpha_rect.width,
+                alpha_rect.height,
+                3.0,
+                this.theme.panel_alt,
+                this.theme.border,
+                1.0,
+            )
+            if alpha_rect.height > 2.0:
+                let alpha_strips: int = 16
+                let strip_h = (alpha_rect.height - 2.0) / float<-alpha_strips
+                var strip_index: int = 0
+                while strip_index < alpha_strips:
+                    let top_fraction = 1.0 - float<-strip_index / float<-alpha_strips
+                    let alpha_value = ubyte<-(clampf(top_fraction * 255.0, 0.0, 255.0) + 0.5)
+                    let strip_color = types_mod.rgba(
+                        preview_color.r,
+                        preview_color.g,
+                        preview_color.b,
+                        alpha_value,
+                    )
+                    this.draw_rect_direct(
+                        ctx,
+                        alpha_rect.x + 1.0,
+                        alpha_rect.y + 1.0 + float<-strip_index * strip_h,
+                        alpha_rect.width - 2.0,
+                        strip_h + 0.5,
+                        strip_color,
+                        this.shape_layer,
+                    )
+                    strip_index += 1
+        if sv_rect.width > 0.0 and sv_rect.height > 0.0:
+            let marker_x = sv_rect.x + 1.0 + this.hsv_s * (sv_rect.width - 2.0)
+            let marker_y = sv_rect.y + 1.0 + (1.0 - this.hsv_v) * (sv_rect.height - 2.0)
+            this.draw_picker_dot(ctx, marker_x, marker_y, 5.0, types_mod.WHITE)
+            this.draw_picker_dot(ctx, marker_x, marker_y, 3.5, types_mod.rgba(15ub, 18ub, 16ub, 255ub))
+            this.draw_picker_dot(
+                ctx,
+                marker_x,
+                marker_y,
+                2.5,
+                preview_color,
+            )
+        if bar_count >= 1 and hue_rect.height > 0.0:
+            let marker_y = hue_rect.y + 1.0 + (this.hsv_h / 360.0) * (hue_rect.height - 2.0)
+            this.draw_rect_direct(
+                ctx,
+                hue_rect.x - 1.0,
+                marker_y - 1.5,
+                hue_rect.width + 2.0,
+                3.0,
+                types_mod.WHITE,
+                this.detail_layer,
+            )
+            this.draw_rect_direct(
+                ctx,
+                hue_rect.x - 1.0,
+                marker_y + 1.5,
+                hue_rect.width + 2.0,
+                3.0,
+                types_mod.WHITE,
+                this.detail_layer,
+            )
+        if bar_count >= 2 and alpha_rect.height > 0.0:
+            let marker_y = alpha_rect.y + 1.0 + (1.0 - clampf(this.hsv_a / 255.0, 0.0, 1.0)) * (alpha_rect.height - 2.0)
+            this.draw_rect_direct(
+                ctx,
+                alpha_rect.x - 1.0,
+                marker_y - 1.5,
+                alpha_rect.width + 2.0,
+                3.0,
+                types_mod.WHITE,
+                this.detail_layer,
+            )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return types_mod.rgba(
+            preview_color.r,
+            preview_color.g,
+            preview_color.b,
+            ubyte<-(clampf(this.hsv_a, 0.0, 255.0) + 0.5),
+        )
+
+    editable function paste_into_text_area(
+        ctx: ref[context_mod.EngineContext],
+        text: ref[string_mod.String],
+        cursor: ptr_uint,
+        max_len: ptr_uint,
+    ) -> TextInsertResult:
+        let data = sdl.get_clipboard_text() else:
+            return TextInsertResult(cursor = cursor, changed = false)
+        let content = str_ops.chars_as_str(data)
+        let outcome = insert_filtered_multiline_text(text, content, cursor, max_len)
+        sdl.free(unsafe: ptr[void]<-data)
+        return outcome
+
+    public editable function text_area(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        text: ref[string_mod.String],
+        enabled: bool = true,
+        max_len: ptr_uint = 0,
+        placeholder: str = "",
+    ) -> TextInputResult:
+        var result = TextInputResult.none()
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let mouse_allowed = enabled and not popup_blocked
+        let over = mouse_allowed and this.pointer_in(rect)
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let padding = this.theme.padding * 0.75
+        let inner = types_mod.Rect(
+            x = x + padding,
+            y = y + 3.0,
+            width = if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+            height = if height > 6.0: height - 6.0 else: height,
+        )
+        if over:
+            this.hot_id = id
+        if over and this.mouse_pressed:
+            this.focus_id = id
+            this.focus_visible = false
+            this.edit_id = id
+            this.edit_scroll_y = 0.0
+            this.start_text_input(ctx)
+            let click_local_x = this.mouse.x - inner.x
+            let click_local_y = this.mouse.y - inner.y
+            let click_pos = text_area_cursor_from_point(
+                font,
+                text.as_str(),
+                size,
+                inner.width,
+                click_local_x,
+                click_local_y,
+            )
+            this.edit_cursor = click_pos
+            this.edit_anchor = click_pos
+        else if (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.edit_id != id
+            and not this.mouse_pressed
+        ):
+            this.edit_id = id
+            this.edit_cursor = text.len()
+            this.edit_anchor = text.len()
+            this.edit_scroll_y = 0.0
+            this.start_text_input(ctx)
+        if this.edit_cursor > text.len():
+            this.edit_cursor = text.len()
+        if this.edit_anchor > text.len():
+            this.edit_anchor = text.len()
+        var editing = (
+            enabled
+            and not popup_blocked
+            and this.edit_id == id
+            and this.focus_id == id
+        )
+        if editing:
+            let enter = ctx.input.key_pressed(input_mod.KEY_RETURN)
+            let escape = ctx.input.key_pressed(input_mod.KEY_ESCAPE)
+            if escape:
+                result.cancelled = true
+                this.clear_focus(ctx)
+                editing = false
+            else if enter and this.ctrl_down:
+                result.submitted = true
+                this.clear_focus(ctx)
+                editing = false
+            else:
+                var bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                var sel_start = bounds.start
+                var sel_end = bounds.end
+                if this.ctrl_down:
+                    if ctx.input.key_pressed(input_mod.KEY_A):
+                        this.edit_anchor = 0z
+                        this.edit_cursor = text.len()
+                        bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                        sel_start = bounds.start
+                        sel_end = bounds.end
+                    if ctx.input.key_pressed(input_mod.KEY_C) and sel_end > sel_start:
+                        let chosen = text.as_str().slice(sel_start, sel_end - sel_start)
+                        let cstr_value = ctx.frame_arena.to_cstr(chosen)
+                        let _ = sdl.set_clipboard_text(cstr_value)
+                    if ctx.input.key_pressed(input_mod.KEY_X) and sel_end > sel_start:
+                        let chosen = text.as_str().slice(sel_start, sel_end - sel_start)
+                        let cstr_value = ctx.frame_arena.to_cstr(chosen)
+                        let _ = sdl.set_clipboard_text(cstr_value)
+                        text.remove_range(sel_start, sel_end - sel_start)
+                        this.edit_cursor = sel_start
+                        this.edit_anchor = sel_start
+                        result.changed = true
+                        bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                        sel_start = bounds.start
+                        sel_end = bounds.end
+                    if ctx.input.key_pressed(input_mod.KEY_V):
+                        if sel_end > sel_start:
+                            text.remove_range(sel_start, sel_end - sel_start)
+                            this.edit_cursor = sel_start
+                            this.edit_anchor = sel_start
+                            result.changed = true
+                        let pasted = this.paste_into_text_area(
+                            ctx,
+                            text,
+                            this.edit_cursor,
+                            max_len,
+                        )
+                        if pasted.changed:
+                            this.edit_cursor = pasted.cursor
+                            this.edit_anchor = pasted.cursor
+                            result.changed = true
+                        bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                        sel_start = bounds.start
+                        sel_end = bounds.end
+                if ctx.input.key_pressed(input_mod.KEY_BACKSPACE):
+                    if sel_end > sel_start:
+                        text.remove_range(sel_start, sel_end - sel_start)
+                        this.edit_cursor = sel_start
+                        this.edit_anchor = sel_start
+                        result.changed = true
+                    else if this.edit_cursor > 0z:
+                        let previous = utf8_prev_boundary(text.as_str(), this.edit_cursor)
+                        if previous < this.edit_cursor:
+                            text.remove_range(previous, this.edit_cursor - previous)
+                            this.edit_cursor = previous
+                            this.edit_anchor = previous
+                            result.changed = true
+                if ctx.input.key_pressed(input_mod.KEY_DELETE):
+                    bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                    sel_start = bounds.start
+                    sel_end = bounds.end
+                    if sel_end > sel_start:
+                        text.remove_range(sel_start, sel_end - sel_start)
+                        this.edit_cursor = sel_start
+                        this.edit_anchor = sel_start
+                        result.changed = true
+                    else if this.edit_cursor < text.len():
+                        let next_pos = utf8_next_boundary(text.as_str(), this.edit_cursor)
+                        if next_pos > this.edit_cursor:
+                            text.remove_range(this.edit_cursor, next_pos - this.edit_cursor)
+                            this.edit_anchor = this.edit_cursor
+                            result.changed = true
+                if ctx.input.key_pressed(input_mod.KEY_LEFT):
+                    bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                    if not this.shift_down and bounds.end > bounds.start:
+                        this.edit_cursor = bounds.start
+                        this.edit_anchor = bounds.start
+                    else:
+                        let previous = utf8_prev_boundary(text.as_str(), this.edit_cursor)
+                        this.edit_cursor = previous
+                        if not this.shift_down:
+                            this.edit_anchor = previous
+                if ctx.input.key_pressed(input_mod.KEY_RIGHT):
+                    bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                    if not this.shift_down and bounds.end > bounds.start:
+                        this.edit_cursor = bounds.end
+                        this.edit_anchor = bounds.end
+                    else:
+                        let next_pos = utf8_next_boundary(text.as_str(), this.edit_cursor)
+                        this.edit_cursor = next_pos
+                        if not this.shift_down:
+                            this.edit_anchor = next_pos
+                if ctx.input.key_pressed(input_mod.KEY_UP):
+                    let moved = text_area_move_vertical(
+                        font,
+                        text.as_str(),
+                        size,
+                        inner.width,
+                        this.edit_cursor,
+                        true,
+                    )
+                    this.edit_cursor = moved
+                    if not this.shift_down:
+                        this.edit_anchor = moved
+                if ctx.input.key_pressed(input_mod.KEY_DOWN):
+                    let moved = text_area_move_vertical(
+                        font,
+                        text.as_str(),
+                        size,
+                        inner.width,
+                        this.edit_cursor,
+                        false,
+                    )
+                    this.edit_cursor = moved
+                    if not this.shift_down:
+                        this.edit_anchor = moved
+                if ctx.input.key_pressed(input_mod.KEY_HOME):
+                    var target_home: ptr_uint = 0
+                    if not this.ctrl_down:
+                        let line_bounds = text_area_line_bounds(
+                            font,
+                            text.as_str(),
+                            this.edit_cursor,
+                            size,
+                            inner.width,
+                        )
+                        target_home = line_bounds.start
+                    this.edit_cursor = target_home
+                    if not this.shift_down:
+                        this.edit_anchor = target_home
+                if ctx.input.key_pressed(input_mod.KEY_END):
+                    var target_end = text.len()
+                    if not this.ctrl_down:
+                        let line_bounds = text_area_line_bounds(
+                            font,
+                            text.as_str(),
+                            this.edit_cursor,
+                            size,
+                            inner.width,
+                        )
+                        target_end = line_bounds.end
+                    this.edit_cursor = target_end
+                    if not this.shift_down:
+                        this.edit_anchor = target_end
+                if enter and not this.ctrl_down:
+                    bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                    sel_start = bounds.start
+                    sel_end = bounds.end
+                    if sel_end > sel_start:
+                        text.remove_range(sel_start, sel_end - sel_start)
+                        this.edit_cursor = sel_start
+                        this.edit_anchor = sel_start
+                        result.changed = true
+                    if max_len == 0z or text.len() + 1z <= max_len:
+                        text.insert(this.edit_cursor, "\n")
+                        this.edit_cursor += 1z
+                        this.edit_anchor = this.edit_cursor
+                        result.changed = true
+                let typed = ctx.input.text_input.as_str()
+                if typed.len > 0:
+                    bounds = selection_bounds(this.edit_cursor, this.edit_anchor)
+                    sel_start = bounds.start
+                    sel_end = bounds.end
+                    if sel_end > sel_start:
+                        text.remove_range(sel_start, sel_end - sel_start)
+                        this.edit_cursor = sel_start
+                        this.edit_anchor = sel_start
+                        result.changed = true
+                    let inserted = insert_filtered_multiline_text(
+                        text,
+                        typed,
+                        this.edit_cursor,
+                        max_len,
+                    )
+                    if inserted.changed:
+                        this.edit_cursor = inserted.cursor
+                        this.edit_anchor = inserted.cursor
+                        result.changed = true
+        let raw = text.as_str()
+        let line_h = font.line_height(size)
+        let wrap_width = inner.width
+        var line_count: int = 1
+        var cursor_line: int = 0
+        if raw.len > 0 and wrap_width > 0.0:
+            line_count = 0
+            let trailing_newline = raw.byte_at(raw.len - 1) == 10ub
+            var scan: ptr_uint = 0
+            while scan < raw.len:
+                let maybe_line = font.next_line(raw, scan, size, wrap_width)
+                match maybe_line:
+                    Option.some as payload:
+                        let line = payload.value
+                        if this.edit_cursor >= line.start and this.edit_cursor < line.next_start:
+                            cursor_line = line_count
+                        line_count += 1
+                        scan = line.next_start
+                    Option.none:
+                        break
+            if trailing_newline:
+                if this.edit_cursor == raw.len:
+                    cursor_line = line_count
+                line_count += 1
+            else if this.edit_cursor == raw.len and line_count > 0:
+                cursor_line = line_count - 1
+        if (
+            enabled
+            and not popup_blocked
+            and over
+            and not this.wheel_consumed
+            and ctx.input.wheel_y_delta() != 0.0
+        ):
+            this.edit_scroll_y -= ctx.input.wheel_y_delta() * line_h * 3.0
+            this.wheel_consumed = true
+        let total_height = float<-line_count * line_h
+        let max_scroll = if total_height > inner.height: total_height - inner.height else: 0.0
+        if editing:
+            let cursor_top = float<-cursor_line * line_h
+            if cursor_top < this.edit_scroll_y:
+                this.edit_scroll_y = cursor_top
+            if cursor_top + line_h > this.edit_scroll_y + inner.height:
+                this.edit_scroll_y = cursor_top + line_h - inner.height
+        if this.edit_scroll_y < 0.0:
+            this.edit_scroll_y = 0.0
+        if this.edit_scroll_y > max_scroll:
+            this.edit_scroll_y = max_scroll
+        let focused = editing or (this.focus_id == id and this.focus_visible)
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            this.theme.radius,
+            if enabled: this.theme.input_bg else: this.theme.disabled_bg,
+            if not enabled: this.theme.border else: if focused: this.theme.accent else: if over: this.theme.border_bright else: this.theme.border,
+            1.0,
+        )
+        if inner.width > 0.0 and inner.height > 0.0:
+            this.push_clip(ctx, inner)
+            let text_color = if not enabled: this.theme.disabled_text else: this.theme.text
+            if raw.len == 0:
+                if placeholder.len > 0:
+                    this.draw_text_raw(
+                        ctx,
+                        placeholder,
+                        inner.x,
+                        inner.y,
+                        inner.width,
+                        size,
+                        this.theme.dim,
+                        text_mod.TextAlign.left,
+                        false,
+                        this.text_layer,
+                    )
+                if editing:
+                    var caret = batch2d_mod.LineDesc.create()
+                    caret.from = vec2(x = inner.x, y = inner.y + 2.0)
+                    caret.to = vec2(x = inner.x, y = inner.y + line_h - 2.0)
+                    caret.thickness = 1.5
+                    caret.color = this.theme.accent
+                    caret.layer = this.detail_layer
+                    caret.order = this.next_draw_order()
+                    ctx.draw_line(caret)
+            else:
+                let selection = selection_bounds(this.edit_cursor, this.edit_anchor)
+                let has_selection = editing and selection.end > selection.start
+                let trailing_empty = raw.byte_at(raw.len - 1) == 10ub
+                var line_index: int = 0
+                var scan: ptr_uint = 0
+                while scan < raw.len:
+                    let maybe_line = font.next_line(raw, scan, size, wrap_width)
+                    match maybe_line:
+                        Option.some as payload:
+                            let line = payload.value
+                            let line_y = inner.y + float<-line_index * line_h - this.edit_scroll_y
+                            let visible = line_y + line_h >= inner.y and line_y <= inner.y + inner.height
+                            if has_selection:
+                                let from = if selection.start > line.start: selection.start else: line.start
+                                let to = if selection.end < line.end: selection.end else: line.end
+                                if to > from:
+                                    let first_px = font.measure(
+                                        raw.slice(line.start, from - line.start),
+                                        size,
+                                    ).width
+                                    let selected_px = font.measure(
+                                        raw.slice(from, to - from),
+                                        size,
+                                    ).width
+                                    this.draw_rect_direct(
+                                        ctx,
+                                        inner.x + first_px,
+                                        line_y,
+                                        selected_px,
+                                        line_h,
+                                        this.theme.selection,
+                                        this.shape_layer,
+                                    )
+                            if visible:
+                                this.draw_text_raw(
+                                    ctx,
+                                    raw.slice(line.start, line.end - line.start),
+                                    inner.x,
+                                    line_y,
+                                    inner.width,
+                                    size,
+                                    text_color,
+                                    text_mod.TextAlign.left,
+                                    false,
+                                    this.text_layer,
+                                )
+                                if editing and line_index == cursor_line:
+                                    var caret_offset = this.edit_cursor
+                                    if caret_offset < line.start:
+                                        caret_offset = line.start
+                                    if caret_offset > line.end:
+                                        caret_offset = line.end
+                                    let caret_x = inner.x + font.measure(
+                                        raw.slice(
+                                            line.start,
+                                            caret_offset - line.start,
+                                        ),
+                                        size,
+                                    ).width
+                                    var caret = batch2d_mod.LineDesc.create()
+                                    caret.from = vec2(x = caret_x, y = line_y + 2.0)
+                                    caret.to = vec2(x = caret_x, y = line_y + line_h - 2.0)
+                                    caret.thickness = 1.5
+                                    caret.color = this.theme.accent
+                                    caret.layer = this.detail_layer
+                                    caret.order = this.next_draw_order()
+                                    ctx.draw_line(caret)
+                            line_index += 1
+                            scan = line.next_start
+                        Option.none:
+                            break
+                if trailing_empty and editing and cursor_line == line_index:
+                    let caret_y = inner.y + float<-line_index * line_h - this.edit_scroll_y
+                    if caret_y + line_h >= inner.y and caret_y <= inner.y + inner.height:
+                        var caret = batch2d_mod.LineDesc.create()
+                        caret.from = vec2(x = inner.x, y = caret_y + 2.0)
+                        caret.to = vec2(x = inner.x, y = caret_y + line_h - 2.0)
+                        caret.thickness = 1.5
+                        caret.color = this.theme.accent
+                        caret.layer = this.detail_layer
+                        caret.order = this.next_draw_order()
+                        ctx.draw_line(caret)
+            this.pop_clip(ctx)
+        if this.focus_visible and this.focus_id == id and enabled and not editing:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        result.focused = editing
+        return result
+
+    public editable function image_button(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        texture: handle_mod.Handle[resources_mod.Texture],
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        enabled: bool = true,
+        tint: types_mod.Color = types_mod.WHITE,
+    ) -> bool:
+        let id = this.make_id(id_label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        let hovered = enabled and this.hot_id == id
+        let pressed = enabled and this.active_id == id
+        var fill = this.theme.panel_alt
+        if not enabled:
+            fill = this.theme.disabled_bg
+        else if pressed:
+            fill = this.theme.panel_active
+        else if hovered:
+            fill = this.theme.panel_hover
+        let border = if not enabled: this.theme.border else: if this.focus_visible and this.focus_id == id: this.theme.accent else: if hovered: this.theme.border_bright else: this.theme.border
+        this.draw_box(ctx, x, y, width, height, this.theme.radius, fill, border, 1.0)
+        let inset = 3.0
+        if width > inset * 2.0 and height > inset * 2.0:
+            this.image(
+                ctx,
+                texture,
+                x + inset,
+                y + inset,
+                width - inset * 2.0,
+                height - inset * 2.0,
+                if enabled: tint else: with_alpha(tint, 120ub),
+            )
+        return clicked
+
+    public editable function selectable(
+        ctx: ref[context_mod.EngineContext],
+        label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        selected: bool = false,
+        enabled: bool = true,
+    ) -> bool:
+        let id = this.make_id(label)
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = height)
+        let clicked = this.focusable(ctx, id, rect, enabled, false)
+        let hovered = enabled and this.hot_id == id
+        if selected:
+            this.draw_rounded(
+                ctx,
+                x,
+                y,
+                width,
+                height,
+                this.theme.radius,
+                mix_color(this.theme.panel, this.theme.accent, 0.16),
+            )
+        else if hovered:
+            this.draw_rounded(
+                ctx,
+                x,
+                y,
+                width,
+                height,
+                this.theme.radius,
+                with_alpha(this.theme.panel_hover, 150ub),
+            )
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let metrics = font.measure(label, size)
+        this.draw_wrapped_clipped(
+            ctx,
+            label,
+            x + 6.0,
+            y + (height - metrics.height) * 0.5,
+            if width > 12.0: width - 12.0 else: 0.0,
+            height,
+            size,
+            if not enabled: this.theme.disabled_text else: if selected: this.theme.text else: this.theme.muted,
+            text_mod.TextAlign.left,
+            false,
+        )
+        if this.focus_visible and this.focus_id == id and enabled:
+            this.draw_rect_direct(
+                ctx,
+                x,
+                y + height - 2.0,
+                width,
+                2.0,
+                this.theme.accent,
+                this.detail_layer,
+            )
+        return clicked
+
+    public editable function toggle_group(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        labels: span[str],
+        active_mask: ulong,
+        enabled: bool = true,
+    ) -> ulong:
+        let count = int<-labels.len
+        if count <= 0:
+            return active_mask
+        var result = active_mask
+        let gap = 2.0
+        let item_width = (width - gap * float<-(count - 1)) / float<-count
+        this.push_id(id_label)
+        var index: ptr_uint = 0
+        var item_x = x
+        while index < labels.len:
+            let item_label = unsafe: read(labels.data + index)
+            let bit = 1ul << ulong<-index
+            let active = (active_mask & bit) != 0ul
+            if this.button(
+                ctx,
+                item_label,
+                item_x,
+                y,
+                item_width,
+                height,
+                enabled,
+                if active: ButtonKind.active else: ButtonKind.normal,
+            ):
+                result = result ^ bit
+            item_x += item_width + gap
+            index += 1z
+        this.pop_id()
+        return result
+
+    public editable function slider_bar(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        value: float,
+        minimum: float,
+        maximum: float,
+        left_label: str = "",
+        right_label: str = "",
+        enabled: bool = true,
+        height: float = 0.0,
+    ) -> float:
+        let id = this.make_id(id_label)
+        let bar_height = if height > 0.0: height else: this.theme.slider_height
+        let rect = types_mod.Rect(x = x, y = y, width = width, height = bar_height)
+        if enabled:
+            this.register_focus(id)
+        let popup_blocked = this.popup_frame_open
+        let over = enabled and not popup_blocked and this.pointer_in(rect)
+        if over:
+            this.hot_id = id
+        if over and this.mouse_pressed:
+            this.active_id = id
+            this.focus_id = id
+            this.focus_visible = false
+        if this.active_id == id and this.mouse_released:
+            this.active_id = 0ul
+        let span = maximum - minimum
+        var result = clampf(value, minimum, maximum)
+        if this.active_id == id and enabled and span > 0.0 and width > 0.0:
+            let normalized = clampf((this.mouse.x - x) / width, 0.0, 1.0)
+            result = minimum + span * normalized
+        else if (
+            enabled
+            and not popup_blocked
+            and this.focus_id == id
+            and this.focus_visible
+            and span > 0.0
+        ):
+            let step = span * 0.05
+            if ctx.input.key_pressed(input_mod.KEY_LEFT) or ctx.input.key_pressed(input_mod.KEY_DOWN):
+                result = clampf(result - step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_RIGHT) or ctx.input.key_pressed(input_mod.KEY_UP):
+                result = clampf(result + step, minimum, maximum)
+            if ctx.input.key_pressed(input_mod.KEY_HOME):
+                result = minimum
+            if ctx.input.key_pressed(input_mod.KEY_END):
+                result = maximum
+        else if over and enabled and not this.wheel_consumed and span > 0.0:
+            let wheel_delta = ctx.input.wheel_y_delta()
+            if wheel_delta != 0.0:
+                result = clampf(result + wheel_delta * span * 0.05, minimum, maximum)
+                this.wheel_consumed = true
+        let normalized = if span > 0.0: clampf((result - minimum) / span, 0.0, 1.0) else: 0.0
+        let radius = if bar_height < 12.0: 3.0 else: this.theme.radius
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            bar_height,
+            radius,
+            if enabled: this.theme.input_bg else: this.theme.disabled_bg,
+            if this.focus_visible and this.focus_id == id and enabled: this.theme.accent else: this.theme.border,
+            1.0,
+        )
+        let fill_width = width * normalized
+        if fill_width > 0.5:
+            this.draw_rounded(
+                ctx,
+                x + 1.0,
+                y + 1.0,
+                if width * normalized - 2.0 > 0.0: width * normalized - 2.0 else: 0.0,
+                if bar_height - 2.0 > 0.0: bar_height - 2.0 else: 0.0,
+                if radius - 1.0 > 0.0: radius - 1.0 else: 0.0,
+                if enabled: mix_color(this.theme.panel_alt, this.theme.accent, 0.42) else: this.theme.disabled_bg,
+            )
+        let font = this.active_font(ctx)
+        let size = this.theme.small_size
+        let line_h = font.line_height(size)
+        let text_y = y + (bar_height - line_h) * 0.5
+        if left_label.len > 0:
+            this.draw_wrapped_clipped(
+                ctx,
+                left_label,
+                x + 8.0,
+                text_y,
+                if width > 16.0: width - 16.0 else: 0.0,
+                bar_height,
+                size,
+                if enabled: this.theme.text else: this.theme.disabled_text,
+                text_mod.TextAlign.left,
+                false,
+            )
+        if right_label.len > 0:
+            this.draw_wrapped_clipped(
+                ctx,
+                right_label,
+                x + 8.0,
+                text_y,
+                if width > 16.0: width - 16.0 else: 0.0,
+                bar_height,
+                size,
+                if enabled: this.theme.text else: this.theme.disabled_text,
+                text_mod.TextAlign.right,
+                false,
+            )
+        var handle = batch2d_mod.CircleDesc.create()
+        handle.center = vec2(x = x + width * normalized, y = y + bar_height * 0.5)
+        handle.radius = 6.0
+        handle.color = if enabled: this.theme.accent_hover else: this.theme.disabled_text
+        handle.layer = this.detail_layer
+        handle.order = this.next_draw_order()
+        ctx.draw_circle(handle)
+        return result
+
+    public editable function window_box(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        title: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        show_close: bool = true,
+    ) -> WindowBox:
+        let radius = this.theme.radius + 2.0
+        this.draw_rounded(
+            ctx,
+            x + 1.0,
+            y + 2.0,
+            width,
+            height,
+            radius,
+            types_mod.rgba(4ub, 6ub, 5ub, 110ub),
+        )
+        this.draw_box(
+            ctx,
+            x,
+            y,
+            width,
+            height,
+            radius,
+            this.theme.panel,
+            this.theme.border,
+            1.0,
+        )
+        let title_h = this.theme.control_height
+        if width > 2.0 and height > 2.0:
+            this.draw_rounded(
+                ctx,
+                x + 1.0,
+                y + 1.0,
+                width - 2.0,
+                if title_h < height - 2.0: title_h else: height - 2.0,
+                if radius - 1.0 > 0.0: radius - 1.0 else: 0.0,
+                this.theme.panel_alt,
+            )
+        let font = this.active_font(ctx)
+        let size = this.theme.font_size
+        let padding = this.theme.padding
+        let close_size = if show_close and title_h > 20.0: title_h - 8.0 else: 0.0
+        let title_width = if width > padding * 2.0 + close_size + 8.0: width - padding * 2.0 - close_size - 8.0 else: 0.0
+        this.draw_wrapped_clipped(
+            ctx,
+            title,
+            x + 10.0,
+            y + (title_h - font.measure(title, size).height) * 0.5,
+            title_width,
+            title_h,
+            size,
+            this.theme.text,
+            text_mod.TextAlign.left,
+            false,
+        )
+        var close_requested = false
+        if close_size > 0.0:
+            let button_x = x + width - close_size - 4.0
+            let button_y = y + (title_h - close_size) * 0.5
+            this.push_id(id_label)
+            close_requested = this.button(
+                ctx,
+                "x",
+                button_x,
+                button_y,
+                close_size,
+                close_size,
+                true,
+                ButtonKind.ghost,
+            )
+            this.pop_id()
+        this.draw_rect_direct(
+            ctx,
+            x + 1.0,
+            y + title_h,
+            if width > 2.0: width - 2.0 else: 0.0,
+            1.0,
+            this.theme.border,
+            this.detail_layer,
+        )
+        return WindowBox(
+            content = types_mod.Rect(
+                x = x + padding,
+                y = y + title_h + padding,
+                width = if width > padding * 2.0: width - padding * 2.0 else: 0.0,
+                height = if height > title_h + padding * 2.0: height - title_h - padding * 2.0 else: 0.0,
+            ),
+            close_requested = close_requested,
+        )
+
+    public editable function message_box(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        title: str,
+        message: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        buttons: span[str],
+    ) -> MessageBoxResult:
+        let modal = this.modal_begin(
+            ctx,
+            id_label,
+            title,
+            x,
+            y,
+            width,
+            height,
+            true,
+        )
+        var dismissed = modal.close_requested
+        var chosen: int = -1
+        let count = int<-buttons.len
+        let button_h = 30.0
+        let message_height = if modal.content.height > button_h + 12.0: modal.content.height - button_h - 12.0 else: modal.content.height
+        this.draw_wrapped_clipped(
+            ctx,
+            message,
+            modal.content.x,
+            modal.content.y,
+            modal.content.width,
+            message_height,
+            this.theme.font_size,
+            this.theme.text,
+            text_mod.TextAlign.left,
+            true,
+        )
+        if count > 0 and modal.content.width > 0.0 and modal.content.height >= button_h:
+            let gap = 6.0
+            var button_width = (modal.content.width - gap * float<-(count - 1)) / float<-count
+            if button_width > 140.0:
+                button_width = 140.0
+            let total_width = button_width * float<-count + gap * float<-(count - 1)
+            var button_x = modal.content.x + (modal.content.width - total_width) * 0.5
+            let button_y = modal.content.y + modal.content.height - button_h
+            this.push_id(id_label)
+            var index: ptr_uint = 0
+            while index < buttons.len:
+                let label = unsafe: read(buttons.data + index)
+                if this.button(
+                    ctx,
+                    label,
+                    button_x,
+                    button_y,
+                    button_width,
+                    button_h,
+                    true,
+                    if index == 0z: ButtonKind.primary else: ButtonKind.normal,
+                ):
+                    chosen = int<-index
+                    dismissed = true
+                button_x += button_width + gap
+                index += 1z
+            this.pop_id()
+        this.modal_end(ctx)
+        return MessageBoxResult(button_index = chosen, dismissed = dismissed)
+
+    public editable function popup_menu(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        items: span[str],
+        enabled: bool = true,
+        checked_mask: ulong = 0ul,
+        disabled_mask: ulong = 0ul,
+    ) -> PopupMenuFrame:
+        let id = this.make_id(id_label)
+        let count = int<-items.len
+        if count <= 0:
+            if this.open_popup_id == id:
+                this.open_popup_id = 0ul
+                this.popup_rect = types_mod.Rect(x = 0.0, y = 0.0, width = 0.0, height = 0.0)
+            return PopupMenuFrame(chosen = -1, closed = true)
+        let opening = this.open_popup_id != id
+        if opening:
+            this.open_popup_id = id
+            this.popup_highlight = popup_first_enabled(count, disabled_mask)
+            this.focus_id = id
+            this.focus_visible = true
+        let item_height = this.theme.control_height
+        let padding = this.theme.padding * 0.5
+        let popup_height = float<-count * item_height + padding * 2.0
+        let screen = this.viewport_rect(ctx)
+        var popup_x = x
+        var popup_y = y
+        if screen.width > 0.0 and popup_x + width > screen.x + screen.width:
+            let high_x = screen.x + screen.width - width
+            popup_x = clampf(popup_x, screen.x, if high_x < screen.x: screen.x else: high_x)
+        if screen.height > 0.0 and popup_y + popup_height > screen.y + screen.height:
+            let high_y = screen.y + screen.height - popup_height
+            popup_y = clampf(popup_y, screen.y, if high_y < screen.y: screen.y else: high_y)
+        let popup_rect = types_mod.Rect(
+            x = popup_x,
+            y = popup_y,
+            width = width,
+            height = popup_height,
+        )
+        this.popup_rect = popup_rect
+        var chosen: int = -1
+        var closed = false
+        let mouse_inside = popup_rect.contains(this.mouse)
+        var hovered_index: int = -1
+        if enabled and mouse_inside:
+            let relative_y = this.mouse.y - (popup_y + padding)
+            if relative_y >= 0.0:
+                let candidate = int<-(relative_y / item_height)
+                if candidate >= 0 and candidate < count:
+                    let bit = bit64(ptr_uint<-candidate)
+                    if (disabled_mask & bit) == 0ul:
+                        hovered_index = candidate
+                        this.popup_highlight = candidate
+        if enabled:
+            if (
+                not opening
+                and (this.mouse_pressed or this.mouse_right_pressed)
+                and not mouse_inside
+            ):
+                closed = true
+            if mouse_inside and this.mouse_pressed and hovered_index >= 0:
+                if (disabled_mask & bit64(ptr_uint<-hovered_index)) == 0ul:
+                    chosen = hovered_index
+                    closed = true
+            if ctx.input.key_pressed(input_mod.KEY_ESCAPE):
+                closed = true
+            if ctx.input.key_pressed(input_mod.KEY_UP):
+                let target = popup_next_enabled(
+                    count,
+                    this.popup_highlight,
+                    -1,
+                    disabled_mask,
+                )
+                if target >= 0:
+                    this.popup_highlight = target
+            if ctx.input.key_pressed(input_mod.KEY_DOWN):
+                let target = popup_next_enabled(
+                    count,
+                    this.popup_highlight,
+                    1,
+                    disabled_mask,
+                )
+                if target >= 0:
+                    this.popup_highlight = target
+            if ctx.input.key_pressed(input_mod.KEY_RETURN):
+                if (
+                    this.popup_highlight >= 0
+                    and this.popup_highlight < count
+                    and (disabled_mask & bit64(ptr_uint<-this.popup_highlight)) == 0ul
+                ):
+                    chosen = this.popup_highlight
+                    closed = true
+        if closed:
+            this.open_popup_id = 0ul
+            this.popup_rect = types_mod.Rect(x = 0.0, y = 0.0, width = 0.0, height = 0.0)
+            this.popup_highlight = 0
+            if this.focus_id == id:
+                this.focus_id = 0ul
+                this.focus_visible = false
+        else:
+            this.push_layers(
+                UI_POPUP_LAYER,
+                UI_POPUP_IMAGE_LAYER,
+                UI_POPUP_TEXT_LAYER,
+                UI_POPUP_DETAIL_LAYER,
+            )
+            let old_clip_depth = this.clip_depth
+            if this.clip_depth > 0z:
+                ctx.clear_scissor()
+            this.draw_rounded(
+                ctx,
+                popup_x + 1.0,
+                popup_y + 2.0,
+                width,
+                popup_height,
+                this.theme.radius + 2.0,
+                types_mod.rgba(4ub, 6ub, 5ub, 110ub),
+            )
+            this.draw_box(
+                ctx,
+                popup_x,
+                popup_y,
+                width,
+                popup_height,
+                this.theme.radius,
+                this.theme.panel,
+                this.theme.border_bright,
+                1.0,
+            )
+            let font = this.active_font(ctx)
+            let size = this.theme.font_size
+            let pad = this.theme.padding * 0.75
+            let check_column = checked_mask != 0ul
+            var index: ptr_uint = 0
+            while index < items.len:
+                let item_label = unsafe: read(items.data + index)
+                let row_y = popup_y + padding + float<-index * item_height
+                let item_bit = bit64(index)
+                let item_disabled = (disabled_mask & item_bit) != 0ul
+                let item_checked = (checked_mask & item_bit) != 0ul
+                let row_hover = (
+                    enabled
+                    and not item_disabled
+                    and mouse_inside
+                    and int<-index == hovered_index
+                )
+                if (
+                    not item_disabled
+                    and (int<-index == this.popup_highlight or row_hover)
+                ):
+                    this.draw_rounded(
+                        ctx,
+                        popup_x + 2.0,
+                        row_y + 1.0,
+                        if width > 4.0: width - 4.0 else: 0.0,
+                        if item_height > 2.0: item_height - 2.0 else: 0.0,
+                        this.theme.radius,
+                        with_alpha(this.theme.panel_hover, 180ub),
+                    )
+                if item_checked and not item_disabled:
+                    this.draw_picker_dot(
+                        ctx,
+                        popup_x + pad + 3.0,
+                        row_y + item_height * 0.5,
+                        3.0,
+                        this.theme.accent,
+                    )
+                let metrics = font.measure(item_label, size)
+                let text_x = popup_x + pad + (if check_column: 12.0 else: 0.0)
+                let available = if popup_x + width > text_x + pad: width - pad * 2.0 - (if check_column: 12.0 else: 0.0) else: 0.0
+                this.draw_text_raw(
+                    ctx,
+                    item_label,
+                    text_x,
+                    row_y + (item_height - metrics.height) * 0.5,
+                    available,
+                    size,
+                    if not enabled or item_disabled: this.theme.disabled_text else: if int<-index == this.popup_highlight: this.theme.accent else: this.theme.text,
+                    text_mod.TextAlign.left,
+                    false,
+                    this.text_layer,
+                )
+                index += 1z
+            if old_clip_depth > 0z:
+                ctx.set_scissor(this.clip_stack[old_clip_depth - 1z])
+            this.pop_layers()
+        return PopupMenuFrame(chosen = chosen, closed = closed)
+
+    public editable function table_header_bar(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        labels: span[str],
+        sort_column: int,
+        descending: bool = false,
+        enabled: bool = true,
+    ) -> int:
+        let count = int<-labels.len
+        if count <= 0 or width <= 0.0:
+            return -1
+        let column_width = width / float<-count
+        var clicked_column: int = -1
+        this.push_id(id_label)
+        var index: ptr_uint = 0
+        var column_x = x
+        while index < labels.len:
+            let label = unsafe: read(labels.data + index)
+            if this.table_header(
+                ctx,
+                label,
+                column_x,
+                y,
+                column_width,
+                height,
+                int<-index == sort_column,
+                descending,
+                enabled,
+            ):
+                clicked_column = int<-index
+            column_x += column_width
+            index += 1z
+        this.pop_id()
+        return clicked_column
+
+    public editable function text_input_box(
+        ctx: ref[context_mod.EngineContext],
+        id_label: str,
+        title: str,
+        message: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        text: ref[string_mod.String],
+        buttons: span[str],
+        max_len: ptr_uint = 0,
+        password: bool = false,
+    ) -> TextInputBoxResult:
+        let modal = this.modal_begin(
+            ctx,
+            id_label,
+            title,
+            x,
+            y,
+            width,
+            height,
+            true,
+        )
+        var dismissed = modal.close_requested
+        var submitted = false
+        var chosen: int = -1
+        let count = int<-buttons.len
+        let button_h = 30.0
+        let input_h = 32.0
+        let spacing = 8.0
+        let button_y = modal.content.y + modal.content.height - button_h
+        let input_y = button_y - input_h - spacing
+        let message_height = if input_y > modal.content.y + 4.0: input_y - modal.content.y - spacing else: 0.0
+        if message.len > 0 and message_height > 0.0 and modal.content.width > 0.0:
+            this.draw_wrapped_clipped(
+                ctx,
+                message,
+                modal.content.x,
+                modal.content.y,
+                modal.content.width,
+                message_height,
+                this.theme.font_size,
+                this.theme.text,
+                text_mod.TextAlign.left,
+                true,
+            )
+        this.push_id(id_label)
+        if modal.content.width > 0.0 and input_h > 0.0 and input_y >= modal.content.y:
+            let input_result = this.text_input(
+                ctx,
+                "input",
+                modal.content.x,
+                input_y,
+                modal.content.width,
+                input_h,
+                text,
+                true,
+                max_len,
+                password,
+            )
+            if input_result.submitted:
+                submitted = true
+                dismissed = true
+        if count > 0 and modal.content.width > 0.0 and modal.content.height >= button_h:
+            let gap = 6.0
+            var button_width = (modal.content.width - gap * float<-(count - 1)) / float<-count
+            if button_width > 140.0:
+                button_width = 140.0
+            let total_width = button_width * float<-count + gap * float<-(count - 1)
+            var button_x = modal.content.x + (modal.content.width - total_width) * 0.5
+            var index: ptr_uint = 0
+            while index < buttons.len:
+                let label = unsafe: read(buttons.data + index)
+                if this.button(
+                    ctx,
+                    label,
+                    button_x,
+                    button_y,
+                    button_width,
+                    button_h,
+                    true,
+                    if index == 0z: ButtonKind.primary else: ButtonKind.normal,
+                ):
+                    chosen = int<-index
+                    dismissed = true
+                button_x += button_width + gap
+                index += 1z
+        this.pop_id()
+        this.modal_end(ctx)
+        return TextInputBoxResult(
+            button_index = chosen,
+            submitted = submitted,
+            dismissed = dismissed,
+        )
+
 
 function selection_bounds(cursor: ptr_uint, anchor: ptr_uint) -> SelectionRange:
     if anchor < cursor:
@@ -2924,3 +5944,347 @@ function insert_filtered_text(
             Option.none:
                 index += 1
     return TextInsertResult(cursor = position, changed = changed)
+
+
+function round_int(value: float) -> int:
+    if value >= 0.0:
+        return int<-(value + 0.5)
+    return -int<-(-value + 0.5)
+
+
+function buffer_insert(target: ref[str_buffer[64]], cursor: ptr_uint, value: str) -> void:
+    if value.len == 0:
+        return
+    let current = target.as_str()
+    var offset = cursor
+    if offset > current.len:
+        offset = current.len
+    if current.len + value.len > target.capacity():
+        return
+    var rebuilt: str_buffer[64]
+    rebuilt.append(current.slice(0, offset))
+    rebuilt.append(value)
+    rebuilt.append(current.slice(offset, current.len - offset))
+    target.assign(rebuilt.as_str())
+
+
+function buffer_remove_range(
+    target: ref[str_buffer[64]],
+    start: ptr_uint,
+    count: ptr_uint,
+) -> void:
+    if count == 0z:
+        return
+    let current = target.as_str()
+    if start >= current.len:
+        return
+    var actual = count
+    if actual > current.len - start:
+        actual = current.len - start
+    var rebuilt: str_buffer[64]
+    rebuilt.append(current.slice(0, start))
+    if start + actual < current.len:
+        rebuilt.append(current.slice(start + actual, current.len - start - actual))
+    target.assign(rebuilt.as_str())
+
+
+function buffer_contains_sign_outside(
+    text: str,
+    skip_start: ptr_uint,
+    skip_end: ptr_uint,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < text.len:
+        if index >= skip_start and index < skip_end:
+            index += 1
+            continue
+        let value = text.byte_at(index)
+        if value == 45ub or value == 43ub:
+            return true
+        index += 1
+    return false
+
+
+function buffer_contains_dot_outside(
+    text: str,
+    skip_start: ptr_uint,
+    skip_end: ptr_uint,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < text.len:
+        if index >= skip_start and index < skip_end:
+            index += 1
+            continue
+        let value = text.byte_at(index)
+        if value == 46ub or value == 44ub:
+            return true
+        index += 1
+    return false
+
+
+function parse_numeric_buffer(
+    buffer: str,
+    is_int: bool,
+    minimum: float,
+    maximum: float,
+    fallback: float,
+) -> float:
+    if buffer.len == 0:
+        return clampf(fallback, minimum, maximum)
+    if is_int:
+        if buffer.equal("-") or buffer.equal("+"):
+            return clampf(fallback, minimum, maximum)
+        let parsed = parse_mod.parse_int(buffer, 10)
+        return clampf(float<-parsed, minimum, maximum)
+    if (
+        buffer.equal(".")
+        or buffer.equal("-")
+        or buffer.equal("+")
+        or buffer.equal("-.")
+        or buffer.equal("+.")
+    ):
+        return clampf(fallback, minimum, maximum)
+    let parsed = parse_mod.parse_float(buffer)
+    return clampf(parsed, minimum, maximum)
+
+
+function insert_filtered_multiline_text(
+    text: ref[string_mod.String],
+    value: str,
+    cursor: ptr_uint,
+    max_len: ptr_uint,
+) -> TextInsertResult:
+    var position = cursor
+    if position > text.len():
+        position = text.len()
+    var changed = false
+    var index: ptr_uint = 0
+    while index < value.len:
+        let decoded = encoding.decode_utf8_codepoint(value, index)
+        match decoded:
+            Option.some as payload:
+                let codepoint = payload.value
+                let length = encoding.utf8_codepoint_length(value.byte_at(index))
+                let step = if length == 0: 1z else: length
+                if codepoint == 13u:
+                    index += step
+                    continue
+                let allowed = codepoint >= 32u and codepoint != 127u or codepoint == 10u
+                if allowed:
+                    if max_len == 0z or text.len() + step <= max_len:
+                        let chunk = value.slice(index, step)
+                        text.insert(position, chunk)
+                        position += step
+                        changed = true
+                index += step
+            Option.none:
+                index += 1
+    return TextInsertResult(cursor = position, changed = changed)
+
+
+function text_area_line_bounds(
+    font: text_mod.Font,
+    text: str,
+    cursor: ptr_uint,
+    size: float,
+    wrap_width: float,
+) -> SelectionRange:
+    if text.len == 0:
+        return SelectionRange(start = 0z, end = 0z)
+    let trailing_newline = text.byte_at(text.len - 1) == 10ub
+    var scan: ptr_uint = 0
+    var line_count: int = 0
+    var last_start: ptr_uint = 0
+    var last_end: ptr_uint = 0
+    while scan < text.len:
+        let maybe_line = font.next_line(text, scan, size, wrap_width)
+        match maybe_line:
+            Option.some as payload:
+                let line = payload.value
+                last_start = line.start
+                last_end = line.end
+                if cursor >= line.start and cursor < line.next_start:
+                    return SelectionRange(start = line.start, end = line.end)
+                line_count += 1
+                scan = line.next_start
+            Option.none:
+                break
+    if trailing_newline and cursor >= text.len:
+        return SelectionRange(start = text.len, end = text.len)
+    if line_count > 0:
+        return SelectionRange(start = last_start, end = last_end)
+    return SelectionRange(start = text.len, end = text.len)
+
+
+function text_area_cursor_from_point(
+    font: text_mod.Font,
+    text: str,
+    size: float,
+    wrap_width: float,
+    local_x: float,
+    local_y: float,
+) -> ptr_uint:
+    if text.len == 0 or wrap_width <= 0.0:
+        return 0z
+    let line_h = font.line_height(size)
+    var target_line: int = 0
+    if local_y > 0.0:
+        target_line = int<-(local_y / line_h)
+    if target_line < 0:
+        target_line = 0
+    var line_index: int = 0
+    var scan: ptr_uint = 0
+    while scan < text.len:
+        let maybe_line = font.next_line(text, scan, size, wrap_width)
+        match maybe_line:
+            Option.some as payload:
+                let line = payload.value
+                if line_index == target_line:
+                    var best = line.start
+                    var best_distance = if local_x >= 0.0: local_x else: -local_x
+                    var position = line.start
+                    while position < line.end:
+                        let next_pos = utf8_next_boundary(text, position)
+                        if next_pos <= position:
+                            break
+                        let width = font.measure(
+                            text.slice(line.start, next_pos - line.start),
+                            size,
+                        ).width
+                        let difference = width - local_x
+                        let distance = if difference < 0.0: -difference else: difference
+                        if distance <= best_distance:
+                            best_distance = distance
+                            best = next_pos
+                        if width > local_x:
+                            break
+                        position = next_pos
+                    return best
+                line_index += 1
+                scan = line.next_start
+            Option.none:
+                break
+    return text.len
+
+
+function text_area_move_vertical(
+    font: text_mod.Font,
+    text: str,
+    size: float,
+    wrap_width: float,
+    cursor: ptr_uint,
+    up: bool,
+) -> ptr_uint:
+    if text.len == 0 or wrap_width <= 0.0:
+        return cursor
+    let current = text_area_line_bounds(font, text, cursor, size, wrap_width)
+    var target_x: float = 0.0
+    if cursor > current.start:
+        target_x = font.measure(
+            text.slice(current.start, cursor - current.start),
+            size,
+        ).width
+    let trailing_newline = text.byte_at(text.len - 1) == 10ub
+    var line_count: int = 0
+    var current_index: int = -1
+    var scan: ptr_uint = 0
+    while scan < text.len:
+        let maybe_line = font.next_line(text, scan, size, wrap_width)
+        match maybe_line:
+            Option.some as payload:
+                let line = payload.value
+                if line.start == current.start:
+                    current_index = line_count
+                line_count += 1
+                scan = line.next_start
+            Option.none:
+                break
+    if trailing_newline and current.start == text.len:
+        current_index = line_count
+    if current_index < 0:
+        if trailing_newline:
+            current_index = line_count
+        else:
+            current_index = if line_count > 0: line_count - 1 else: 0
+    let target_index = current_index + (if up: -1 else: 1)
+    if target_index < 0:
+        return current.start
+    if target_index > line_count:
+        return text.len
+    if trailing_newline:
+        if target_index == line_count:
+            return text.len
+    else if target_index >= line_count:
+        return text.len
+    scan = 0
+    var index: int = 0
+    while scan < text.len:
+        let maybe_line = font.next_line(text, scan, size, wrap_width)
+        match maybe_line:
+            Option.some as payload:
+                let line = payload.value
+                if index == target_index:
+                    var best = line.start
+                    var best_distance = target_x
+                    var position = line.start
+                    while position < line.end:
+                        let next_pos = utf8_next_boundary(text, position)
+                        if next_pos <= position:
+                            break
+                        let width = font.measure(
+                            text.slice(line.start, next_pos - line.start),
+                            size,
+                        ).width
+                        let difference = width - target_x
+                        let distance = if difference < 0.0: -difference else: difference
+                        if distance <= best_distance:
+                            best_distance = distance
+                            best = next_pos
+                        if width > target_x:
+                            break
+                        position = next_pos
+                    return best
+                index += 1
+                scan = line.next_start
+            Option.none:
+                break
+    return text.len
+
+
+function bit64(index: ptr_uint) -> ulong:
+    if index >= 64z:
+        return 0ul
+    return 1ul << ulong<-index
+
+
+function popup_first_enabled(count: int, disabled_mask: ulong) -> int:
+    var index: int = 0
+    while index < count:
+        if (disabled_mask & bit64(ptr_uint<-index)) == 0ul:
+            return index
+        index += 1
+    return -1
+
+
+function popup_next_enabled(
+    count: int,
+    current: int,
+    delta: int,
+    disabled_mask: ulong,
+) -> int:
+    if count <= 0:
+        return -1
+    var candidate = current
+    if candidate < 0:
+        candidate = if delta < 0: count else: -1
+    var steps: int = 0
+    while steps < count:
+        candidate += delta
+        if candidate >= count:
+            candidate = 0
+        if candidate < 0:
+            candidate = count - 1
+        if (disabled_mask & bit64(ptr_uint<-candidate)) == 0ul:
+            return candidate
+        steps += 1
+    return -1

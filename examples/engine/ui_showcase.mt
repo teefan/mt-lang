@@ -1,6 +1,7 @@
-## Full UI toolkit showcase: themed cards, layout helpers, buttons, toggles,
-## sliders, text input, dropdowns, tabs, scrollable lists, color picker,
-## tooltips, progress bars, images, and a modal dialog.
+## Full UI toolkit showcase: themed cards, layout helpers, buttons, choices,
+## numeric fields, RGBA/HSV color pickers, single/multi-line text input,
+## dropdowns, tabs, scrollable lists, collapsing headers, grids, plots,
+## popup/modal/message boxes, tooltips, progress bars, and images.
 ##
 ## Run with:
 ##   mtc run examples/engine/ui_showcase.mt -I .
@@ -53,6 +54,17 @@ function main() -> int:
     var accent_color = types_mod.rgba(232ub, 178ub, 90ub, 255ub)
     var scroll = ui_mod.ScrollState.create()
     var modal_open = false
+    var menu_open = false
+    var menu_x = 0.0
+    var menu_y = 0.0
+    var replicas: int = 3
+    var amount: int = 42
+    var weight: float = 1.25
+    var budget: float = 0.55
+    var notes_open = true
+    var grid_selected: int = -1
+    var notes = string_mod.String.from_str("Multi-line notes wrap inside the text area.")
+    defer: notes.release()
     var last_action = "Ready"
 
     let tabs = array[str, 3]("Controls", "List", "Settings")
@@ -223,6 +235,19 @@ function main() -> int:
             let modal_y = sidebar.y + sidebar.height - 34.0
             if ui.button(
                 ref_of(ctx),
+                "Popup Menu",
+                cx,
+                modal_y - 76.0,
+                sidebar.width,
+                30.0,
+                true,
+                ui_mod.ButtonKind.normal,
+            ):
+                menu_open = true
+                menu_x = 12.0 + sidebar_width + gap + 20.0
+                menu_y = 80.0
+            if ui.button(
+                ref_of(ctx),
                 "Open Dialog",
                 cx,
                 modal_y,
@@ -322,20 +347,43 @@ function main() -> int:
                     ui.theme.small_size,
                     ui.theme.muted,
                 )
-                let bar_y = cy2 + 116.0
-                let bar_width = if main_content.width > 380.0: 380.0 else: main_content.width
+                let hsv_y = cy2 + 112.0
+                let picker2_width = if main_content.width > 280.0: 280.0 else: main_content.width
+                accent_color = ui.color_picker_hsv(
+                    ref_of(ctx),
+                    "accent_hsv",
+                    main_content.x,
+                    hsv_y,
+                    picker2_width,
+                    96.0,
+                    accent_color,
+                )
+                let side_x = main_content.x + picker2_width + 16.0
+                let side_width = if main_content.width > picker2_width + 16.0: main_content.width - picker2_width - 16.0 else: 0.0
+                ui.label(
+                    ref_of(ctx),
+                    "HSV picker: drag the saturation/value square plus hue and alpha bars.",
+                    side_x,
+                    hsv_y,
+                    side_width,
+                    ui.theme.small_size,
+                    ui.theme.muted,
+                    text_mod.TextAlign.left,
+                    true,
+                )
+                let progress_width = if side_width > 240.0: 240.0 else: side_width
                 ui.progress_bar(
                     ref_of(ctx),
-                    main_content.x,
-                    bar_y,
-                    bar_width,
+                    side_x,
+                    hsv_y + 32.0,
+                    progress_width,
                     22.0,
                     volume,
                     1.0,
                     "Volume level",
                     accent_color,
                 )
-                var helpers_y = bar_y + 44.0
+                var helpers_y = hsv_y + 116.0
                 var helper_label = ui_mod.UiLayout.column(
                     main_content.x,
                     helpers_y,
@@ -448,6 +496,129 @@ function main() -> int:
                     quality_options.as_span(),
                 )
                 settings_y += 46.0
+                var number_row = ui_mod.UiLayout.row(
+                    main_content.x,
+                    settings_y,
+                    main_content.width,
+                    28.0,
+                    8.0,
+                )
+                let spinner_rect = number_row.next(130.0, 28.0)
+                replicas = ui.spinner(
+                    ref_of(ctx),
+                    "settings_replicas",
+                    spinner_rect.x,
+                    spinner_rect.y,
+                    spinner_rect.width,
+                    spinner_rect.height,
+                    replicas,
+                    1,
+                    8,
+                    1,
+                )
+                let int_rect = number_row.next(130.0, 28.0)
+                amount = ui.value_box_int(
+                    ref_of(ctx),
+                    "settings_amount",
+                    int_rect.x,
+                    int_rect.y,
+                    int_rect.width,
+                    int_rect.height,
+                    amount,
+                    0,
+                    999,
+                )
+                let float_rect = number_row.next(130.0, 28.0)
+                weight = ui.value_box_float(
+                    ref_of(ctx),
+                    "settings_weight",
+                    float_rect.x,
+                    float_rect.y,
+                    float_rect.width,
+                    float_rect.height,
+                    weight,
+                    0.25,
+                    8.0,
+                )
+                settings_y += 38.0
+                var value_row = ui_mod.UiLayout.row(
+                    main_content.x,
+                    settings_y,
+                    main_content.width,
+                    28.0,
+                    8.0,
+                )
+                let drag_rect = value_row.next(170.0, 28.0)
+                weight = ui.drag_float(
+                    ref_of(ctx),
+                    "settings_drag",
+                    drag_rect.x,
+                    drag_rect.y,
+                    drag_rect.width,
+                    drag_rect.height,
+                    weight,
+                    0.25,
+                    8.0,
+                    true,
+                    0.02,
+                )
+                let bar_rect = value_row.remaining()
+                budget = ui.slider_bar(
+                    ref_of(ctx),
+                    "settings_budget",
+                    bar_rect.x,
+                    bar_rect.y,
+                    bar_rect.width,
+                    budget,
+                    0.0,
+                    1.0,
+                    "Budget",
+                    "",
+                    true,
+                    28.0,
+                )
+                settings_y += 36.0
+                notes_open = ui.collapsing_header(
+                    ref_of(ctx),
+                    "settings_notes_header",
+                    "Notes",
+                    main_content.x,
+                    settings_y,
+                    main_content.width,
+                    notes_open,
+                )
+                settings_y += 32.0
+                if notes_open:
+                    let notes_result = ui.text_area(
+                        ref_of(ctx),
+                        "settings_notes",
+                        main_content.x,
+                        settings_y,
+                        main_content.width,
+                        72.0,
+                        ref_of(notes),
+                        true,
+                        256z,
+                        "Type notes...",
+                    )
+                    if notes_result.changed:
+                        last_action = "Notes edited"
+                    settings_y += 80.0
+                let grid_width = if main_content.width > 320.0: 320.0 else: main_content.width
+                grid_selected = ui.grid(
+                    ref_of(ctx),
+                    "settings_grid",
+                    main_content.x,
+                    settings_y,
+                    grid_width,
+                    52.0,
+                    6,
+                    2,
+                    grid_selected,
+                    true,
+                    3.0,
+                )
+                settings_y += 62.0
                 ui.label(
                     ref_of(ctx),
                     "Settings are caller-owned values updated by the returned widget state.",
@@ -522,6 +693,20 @@ function main() -> int:
                 title_text.assign("Milk Tea")
                 last_action = "Name reset"
             ui.modal_end(ref_of(ctx))
+        if not modal_open and menu_open:
+            let menu_result = ui.popup_menu(
+                ref_of(ctx),
+                "showcase_context",
+                menu_x,
+                menu_y,
+                170.0,
+                quality_options.as_span(),
+            )
+            if menu_result.closed:
+                menu_open = false
+                if menu_result.chosen >= 0:
+                    combo_index = menu_result.chosen
+                    last_action = "Menu selection"
         ui.end(ref_of(ctx))
         ctx.end_frame()
         frames += 1ul
