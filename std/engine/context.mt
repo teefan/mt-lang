@@ -11,6 +11,7 @@
 ## `EngineConfig.title` is a borrowed `str` view whose storage must outlive the
 ## context (string literals are always safe).
 
+import std.engine.assets as assets_mod
 import std.engine.audio as audio_mod
 import std.engine.clock as clock_mod
 import std.engine.events as events_mod
@@ -24,6 +25,7 @@ import std.engine.gfx.text as text_mod
 import std.engine.handle as handle_mod
 import std.engine.input as input_mod
 import std.engine.types as types_mod
+import std.engine.vfs as vfs_mod
 import std.engine.window as window_mod
 import std.mem.arena as arena
 import std.sdl3 as sdl
@@ -78,6 +80,8 @@ public struct EngineContext:
     renderer3d: renderer3d_mod.Renderer3D
     audio: audio_mod.AudioBackend
     events: events_mod.EventQueue
+    vfs: vfs_mod.Vfs
+    assets: assets_mod.AssetManager
     running: bool
 
 
@@ -97,6 +101,8 @@ extending EngineContext:
             renderer3d = renderer3d_mod.Renderer3D.create(),
             audio = audio_mod.AudioBackend.empty(),
             events = events_mod.EventQueue.with_capacity(events_mod.DEFAULT_EVENT_CAPACITY),
+            vfs = vfs_mod.Vfs.create(),
+            assets = assets_mod.AssetManager.create(config.hot_reload),
             running = true,
         )
 
@@ -147,6 +153,8 @@ extending EngineContext:
     public editable function release() -> void:
         this.events.release()
         this.input.release()
+        this.assets.release()
+        this.vfs.release()
         this.renderer3d.release(ref_of(this.gpu))
         this.batch2d.release(ref_of(this.gpu))
         this.shader_cache.release(ref_of(this.gpu))
@@ -184,6 +192,14 @@ extending EngineContext:
                     Option.none:
                         pass
                 event_index += 1
+        this.assets.update(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.shader_cache),
+            ref_of(this.renderer3d),
+            ref_of(this.audio),
+            float<-dt,
+        )
         if this.gpu.is_open():
             let _ = this.gpu.begin_frame()
             if this.batch2d.is_ready():
@@ -318,6 +334,80 @@ extending EngineContext:
             vertex_entrypoint,
             fragment_source,
             fragment_entrypoint,
+        )
+
+    public editable function texture_load(
+        path: str,
+    ) -> handle_mod.Handle[resources_mod.Texture]:
+        return this.assets.texture_load(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.vfs),
+            path,
+        )
+
+    public editable function texture_load_async(
+        path: str,
+    ) -> handle_mod.Handle[resources_mod.Texture]:
+        return this.assets.load_texture_async(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.vfs),
+            path,
+        )
+
+    public editable function file_load_async(
+        path: str,
+    ) -> handle_mod.Handle[assets_mod.FileRequest]:
+        return this.assets.file_load_async(ref_of(this.vfs), path)
+
+    public editable function audio_load_async(
+        path: str,
+    ) -> handle_mod.Handle[audio_mod.AudioClip]:
+        return this.assets.audio_load_async(
+            ref_of(this.audio),
+            ref_of(this.vfs),
+            path,
+        )
+
+    public editable function shader_load_file(
+        path: str,
+        vertex_entry: str,
+        fragment_entry: str,
+    ) -> handle_mod.Handle[assets_mod.ShaderAsset]:
+        return this.assets.shader_load_file(
+            ref_of(this.gpu),
+            ref_of(this.shader_cache),
+            ref_of(this.vfs),
+            path,
+            vertex_entry,
+            fragment_entry,
+        )
+
+    public editable function draw_fullscreen_shader_asset(
+        shader: handle_mod.Handle[assets_mod.ShaderAsset],
+        texture: handle_mod.Handle[resources_mod.Texture],
+        sampler: handle_mod.Handle[resources_mod.Sampler],
+    ) -> void:
+        let key = this.assets.shader_key(shader) else:
+            return
+        let source = this.assets.shader_source(shader) else:
+            return
+        let vertex_entry = this.assets.shader_vertex_entry(shader) else:
+            return
+        let fragment_entry = this.assets.shader_fragment_entry(shader) else:
+            return
+        let source_cstr = this.frame_arena.to_cstr(source)
+        let vertex_cstr = this.frame_arena.to_cstr(vertex_entry)
+        let fragment_cstr = this.frame_arena.to_cstr(fragment_entry)
+        this.draw_fullscreen_shader(
+            key,
+            source_cstr,
+            vertex_cstr,
+            source_cstr,
+            fragment_cstr,
+            texture,
+            sampler,
         )
 
     public editable function shader_reload_hlsl(

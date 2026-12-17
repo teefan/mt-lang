@@ -11384,6 +11384,58 @@ differ=0; `golden_diag` files=512 changed=16 unrecorded=37 differ=0;
 `golden_format` modes=3 files=882 changed=79 unrecorded=72 differ=0;
 `refactor_guard --check --strict --ratchet` ok.
 
+### Session 325 — std.engine Phase 7: ZIP, async assets, hot reload
+
+- **VFS ZIP and OS resolution:** `Vfs.mount_zip` parses ZIP central-directory
+  metadata at mount time, validates bounds and local headers, rejects
+  encrypted/unsupported/ZIP64/multi-disk archives, reads stored entries
+  directly and inflates deflate entries through a new raw-deflate helper in
+  `std.c.zlib_support.h` / `std.gzip.decompress_raw_bytes`, and supports
+  file/directory stats plus ZIP directory-prefix matching. Added
+  `Vfs.resolve_os_path` for directory mounts, used by asset loading and hot
+  reload; `test/mt/engine_vfs_test.mt` now covers stored/deflated ZIP reads,
+  invalid archives, duplicate mounts, stats, and OS-path resolution.
+- **`std.engine.assets`:** replaced the placeholder with `AssetManager`
+  (SDL_AsyncIO queue, generic `FileRequest` API with VFS/direct OS path
+  resolution and sync memory/archive fallback, Texture/AudioClip/ShaderAsset
+  SlotMaps, watch list). `texture_load_async` allocates an 8x8 checker
+  placeholder and swaps decoded RGBA pixels into the same texture handle using
+  `Resources.replace_rgba_texture`; `Resources.create_checker_texture` and an
+  upload helper were factored out. `audio_load_async` returns a stable silent
+  placeholder clip and decodes WAV/OGG memory bytes in place via
+  `AudioBackend.replace_clip_from_bytes` (WAV through `SDL_LoadWAV_IO`, OGG
+  through `stb_vorbis.decode_memory` plus mixer conversion). `shader_load_file`
+  loads/compiles combined HLSL files and `draw_fullscreen_shader_asset` draws
+  them; `EngineContext` owns `vfs`/`assets`, wires `EngineConfig.hot_reload`,
+  polls/updates in `begin_frame`, and the Tier-A façade adds `texture_load`,
+  `texture_load_async`, and `load_clip_async`.
+- **Hot reload:** mtime polling runs at 4 Hz (`0.25 s`) for OS-backed
+  textures, shaders, and audio clips loaded while `hot_reload` is enabled;
+  reloads preserve handles, update texture contents through
+  `replace_rgba_texture`, drop/recompile shader pipelines through
+  `drop_shader_pipelines` + `ShaderCache.reload_hlsl`, and replace audio clip
+  PCM. Failed reloads keep the previous resource; pending requests are not
+  prematurely treated as failed (fixes the async completion race).
+- **C compatibility:** added `std/c/stb_vorbis_support.h` and switched the
+  raw stb_vorbis binding include to it so internal stb_vorbis macros (notably
+  `L`) are undefined after the implementation, allowing stb_image and
+  stb_vorbis to compile in either include order.
+- **Tests:** added `test/mt/engine_assets_test.mt` covering async file loads
+  (VFS/direct/missing/UTF-8), virtual memory/blob sources, headless context
+  polling, async WAV clip decode, and audio clip mtime hot reload. Headless
+  suite now covers async completion ordering after the pending-request fix;
+  an Xvfb GPU probe verified texture placeholder swap plus texture/shader
+  hot reload under the same handles.
+
+Verification on 0.35.1: focused engine tests green; full `test/mt` 229 files,
+0 failed; `strict_c` compiler self-build under `-Werror` passed (230 objects);
+examples emit-c 326/0; `format_lint` 950 files clean; `golden_cli` 272/272;
+`golden_lint` files=658 changed=73 unrecorded=41 differ=0; `golden_diag`
+files=507 changed=21 unrecorded=37 differ=0; `golden_format` modes=3
+files=875 changed=86 unrecorded=74 differ=0; `refactor_guard --check --strict
+--ratchet` ok; imported bindings 31/31 changed=0/new=0; Xvfb hot-reload probe
+rc=0.
+
 ### Session 326 — mtc 0.35.2 release
 
 Patch release for the NetTea HTTP/API-workbench dogfooding findings:

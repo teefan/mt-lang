@@ -101,6 +101,68 @@ function release_sampler_slot(device: ptr[sdl.GPUDevice], raw: ptr[sdl.GPUSample
     sdl.release_gpu_sampler(device, resolved)
 
 
+function write_checker_pixels(pixels: span[ubyte]) -> void:
+    var y: ptr_uint = 0
+    while y < CHECKER_SIZE:
+        var x: ptr_uint = 0
+        while x < CHECKER_SIZE:
+            let base = (y * CHECKER_SIZE + x) * 4
+            let value: ubyte = if ((int<-x + int<-y) % 2) == 0: 230ub else: 60ub
+            pixels[base] = value
+            pixels[base + 1] = value
+            pixels[base + 2] = value
+            pixels[base + 3] = 255ub
+            x += 1
+        y += 1
+
+
+function upload_raw_texture_pixels(
+    device: ref[device_mod.GpuDevice],
+    raw_texture: ptr[sdl.GPUTexture],
+    width: uint,
+    height: uint,
+    format: sdl.GPUTextureFormat,
+    pixels: const_span[ubyte],
+) -> bool:
+    let expected_size = sdl.calculate_gpu_texture_format_size(
+        format,
+        width,
+        height,
+        1u,
+    )
+    if expected_size == 0u or pixels.len < ptr_uint<-expected_size:
+        return false
+
+    let slice = device.write_transfer(pixels) else:
+        return false
+    let transfer_buffer = device.current_transfer_buffer() else:
+        return false
+    if not device.begin_upload():
+        return false
+    let copy_pass = device.begin_copy_pass() else:
+        let _ = device.end_upload()
+        return false
+
+    var source = zero[sdl.GPUTextureTransferInfo]
+    source.transfer_buffer = transfer_buffer
+    source.offset = slice.offset
+    source.pixels_per_row = width
+    source.rows_per_layer = height
+    var destination = zero[sdl.GPUTextureRegion]
+    destination.texture = raw_texture
+    destination.mip_level = 0
+    destination.layer = 0
+    destination.x = 0
+    destination.y = 0
+    destination.z = 0
+    destination.w = width
+    destination.h = height
+    destination.d = 1u
+    sdl.upload_to_gpu_texture(copy_pass, const_ptr_of(source), const_ptr_of(destination), false)
+    device.end_copy_pass(copy_pass)
+    return device.end_upload()
+
+
 extending Resources:
     public static function empty() -> Resources:
         return Resources(
@@ -256,43 +318,65 @@ extending Resources:
         let texture = unsafe: read(texture_ptr)
         let raw_texture = texture.raw else:
             return false
-        let expected_size = sdl.calculate_gpu_texture_format_size(
-            texture.format,
+        return upload_raw_texture_pixels(
+            device,
+            raw_texture,
             texture.width,
             texture.height,
-            1u,
+            texture.format,
+            pixels,
         )
-        if expected_size == 0u or pixels.len < ptr_uint<-expected_size:
-            return false
 
-        let slice = device.write_transfer(pixels) else:
-            return false
-        let transfer_buffer = device.current_transfer_buffer() else:
-            return false
-        if not device.begin_upload():
-            return false
-        let copy_pass = device.begin_copy_pass() else:
-            let _ = device.end_upload()
-            return false
+    public editable function create_checker_texture(
+        device: ref[device_mod.GpuDevice],
+    ) -> handle_mod.Handle[Texture]:
+        var pixels: array[ubyte, 256]
+        write_checker_pixels(pixels.as_span())
+        return this.create_rgba_texture_with_data(
+            device,
+            CHECKER_SIZE,
+            CHECKER_SIZE,
+            pixels.as_span(),
+        )
 
-        var source = zero[sdl.GPUTextureTransferInfo]
-        source.transfer_buffer = transfer_buffer
-        source.offset = slice.offset
-        source.pixels_per_row = texture.width
-        source.rows_per_layer = texture.height
-        var destination = zero[sdl.GPUTextureRegion]
-        destination.texture = raw_texture
-        destination.mip_level = 0
-        destination.layer = 0
-        destination.x = 0
-        destination.y = 0
-        destination.z = 0
-        destination.w = texture.width
-        destination.h = texture.height
-        destination.d = 1u
-        sdl.upload_to_gpu_texture(copy_pass, const_ptr_of(source), const_ptr_of(destination), false)
-        device.end_copy_pass(copy_pass)
-        return device.end_upload()
+    public editable function replace_rgba_texture(
+        device: ref[device_mod.GpuDevice],
+        texture_handle: handle_mod.Handle[Texture],
+        pixels: const_span[ubyte],
+        width: uint,
+        height: uint,
+    ) -> bool:
+        if width == 0u or height == 0u:
+            return false
+        let raw_device = require_raw_device(device)
+        let texture_ptr = this.textures.get(texture_handle) else:
+            return false
+        let old = unsafe: read(texture_ptr)
+        var info = zero[sdl.GPUTextureCreateInfo]
+        info.type = sdl.GPUTextureType.SDL_GPU_TEXTURETYPE_2D
+        info.format = sdl.GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
+        info.usage = TEXTURE_USAGE_SAMPLER
+        info.width = width
+        info.height = height
+        info.layer_count_or_depth = 1u
+        info.num_levels = 1u
+        info.sample_count = sdl.GPUSampleCount.SDL_GPU_SAMPLECOUNT_1
+        let created = sdl.create_gpu_texture(raw_device, const_ptr_of(info)) else:
+            return false
+        let format = sdl.GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
+        if not upload_raw_texture_pixels(device, created, width, height, format, pixels):
+            sdl.release_gpu_texture(raw_device, created)
+            return false
+        unsafe:
+            read(texture_ptr) = Texture(
+                raw = created,
+                width = width,
+                height = height,
+                format = format,
+                usage = TEXTURE_USAGE_SAMPLER,
+            )
+        release_texture_slot(raw_device, old.raw)
+        return true
 
     public editable function create_buffer(
         device: ref[device_mod.GpuDevice],

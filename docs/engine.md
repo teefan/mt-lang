@@ -27,8 +27,8 @@ std/engine/gfx/text.mt            Embedded 8x8 font layout and metrics
 std/engine/gfx/font8x8.mt         Embedded 8x8 bitmap font data
 std/engine/gfx/renderer3d.mt      Mesh/Material, render targets, compute, blits
 std/engine/audio.mt               SDL_AudioStream device, buses, clips, streams, voices
-std/engine/vfs.mt                 Virtual filesystem mounts (directories, MTAP packs, memory blobs)
-std/engine/assets.mt              Phase 7 placeholder: async loading and hot reload
+std/engine/vfs.mt                 Virtual filesystem mounts (directories, MTAP/ZIP packs, memory blobs)
+std/engine/assets.mt              SDL_AsyncIO loading, placeholder swaps, mtime hot reload
 ```
 
 The raw `std.c.shadercross` binding and its wrapper `std.shadercross` are
@@ -123,12 +123,61 @@ MSL/HLSL/DXIL at runtime.
   and `.`/`..`, preserves URI schemes such as `assets://`, and rejects paths
   that escape the virtual root.
 - Backends: `mount_directory` for OS directories via `std.fs`,
-  `mount_archive` for MTAP packs via `std.asset_pack`, and `mount_memory` for
-  owned byte blobs. `read_bytes`, `read_text`, `stat`, `exists`, `unmount`
-  (stale-safe handle), `mount_count`, and `release` cover synchronous access;
-  headless coverage lives in `test/mt/engine_vfs_test.mt`.
-- ZIP archive backends, async loading via `SDL_AsyncIO`, and mtime hot reload
-  remain the next Phase 7 steps.
+  `mount_archive` for MTAP packs via `std.asset_pack`, `mount_zip` for ZIP
+  archives (stored and raw-deflate entries; no encryption or ZIP64), and
+  `mount_memory` for owned byte blobs. ZIP entry metadata is parsed once at
+  mount time and inflate uses the raw-deflate helper in `std.gzip`.
+  `read_bytes`, `read_text`, `stat`, `exists`, `unmount` (stale-safe handle),
+  `mount_count`, `resolve_os_path` (OS path for directory mounts, used by
+  async loading and hot reload), and `release` cover access; headless coverage
+  lives in `test/mt/engine_vfs_test.mt`.
+- ZIP mounts reject multi-disk/ZIP64/encrypted archives, validate entry bounds
+  against the stored archive, and decompress deflate entries through zlib's
+  raw inflate path.
+
+## Async assets and hot reload
+
+- `EngineContext` owns `vfs: Vfs` and `assets: AssetManager`; `begin_frame`
+  drains SDL_AsyncIO completions and applies ready uploads before starting the
+  GPU frame. `AssetManager` exposes generic async file requests
+  (`file_load_async`, `file_state`, `file_bytes`, `file_text`, `release_file`)
+  using `SDL_LoadFileAsync` for OS paths; memory/archive mounts complete from
+  VFS synchronously, and direct relative/absolute OS paths work without a VFS
+  mount. `EngineContext.file_load_async` and the generic manager API are
+  headless-safe.
+- `texture_load(path)` decodes an image synchronously and uploads it;
+  `texture_load_async(path)` immediately allocates an 8x8 checker placeholder
+  texture and returns its stable `Handle[Texture]`. On completion the main
+  thread decodes the async bytes with `std.image.load_from_memory(..., 4)` and
+  swaps the GPU texture in place through `Resources.replace_rgba_texture`
+  (same SlotMap slot/handle, old texture released after swap). Failures leave
+  the placeholder intact and mark the request failed.
+- `audio_load_async(path)` returns a stable placeholder `AudioClip` handle
+  (`frame_count == 0`); completion decodes WAV through `SDL_LoadWAV_IO` or OGG
+  through stb_vorbis memory decoding, converts to the mixer format, and replaces
+  the clip PCM in place through `AudioBackend.replace_clip_from_bytes`.
+- `shader_load_file(path, vertex_entry, fragment_entry)` reads one HLSL file,
+  compiles both stages through `ShaderCache.get_or_compile_hlsl`, and is drawn
+  through `EngineContext.draw_fullscreen_shader_asset`; `shader_key`,
+  `shader_source`, and entry accessors expose the asset for custom draw paths.
+  Tier-A wrappers exist for `texture_load`, `texture_load_async`, and
+  `load_clip_async`.
+- **Hot reload:** setting `EngineConfig.hot_reload = true` enables mtime
+  polling at 4 Hz (`AssetManager.HOT_RELOAD_INTERVAL = 0.25 s`) for
+  OS-backed textures, shader files, and audio clips loaded while enabled.
+  Reloads decode/compile first, then swap into the existing handle; texture
+  swaps use `replace_rgba_texture`, shader reloads drop cached pipelines and
+  call `ShaderCache.reload_hlsl`, and audio reloads replace clip PCM. Failed
+  reads/decodes keep the previous live resource and retry on later polls;
+  memory/archive mounts have no mtime and are not watched. An Xvfb + GPU probe
+  verifies placeholder swap, texture/shader reload, and continued drawing under
+  the same handles; audio async loading and audio mtime reload are exercised
+  headlessly in `test/mt/engine_assets_test.mt` alongside the generic async
+  file and context polling tests.
+- **Limits:** image decoding covers PNG/JPEG/BMP/TGA through stb_image; audio
+  clips remain fully pre-decoded PCM (no true streaming/MP3); ZIP support is
+  the stored/deflate subset without encryption, ZIP64, or CRC validation; model
+  and external asset formats are not wired yet.
 
 ## Invariants
 

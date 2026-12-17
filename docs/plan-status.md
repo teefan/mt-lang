@@ -34,6 +34,23 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
   `b794be9556d8ef9d0867232c2858c7594e3db24c71cf52fe48ff5ec1c8eb8d4b`) passed
   release smoke and is tagged as **v0.35.2**.  Version 0.35.2; docs,
   CLI/format oracles, refactor guard, and bootstrap seed updated.
+- **std.engine Phase 7 — VFS, async assets, hot reload (session 325)**: added
+  ZIP archive mounts (stored/deflate via raw zlib inflate, metadata bounds,
+  unsupported-format rejection), `Vfs.resolve_os_path`, and the
+  `std.engine.assets` manager with SDL_AsyncIO file requests, stable
+  texture/audio placeholder handles, shader-file loading, and 4 Hz mtime hot
+  reload behind stable handles for textures, shaders, and audio clips.
+  `EngineContext` owns `vfs`/`assets`, wires `EngineConfig.hot_reload`, polls
+  completions in `begin_frame`, and exposes texture/audio/shader asset wrappers;
+  Tier-A adds `texture_load`, `texture_load_async`, and `load_clip_async`.
+  Headless coverage lives in `test/mt/engine_vfs_test.mt` and
+  `test/mt/engine_assets_test.mt`; runtime Xvfb probe verified placeholder
+  swap plus texture/shader hot reload. `std.c.stb_vorbis` now wraps its
+  external C include with macro cleanup so stb_image/stb_vorbis can coexist
+  in either include order. Verified on 0.35.1: `test/mt` 229 files/0 failed,
+  `strict_c` compiler self-build passed, examples 326/0, `format_lint` 950
+  files clean, `golden_cli` 272/272 and diag/lint/format differ=0,
+  `refactor_guard` ok, bindings 31/31, Xvfb hot-reload probe rc=0.
 - **std.engine Phase 7 start — VFS (session 324)**: `std.engine.vfs.Vfs`
   provides a generational mount table with longest-prefix virtual path
   resolution, separator/`.`/`..` normalization and escape rejection, OS

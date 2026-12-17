@@ -161,6 +161,64 @@ function decode_ogg(path: str) -> PcmData:
     return converted
 
 
+function decode_wav_memory(data: const_span[ubyte]) -> Option[PcmData]:
+    let io = sdl.io_from_const_mem(unsafe: const_ptr[void]<-data.data, data.len) else:
+        return Option[PcmData].none
+    var spec = zero[sdl.AudioSpec]
+    var wav_data: ptr[ubyte] = zero[ptr[ubyte]]
+    var length: uint = 0u
+    if not sdl.load_wav_io(io, true, ptr_of(spec), ptr_of(wav_data), ptr_of(length)):
+        return Option[PcmData].none
+    var data_option: ptr[ubyte]?= null
+    data_option = wav_data
+    let resolved = data_option else:
+        return Option[PcmData].none
+    let converted = convert_to_mix(spec, unsafe: const_ptr[ubyte]<-resolved, int<-length)
+    sdl.free(unsafe: ptr[void]<-resolved)
+    match converted:
+        Option.some as payload:
+            return Option[PcmData].some(value = payload.value)
+        Option.none:
+            return Option[PcmData].none
+
+
+function decode_ogg_memory(data: const_span[ubyte]) -> Option[PcmData]:
+    var channels: int = 0
+    var sample_rate: int = 0
+    var output_raw: ptr[short] = zero[ptr[short]]
+    let decoded = vorbis.decode_memory(
+        unsafe: const_ptr[ubyte]<-data.data,
+        int<-data.len,
+        ptr_of(channels),
+        ptr_of(sample_rate),
+        ptr_of(output_raw),
+    )
+    if decoded <= 0:
+        return Option[PcmData].none
+    var output_option: ptr[short]?= null
+    output_option = output_raw
+    let output = output_option else:
+        return Option[PcmData].none
+    var spec = zero[sdl.AudioSpec]
+    spec.format = sdl.AudioFormat.SDL_AUDIO_S16LE
+    spec.channels = channels
+    spec.freq = sample_rate
+    let byte_len = decoded * channels * 2
+    let converted = convert_to_mix(spec, unsafe: const_ptr[ubyte]<-output, byte_len)
+    libc.free(unsafe: ptr[void]<-output_raw)
+    match converted:
+        Option.some as payload:
+            return Option[PcmData].some(value = payload.value)
+        Option.none:
+            return Option[PcmData].none
+
+
+function decode_clip_memory(data: const_span[ubyte], path: str) -> Option[PcmData]:
+    if path.ends_with(".ogg") or path.ends_with(".OGG"):
+        return decode_ogg_memory(data)
+    return decode_wav_memory(data)
+
+
 function release_pcm_samples(samples: ptr[float]?) -> void:
     heap.release(samples)
 
@@ -310,6 +368,29 @@ extending AudioBackend:
         if path.ends_with(".ogg") or path.ends_with(".OGG"):
             return this.load_ogg(path)
         return this.load_wav(path)
+
+    public editable function create_clip_placeholder() -> handle_mod.Handle[AudioClip]:
+        return this.clips.insert(AudioClip(samples = null, frame_count = 0u))
+
+    public editable function replace_clip_from_bytes(
+        clip_handle: handle_mod.Handle[AudioClip],
+        data: const_span[ubyte],
+        path: str,
+    ) -> bool:
+        let pcm_opt = decode_clip_memory(data, path)
+        let pcm = pcm_opt else:
+            return false
+        let entry_ptr = this.clips.get(clip_handle) else:
+            release_pcm_samples(pcm.samples)
+            return false
+        let old = unsafe: read(entry_ptr)
+        release_pcm_samples(old.samples)
+        unsafe:
+            read(entry_ptr) = AudioClip(
+                samples = pcm.samples,
+                frame_count = pcm.frame_count,
+            )
+        return true
 
     public editable function create_clip_from_pcm(
         samples: const_span[float],

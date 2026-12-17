@@ -1,13 +1,15 @@
-## Virtual filesystem mount table for OS directories, MTAP archives, and
-## owned memory blobs, with normalized `assets://`-style virtual paths.
+## Virtual filesystem mount table for OS directories, archives, and owned
+## memory blobs, with normalized `assets://`-style virtual paths.
 
 import std.asset_pack as asset_pack
 import std.bytes as bytes
 import std.engine.handle as handle_mod
 import std.fs as fs
+import std.gzip as gzip
 import std.path as path_ops
 import std.str as text_ops
 import std.string as string
+import std.vec as vec
 
 public const MOUNT_TAG: ubyte = 6ub
 public const MAX_PATH_SEGMENTS: ptr_uint = 64
@@ -16,6 +18,7 @@ public enum MountKind: ubyte
     directory = 0
     memory = 1
     archive = 2
+    zip = 3
 
 public enum EntryKind: ubyte
     file = 0
@@ -38,12 +41,20 @@ public struct EntryInfo:
     modified_seconds: ptr_int
     modified_nanoseconds: ptr_int
 
+public struct ZipEntry:
+    path: string.String
+    method: uint
+    compressed_size: ptr_uint
+    uncompressed_size: ptr_uint
+    data_offset: ptr_uint
+
 public struct Mount:
     point: string.String
     kind: MountKind
     source: string.String
     blob: bytes.Bytes
     archive: asset_pack.Reader
+    zip_entries: vec.Vec[ZipEntry]
 
 public struct Vfs:
     mounts: handle_mod.SlotMap[Mount]
@@ -94,6 +105,13 @@ function release_mount(mount: ref[Mount]) -> void:
     mount.point.release()
     mount.source.release()
     mount.blob.release()
+    var entry_index: ptr_uint = 0
+    while entry_index < mount.zip_entries.len():
+        let entry = mount.zip_entries.get(entry_index) else:
+            break
+        unsafe: read(entry).path.release()
+        entry_index += 1
+    mount.zip_entries.release()
     if mount.kind == MountKind.archive:
         var archive = mount.archive
         archive.close()
@@ -104,6 +122,191 @@ function map_archive_read_error(error: asset_pack.Error) -> Error:
     if error == asset_pack.Error.entry_not_found:
         return Error.not_found
     return Error.read_failed
+
+
+function release_zip_entries(entries: ref[vec.Vec[ZipEntry]]) -> void:
+    var index: ptr_uint = 0
+    while index < entries.len():
+        let entry = entries.get(index) else:
+            break
+        unsafe: read(entry).path.release()
+        index += 1
+    entries.release()
+
+
+function read_zip_u16(data: span[ubyte], offset: ptr_uint) -> uint:
+    let low = uint<-data[offset]
+    let high = uint<-data[offset + 1]
+    return low | (high << 8)
+
+
+function read_zip_u32(data: span[ubyte], offset: ptr_uint) -> uint:
+    let b0 = uint<-data[offset]
+    let b1 = uint<-data[offset + 1]
+    let b2 = uint<-data[offset + 2]
+    let b3 = uint<-data[offset + 3]
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+
+
+function zip_byte_slice(data: span[ubyte], offset: ptr_uint, length: ptr_uint) -> const_span[ubyte]:
+    unsafe:
+        let base = data.data + offset
+        return const_span[ubyte](data = const_ptr[ubyte]<-base, len = length)
+
+
+function find_zip_eocd(data: span[ubyte]) -> Option[ptr_uint]:
+    if data.len < 22:
+        return Option[ptr_uint].none
+    var minimum: ptr_uint = 0
+    if data.len > 65557:
+        minimum = data.len - 65557
+    var cursor = data.len - 22
+    while cursor >= minimum:
+        if read_zip_u32(data, cursor) == 0x06054b50u:
+            return Option[ptr_uint].some(value = cursor)
+        if cursor == minimum:
+            break
+        cursor -= 1
+    return Option[ptr_uint].none
+
+
+function parse_zip_entries(data: span[ubyte]) -> Result[vec.Vec[ZipEntry], Error]:
+    let eocd_opt = find_zip_eocd(data)
+    let eocd = eocd_opt else:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    let disk_number = read_zip_u16(data, eocd + 4)
+    let central_disk = read_zip_u16(data, eocd + 6)
+    let entries_on_disk = read_zip_u16(data, eocd + 8)
+    let total_entries = read_zip_u16(data, eocd + 10)
+    let central_size = read_zip_u32(data, eocd + 12)
+    let central_offset = read_zip_u32(data, eocd + 16)
+    let comment_len = read_zip_u16(data, eocd + 20)
+    if disk_number != 0u or central_disk != 0u or entries_on_disk != total_entries:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    if eocd + 22u + ptr_uint<-comment_len > data.len:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    if total_entries == 0xFFFFu or central_size == 0xFFFFFFFFu or central_offset == 0xFFFFFFFFu:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    let directory_start = ptr_uint<-central_offset
+    let directory_size = ptr_uint<-central_size
+    if directory_start > data.len or directory_size > data.len - directory_start:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    let directory_end = directory_start + directory_size
+    if directory_end > eocd:
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+
+    var entries = vec.Vec[ZipEntry].create()
+    var cursor = directory_start
+    var index: ptr_uint = 0
+    while index < ptr_uint<-total_entries:
+        if cursor > directory_end or directory_end - cursor < 46u:
+            release_zip_entries(ref_of(entries))
+            return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+        if read_zip_u32(data, cursor) != 0x02014b50u:
+            release_zip_entries(ref_of(entries))
+            return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+        let bit_flags = read_zip_u16(data, cursor + 8)
+        let method = read_zip_u16(data, cursor + 10)
+        let compressed_size = read_zip_u32(data, cursor + 20)
+        let uncompressed_size = read_zip_u32(data, cursor + 24)
+        let name_len = read_zip_u16(data, cursor + 28)
+        let extra_len = read_zip_u16(data, cursor + 30)
+        let entry_comment_len = read_zip_u16(data, cursor + 32)
+        let local_offset = read_zip_u32(data, cursor + 42)
+        if (bit_flags & 1u) != 0u or (method != 0u and method != 8u):
+            release_zip_entries(ref_of(entries))
+            return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+        let record_bytes = 46u + ptr_uint<-name_len + ptr_uint<-extra_len + ptr_uint<-entry_comment_len
+        if record_bytes > directory_end - cursor:
+            release_zip_entries(ref_of(entries))
+            return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+        let name_offset = cursor + 46u
+        let name_bytes = zip_byte_slice(data, name_offset, ptr_uint<-name_len)
+        let name_opt = text_ops.utf8_byte_span_as_str(name_bytes)
+        let name = name_opt else:
+            release_zip_entries(ref_of(entries))
+            return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+        if not name.ends_with("/"):
+            let local = ptr_uint<-local_offset
+            if local > data.len or data.len - local < 30u:
+                release_zip_entries(ref_of(entries))
+                return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+            if read_zip_u32(data, local) != 0x04034b50u:
+                release_zip_entries(ref_of(entries))
+                return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+            let local_name_len = read_zip_u16(data, local + 26)
+            let local_extra_len = read_zip_u16(data, local + 28)
+            let data_offset = local + 30u + ptr_uint<-local_name_len + ptr_uint<-local_extra_len
+            let compressed = ptr_uint<-compressed_size
+            if data_offset > data.len or compressed > data.len - data_offset:
+                release_zip_entries(ref_of(entries))
+                return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+            entries.push(ZipEntry(
+                path = string.String.from_str(name),
+                method = method,
+                compressed_size = compressed,
+                uncompressed_size = ptr_uint<-uncompressed_size,
+                data_offset = data_offset,
+            ))
+        cursor += record_bytes
+        index += 1
+    if cursor != directory_end:
+        release_zip_entries(ref_of(entries))
+        return Result[vec.Vec[ZipEntry], Error].failure(error = Error.invalid_archive)
+    return Result[vec.Vec[ZipEntry], Error].success(value = entries)
+
+
+function find_zip_entry(entries: vec.Vec[ZipEntry], relative_path: str) -> Option[ZipEntry]:
+    var index: ptr_uint = 0
+    while index < entries.len():
+        let entry = entries.get(index) else:
+            break
+        let candidate = unsafe: read(entry)
+        if candidate.path.as_str().equal(relative_path):
+            return Option[ZipEntry].some(value = candidate)
+        index += 1
+    return Option[ZipEntry].none
+
+
+function zip_has_directory_prefix(entries: vec.Vec[ZipEntry], relative_path: str) -> bool:
+    if relative_path.len == 0:
+        return entries.len() > 0
+    var index: ptr_uint = 0
+    while index < entries.len():
+        let entry = entries.get(index) else:
+            break
+        let path_value = unsafe: read(entry).path.as_str()
+        if path_value.len > relative_path.len and path_value.starts_with(relative_path):
+            if path_value.byte_at(relative_path.len) == 47ub:
+                return true
+        index += 1
+    return false
+
+
+function read_zip_mounted_bytes(mount: Mount, relative_path: str) -> Result[bytes.Bytes, Error]:
+    let entry_opt = find_zip_entry(mount.zip_entries, relative_path)
+    let entry = entry_opt else:
+        if zip_has_directory_prefix(mount.zip_entries, relative_path):
+            return Result[bytes.Bytes, Error].failure(error = Error.is_directory)
+        return Result[bytes.Bytes, Error].failure(error = Error.not_found)
+    let data = mount.blob.as_span()
+    if entry.data_offset > data.len or entry.compressed_size > data.len - entry.data_offset:
+        return Result[bytes.Bytes, Error].failure(error = Error.invalid_archive)
+    let compressed = zip_byte_slice(data, entry.data_offset, entry.compressed_size)
+    if entry.method == 0u:
+        return Result[bytes.Bytes, Error].success(value = bytes.Bytes.copy(compressed))
+    if entry.method == 8u:
+        match gzip.decompress_raw_bytes(unsafe: span[ubyte](data = ptr[ubyte]<-compressed.data, len = compressed.len)):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+                return Result[bytes.Bytes, Error].failure(error = Error.invalid_archive)
+            Result.success as payload:
+                if payload.value.len != entry.uncompressed_size:
+                    payload.value.release()
+                    return Result[bytes.Bytes, Error].failure(error = Error.invalid_archive)
+                return Result[bytes.Bytes, Error].success(value = payload.value)
+    return Result[bytes.Bytes, Error].failure(error = Error.invalid_archive)
 
 
 public function normalize_virtual_path(path: str) -> Result[string.String, Error]:
@@ -254,6 +457,7 @@ extending Vfs:
                     source = source,
                     blob = bytes.Bytes.empty(),
                     archive = zero[asset_pack.Reader],
+                    zip_entries = vec.Vec[ZipEntry].create(),
                 )
                 return Result[handle_mod.Handle[Mount], Error].success(value = this.mounts.insert(mount))
 
@@ -275,6 +479,7 @@ extending Vfs:
                     source = string.String.create(),
                     blob = bytes.Bytes.copy(data),
                     archive = zero[asset_pack.Reader],
+                    zip_entries = vec.Vec[ZipEntry].create(),
                 )
                 return Result[handle_mod.Handle[Mount], Error].success(value = this.mounts.insert(mount))
 
@@ -301,8 +506,75 @@ extending Vfs:
                             source = string.String.from_str(archive_path),
                             blob = bytes.Bytes.empty(),
                             archive = archive_payload.value,
+                            zip_entries = vec.Vec[ZipEntry].create(),
                         )
                         return Result[handle_mod.Handle[Mount], Error].success(value = this.mounts.insert(mount))
+
+    public editable function mount_zip(
+        mount_point: str,
+        archive_path: str,
+    ) -> Result[handle_mod.Handle[Mount], Error]:
+        match normalize_virtual_path(mount_point):
+            Result.failure as failure:
+                return Result[handle_mod.Handle[Mount], Error].failure(error = failure.error)
+            Result.success as payload:
+                var point = payload.value
+                if this.has_mount_point(point.as_str()):
+                    point.release()
+                    return Result[handle_mod.Handle[Mount], Error].failure(error = Error.already_mounted)
+                match fs.read_bytes(archive_path):
+                    Result.failure as read_failure:
+                        var fs_error = read_failure.error
+                        fs_error.release()
+                        point.release()
+                        return Result[handle_mod.Handle[Mount], Error].failure(error = Error.invalid_archive)
+                    Result.success as archive_payload:
+                        var archive_bytes = archive_payload.value
+                        match parse_zip_entries(archive_bytes.as_span()):
+                            Result.failure as parse_failure:
+                                archive_bytes.release()
+                                point.release()
+                                return Result[handle_mod.Handle[Mount], Error].failure(error = parse_failure.error)
+                            Result.success as entries_payload:
+                                let mount = Mount(
+                                    point = point,
+                                    kind = MountKind.zip,
+                                    source = string.String.from_str(archive_path),
+                                    blob = archive_bytes,
+                                    archive = zero[asset_pack.Reader],
+                                    zip_entries = entries_payload.value,
+                                )
+                                return Result[handle_mod.Handle[Mount], Error].success(
+                                    value = this.mounts.insert(mount)
+                                )
+
+    public function resolve_os_path(path: str) -> Option[string.String]:
+        match normalize_virtual_path(path):
+            Result.failure:
+                return Option[string.String].none
+            Result.success as normalized_payload:
+                var normalized = normalized_payload.value
+                defer: normalized.release()
+                let path_text = normalized.as_str()
+                let slot_opt = this.find_mount_slot(path_text)
+                match slot_opt:
+                    Option.none:
+                        return Option[string.String].none
+                    Option.some as slot_payload:
+                        let mount_opt = this.mount_at(slot_payload.value)
+                        match mount_opt:
+                            Option.none:
+                                return Option[string.String].none
+                            Option.some as mount_payload:
+                                let mount = mount_payload.value
+                                if mount.kind != MountKind.directory:
+                                    return Option[string.String].none
+                                let relative_path = relative_under_mount(
+                                    path_text,
+                                    mount.point.as_str(),
+                                )
+                                let actual = path_ops.join(mount.source.as_str(), relative_path)
+                                return Option[string.String].some(value = actual)
 
     public editable function unmount(mount_handle: handle_mod.Handle[Mount]) -> bool:
         let removed = this.mounts.remove(mount_handle)
@@ -362,6 +634,9 @@ extending Vfs:
                     return Result[bytes.Bytes, Error].failure(error = map_archive_read_error(archive_failure.error))
                 Result.success as archive_payload:
                     return Result[bytes.Bytes, Error].success(value = archive_payload.value)
+
+        if mount.kind == MountKind.zip:
+            return read_zip_mounted_bytes(mount, relative_path)
 
         return Result[bytes.Bytes, Error].failure(error = Error.not_found)
 
@@ -478,6 +753,25 @@ extending Vfs:
                         modified_nanoseconds = 0,
                     ))
                 Option.none:
+                    return Result[EntryInfo, Error].failure(error = Error.not_found)
+
+        if mount.kind == MountKind.zip:
+            match find_zip_entry(mount.zip_entries, relative_path):
+                Option.some as entry_payload:
+                    return Result[EntryInfo, Error].success(value = EntryInfo(
+                        kind = EntryKind.file,
+                        size = entry_payload.value.uncompressed_size,
+                        modified_seconds = 0,
+                        modified_nanoseconds = 0,
+                    ))
+                Option.none:
+                    if zip_has_directory_prefix(mount.zip_entries, relative_path):
+                        return Result[EntryInfo, Error].success(value = EntryInfo(
+                            kind = EntryKind.directory,
+                            size = 0,
+                            modified_seconds = 0,
+                            modified_nanoseconds = 0,
+                        ))
                     return Result[EntryInfo, Error].failure(error = Error.not_found)
 
         return Result[EntryInfo, Error].failure(error = Error.not_found)

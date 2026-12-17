@@ -201,6 +201,18 @@ public function clear_scissor() -> void:
         context.clear_scissor()
 
 
+public function texture_load(path: str) -> handle_mod.Handle[resources_mod.Texture]:
+    let context = require_context()
+    unsafe:
+        return context.texture_load(path)
+
+
+public function texture_load_async(path: str) -> handle_mod.Handle[resources_mod.Texture]:
+    let context = require_context()
+    unsafe:
+        return context.texture_load_async(path)
+
+
 public function draw_sprite(
     texture: handle_mod.Handle[resources_mod.Texture],
     x: float = 0.0,
@@ -470,6 +482,12 @@ public function load_clip(path: str) -> handle_mod.Handle[audio_mod.AudioClip]:
     let context = require_context()
     unsafe:
         return context.audio.load_clip(path)
+
+
+public function load_clip_async(path: str) -> handle_mod.Handle[audio_mod.AudioClip]:
+    let context = require_context()
+    unsafe:
+        return context.audio_load_async(path)
 
 
 public function load_stream(path: str) -> handle_mod.Handle[audio_mod.AudioStream]:

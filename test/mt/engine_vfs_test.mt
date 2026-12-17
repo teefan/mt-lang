@@ -294,3 +294,238 @@ function test_vfs_mtap_archive_mount() -> void:
     expect(vfs.unmount(handle))
     expect_eq(vfs.mount_count(), 0)
     expect_read_error(ref_of(vfs), "game://assets/hello.txt", vfs_mod.Error.not_found)
+
+
+function zip_push_u16(archive: ref[vec.Vec[ubyte]], value: uint) -> void:
+    archive.push(ubyte<-(value & 0xFFu))
+    archive.push(ubyte<-((value >> 8) & 0xFFu))
+
+
+function zip_push_u32(archive: ref[vec.Vec[ubyte]], value: uint) -> void:
+    archive.push(ubyte<-(value & 0xFFu))
+    archive.push(ubyte<-((value >> 8) & 0xFFu))
+    archive.push(ubyte<-((value >> 16) & 0xFFu))
+    archive.push(ubyte<-((value >> 24) & 0xFFu))
+
+
+function zip_push_str(archive: ref[vec.Vec[ubyte]], text: str) -> void:
+    var index: ptr_uint = 0
+    while index < text.len:
+        archive.push(text.byte_at(index))
+        index += 1
+
+
+function zip_append_entry(
+    archive: ref[vec.Vec[ubyte]],
+    name: str,
+    method: uint,
+    payload: const_span[ubyte],
+    uncompressed_size: uint,
+) -> uint:
+    let local_offset = uint<-archive.len()
+    zip_push_u32(archive, 0x04034b50u)
+    zip_push_u16(archive, 20u)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, method)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, 0u)
+    zip_push_u32(archive, 0u)
+    zip_push_u32(archive, uint<-payload.len)
+    zip_push_u32(archive, uncompressed_size)
+    zip_push_u16(archive, uint<-name.len)
+    zip_push_u16(archive, 0u)
+    zip_push_str(archive, name)
+    archive.append_span(payload)
+    return local_offset
+
+
+function zip_push_central(
+    archive: ref[vec.Vec[ubyte]],
+    name: str,
+    method: uint,
+    compressed_size: uint,
+    uncompressed_size: uint,
+    local_offset: uint,
+) -> void:
+    zip_push_u32(archive, 0x02014b50u)
+    zip_push_u16(archive, 20u)
+    zip_push_u16(archive, 20u)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, method)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, 0u)
+    zip_push_u32(archive, 0u)
+    zip_push_u32(archive, compressed_size)
+    zip_push_u32(archive, uncompressed_size)
+    zip_push_u16(archive, uint<-name.len)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, 0u)
+    zip_push_u16(archive, 0u)
+    zip_push_u32(archive, 0u)
+    zip_push_u32(archive, local_offset)
+    zip_push_str(archive, name)
+
+
+function write_zip_fixture(path: str) -> bool:
+    let stored_name = "zipdir/hello.txt"
+    let stored_text = "zip stored"
+    let deflated_name = "deflated.txt"
+    let deflated_payload = array[ubyte, 13](
+        171ub,
+        202ub,
+        44ub,
+        80ub,
+        72ub,
+        73ub,
+        77ub,
+        203ub,
+        73ub,
+        44ub,
+        73ub,
+        5ub,
+        0ub,
+    )
+    var archive = vec.Vec[ubyte].create()
+    defer: archive.release()
+    let stored_offset = zip_append_entry(
+        ref_of(archive),
+        stored_name,
+        0u,
+        text_ops.as_byte_span(stored_text),
+        uint<-stored_text.len,
+    )
+    let deflated_offset = zip_append_entry(
+        ref_of(archive),
+        deflated_name,
+        8u,
+        deflated_payload.as_span(),
+        11u,
+    )
+    let central_offset = uint<-archive.len()
+    zip_push_central(
+        ref_of(archive),
+        stored_name,
+        0u,
+        uint<-stored_text.len,
+        uint<-stored_text.len,
+        stored_offset,
+    )
+    zip_push_central(
+        ref_of(archive),
+        deflated_name,
+        8u,
+        13u,
+        11u,
+        deflated_offset,
+    )
+    let central_size = uint<-archive.len() - central_offset
+    zip_push_u32(ref_of(archive), 0x06054b50u)
+    zip_push_u16(ref_of(archive), 0u)
+    zip_push_u16(ref_of(archive), 0u)
+    zip_push_u16(ref_of(archive), 2u)
+    zip_push_u16(ref_of(archive), 2u)
+    zip_push_u32(ref_of(archive), central_size)
+    zip_push_u32(ref_of(archive), central_offset)
+    zip_push_u16(ref_of(archive), 0u)
+    match fs.write_bytes(path, archive.as_span()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return false
+        Result.success:
+            return true
+
+
+@[test]
+function test_vfs_zip_archive_mount() -> void:
+    var root = create_temp_dir("mtc_vfs_zip_")
+    defer: cleanup_dir(ref_of(root))
+    var zip_path = path_ops.join(root.as_str(), "archive.zip")
+    defer: zip_path.release()
+    expect(write_zip_fixture(zip_path.as_str()), "write zip fixture")
+
+    var vfs = vfs_mod.Vfs.create()
+    defer: vfs.release()
+    let handle = vfs.mount_zip("zip://", zip_path.as_str()).unwrap()
+    expect(handle.is_valid())
+    expect_text(ref_of(vfs), "zip://zipdir/hello.txt", "zip stored")
+    expect_text(ref_of(vfs), "zip://deflated.txt", "zip deflate")
+    expect(vfs.exists("zip://zipdir/hello.txt"))
+    expect(vfs.exists("zip://zipdir"))
+    expect(not vfs.exists("zip://missing.txt"))
+    match vfs.stat("zip://deflated.txt"):
+        Result.success as payload:
+            expect(payload.value.kind == vfs_mod.EntryKind.file)
+            expect_eq(payload.value.size, 11)
+        Result.failure:
+            expect(false, "zip file stat")
+    match vfs.stat("zip://zipdir"):
+        Result.success as payload:
+            expect(payload.value.kind == vfs_mod.EntryKind.directory)
+        Result.failure:
+            expect(false, "zip directory stat")
+    expect_read_error(ref_of(vfs), "zip://zipdir", vfs_mod.Error.is_directory)
+    expect_read_error(ref_of(vfs), "zip://missing.txt", vfs_mod.Error.not_found)
+
+    match vfs.mount_zip("zip://", zip_path.as_str()):
+        Result.failure as failure:
+            expect(failure.error == vfs_mod.Error.already_mounted)
+        Result.success:
+            expect(false, "duplicate zip mount")
+
+    var bad_path = path_ops.join(root.as_str(), "bad.zip")
+    defer: bad_path.release()
+    let garbage = array[ubyte, 8](1ub, 2ub, 3ub, 4ub, 5ub, 6ub, 7ub, 8ub)
+    match fs.write_bytes(bad_path.as_str(), garbage.as_span()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            expect(false, "write invalid zip")
+    match vfs.mount_zip("badzip://", bad_path.as_str()):
+        Result.failure as failure:
+            expect(failure.error == vfs_mod.Error.invalid_archive)
+        Result.success:
+            expect(false, "invalid zip should fail")
+
+    expect(vfs.unmount(handle))
+    expect_eq(vfs.mount_count(), 0)
+    expect_read_error(ref_of(vfs), "zip://deflated.txt", vfs_mod.Error.not_found)
+
+
+@[test]
+function test_vfs_resolve_os_path() -> void:
+    var root = create_temp_dir("mtc_vfs_resolve_")
+    defer: cleanup_dir(ref_of(root))
+    var hello = path_ops.join(root.as_str(), "hello.txt")
+    defer: hello.release()
+    expect(write_text_file(hello.as_str(), "resolve me"))
+    var vfs = vfs_mod.Vfs.create()
+    defer: vfs.release()
+    let handle = vfs.mount_directory("assets://", root.as_str()).unwrap()
+    match vfs.resolve_os_path("assets://hello.txt"):
+        Option.some as payload:
+            var resolved = payload.value
+            expect(resolved.as_str().equal(hello.as_str()))
+            resolved.release()
+        Option.none:
+            expect(false, "resolve directory path")
+    match vfs.resolve_os_path("assets://missing.txt"):
+        Option.some as payload:
+            var resolved = payload.value
+            resolved.release()
+        Option.none:
+            pass
+    let mem_handle = vfs.mount_memory("mem://blob.bin", text_ops.as_byte_span(hello.as_str())).unwrap()
+    expect(mem_handle.is_valid())
+    match vfs.resolve_os_path("mem://blob.bin"):
+        Option.some as payload:
+            var resolved = payload.value
+            resolved.release()
+            expect(false, "memory mount has no OS path")
+        Option.none:
+            pass
+    expect(vfs.unmount(mem_handle))
+    expect(vfs.unmount(handle))

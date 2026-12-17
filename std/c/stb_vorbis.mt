@@ -2,7 +2,7 @@
 external
 
 link "m"
-include "stb_vorbis.c"
+include "stb_vorbis_support.h"
 
 
 type stb_vorbis_uint64 = ptr_uint
