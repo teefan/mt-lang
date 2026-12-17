@@ -472,3 +472,8 @@ chained-hover audit added file-scoped module resolution
 (`resolve_module_source_path_for`), match-arm payload-field hover, the `str`
 type key/builtin fields, and the self-better imported-variant-arm hover (+160
 code lines, −12 duplicated lines, −6 windows).
+
+Session 327 refreshed the baseline for the compiler build-flag fix in
+`build.mt` (+6 code lines: `uses_stb_vorbis` and its root-unit
+`-DSTB_VORBIS_IMPLEMENTATION` flag) and the new engine test files
+(`test_mt` 232 → 235).  No layering, naming, marker, or dead-export changes.

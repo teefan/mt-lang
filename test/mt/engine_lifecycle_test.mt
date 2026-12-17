@@ -7,7 +7,6 @@ import std.engine.gfx.shaders as shaders_mod
 import std.engine.handle as handle_mod
 import std.string as string
 
-
 const PCM_FRAMES: array[float, 8] = array[float, 8](
     0.0, 0.0,
     0.5, 0.5,

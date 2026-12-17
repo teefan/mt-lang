@@ -21,9 +21,11 @@ const SPAWN_INTERVAL: double = 0.65
 const FIRE_INTERVAL: double = 0.16
 const START_HEALTH: int = 3
 
+
 struct Enemy:
     active: bool
     position: vec2
+
 
 struct Bullet:
     active: bool
