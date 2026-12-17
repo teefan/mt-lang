@@ -11633,4 +11633,8 @@ guard strict ratchet ok; release split build and release smoke green.
   sequential-id hot/active state, panels, aligned/wrapped labels, buttons, and
   draggable sliders using render-space mouse coordinates, plus headless widget
   interaction tests, catalog registration, and docs.
+- **VFS directory listing (session 329 continued):** added
+  `asset_pack.Reader.list_paths`, `Vfs.DirectoryListing`, and
+  `Vfs.list_directory` for OS directory, MTAP archive, and ZIP mounts (owned
+  names, immediate-child filtering), with VFS test coverage.
 

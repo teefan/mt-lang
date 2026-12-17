@@ -99,6 +99,33 @@ function expect_read_error(vfs: ref[vfs_mod.Vfs], path: str, expected: vfs_mod.E
             expect(failure.error == expected, path)
 
 
+function listing_has(listing: ref[vfs_mod.DirectoryListing], name: str) -> bool:
+    var index: ptr_uint = 0
+    while index < listing.len():
+        match listing.get(index):
+            Option.some as payload:
+                if payload.value.equal(name):
+                    return true
+            Option.none:
+                pass
+        index += 1
+    return false
+
+
+function expect_listing(vfs: ref[vfs_mod.Vfs], path: str, names: const_span[str]) -> void:
+    match vfs.list_directory(path):
+        Result.success as payload:
+            var listing = payload.value
+            defer: listing.release()
+            expect(listing.len() >= names.len, path)
+            var index: ptr_uint = 0
+            while index < names.len:
+                expect(listing_has(ref_of(listing), names[index]), names[index])
+                index += 1
+        Result.failure:
+            expect(false, path)
+
+
 @[test]
 function test_vfs_normalizes_virtual_paths() -> void:
     expect_normalized("assets://sprites//hero.png", "assets://sprites/hero.png")
@@ -158,6 +185,19 @@ function test_vfs_directory_mount_and_nested_mount() -> void:
             expect(payload.value.kind == vfs_mod.EntryKind.directory)
         Result.failure:
             expect(false, "stat directory")
+
+    expect_listing(ref_of(vfs), "assets://", ("hello.txt", "sub"))
+    expect_listing(ref_of(vfs), "assets://sub", ("hello.txt", "nested.txt"))
+    match vfs.list_directory("assets://hello.txt"):
+        Result.failure as failure:
+            expect(failure.error == vfs_mod.Error.not_directory)
+        Result.success:
+            expect(false, "file listing should fail")
+    match vfs.list_directory("assets://missing"):
+        Result.failure as failure:
+            expect(failure.error == vfs_mod.Error.not_found)
+        Result.success:
+            expect(false, "missing listing should fail")
 
     expect_read_error(ref_of(vfs), "assets://sub", vfs_mod.Error.is_directory)
     expect_read_error(ref_of(vfs), "assets://missing.txt", vfs_mod.Error.not_found)
@@ -284,6 +324,8 @@ function test_vfs_mtap_archive_mount() -> void:
             expect_eq(payload.value.size, 11)
         Result.failure:
             expect(false, "archive stat")
+    expect_listing(ref_of(vfs), "game://", ("assets",))
+    expect_listing(ref_of(vfs), "game://assets", ("hello.txt", "nested.txt"))
     expect_read_error(ref_of(vfs), "game://assets/missing.txt", vfs_mod.Error.not_found)
 
     match vfs.mount_archive("bad://", "/no/such/archive.mtpack"):
@@ -465,6 +507,8 @@ function test_vfs_zip_archive_mount() -> void:
             expect(payload.value.kind == vfs_mod.EntryKind.directory)
         Result.failure:
             expect(false, "zip directory stat")
+    expect_listing(ref_of(vfs), "zip://", ("deflated.txt", "zipdir"))
+    expect_listing(ref_of(vfs), "zip://zipdir", ("hello.txt",))
     expect_read_error(ref_of(vfs), "zip://zipdir", vfs_mod.Error.is_directory)
     expect_read_error(ref_of(vfs), "zip://missing.txt", vfs_mod.Error.not_found)
 

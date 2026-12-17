@@ -18,6 +18,11 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine VFS directory listing (session 329 continued)**: added
+  `DirectoryListing` + `Vfs.list_directory` for OS directory, MTAP archive,
+  and ZIP mounts (immediate-child names, not_directory/unreadable errors) and
+  `asset_pack.Reader.list_paths`; tests cover directory, archive, and ZIP
+  listings.
 - **std.engine immediate-mode UI (session 329 continued)**: added
   `std.engine.ui` (`Ui` hot/active sequential ids, `panel`, aligned `label`,
   `button`, and draggable `slider`) with screen-space mouse input, disabled

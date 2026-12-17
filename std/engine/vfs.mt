@@ -41,6 +41,28 @@ public struct EntryInfo:
     modified_seconds: ptr_int
     modified_nanoseconds: ptr_int
 
+public struct DirectoryListing:
+    names: vec.Vec[string.String]
+
+
+extending DirectoryListing:
+    public function len() -> ptr_uint:
+        return this.names.len()
+
+    public function get(index: ptr_uint) -> Option[str]:
+        let entry = this.names.get(index) else:
+            return Option[str].none
+        return Option[str].some(value = unsafe: read(entry).as_str())
+
+    public editable function release() -> void:
+        var index: ptr_uint = 0
+        while index < this.names.len():
+            let entry = this.names.get(index) else:
+                break
+            unsafe: read(entry).release()
+            index += 1
+        this.names.release()
+
 public struct ZipEntry:
     path: string.String
     method: uint
@@ -782,3 +804,160 @@ extending Vfs:
                 return true
             Result.failure:
                 return false
+
+    public function list_directory(path: str) -> Result[DirectoryListing, Error]:
+        match normalize_virtual_path(path):
+            Result.failure as failure:
+                return Result[DirectoryListing, Error].failure(error = failure.error)
+            Result.success as normalized_payload:
+                var normalized = normalized_payload.value
+                defer: normalized.release()
+                let path_text = normalized.as_str()
+                let slot_opt = this.find_mount_slot(path_text)
+                match slot_opt:
+                    Option.none:
+                        return Result[DirectoryListing, Error].failure(error = Error.not_found)
+                    Option.some as slot_payload:
+                        let mount_opt = this.mount_at(slot_payload.value)
+                        match mount_opt:
+                            Option.none:
+                                return Result[DirectoryListing, Error].failure(error = Error.not_found)
+                            Option.some as mount_payload:
+                                let mount = mount_payload.value
+                                let relative_path = relative_under_mount(
+                                    path_text,
+                                    mount.point.as_str(),
+                                )
+                                return this.list_mounted(mount, relative_path)
+
+    function list_mounted(
+        mount: Mount,
+        relative_path: str,
+    ) -> Result[DirectoryListing, Error]:
+        var listing = DirectoryListing(names = vec.Vec[string.String].create())
+        if mount.kind == MountKind.directory:
+            var actual = path_ops.join(mount.source.as_str(), relative_path)
+            defer: actual.release()
+            match fs.metadata(actual.as_str()):
+                Result.failure as metadata_failure:
+                    var fs_error = metadata_failure.error
+                    fs_error.release()
+                    listing.release()
+                    return Result[DirectoryListing, Error].failure(error = Error.not_found)
+                Result.success as metadata_payload:
+                    if not metadata_payload.value.is_directory():
+                        listing.release()
+                        return Result[DirectoryListing, Error].failure(error = Error.not_directory)
+            match fs.list_entries(actual.as_str()):
+                Result.failure as entry_failure:
+                    var fs_error = entry_failure.error
+                    fs_error.release()
+                    listing.release()
+                    return Result[DirectoryListing, Error].failure(error = Error.read_failed)
+                Result.success as entries_payload:
+                    var entries = entries_payload.value
+                    defer: entries.release()
+                    var index: ptr_uint = 0
+                    while index < entries.len():
+                        match entries.get(index):
+                            Option.some as name_payload:
+                                listing.names.push(string.String.from_str(name_payload.value))
+                            Option.none:
+                                pass
+                        index += 1
+                    return Result[DirectoryListing, Error].success(value = listing)
+
+        if mount.kind == MountKind.memory:
+            listing.release()
+            return Result[DirectoryListing, Error].failure(error = Error.not_directory)
+
+        if mount.kind == MountKind.archive:
+            var paths = mount.archive.list_paths()
+            add_listed_paths(ref_of(listing), relative_path, ref_of(paths))
+            return Result[DirectoryListing, Error].success(value = listing)
+
+        if mount.kind == MountKind.zip:
+            add_listed_zip_entries(ref_of(listing), relative_path, mount)
+            return Result[DirectoryListing, Error].success(value = listing)
+
+        listing.release()
+        return Result[DirectoryListing, Error].failure(error = Error.not_found)
+
+
+function add_unique_listing_name(listing: ref[DirectoryListing], name: str) -> void:
+    if name.len == 0:
+        return
+    var index: ptr_uint = 0
+    while index < listing.names.len():
+        let entry = listing.names.get(index) else:
+            break
+        if unsafe: read(entry).as_str().equal(name):
+            return
+        index += 1
+    listing.names.push(string.String.from_str(name))
+
+
+function child_name_under(entry_path: str, relative_path: str) -> Option[str]:
+    var start: ptr_uint = 0
+    if relative_path.len > 0:
+        if entry_path.len <= relative_path.len:
+            return Option[str].none
+        var index: ptr_uint = 0
+        while index < relative_path.len:
+            if entry_path.byte_at(index) != relative_path.byte_at(index):
+                return Option[str].none
+            index += 1
+        if entry_path.byte_at(relative_path.len) != 47ub:
+            return Option[str].none
+        start = relative_path.len + 1
+    if start >= entry_path.len:
+        return Option[str].none
+    var end = start
+    while end < entry_path.len and entry_path.byte_at(end) != 47ub:
+        end += 1
+    if end == start:
+        return Option[str].none
+    return Option[str].some(value = entry_path.slice(start, end - start))
+
+
+function add_listed_paths(
+    listing: ref[DirectoryListing],
+    relative_path: str,
+    paths: ref[vec.Vec[string.String]],
+) -> void:
+    var index: ptr_uint = 0
+    while index < paths.len():
+        let entry = paths.get(index) else:
+            break
+        let child_opt = child_name_under(unsafe: read(entry).as_str(), relative_path)
+        match child_opt:
+            Option.some as payload:
+                add_unique_listing_name(listing, payload.value)
+            Option.none:
+                pass
+        index += 1
+    var release_index: ptr_uint = 0
+    while release_index < paths.len():
+        let entry = paths.get(release_index) else:
+            break
+        unsafe: read(entry).release()
+        release_index += 1
+    paths.release()
+
+
+function add_listed_zip_entries(
+    listing: ref[DirectoryListing],
+    relative_path: str,
+    mount: Mount,
+) -> void:
+    var index: ptr_uint = 0
+    while index < mount.zip_entries.len():
+        let entry = mount.zip_entries.get(index) else:
+            break
+        let child_opt = child_name_under(unsafe: read(entry).path.as_str(), relative_path)
+        match child_opt:
+            Option.some as payload:
+                add_unique_listing_name(listing, payload.value)
+            Option.none:
+                pass
+        index += 1

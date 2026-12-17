@@ -212,10 +212,13 @@ and draw on `UI_LAYER`/`UI_TEXT_LAYER`; call `reset_camera()` before UI if a
   archives (stored and raw-deflate entries; no encryption or ZIP64), and
   `mount_memory` for owned byte blobs. ZIP entry metadata is parsed once at
   mount time and inflate uses the raw-deflate helper in `std.gzip`.
-  `read_bytes`, `read_text`, `stat`, `exists`, `unmount` (stale-safe handle),
+  `read_bytes`, `read_text`, `stat`, `exists`, `list_directory` (owned
+  `DirectoryListing` names for directory, MTAP, and ZIP mounts; memory mounts
+  report `not_directory`), `unmount` (stale-safe handle),
   `mount_count`, `resolve_os_path` (OS path for directory mounts, used by
   async loading and hot reload), and `release` cover access; headless coverage
-  lives in `test/mt/engine_vfs_test.mt`.
+  lives in `test/mt/engine_vfs_test.mt`. `std.asset_pack.Reader.list_paths`
+  exposes archive entry paths for cataloging.
 - ZIP mounts reject multi-disk/ZIP64/encrypted archives, validate entry bounds
   against the stored archive, and decompress deflate entries through zlib's
   raw inflate path.

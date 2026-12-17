@@ -203,6 +203,19 @@ extending Reader:
             entry_index += 1
         return Option[ptr_uint].none
 
+    public function list_paths() -> vec.Vec[string.String]:
+        var paths = vec.Vec[string.String].create()
+        if this.closed:
+            return paths
+        var entry_index: ptr_uint = 0
+        while entry_index < this.index.len():
+            let entry_ptr = this.index.get(entry_index) else:
+                break
+            let entry = unsafe: read(entry_ptr)
+            paths.push(string.String.from_str(entry.path.as_str()))
+            entry_index += 1
+        return paths
+
 
 function valid_magic(header: ptr[ubyte]) -> bool:
     unsafe:
