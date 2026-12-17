@@ -30,6 +30,23 @@ function test_string_equal_compares_contents() -> void:
 
 
 @[test]
+function test_string_insert_and_remove_range_edit_in_place() -> void:
+    var s = string.String.from_str("milk")
+    defer: s.release()
+    s.insert(4z, "tea")
+    expect_eq(s.as_str(), "milktea")
+    s.insert(0z, "[")
+    s.insert(1z, "!")
+    expect_eq(s.as_str(), "[!milktea")
+    s.remove_range(1z, 1z)
+    expect_eq(s.as_str(), "[milktea")
+    s.remove_range(5z, 3z)
+    expect_eq(s.as_str(), "[milk")
+    s.remove_range(5z, 0z)
+    expect_eq(s.as_str(), "[milk")
+
+
+@[test]
 function test_string_shrink_to_fit() -> void:
     var s = string.String.with_capacity(128)
     defer: s.release()

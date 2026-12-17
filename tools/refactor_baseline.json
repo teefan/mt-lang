@@ -1795,8 +1795,8 @@
     ]
   },
   "sizes": {
-    "total_code": 166916,
-    "functions_over_limit": 54,
+    "total_code": 166981,
+    "functions_over_limit": 55,
     "files_over_limit": 17,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -2358,8 +2358,8 @@
         "max_function": 275
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
-        "lines": 1050,
-        "code": 861,
+        "lines": 1125,
+        "code": 926,
         "max_line": 138,
         "max_function": 285
       },

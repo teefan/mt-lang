@@ -322,3 +322,47 @@ function test_named_input_constants_and_action_ids() -> void:
     input.begin_frame(0.016)
     expect(input.action_down(jump, ref_of(map)))
     expect(not input.action_pressed(jump, ref_of(map)))
+
+
+@[test]
+function test_special_keys_text_input_and_wheel_accumulate() -> void:
+    var input = frame_input.FrameInput.create()
+    defer: input.release()
+    input.begin_frame(0.016)
+    input.set_key(frame_input.KEY_RIGHT, true)
+    expect(input.key_down(frame_input.KEY_RIGHT))
+    expect(input.key_pressed(frame_input.KEY_RIGHT))
+    input.begin_frame(0.016)
+    expect(input.key_down(frame_input.KEY_RIGHT))
+    expect(not input.key_pressed(frame_input.KEY_RIGHT))
+    input.set_key(frame_input.KEY_RIGHT, false)
+    expect(input.key_released(frame_input.KEY_RIGHT))
+    input.set_key(frame_input.KEY_LCTRL, true)
+    expect(input.key_down(frame_input.KEY_LCTRL))
+    expect(input.key_pressed(frame_input.KEY_LCTRL))
+    input.push_text_input("héllo")
+    expect_eq(input.text_input.as_str(), "héllo")
+    input.apply_event(events_mod.Event.text_input(value = events_mod.TextInputEvent(
+        window_id = 1u,
+        text = "tea",
+    )))
+    expect_eq(input.text_input.as_str(), "héllotea")
+    input.apply_event(events_mod.Event.mouse_wheel(value = events_mod.MouseWheelEvent(
+        window_id = 1u,
+        dx = 0.0,
+        dy = -1.5,
+        mouse_x = 10.0,
+        mouse_y = 20.0,
+        direction = 0,
+    )))
+    expect(input.wheel_y_delta() == -1.5)
+    input.begin_frame(0.016)
+    expect_eq(input.text_input.as_str(), "")
+    expect(input.wheel_y_delta() == 0.0)
+    input.apply_event(events_mod.Event.window_focus(value = events_mod.WindowFocusEvent(
+        window_id = 1u,
+        gained = false,
+    )))
+    expect(not input.key_down(frame_input.KEY_LCTRL))
+    expect(input.key_released(frame_input.KEY_LCTRL))
+    expect(not input.key_down(frame_input.KEY_RIGHT))

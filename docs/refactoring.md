@@ -484,3 +484,9 @@ Session 329 refreshed the baseline for the `std.engine.scene` catalog entry in
 cases that include the new module. The same session refreshed it again for
 the `std.engine.ui` catalog entry (+4 code lines) and UI test file
 (`test_mt` 237 → 238), re-recording the same two `std list` oracle cases.
+The same session refreshed it for the cross-module default-enum lowering fix
+in `lowering/member_access.mt` (+65 code lines: `lower_expected_enum_member`
+and the expected-type fallback in `lower_identifier_member`, which crossed
+the 200-line function threshold; `functions_over_limit` 54 → 55). The CLI
+oracle was re-recorded again for the updated `engine.ui` catalog description
+in the same two `std list` cases.

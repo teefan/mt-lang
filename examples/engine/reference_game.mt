@@ -6,6 +6,7 @@ import std.engine.gfx.text as text_mod
 import std.engine.input as input_mod
 import std.engine.scene as scene_mod
 import std.engine.types as types_mod
+import std.engine.ui as ui_mod
 import std.engine.window as window_mod
 import std.entity as entity
 import std.env as env
@@ -33,24 +34,6 @@ function clamp_axis(value: float, low: float, high: float) -> float:
     return value
 
 
-function draw_label(
-    ctx: ref[context_mod.EngineContext],
-    font: text_mod.Font,
-    message: str,
-    x: float,
-    y: float,
-    size: float,
-    color: types_mod.Color,
-    layer: uint = 2u,
-) -> void:
-    var desc = batch2d_mod.TextDesc.create()
-    desc.position = vec2(x = x, y = y)
-    desc.size = size
-    desc.color = color
-    desc.layer = layer
-    ctx.draw_text_font(font, message, desc)
-
-
 function main() -> int:
     var config = context_mod.EngineConfig.create()
     config.title = "MilkTea Engine Reference Game"
@@ -70,6 +53,8 @@ function main() -> int:
     var font = ctx.font_load_ttf(font_data.as_span(), 24.0, ranges.as_span()) else:
         fatal(c"reference_game: could not build TTF font")
     defer: ctx.font_release(ref_of(font))
+    var ui = ui_mod.Ui.create()
+    ui.set_font(font)
 
     let enemy_texture = ctx.texture_load_async("assets://cat.png")
     let shot_clip = ctx.audio_load_async("assets://boom.wav")
@@ -305,16 +290,46 @@ function main() -> int:
         player_desc.layer = 1u
         ctx.draw_circle(player_desc)
 
-        draw_label(ref_of(ctx), font, f"Score: #{score}   Lives: #{health}", 20.0, 18.0, 24.0, types_mod.WHITE)
-        draw_label(
+        ui.begin(ref_of(ctx))
+        let hud = ui.card(
             ref_of(ctx),
-            font,
+            12.0,
+            12.0,
+            330.0,
+            96.0,
+            "REFERENCE GAME",
+            ui.theme.accent,
+        )
+        ui.label(
+            ref_of(ctx),
+            f"Score: #{score}   Lives: #{health}",
+            hud.x,
+            hud.y,
+            hud.width,
+            ui.theme.font_size,
+            ui.theme.text,
+        )
+        ui.progress_bar(
+            ref_of(ctx),
+            hud.x,
+            hud.y + 24.0,
+            hud.width,
+            12.0,
+            float<-health,
+            float<-START_HEALTH,
+            "",
+            ui.theme.good,
+        )
+        ui.label(
+            ref_of(ctx),
             "Arrows/WASD move, Space/click shoots, Esc quits",
             20.0,
-            50.0,
-            18.0,
-            types_mod.rgba(170ub, 200ub, 230ub, 255ub),
+            height_f - 30.0,
+            420.0,
+            ui.theme.small_size,
+            ui.theme.muted,
         )
+        ui.end(ref_of(ctx))
 
         ctx.end_frame()
         frames += 1ul

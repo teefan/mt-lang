@@ -556,3 +556,34 @@ function test_unit_source_cache_roundtrip_and_key_mismatch() -> void:
             expect(false, "unit source cache matched wrong key")
         Option.none:
             pass
+
+
+@[test]
+function test_cross_module_default_enum_argument_lowers_to_qualified_constant() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_iface_enum_default_") else:
+        expect(false, "temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    let lib_source = "public enum Choice: int\n    first = 1\n    second = 2\n\npublic function pick(value: Choice = Choice.second) -> int:\n    match value:\n        Choice.first:\n            return 1\n        Choice.second:\n            return 2\n        _:\n            return 0\n"
+    let main_source = "import ifacedefenumlib\n\nfunction main() -> int:\n    return ifacedefenumlib.pick() - 2\n"
+    expect(write_file(root.as_str(), "ifacedefenumlib.mt", lib_source), "write lib")
+    expect(write_file(root.as_str(), "ifacedefenummain.mt", main_source), "write main")
+    let roots = array[str, 1](root.as_str())
+    var main_path = path_ops.join(root.as_str(), "ifacedefenummain.mt")
+    defer: main_path.release()
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 0)
+    var whole = lowering_driver.lower_checked(program)
+    expect(not whole.failed, "enum default lowering failed")
+    var whole_c = c_backend.generate_c(whole.program, false, false, false)
+    defer: whole_c.release()
+    let generated = whole_c.as_str()
+    expect(
+        generated.contains_substring("ifacedefenumlib_Choice_second"),
+        "default enum argument uses the qualified C constant",
+    )
+    expect(
+        not generated.contains_substring("Choice.second"),
+        "default enum argument does not emit source-dotted syntax",
+    )

@@ -19,7 +19,7 @@ std/engine/window.mt              SDL3 window lifecycle, HiDPI/fullscreen/cursor
 std/engine/events.mt              Pull-based Event/EventQueue from sdl.Event
 std/engine/input.mt               Per-frame input state + action queries
 std/engine/scene.mt               Entity allocator, 2D transform/sprite components, interpolation, render
-std/engine/ui.mt                  Immediate-mode screen-space panels, labels, buttons, sliders
+std/engine/ui.mt                  Immediate-mode UI toolkit: themes, layout, widgets, text input, scrolling, modals
 std/engine/gfx/device.mt          SDL_GPU device, swapchain, command buffer, transfer ring
 std/engine/gfx/resources.mt       Texture/Buffer/Sampler/RenderTarget handles
 std/engine/gfx/shaders.mt         Shadercross compile/reflection + built-in shaders
@@ -90,14 +90,101 @@ convert between them. Closed/headless windows use an identity ratio.
 
 ## Immediate-mode UI
 
-`std.engine.ui.Ui` is a small sequential-id immediate-mode layer: call
-`ui.begin()` once per frame, then issue widgets in stable order. `panel` draws
-a rounded rect, `label` draws aligned/wrapped text, `button` tracks hover and
-active state across mouse press/release and returns `true` on click (disabled
-buttons ignore input), and `slider` returns the dragged value with the same
-active-state handling. Widgets read `EngineContext.mouse_position_render()`
-and draw on `UI_LAYER`/`UI_TEXT_LAYER`; call `reset_camera()` before UI if a
-`Camera2D` is active so widgets stay in screen space.
+`std.engine.ui` is a complete immediate-mode toolkit for screen-space app and
+game UI. It renders through `Batch2D` on dedicated UI layers above world
+rendering; call `reset_camera()` before using it if a `Camera2D` is active.
+
+### Frame protocol and state
+
+- Create one `Ui` with `Ui.create()` or `Ui.create_with_theme(UiTheme.dark())`;
+  `UiTheme.light()` and `UiTheme.with_font(font)` are also provided. Load a TTF
+  with `EngineContext.font_load_ttf` and attach it with `ui.set_font(font)`
+  (the default 8x8 batch font is used if no font is set). Theme metrics and
+  colors are public fields (`font_size`, `small_size`, `title_size`, `radius`,
+  `padding`, `spacing`, `control_height`, panel/border/text/accent/status
+  colors, input/track/selection/tooltip colors).
+- Call `ui.begin(ctx)` once per frame before widgets and `ui.end(ctx)` at the
+  end. Caller code owns application state (`String` text buffers, `ScrollState`,
+  selected indices, colors, booleans, open-modal flags); widgets return updated
+  values or events instead of retaining widget trees.
+- Widget ids hash explicit labels/paths with a 64-bit FNV-1a mix, so sibling
+  conditionals do not shift ids. Wrap logical groups in `ui.push_id("group")`
+  / `ui.pop_id()` when labels repeat, or pass an explicit `id` (sliders, text
+  inputs, combos, scroll views, modals). Labels are stable ids for buttons,
+  checkboxes, radios, toggles, tabs, list rows, and table headers.
+- Mouse input uses press-to-activate and release-over-widget to click. Tab and
+  Shift+Tab move keyboard focus through focusable widgets; Return/Space
+  activate buttons/checkboxes/radios/toggles/tabs/list rows; arrow keys,
+  Home/End drive sliders; Escape closes popups/modals or cancels text editing.
+  Keyboard focus draws an accent indicator.
+- `EngineContext.input` carries per-frame text and wheel input:
+  `FrameInput.text_input` (`push_text_input` for headless tests), and
+  `wheel_x`/`wheel_y` (`add_wheel`), both cleared at `begin_frame`. SDL
+  special keycodes (`KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, Home/End,
+  PageUp/PageDown, shift/control modifiers, function keys) are stored by
+  `InputSnapshot` alongside normal keys, so arrow/modifier input works in the
+  same snapshot as gameplay keys.
+
+### Widgets
+
+- **Surfaces and text:** `panel` (rounded fill/border), `card` (shadow, panel,
+  accent tick, title header, returns the padded content `Rect`), `separator`,
+  `section_header`, `label` (size/color/alignment/wrapping, returns height),
+  and `image` (texture handle with tint).
+- **Buttons and choices:** `button` with `ButtonKind.normal/primary/active/
+  danger/ghost`, disabled state, and keyboard activation; `checkbox` returns
+  the new bool; `radio` returns whether it was clicked so the caller owns the
+  selected index; `toggle` returns the new bool; `tab` returns whether it was
+  clicked.
+- **Values:** `slider(ctx, id, x, y, width, value, min, max, enabled)` supports
+  mouse drag, wheel adjustment and keyboard stepping (5% per arrow, Home/End);
+  `progress_bar` draws a rounded fill with optional centered label and color;
+  `color_picker(ctx, id, x, y, width, height, color, enabled)` edits RGBA
+  channels through four sliders and returns the updated color; `swatch` draws
+  a bordered color preview.
+- **Lists and tables:** `list_row(ctx, id, title, subtitle, x, y, width,
+  height, selected, enabled, accent)` supports selected/hover states, accent
+  bars, two-line rows, keyboard focus, and click reporting; `table_header`
+  draws sortable headers with `^`/`v` markers and returns click. Callers loop
+  their own data with `scroll_begin`/`scroll_end` for virtualized/clipped
+  views.
+- **Scrolling and clipping:** `UiLayout.column(...)`/`UiLayout.row(...)` provide
+  no-allocation `next`, `skip`, `remaining`, and `end_remaining` rect helpers.
+  `scroll_begin(ctx, id, x, y, width, height, ref[ScrollState], content_height)`
+  clips content, consumes wheel input once (nested scroll areas do not
+  double-scroll), draws a draggable scrollbar on a detail layer, and returns
+  the offset content rect; `scroll_end(ctx)` pops the clip. `push_clip`/
+  `pop_clip` expose nested rect scissor clipping directly.
+- **Text input:** `text_input(ctx, id, x, y, width, height, ref[String],
+  enabled, max_len, password, placeholder)` returns `TextInputResult`
+  (`changed`, `submitted`, `cancelled`, `focused`). It edits caller-owned
+  `std.string.String` in place with UTF-8 cursor movement (Left/Right/Home/
+  End), Shift-selection, Ctrl+A/C/X/V clipboard operations, Backspace/Delete,
+  password masking, horizontal scrolling, and single-line filtering. SDL text
+  input is started/stopped automatically on focus changes; Return submits,
+  Escape cancels editing, and focus loss/click-away blurs.
+- **Dropdowns and menus:** `combo(ctx, id, ..., selected, span[str], enabled,
+  placeholder)` returns the selected index and opens a popup option list on
+  the popup layers. It supports keyboard Up/Down/Return/Escape, mouse selection,
+  outside-click dismissal, and blocks clicks to base widgets while open.
+  `menu_button(...)` is a command-menu wrapper returning the chosen item index
+  (or `-1`).
+- **Overlays:** `tooltip` and `tooltip_over` draw clamped tooltips on tooltip
+  layers without disturbing clipping. `modal_begin(ctx, id, title, x, y, width,
+  height, close_on_backdrop)` draws a full-viewport scrim and popup card, adds
+  an Escape/backdrop/close-button request in `ModalFrame.close_requested`, and
+  returns the content rect; `modal_end(ctx)` restores layers. Skip drawing base
+  widgets while a modal is open so clicks do not fall through.
+
+`examples/engine/ui_showcase.mt` exercises the full widget set (cards, buttons,
+toggles, sliders, text input, dropdown, tabs, scrollable list, color picker,
+tooltips, and modal); `examples/engine/reference_game.mt` uses the UI card,
+label, and progress bar for its HUD. Headless coverage lives in
+`test/mt/engine_ui_test.mt` (stable ids, focus/activation, every widget,
+editing/UTF-8/selection/limits, popup blocking, clipping/scrolling, modals).
+Limits: text input is single-line, list contents are caller-looped rather than
+generic virtualized views, and rich text/icon fonts/IME composition UI are not
+part of this module.
 
 ## 3D, render targets, runtime shaders, and compute
 

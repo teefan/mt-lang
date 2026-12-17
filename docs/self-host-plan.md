@@ -11637,4 +11637,15 @@ guard strict ratchet ok; release split build and release smoke green.
   `asset_pack.Reader.list_paths`, `Vfs.DirectoryListing`, and
   `Vfs.list_directory` for OS directory, MTAP archive, and ZIP mounts (owned
   names, immediate-child filtering), with VFS test coverage.
+- **Complete immediate-mode UI toolkit (session 329 continued):** expanded
+  `std.engine.ui` with theme tokens, stable hashed ids, keyboard focus,
+  layout helpers, core widgets (cards/buttons/choices/sliders/tabs/progress/
+  lists/table headers/images/tooltips), popup combos and menus, clipped scroll
+  views, modals, color picker, and caller-owned single-line text editing with
+  UTF-8 selection/clipboard support. `FrameInput` now records text and wheel
+  input, `InputSnapshot` stores SDL special keycodes, and default arguments of
+  enum type resolve through the expected parameter type in lowering (fixing
+  cross-module defaults such as `ButtonKind.normal`). Added `String.insert`/
+  `remove_range`, a UI showcase example, reference-game HUD integration, and
+  expanded headless UI tests.
 

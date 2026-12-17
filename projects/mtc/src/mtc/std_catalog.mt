@@ -212,7 +212,7 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
     ))
     if name == "engine.ui": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
-        description = "Immediate-mode screen-space panels, labels, buttons, and sliders.",
+        description = "Immediate-mode UI toolkit: themes, layout, widgets, text input, scrolling, and modals.",
     ))
     if name == "engine.vfs": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",

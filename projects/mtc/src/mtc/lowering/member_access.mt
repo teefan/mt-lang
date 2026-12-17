@@ -72,6 +72,71 @@ function imported_callable_c_name(
     return Option[str].none
 
 
+## Resolve `Enum.member` when only the expected enum type identifies it: a
+## default argument expression authored in another module is lowered at the
+## call site with that parameter type, and the enum's own name is not in the
+## caller's static-member scope.
+function lower_expected_enum_member(
+    ctx: ref[lowering.LoweringContext],
+    receiver_name: str,
+    member: str,
+    ep: ptr[ast.Expr],
+) -> Option[ptr[ir.Expr]]:
+    let expected = ctx.expected_type
+    if types.is_error(expected):
+        return Option[ptr[ir.Expr]].none
+    var enum_module = ""
+    var enum_name = ""
+    match expected:
+        types.Type.ty_imported as imported:
+            let imported_bp = unsafe: read(imported.payload)
+            enum_module = imported_bp.module_name
+            enum_name = imported_bp.name
+        types.Type.ty_named as named:
+            let named_bp = unsafe: read(named.payload)
+            enum_module = if named_bp.module_name.len > 0: named_bp.module_name else: ctx.module_name
+            enum_name = named_bp.name
+        _:
+            return Option[ptr[ir.Expr]].none
+    if enum_name.len == 0 or receiver_name != enum_name:
+        return Option[ptr[ir.Expr]].none
+    var analysis: analyzer.Analysis
+    if enum_module == ctx.module_name:
+        analysis = ctx.analysis
+    else:
+        match lowering.find_imported_analysis(ctx, enum_module):
+            Option.some as imported_analysis:
+                analysis = imported_analysis.value
+            Option.none:
+                return Option[ptr[ir.Expr]].none
+    if not analysis.static_member_types.contains(enum_name):
+        return Option[ptr[ir.Expr]].none
+    let names_ptr = analysis.member_names.get(enum_name)
+    if names_ptr == null:
+        return Option[ptr[ir.Expr]].none
+    let names = unsafe: read(names_ptr)
+    var found = false
+    var index: ptr_uint = 0
+    while index < names.len:
+        if unsafe: read(names.data + index) == member:
+            found = true
+            break
+        index += 1
+    if not found:
+        return Option[ptr[ir.Expr]].none
+    var member_c_name = member
+    if not lowering.is_raw_module(analysis.module_kind):
+        member_c_name = naming.qualified_member_c_name(enum_module, enum_name, member)
+    var member_ty = type_helpers.expr_type(ctx, ep)
+    if types.is_error(member_ty):
+        member_ty = expected
+    return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
+        name = member_c_name,
+        ty = member_ty,
+        pointer = Option[bool].some(value = false),
+    )))
+
+
 public function lower_identifier_member(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
@@ -118,6 +183,16 @@ public function lower_identifier_member(
                         ty = member_ty,
                         pointer = Option[bool].some(value = false),
                     )))
+                # A default argument is authored in the callee's module and
+                # lowered at the call site, so a bare enum receiver such as
+                # `ButtonKind.normal` is not in the caller's static-member map.
+                # Resolve it against the parameter's expected enum type instead.
+                if type_helpers.find_local_binding(ctx, id.name).is_none():
+                    match lower_expected_enum_member(ctx, id.name, member, ep):
+                        Option.some as enum_member:
+                            return Option[ptr[ir.Expr]].some(value = enum_member.value)
+                        Option.none:
+                            pass
                 # Resolve `import_alias.member` through the imported module.
                 let mod_ptr = ctx.analysis.imports.get(id.name)
                 if mod_ptr != null:

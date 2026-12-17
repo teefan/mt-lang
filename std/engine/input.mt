@@ -9,6 +9,7 @@
 
 import std.engine.events as events_mod
 import std.input as input
+import std.str as str_ops
 
 public type ActionId = input.ActionId
 
@@ -22,9 +23,16 @@ public const KEY_LEFT: int = 0x40000050
 public const KEY_RIGHT: int = 0x4000004F
 public const KEY_DOWN: int = 0x40000051
 public const KEY_UP: int = 0x40000052
+public const KEY_PAGEUP: int = 0x4000004B
+public const KEY_PAGEDOWN: int = 0x4000004E
+public const KEY_HOME: int = 0x4000004A
+public const KEY_END: int = 0x4000004D
 public const KEY_LCTRL: int = 0x400000E0
 public const KEY_LSHIFT: int = 0x400000E1
 public const KEY_LALT: int = 0x400000E2
+public const KEY_RCTRL: int = 0x400000E4
+public const KEY_RSHIFT: int = 0x400000E5
+public const KEY_RALT: int = 0x400000E6
 public const KEY_A: int = 97
 public const KEY_B: int = 98
 public const KEY_C: int = 99
@@ -100,9 +108,14 @@ public const GAMEPAD_AXIS_RIGHTY: int = 3
 public const GAMEPAD_AXIS_LEFT_TRIGGER: int = 4
 public const GAMEPAD_AXIS_RIGHT_TRIGGER: int = 5
 
+public const TEXT_INPUT_CAPACITY: ptr_uint = 256
+
 public struct FrameInput:
     state: input.InputState
     buffer: input.ActionBuffer
+    wheel_x: float
+    wheel_y: float
+    text_input: str_buffer[256]
 
 
 extending FrameInput:
@@ -110,6 +123,9 @@ extending FrameInput:
         return FrameInput(
             state = input.InputState.create(),
             buffer = input.ActionBuffer.create(),
+            wheel_x = 0.0,
+            wheel_y = 0.0,
+            text_input = zero[str_buffer[256]],
         )
 
     public editable function release() -> void:
@@ -118,10 +134,41 @@ extending FrameInput:
     public editable function clear() -> void:
         this.state.clear()
         this.buffer.clear()
+        this.wheel_x = 0.0
+        this.wheel_y = 0.0
+        this.text_input.clear()
 
     public editable function begin_frame(dt_sec: float) -> void:
         this.state.begin_frame()
         this.buffer.update(dt_sec)
+        this.wheel_x = 0.0
+        this.wheel_y = 0.0
+        this.text_input.clear()
+
+    public editable function push_text_input(value: str) -> void:
+        if value.len == 0:
+            return
+        let remaining = TEXT_INPUT_CAPACITY - this.text_input.len()
+        if remaining == 0:
+            return
+        if value.len <= remaining:
+            this.text_input.append(value)
+            return
+        var cut = remaining
+        while cut > 0 and value.byte_at(cut) >= 0x80ub and value.byte_at(cut) < 0xC0ub:
+            cut -= 1
+        if cut > 0:
+            this.text_input.append(value.slice(0, cut))
+
+    public editable function add_wheel(dx: float, dy: float) -> void:
+        this.wheel_x += dx
+        this.wheel_y += dy
+
+    public function wheel_x_delta() -> float:
+        return this.wheel_x
+
+    public function wheel_y_delta() -> float:
+        return this.wheel_y
 
     public editable function set_key(code: int, down: bool) -> void:
         this.state.set_key(code, down)
@@ -160,6 +207,10 @@ extending FrameInput:
             events_mod.Event.mouse_button as payload:
                 this.set_mouse_button(int<-payload.value.button, payload.value.down)
                 this.set_mouse_position(payload.value.x, payload.value.y)
+            events_mod.Event.mouse_wheel as payload:
+                this.add_wheel(payload.value.dx, payload.value.dy)
+            events_mod.Event.text_input as payload:
+                this.push_text_input(payload.value.text)
             events_mod.Event.gamepad_button as payload:
                 if payload.value.slot >= 0:
                     this.set_gamepad_button(

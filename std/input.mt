@@ -31,6 +31,8 @@ public struct InputAction:
     bindings: vec.Vec[InputBinding]
 
 public const KEY_CAPACITY: ptr_uint = 512
+public const SPECIAL_KEY_BASE: int = 0x40000000
+public const SPECIAL_KEY_CAPACITY: ptr_uint = 512
 public const MOUSE_CAPACITY: ptr_uint = 8
 public const GAMEPAD_CAPACITY: ptr_uint = 4
 public const GAMEPAD_BUTTON_CAPACITY: ptr_uint = 32
@@ -43,6 +45,7 @@ public type ActionId = ptr_uint
 ## Backends fill this snapshot; gameplay code never needs platform callbacks.
 public struct InputSnapshot:
     keys: array[bool, 512]
+    special_keys: array[bool, 512]
     mouse_buttons: array[bool, 8]
     gamepads: array[array[bool, 32], 4]
     gamepad_axes: array[array[float, 8], 4]
@@ -62,14 +65,24 @@ extending InputSnapshot:
         return zero[InputSnapshot]
 
     public editable function set_key(code: int, down: bool) -> void:
-        if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
+        if code < 0:
             return
-        this.keys[code] = down
+        if ptr_uint<-code < KEY_CAPACITY:
+            this.keys[code] = down
+            return
+        let special = code - SPECIAL_KEY_BASE
+        if special >= 0 and ptr_uint<-special < SPECIAL_KEY_CAPACITY:
+            this.special_keys[special] = down
 
     public function key_down(code: int) -> bool:
-        if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
+        if code < 0:
             return false
-        return this.keys[code]
+        if ptr_uint<-code < KEY_CAPACITY:
+            return this.keys[code]
+        let special = code - SPECIAL_KEY_BASE
+        if special >= 0 and ptr_uint<-special < SPECIAL_KEY_CAPACITY:
+            return this.special_keys[special]
+        return false
 
     ## True when any code in `keys` is held.  The list is usually a
     ## parenthesized span literal: `snapshot.any_down((KEY_A, KEY_LEFT))`.
@@ -155,6 +168,10 @@ extending InputSnapshot:
         while key < KEY_CAPACITY:
             this.keys[key] = false
             key += 1
+        var special: ptr_uint = 0
+        while special < SPECIAL_KEY_CAPACITY:
+            this.special_keys[special] = false
+            special += 1
         var button: ptr_uint = 0
         while button < MOUSE_CAPACITY:
             this.mouse_buttons[button] = false

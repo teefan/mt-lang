@@ -18,6 +18,19 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine complete immediate-mode UI toolkit (session 329 continued)**:
+  expanded `std.engine.ui` into a themed immediate-mode GUI with stable hashed
+  ids, keyboard focus/Tab traversal, `UiLayout` row/column cursors, cards,
+  buttons (normal/primary/active/danger/ghost), checkboxes, radios, toggles,
+  sliders, tabs, progress bars, list rows, sortable table headers, images,
+  tooltips, combos/menu buttons with blocking popups, clipped/draggable scroll
+  views, modal dialogs, color picker/swatches, and caller-owned single-line
+  text input with UTF-8 cursor/selection/clipboard editing. `FrameInput` now
+  captures text input and mouse wheel; `InputSnapshot` stores SDL special
+  keycodes. Fixed compiler default-argument lowering for bare enum defaults
+  (e.g. `ButtonKind.normal`) and added `String.insert`/`remove_range`. Added a
+  full showcase example, UI HUD in the reference game, and expanded headless
+  UI/input tests; docs and catalog updated.
 - **std.engine VFS directory listing (session 329 continued)**: added
   `DirectoryListing` + `Vfs.list_directory` for OS directory, MTAP archive,
   and ZIP mounts (immediate-child names, not_directory/unreadable errors) and
