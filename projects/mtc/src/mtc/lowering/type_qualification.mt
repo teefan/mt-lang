@@ -61,34 +61,42 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
             # A bare type name may be a type imported from another module (e.g.
             # `Diag` used in `analyzer` but defined in `definite_assignment`).
             # Qualify it against its OWNER module, not the current one, so it does
-            # not become a mis-attributed `<current_module>_Diag`.
-            match lowering.imported_type_module(ctx, n_np.name):
-                Option.some as owner:
-                    return types.imported_type(module_name = owner.value, name = n_np.name, args = span[types.Type]())
-                Option.none:
-                    pass
-            # The name may be declared in a module the current one does not
-            # import (e.g. a reflected struct type from the caller's module,
-            # reached through `fields_of(T)`): find its defining module
-            # program-wide so it is not mis-attributed to the current module.
-            match lowering.find_declaring_module(ctx, n_np.name):
-                Option.some as owner:
-                    return types.imported_type(module_name = owner.value, name = n_np.name, args = span[types.Type]())
-                Option.none:
-                    pass
-            # Resolve type aliases to their target type so the C backend sees
-            # the concrete type (e.g. IntCallback → fn(...)) rather than an
-            # opaque ty_imported.  Aliases targeting std.c.* types are NOT
-            # resolved — the C typedef (e.g. `typedef struct sockaddr_storage
-            # std_net_NativeSocketStorage`) handles the mapping, and keeping
-            # the alias name avoids raw C type names (e.g. `sockaddr_storage`
-            # without `struct` prefix) in function signatures / struct fields.
-            if ctx.analysis.type_alias_types.contains(n_np.name):
-                let resolved_ptr = ctx.analysis.type_alias_types.get(n_np.name) else:
-                    fatal(c"lowering: type alias lookup inconsistency")
-                let resolved_val = unsafe: read(resolved_ptr)
-                if not lowering.type_is_from_raw_module(resolved_val):
-                    return qualify_type(ctx, resolved_val)
+            # not become a mis-attributed `<current_module>_Diag`.  A type that
+            # already carries its owning module must skip these bare-name
+            # lookups: resolving by name in the caller can pick a same-named type
+            # from a different import (`sqlite.Error` vs `std.json.Error`).
+            if n_np.module_name.len == 0:
+                match lowering.imported_type_module(ctx, n_np.name):
+                    Option.some as owner:
+                        return types.imported_type(
+                            module_name = owner.value, name = n_np.name, args = span[types.Type]()
+                        )
+                    Option.none:
+                        pass
+                # The name may be declared in a module the current one does not
+                # import (e.g. a reflected struct type from the caller's module,
+                # reached through `fields_of(T)`): find its defining module
+                # program-wide so it is not mis-attributed to the current module.
+                match lowering.find_declaring_module(ctx, n_np.name):
+                    Option.some as owner:
+                        return types.imported_type(
+                            module_name = owner.value, name = n_np.name, args = span[types.Type]()
+                        )
+                    Option.none:
+                        pass
+                # Resolve type aliases to their target type so the C backend sees
+                # the concrete type (e.g. IntCallback → fn(...)) rather than an
+                # opaque ty_imported.  Aliases targeting std.c.* types are NOT
+                # resolved — the C typedef (e.g. `typedef struct sockaddr_storage
+                # std_net_NativeSocketStorage`) handles the mapping, and keeping
+                # the alias name avoids raw C type names (e.g. `sockaddr_storage`
+                # without `struct` prefix) in function signatures / struct fields.
+                if ctx.analysis.type_alias_types.contains(n_np.name):
+                    let resolved_ptr = ctx.analysis.type_alias_types.get(n_np.name) else:
+                        fatal(c"lowering: type alias lookup inconsistency")
+                    let resolved_val = unsafe: read(resolved_ptr)
+                    if not lowering.type_is_from_raw_module(resolved_val):
+                        return qualify_type(ctx, resolved_val)
             # A named type that already carries its owning module is qualified
             # against it, not the current module: lowering std.result's
             # `map_error[F]` with `ty_named("Error", "map_err_probe")` must not

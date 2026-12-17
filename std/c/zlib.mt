@@ -19,6 +19,6 @@ const MT_ZLIB_BEST_SPEED: int = 1
 const MT_ZLIB_BEST_COMPRESSION: int = 9
 
 
-external function mt_gzip_compress(data: ptr[ubyte]?, len: ptr_uint, level: int, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int
-external function mt_gzip_decompress(data: ptr[ubyte]?, len: ptr_uint, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int
-external function mt_deflate_raw_decompress(data: ptr[ubyte]?, len: ptr_uint, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int
+external function mt_gzip_compress(data: const_ptr[ubyte]?, len: ptr_uint, level: int, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int
+external function mt_gzip_decompress(data: const_ptr[ubyte]?, len: ptr_uint, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int
+external function mt_deflate_raw_decompress(data: const_ptr[ubyte]?, len: ptr_uint, out out_bytes: mt_zlib_bytes, out out_error: mt_zlib_error) -> int

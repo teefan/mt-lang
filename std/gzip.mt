@@ -47,11 +47,11 @@ extending Error:
         this.message.release()
 
 
-public function compress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error]:
+public function compress_bytes(data: const_span[ubyte]) -> Result[bytes.Bytes, Error]:
     return compress_bytes_with_level(data, DEFAULT_COMPRESSION)
 
 
-public function compress_bytes_with_level(data: span[ubyte], level: int) -> Result[bytes.Bytes, Error]:
+public function compress_bytes_with_level(data: const_span[ubyte], level: int) -> Result[bytes.Bytes, Error]:
     if level < DEFAULT_COMPRESSION or level > BEST_COMPRESSION:
         return Result[
             bytes.Bytes,
@@ -67,7 +67,7 @@ public function compress_bytes_with_level(data: span[ubyte], level: int) -> Resu
     return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
 
 
-public function decompress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error]:
+public function decompress_bytes(data: const_span[ubyte]) -> Result[bytes.Bytes, Error]:
     var raw_bytes = zero[c.mt_zlib_bytes]
     var raw_error = zero[c.mt_zlib_error]
     let status_code = c.mt_gzip_decompress(data.data, data.len, raw_bytes, raw_error)
@@ -77,7 +77,7 @@ public function decompress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error
     return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
 
 
-public function decompress_raw_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error]:
+public function decompress_raw_bytes(data: const_span[ubyte]) -> Result[bytes.Bytes, Error]:
     var raw_bytes = zero[c.mt_zlib_bytes]
     var raw_error = zero[c.mt_zlib_error]
     let status_code = c.mt_deflate_raw_decompress(data.data, data.len, raw_bytes, raw_error)

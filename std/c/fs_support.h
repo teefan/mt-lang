@@ -517,20 +517,26 @@ static inline int mt_fs_read_range(
   return 0;
 }
 
-static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
+static inline int mt_fs_write_text_flags(
+    const char* path,
+    const char* data,
+    uintptr_t len,
+    int open_flags,
+    const char* prefix,
+    mt_fs_error* out_error) {
   mt_fs_reset_error(out_error);
 
   if (path == NULL || path[0] == '\0') {
-    return mt_fs_set_message(out_error, -1, "fs write failed", "path cannot be empty");
+    return mt_fs_set_message(out_error, -1, prefix, "path cannot be empty");
   }
   if (len != 0 && data == NULL) {
-    return mt_fs_set_message(out_error, -1, "fs write failed", "missing input data");
+    return mt_fs_set_message(out_error, -1, prefix, "missing input data");
   }
 
   uv_fs_t open_req;
-  int open_status = uv_fs_open(NULL, &open_req, path, O_WRONLY | O_CREAT | O_TRUNC, 0666, NULL);
+  int open_status = uv_fs_open(NULL, &open_req, path, open_flags, 0666, NULL);
   if (open_status < 0) {
-    int result = mt_fs_set_uv_error(out_error, &open_req, open_status, "fs write failed");
+    int result = mt_fs_set_uv_error(out_error, &open_req, open_status, prefix);
     uv_fs_req_cleanup(&open_req);
     return result;
   }
@@ -545,17 +551,18 @@ static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t
     unsigned int chunk = remaining > 65536 ? 65536U : (unsigned int) remaining;
     uv_buf_t buffer = uv_buf_init((char*) (data + written_total), chunk);
     uv_fs_t write_req;
-    int write_status = uv_fs_write(NULL, &write_req, descriptor, &buffer, 1, offset, NULL);
+    int64_t write_offset = (open_flags & O_APPEND) != 0 ? -1 : offset;
+    int write_status = uv_fs_write(NULL, &write_req, descriptor, &buffer, 1, write_offset, NULL);
     if (write_status < 0) {
-      int result = mt_fs_set_uv_error(out_error, &write_req, write_status, "fs write failed");
+      int result = mt_fs_set_uv_error(out_error, &write_req, write_status, prefix);
       uv_fs_req_cleanup(&write_req);
-      mt_fs_close_file(descriptor, out_error, "fs write failed");
+      mt_fs_close_file(descriptor, out_error, prefix);
       return result;
     }
     if (write_status == 0) {
       uv_fs_req_cleanup(&write_req);
-      mt_fs_close_file(descriptor, out_error, "fs write failed");
-      return mt_fs_set_message(out_error, EIO, "fs write failed", "short write");
+      mt_fs_close_file(descriptor, out_error, prefix);
+      return mt_fs_set_message(out_error, EIO, prefix, "short write");
     }
 
     uv_fs_req_cleanup(&write_req);
@@ -563,11 +570,35 @@ static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t
     offset += (intptr_t) write_status;
   }
 
-  return mt_fs_close_file(descriptor, out_error, "fs write failed");
+  return mt_fs_close_file(descriptor, out_error, prefix);
+}
+
+static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
+  return mt_fs_write_text_flags(
+    path,
+    data,
+    len,
+    O_WRONLY | O_CREAT | O_TRUNC,
+    "fs write failed",
+    out_error);
+}
+
+static inline int mt_fs_append_text(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
+  return mt_fs_write_text_flags(
+    path,
+    data,
+    len,
+    O_WRONLY | O_CREAT | O_APPEND,
+    "fs append failed",
+    out_error);
 }
 
 static inline int mt_fs_write_bytes(const char* path, const uint8_t* data, uintptr_t len, mt_fs_error* out_error) {
   return mt_fs_write_text(path, (const char*) data, len, out_error);
+}
+
+static inline int mt_fs_append_bytes(const char* path, const uint8_t* data, uintptr_t len, mt_fs_error* out_error) {
+  return mt_fs_append_text(path, (const char*) data, len, out_error);
 }
 
 static inline int mt_fs_remove(const char* path, mt_fs_error* out_error) {

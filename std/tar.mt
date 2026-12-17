@@ -17,10 +17,64 @@ const space_byte: ubyte = 32
 public struct Error:
     message: string.String
 
-
-enum EntryKind: int
+public enum EntryKind: int
     file = 0
     directory = 1
+    symlink = 2
+    hardlink = 3
+    other = 4
+
+public struct Entry:
+    name: string.String
+    normalized_path: string.String
+    kind: EntryKind
+    mode: int
+    size: ptr_uint
+    mtime: long
+    link_target: string.String
+    data_offset: ptr_uint
+    safety_reason: string.String
+    duplicate: bool
+
+public struct Listing:
+    entries: vec.Vec[Entry]
+    raw_size: ptr_uint
+    has_end_markers: bool
+    duplicate_count: ptr_uint
+
+public enum ExtractStatus: int
+    extracted = 0
+    planned = 1
+    skipped_unsafe = 2
+    skipped_collision = 3
+    skipped_unsupported = 4
+    failed = 5
+
+public struct ExtractEntryResult:
+    name: string.String
+    relative_path: string.String
+    kind: EntryKind
+    size: ptr_uint
+    mode: int
+    status: ExtractStatus
+    reason: string.String
+
+public struct ExtractReport:
+    destination: string.String
+    dry_run: bool
+    entries: vec.Vec[ExtractEntryResult]
+    extracted: ptr_uint
+    skipped: ptr_uint
+    unsafe_count: ptr_uint
+    collision_count: ptr_uint
+    failed: ptr_uint
+    ok: bool
+
+
+struct DirMode:
+    path: string.String
+    mode: int
+    result_index: ptr_uint
 
 
 struct UstarPath:
@@ -30,12 +84,16 @@ struct UstarPath:
     name_len: ptr_uint
 
 
-struct ParsedEntry:
-    path: string.String
+struct RawHeader:
+    name: string.String
     kind: EntryKind
     mode: int
     size: ptr_uint
+    mtime: long
+    link_target: string.String
     data_offset: ptr_uint
+    next_offset: ptr_uint
+    type_flag: ubyte
 
 
 function error_message(message: str) -> Error:
@@ -515,60 +573,279 @@ function read_text_field(input: span[ubyte], offset: ptr_uint, field_len: ptr_ui
             return Result[string.String, Error].failure(error = error_message("tar text field must be valid UTF-8"))
 
 
-function parse_entry(input: span[ubyte], offset: ptr_uint) -> Result[ParsedEntry, Error]:
+function kind_from_flag(flag: ubyte) -> EntryKind:
+    if flag == 0 or flag == 48:
+        return EntryKind.file
+    if flag == directory_type_flag:
+        return EntryKind.directory
+    if flag == 50:
+        return EntryKind.symlink
+    if flag == 49:
+        return EntryKind.hardlink
+    return EntryKind.other
+
+
+function normalize_relative_path(raw: str) -> Result[string.String, string.String]:
+    if raw.len == 0:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("empty path")
+        )
+    if raw.byte_at(0) == slash_byte:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("absolute path")
+        )
+    var result = string.String.with_capacity(raw.len)
+    var start: ptr_uint = 0
+    while start <= raw.len:
+        var end = raw.len
+        var index = start
+        while index < raw.len:
+            if raw.byte_at(index) == slash_byte:
+                end = index
+                break
+            index += 1
+        let segment = raw.slice(start, end - start)
+        if segment.len > 0:
+            if (
+                segment.len == 2
+                and segment.byte_at(0) == 46
+                and segment.byte_at(1) == 46
+            ):
+                result.release()
+                return Result[string.String, string.String].failure(
+                    error = string.String.from_str("path traversal (..)")
+                )
+            if not (segment.len == 1 and segment.byte_at(0) == 46):
+                if result.len() > 0:
+                    result.append("/")
+                result.append(segment)
+        if end >= raw.len:
+            break
+        start = end + 1
+    if result.len() == 0:
+        result.release()
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("empty path")
+        )
+    return Result[string.String, string.String].success(value = result)
+
+
+function computed_header_checksum(input: span[ubyte], offset: ptr_uint) -> ptr_uint:
+    var sum: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < block_size:
+        var value: ptr_uint = 0
+        if index >= 148 and index < 156:
+            value = ptr_uint<-space_byte
+        else:
+            unsafe:
+                value = ptr_uint<-read(input.data + offset + index)
+        sum += value
+        index += 1
+    return sum
+
+
+function read_prefix_name(input: span[ubyte], offset: ptr_uint) -> Result[string.String, Error]:
     var name = (try read_text_field(input, offset + 0, 100))
     defer: name.release()
 
     var prefix = (try read_text_field(input, offset + 345, 155))
     defer: prefix.release()
 
-    let name_text = name.as_str()
-    if name_text.len == 0:
-        return Result[ParsedEntry, Error].failure(error = error_message("tar entry missing name"))
+    if name.is_empty():
+        return Result[string.String, Error].failure(error = error_message("tar entry missing name"))
 
-    var full_path = string.String.create()
     if prefix.is_empty():
-        full_path = string.String.from_str(name_text)
-    else:
-        full_path = path_ops.join(prefix.as_str(), name_text)
+        return Result[string.String, Error].success(value = string.String.from_str(name.as_str()))
+    var combined = string.String.with_capacity(prefix.len() + 1 + name.len())
+    combined.append(prefix.as_str())
+    combined.append("/")
+    combined.append(name.as_str())
+    return Result[string.String, Error].success(value = combined)
 
+
+function parse_header(input: span[ubyte], offset: ptr_uint) -> Result[RawHeader, Error]:
+    if input.len - offset < block_size:
+        return Result[RawHeader, Error].failure(error = error_message("truncated tar header"))
+
+    var stored_checksum = (try parse_octal_field(input, offset + 148, 8))
+    let actual_checksum = computed_header_checksum(input, offset)
+    if stored_checksum != actual_checksum:
+        return Result[RawHeader, Error].failure(error = error_message("tar header checksum mismatch"))
+
+    var full_name = (try read_prefix_name(input, offset))
+
+    var mode_value: ptr_uint = 0
     match parse_octal_field(input, offset + 100, 8):
         Result.failure as payload:
-            full_path.release()
-            return Result[ParsedEntry, Error].failure(error = payload.error)
-        Result.success as mode_payload:
-            match parse_octal_field(input, offset + 124, 12):
-                Result.failure as payload:
-                    full_path.release()
-                    return Result[ParsedEntry, Error].failure(error = payload.error)
-                Result.success as size_payload:
-                    var kind = EntryKind.file
-                    unsafe:
-                        let type_flag = read(input.data + offset + 156)
-                        if type_flag == directory_type_flag:
-                            kind = EntryKind.directory
-                        else if type_flag != file_type_flag and type_flag != zero_byte:
-                            full_path.release()
-                            return Result[
-                                ParsedEntry,
-                                Error
-                            ].failure(error = error_message("tar entry type is not supported"))
+            full_name.release()
+            return Result[RawHeader, Error].failure(error = payload.error)
+        Result.success as payload:
+            mode_value = payload.value
 
-                    let data_offset = offset + block_size
-                    if size_payload.value > input.len - data_offset:
-                        full_path.release()
-                        return Result[
-                            ParsedEntry,
-                            Error
-                        ].failure(error = error_message("tar entry payload exceeds archive bounds"))
+    var entry_size: ptr_uint = 0
+    match parse_octal_field(input, offset + 124, 12):
+        Result.failure as payload:
+            full_name.release()
+            return Result[RawHeader, Error].failure(error = payload.error)
+        Result.success as payload:
+            entry_size = payload.value
 
-                    return Result[ParsedEntry, Error].success(value = ParsedEntry(
-                        path = full_path,
-                        kind = kind,
-                        mode = int<-mode_payload.value,
-                        size = size_payload.value,
-                        data_offset = data_offset,
-                    ))
+    var mtime_value: ptr_uint = 0
+    match parse_octal_field(input, offset + 136, 12):
+        Result.failure as payload:
+            full_name.release()
+            return Result[RawHeader, Error].failure(error = payload.error)
+        Result.success as payload:
+            mtime_value = payload.value
+
+    let data_offset = offset + block_size
+    if entry_size > heap.ptr_uint_max - (block_size - 1):
+        full_name.release()
+        return Result[RawHeader, Error].failure(error = error_message("tar entry size overflow"))
+    if entry_size > input.len - data_offset:
+        full_name.release()
+        return Result[RawHeader, Error].failure(error = error_message("tar entry payload exceeds archive bounds"))
+    let padded = padded_size(entry_size)
+    if padded > input.len - data_offset:
+        full_name.release()
+        return Result[RawHeader, Error].failure(error = error_message("tar entry padding exceeds archive bounds"))
+    if data_offset > heap.ptr_uint_max - padded:
+        full_name.release()
+        return Result[RawHeader, Error].failure(error = error_message("tar archive offset overflow"))
+
+    var type_flag: ubyte = 0
+    unsafe:
+        type_flag = read(input.data + offset + 156)
+    let kind = kind_from_flag(type_flag)
+    var link_target = string.String.create()
+    if kind == EntryKind.symlink or kind == EntryKind.hardlink:
+        match read_text_field(input, offset + 157, 100):
+            Result.failure as payload:
+                full_name.release()
+                link_target.release()
+                return Result[RawHeader, Error].failure(error = payload.error)
+            Result.success as payload:
+                link_target = payload.value
+
+    return Result[RawHeader, Error].success(value = RawHeader(
+        name = full_name,
+        kind = kind,
+        mode = int<-mode_value,
+        size = entry_size,
+        mtime = long<-mtime_value,
+        link_target = link_target,
+        data_offset = data_offset,
+        next_offset = data_offset + padded,
+        type_flag = type_flag,
+    ))
+
+
+function release_raw_header(header: ref[RawHeader]) -> void:
+    header.name.release()
+    header.link_target.release()
+
+
+function consume_archive_entry(
+    data: span[ubyte],
+    offset: ptr_uint,
+    listing: ref[Listing],
+    pending_long_name: ref[string.String],
+) -> Result[ptr_uint, Error]:
+    var header = (try parse_header(data, offset))
+    defer: release_raw_header(ref_of(header))
+
+    if header.type_flag == 76:
+        var decoded = (try read_text_field(data, header.data_offset, header.size))
+        defer: decoded.release()
+        pending_long_name.assign(decoded.as_str())
+        return Result[ptr_uint, Error].success(value = header.next_offset)
+    if header.type_flag == 120 or header.type_flag == 103 or header.type_flag == 75:
+        return Result[ptr_uint, Error].success(value = header.next_offset)
+
+    if pending_long_name.len() > 0:
+        header.name.release()
+        header.name = string.String.from_str(pending_long_name.as_str())
+        pending_long_name.clear()
+
+    var normalized_path = string.String.create()
+    var safety_reason = string.String.create()
+    match normalize_relative_path(header.name.as_str()):
+        Result.success as payload:
+            normalized_path = payload.value
+        Result.failure as payload:
+            safety_reason = payload.error
+
+    var duplicate = false
+    if normalized_path.len() > 0:
+        var scan: ptr_uint = 0
+        while scan < listing.entries.len():
+            let existing_ptr = listing.entries.get(scan) else:
+                break
+            let existing = unsafe: read(existing_ptr)
+            if (
+                existing.normalized_path.len() > 0
+                and existing.normalized_path.as_str().equal(normalized_path.as_str())
+            ):
+                duplicate = true
+                break
+            scan += 1
+        if duplicate:
+            listing.duplicate_count += 1
+
+    listing.entries.push(Entry(
+        name = header.name,
+        normalized_path = normalized_path,
+        kind = header.kind,
+        mode = header.mode,
+        size = header.size,
+        mtime = header.mtime,
+        link_target = header.link_target,
+        data_offset = header.data_offset,
+        safety_reason = safety_reason,
+        duplicate = duplicate,
+    ))
+    header.name = string.String.create()
+    header.link_target = string.String.create()
+    return Result[ptr_uint, Error].success(value = header.next_offset)
+
+
+## Parse a ustar archive into entries with checksum validation, GNU longname
+## support, path-safety classification, and duplicate detection.
+public function parse_archive(data: span[ubyte]) -> Result[Listing, Error]:
+    if data.len == 0:
+        return Result[Listing, Error].failure(error = error_message("tar archive is empty"))
+    if data.len % block_size != 0:
+        return Result[
+            Listing,
+            Error
+        ].failure(error = error_message("tar archive size must be a multiple of 512 bytes"))
+
+    var listing = Listing(
+        entries = vec.Vec[Entry].create(),
+        raw_size = data.len,
+        has_end_markers = false,
+        duplicate_count = 0,
+    )
+    defer: listing.release()
+    var pending_long_name = string.String.create()
+    defer: pending_long_name.release()
+
+    var offset: ptr_uint = 0
+    while offset < data.len:
+        if data.len - offset < block_size:
+            return Result[Listing, Error].failure(error = error_message("truncated tar header"))
+        if block_is_zero(data, offset):
+            listing.has_end_markers = true
+            break
+        offset = (try consume_archive_entry(
+            data,
+            offset,
+            ref_of(listing),
+            ref_of(pending_long_name),
+        ))
+
+    return Result[Listing, Error].success(value = listing.take())
 
 
 function checked_destination_path(destination_root: str, relative_path: str) -> Result[string.String, Error]:
@@ -607,9 +884,98 @@ extending Error:
         this.message.release()
 
 
-extending ParsedEntry:
+extending Entry:
     public editable function release() -> void:
-        this.path.release()
+        this.name.release()
+        this.normalized_path.release()
+        this.link_target.release()
+        this.safety_reason.release()
+
+
+extending Listing:
+    public editable function release() -> void:
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry_ptr = this.entries.get(index) else:
+                break
+            unsafe: read(entry_ptr).release()
+            index += 1
+        this.entries.release()
+
+    public editable function take() -> Listing:
+        let result = Listing(
+            entries = this.entries,
+            raw_size = this.raw_size,
+            has_end_markers = this.has_end_markers,
+            duplicate_count = this.duplicate_count,
+        )
+        this.entries = vec.Vec[Entry].create()
+        return result
+
+
+extending ExtractEntryResult:
+    public editable function release() -> void:
+        this.name.release()
+        this.relative_path.release()
+        this.reason.release()
+
+
+extending ExtractReport:
+    public editable function release() -> void:
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry_ptr = this.entries.get(index) else:
+                break
+            unsafe: read(entry_ptr).release()
+            index += 1
+        this.entries.release()
+        this.destination.release()
+
+    public editable function take() -> ExtractReport:
+        let result = ExtractReport(
+            destination = this.destination,
+            dry_run = this.dry_run,
+            entries = this.entries,
+            extracted = this.extracted,
+            skipped = this.skipped,
+            unsafe_count = this.unsafe_count,
+            collision_count = this.collision_count,
+            failed = this.failed,
+            ok = this.ok,
+        )
+        this.entries = vec.Vec[ExtractEntryResult].create()
+        this.destination = string.String.create()
+        return result
+
+
+public function kind_name(kind: EntryKind) -> str:
+    match kind:
+        EntryKind.file:
+            return "file"
+        EntryKind.directory:
+            return "directory"
+        EntryKind.symlink:
+            return "symlink"
+        EntryKind.hardlink:
+            return "hardlink"
+        EntryKind.other:
+            return "other"
+
+
+public function status_name(status: ExtractStatus) -> str:
+    match status:
+        ExtractStatus.extracted:
+            return "extracted"
+        ExtractStatus.planned:
+            return "planned"
+        ExtractStatus.skipped_unsafe:
+            return "skipped_unsafe"
+        ExtractStatus.skipped_collision:
+            return "skipped_collision"
+        ExtractStatus.skipped_unsupported:
+            return "skipped_unsupported"
+        ExtractStatus.failed:
+            return "failed"
 
 
 public function archive_directory(
@@ -657,44 +1023,239 @@ public function archive_directory_gzip(
                     return Result[bytes.Bytes, Error].success(value = gzip_payload.value)
 
 
-public function extract(archive: span[ubyte], destination_root: str) -> Result[bool, Error]:
-    if archive.len % block_size != 0:
-        return Result[bool, Error].failure(error = error_message("tar archive size must be a multiple of 512 bytes"))
-
-    (try fs.create_directories(destination_root).map_error(take_fs_error))
-
-    var offset: ptr_uint = 0
-    while offset < archive.len:
-        if block_is_zero(archive, offset):
-            return Result[bool, Error].success(value = true)
-
-        var entry = (try parse_entry(archive, offset))
-        defer: entry.release()
-
-        var destination_path = (try checked_destination_path(destination_root, entry.path.as_str()))
-        defer: destination_path.release()
-
-        if entry.kind == EntryKind.directory:
-            (try fs.create_directories(destination_path.as_str()).map_error(take_fs_error))
-
-            (try fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error))
+function extract_entry_to(
+    archive: span[ubyte],
+    entry: Entry,
+    destination_root: str,
+    dry_run: bool,
+    report: ref[ExtractReport],
+    dir_modes: ref[vec.Vec[DirMode]],
+) -> void:
+    var status = ExtractStatus.extracted
+    var reason = string.String.create()
+    var destination_path = string.String.create()
+    if entry.safety_reason.len() > 0:
+        status = ExtractStatus.skipped_unsafe
+        reason.assign(entry.safety_reason.as_str())
+        report.unsafe_count += 1
+        report.skipped += 1
+    else if entry.kind != EntryKind.file and entry.kind != EntryKind.directory:
+        status = ExtractStatus.skipped_unsupported
+        reason.assign_format(f"unsupported entry type #{kind_name(entry.kind)}")
+        report.skipped += 1
+    else if entry.duplicate:
+        status = ExtractStatus.skipped_collision
+        reason.assign("duplicate path in archive")
+        report.collision_count += 1
+        report.skipped += 1
+    else:
+        destination_path = path_ops.join(destination_root, entry.normalized_path.as_str())
+        if fs.exists(destination_path.as_str()):
+            status = ExtractStatus.skipped_collision
+            reason.assign("target already exists")
+            report.collision_count += 1
+            report.skipped += 1
+        else if dry_run:
+            status = ExtractStatus.planned
+            report.extracted += 1
+        else if entry.kind == EntryKind.directory:
+            match fs.create_directories(destination_path.as_str()):
+                Result.failure as failure:
+                    var error = take_fs_error(failure.error)
+                    reason.assign(error.message.as_str())
+                    error.release()
+                    status = ExtractStatus.failed
+                    report.failed += 1
+                Result.success:
+                    status = ExtractStatus.extracted
+                    report.extracted += 1
         else:
             let parent = path_ops.dirname(destination_path.as_str())
-            (try fs.create_directories(parent).map_error(take_fs_error))
+            var failed_here = false
+            match fs.create_directories(parent):
+                Result.failure as failure:
+                    var error = take_fs_error(failure.error)
+                    reason.assign(error.message.as_str())
+                    error.release()
+                    failed_here = true
+                Result.success:
+                    pass
+            if not failed_here:
+                let file_data = unsafe: const_span[ubyte](
+                    data = const_ptr[ubyte]<-archive.data + entry.data_offset,
+                    len = entry.size,
+                )
+                match fs.write_bytes(destination_path.as_str(), file_data):
+                    Result.failure as failure:
+                        var error = take_fs_error(failure.error)
+                        reason.assign(error.message.as_str())
+                        error.release()
+                        failed_here = true
+                    Result.success:
+                        pass
+            if not failed_here:
+                match fs.set_permissions(destination_path.as_str(), entry.mode):
+                    Result.failure as failure:
+                        var error = take_fs_error(failure.error)
+                        reason.assign(error.message.as_str())
+                        error.release()
+                        failed_here = true
+                    Result.success:
+                        pass
+            if failed_here:
+                status = ExtractStatus.failed
+                report.failed += 1
+            else:
+                status = ExtractStatus.extracted
+                report.extracted += 1
 
+    let result_index = report.entries.len()
+    let schedule_dir = status == ExtractStatus.extracted and entry.kind == EntryKind.directory
+    report.entries.push(ExtractEntryResult(
+        name = string.String.from_str(entry.name.as_str()),
+        relative_path = string.String.from_str(entry.normalized_path.as_str()),
+        kind = entry.kind,
+        size = entry.size,
+        mode = entry.mode,
+        status = status,
+        reason = move_value(reason),
+    ))
+    if schedule_dir:
+        dir_modes.push(DirMode(
+            path = string.String.from_str(destination_path.as_str()),
+            mode = entry.mode,
+            result_index = result_index,
+        ))
+    destination_path.release()
+
+
+function release_dir_modes(modes: ref[vec.Vec[DirMode]]) -> void:
+    var index: ptr_uint = 0
+    while index < modes.len():
+        let item = modes.get(index) else:
+            break
+        unsafe: read(item).path.release()
+        index += 1
+    modes.release()
+
+
+## Safety-first extraction with dry-run, path-traversal refusal, collision
+## reporting, duplicate detection, and deferred directory permissions.
+public function extract_report(
+    archive: span[ubyte],
+    destination_root: str,
+    dry_run: bool,
+) -> Result[ExtractReport, Error]:
+    if destination_root.len == 0:
+        return Result[ExtractReport, Error].failure(
+            error = error_message("destination directory cannot be empty")
+        )
+    var listing = (try parse_archive(archive))
+    defer: listing.release()
+    if not dry_run:
+        (try fs.create_directories(destination_root).map_error(take_fs_error))
+
+    var report = ExtractReport(
+        destination = string.String.from_str(destination_root),
+        dry_run = dry_run,
+        entries = vec.Vec[ExtractEntryResult].create(),
+        extracted = 0,
+        skipped = 0,
+        unsafe_count = 0,
+        collision_count = 0,
+        failed = 0,
+        ok = false,
+    )
+    defer: report.release()
+    var dir_modes = vec.Vec[DirMode].create()
+    defer: release_dir_modes(ref_of(dir_modes))
+
+    var index: ptr_uint = 0
+    while index < listing.entries.len():
+        let entry_ptr = listing.entries.get(index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        extract_entry_to(archive, entry, destination_root, dry_run, ref_of(report), ref_of(dir_modes))
+        index += 1
+
+    var dir_index = dir_modes.len()
+    while dir_index > 0:
+        dir_index -= 1
+        let mode_ptr = dir_modes.get(dir_index) else:
+            break
+        let item = unsafe: read(mode_ptr)
+        match fs.set_permissions(item.path.as_str(), item.mode):
+            Result.failure as failure:
+                var error = take_fs_error(failure.error)
+                let result_ptr = report.entries.get(item.result_index) else:
+                    error.release()
+                    continue
+                unsafe:
+                    read(result_ptr).status = ExtractStatus.failed
+                    read(result_ptr).reason.assign(error.message.as_str())
+                error.release()
+                if report.extracted > 0:
+                    report.extracted -= 1
+                report.failed += 1
+            Result.success:
+                pass
+
+    report.ok = report.skipped == 0 and report.failed == 0
+    return Result[ExtractReport, Error].success(value = report.take())
+
+
+public function extract(archive: span[ubyte], destination_root: str) -> Result[bool, Error]:
+    var listing = (try parse_archive(archive))
+    defer: listing.release()
+    (try fs.create_directories(destination_root).map_error(take_fs_error))
+
+    var index: ptr_uint = 0
+    while index < listing.entries.len():
+        let entry_ptr = listing.entries.get(index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        if entry.kind != EntryKind.file and entry.kind != EntryKind.directory:
+            return Result[bool, Error].failure(error = error_message("tar entry type is not supported"))
+        var destination_path = (try checked_destination_path(destination_root, entry.name.as_str()))
+        if entry.kind == EntryKind.directory:
+            match fs.create_directories(destination_path.as_str()):
+                Result.failure as failure:
+                    destination_path.release()
+                    return Result[bool, Error].failure(error = take_fs_error(failure.error))
+                Result.success:
+                    pass
+            match fs.set_permissions(destination_path.as_str(), entry.mode):
+                Result.failure as failure:
+                    destination_path.release()
+                    return Result[bool, Error].failure(error = take_fs_error(failure.error))
+                Result.success:
+                    pass
+        else:
+            let parent = path_ops.dirname(destination_path.as_str())
+            match fs.create_directories(parent):
+                Result.failure as failure:
+                    destination_path.release()
+                    return Result[bool, Error].failure(error = take_fs_error(failure.error))
+                Result.success:
+                    pass
             let file_data = unsafe: span[ubyte](
                 data = archive.data + entry.data_offset,
                 len = entry.size,
             )
-            (try fs.write_bytes(destination_path.as_str(), file_data).map_error(take_fs_error))
-
-            (try fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error))
-
-        let entry_payload_size = padded_size(entry.size)
-        if offset > heap.ptr_uint_max - block_size - entry_payload_size:
-            return Result[bool, Error].failure(error = error_message("tar archive offset overflow"))
-
-        offset += block_size + entry_payload_size
+            match fs.write_bytes(destination_path.as_str(), file_data):
+                Result.failure as failure:
+                    destination_path.release()
+                    return Result[bool, Error].failure(error = take_fs_error(failure.error))
+                Result.success:
+                    pass
+            match fs.set_permissions(destination_path.as_str(), entry.mode):
+                Result.failure as failure:
+                    destination_path.release()
+                    return Result[bool, Error].failure(error = take_fs_error(failure.error))
+                Result.success:
+                    pass
+        destination_path.release()
+        index += 1
 
     return Result[bool, Error].success(value = true)
 

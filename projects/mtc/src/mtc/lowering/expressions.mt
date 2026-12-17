@@ -278,6 +278,8 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
             ast.Expr.expr_binary_op as bin:
                 return lower_binary_expr(ctx, ep, bin.operator, bin.left, bin.right)
             ast.Expr.expr_unary_op as un:
+                if un.operator == "?":
+                    return lowering.lower_propagate_expr(ctx, un.operand)
                 let operand = lower_expr(ctx, un.operand)
                 let op_ty = lowering.ir_expr_type(operand)
                 if un.operator == "-":

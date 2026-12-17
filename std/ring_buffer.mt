@@ -60,20 +60,27 @@ extending RingBuffer[T]:
     public function peek() -> ptr[T]?:
         return this.get(0)
 
-    public editable function push(value: T) -> void:
+    ## Push `value` onto the buffer.  When the buffer is already at capacity the
+    ## oldest element is evicted and returned as `Option.some` so owners of
+    ## heap-bearing `T` can release it; otherwise returns `Option.none`.
+    public editable function push(value: T) -> Option[T]:
         let data = this.data else:
             fatal(c"ring_buffer.RingBuffer.push missing storage")
 
         let tail = RingBuffer[T].physical_index(this.head, this.capacity, this.len)
-
+        let full = this.len == this.capacity
+        var evicted: Option[T] = Option[T].none
         unsafe:
             let data_ptr = ptr[T]<-data
-            read(data_ptr + tail) = move_value(value)
-
-        if this.len == this.capacity:
-            this.head = RingBuffer[T].physical_index(this.head, this.capacity, 1)
-        else:
-            this.len += 1
+            if full:
+                let previous = read(data_ptr + tail)
+                read(data_ptr + tail) = move_value(value)
+                evicted = Option[T].some(value = previous)
+                this.head = RingBuffer[T].physical_index(this.head, this.capacity, 1)
+            else:
+                read(data_ptr + tail) = move_value(value)
+                this.len += 1
+        return evicted
 
     public editable function pop() -> Option[T]:
         if this.len == 0:

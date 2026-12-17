@@ -2100,6 +2100,41 @@ public function lower_propagate_storage(
     return PropagatedTemp(name = storage_c, storage_ty = storage_ty, kind = kind)
 
 
+## Lower a nested `try expr` / `expr?` in expression position.  The operand is
+## stored in a hidden propagation temp and a failure branch returns early from
+## the enclosing function; the expression itself is the unwrapped success
+## projection.  A statement-setup window can hoist the temp and guard ahead of
+## the statement; in a lazily-evaluated region (no open window) they stay in a
+## GNU statement expression so they only run when that region is evaluated.
+public function lower_propagate_expr(
+    ctx: ref[LoweringContext],
+    operand: ptr[ast.Expr],
+) -> ptr[ir.Expr]:
+    if ctx.hoist.mode != HoistMode.hm_off:
+        let temp = lower_propagate_storage(ctx, ref_of(ctx.hoist.stmts), operand)
+        let storage_ref = alloc_expr(ir.Expr.expr_name(
+            name = temp.name,
+            ty = temp.storage_ty,
+            pointer = Option[bool].some(value = false),
+        ))
+        let success_ty = guard_success_type(ctx, temp.kind, temp.storage_ty)
+        return guard_success_projection(ctx, temp.kind, temp.storage_ty, storage_ref, success_ty)
+    var setup = vec.Vec[ir.Stmt].create()
+    let temp = lower_propagate_storage(ctx, ref_of(setup), operand)
+    let storage_ref = alloc_expr(ir.Expr.expr_name(
+        name = temp.name,
+        ty = temp.storage_ty,
+        pointer = Option[bool].some(value = false),
+    ))
+    let success_ty = guard_success_type(ctx, temp.kind, temp.storage_ty)
+    let success_val = guard_success_projection(ctx, temp.kind, temp.storage_ty, storage_ref, success_ty)
+    return alloc_expr(ir.Expr.expr_stmt_expr(
+        setup = setup.as_span(),
+        result = success_val,
+        ty = success_ty,
+    ))
+
+
 public function lower_propagate_let(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],

@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.35.2, released** (`main`).  The newest tag is
-`v0.35.2`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.35.3, released** (`main`).  The newest tag is
+`v0.35.3`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,22 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.35.3 (session 328)**: patch release for the SqlTea/LogTea/ArchiveTea
+  and compiler-probes dogfooding findings.  Fixes `fn(...)` function returns
+  emitting invalid C declarators, nested `try` expressions in arbitrary
+  positions (hoisted guards, lazy statement expressions, C if/return/block
+  rendering), and `Result` error types captured by another import's same-named
+  `Error` during `qualify_type`.  `std.sqlite3` gains `sqlite3_destructor_type`,
+  `bind_zeroblob`/`bind_zeroblob64`, and nullable destructor/blob parameters;
+  `std.tar` gains validated `parse_archive`/`Entry`/`Listing` and
+  `extract_report` dry-run/collision/unsupported reporting; `std.zstd` becomes
+  a hand-written facade with `compress_bytes`/multi-frame `decompress_bytes`;
+  `std.gzip` accepts `const_span` inputs; `std.fs` adds `append_text`/
+  `append_bytes`; `RingBuffer.push` returns the evicted element.  Artifact
+  `dist/mtc-0.35.3-linux-x86_64.tar.gz` (13,584,107 bytes, sha256
+  `7ff9427879d632382fa379d7bbe56fd2f965850242099e284e95b3fec504fe87`) passed
+  release smoke and is tagged **v0.35.3**.  Version 0.35.3; docs, CLI oracle,
+  refactor baseline, and bootstrap seed updated.
 - **std.engine 2D sheet/animation helpers (session 327 continued)**:
   `Batch2D` adds `SpriteSheet` (frame count/size, normalized grid frame UVs
   with spacing/margin) and `SpriteAnimation` (looping/clamped frame selection

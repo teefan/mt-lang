@@ -10,9 +10,9 @@ public struct BindingEntry:
     raw_module_name: str
     policy_path: str
 
-public const ALL_COUNT: ptr_uint = 31
+public const ALL_COUNT: ptr_uint = 30
 
-public const ALL: array[BindingEntry, 31] = array[BindingEntry, 31](
+public const ALL: array[BindingEntry, 30] = array[BindingEntry, 30](
     BindingEntry(
         name = "raymath", module_name = "std.raymath",
         binding_path = "std/raymath.mt", raw_module_name = "std.c.raymath",
@@ -65,10 +65,6 @@ public const ALL: array[BindingEntry, 31] = array[BindingEntry, 31](
         name = "enet", module_name = "std.enet",
         binding_path = "std/enet.mt", raw_module_name = "std.c.enet",
         policy_path = "bindings/imported/enet.binding.json"),
-    BindingEntry(
-        name = "zstd", module_name = "std.zstd",
-        binding_path = "std/zstd.mt", raw_module_name = "std.c.zstd",
-        policy_path = "bindings/imported/zstd.binding.json"),
     BindingEntry(
         name = "sqlite3", module_name = "std.sqlite3",
         binding_path = "std/sqlite3.mt", raw_module_name = "std.c.sqlite3",

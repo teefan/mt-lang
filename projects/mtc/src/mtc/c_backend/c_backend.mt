@@ -3589,44 +3589,73 @@ public function function_signature_with_visibility(
     buf.append(prefix)
     if hidden:
         buf.append("__attribute__((visibility(\"hidden\"))) ")
+    let params = function_params(func)
     # A function returning `array[T, N]` cannot return it by value in C; it is
     # lowered to a `void` function with a leading `T (*__mt_out)[N]` out-param
     # (mirrors Ruby's c_function_declaration / array_out_param_decl).
     if is_array_type(func.return_type):
-        buf.append("void")
+        buf.append("void ")
+        buf.append(func.linkage_name)
+        buf.append("(")
+        buf.append(params)
+        buf.append(")")
     else:
-        buf.append(c_type(func.return_type))
+        let decl = function_declarator(func.return_type, func.linkage_name, params)
+        buf.append(decl)
+    return buf.as_str()
+
+
+## C declarator for a function with the given return type, name, and rendered
+## parameter list.  Function-pointer returns need the name inside the
+## parenthesized declarator (`void (*f(void))(int)`), while ordinary returns
+## keep the plain `TYPE name(params)` spelling.
+function function_declarator(return_type: types.Type, name: str, params: str) -> str:
+    match return_type:
+        types.Type.ty_function as fnt:
+            let fn_ft = unsafe: read(fnt.payload)
+            if not fn_ft.is_proc:
+                return c_fn_ptr_declarator(return_type, strings.join_four(name, "(", params, ")"))
+        types.Type.ty_nullable as nl:
+            let base = unsafe: read(nl.base)
+            match base:
+                types.Type.ty_function as fnt:
+                    let fn_ft = unsafe: read(fnt.payload)
+                    if not fn_ft.is_proc:
+                        return c_fn_ptr_declarator(base, strings.join_four(name, "(", params, ")"))
+                _:
+                    pass
+        _:
+            pass
+    var buf = string.String.create()
+    buf.append(c_type(return_type))
     buf.append(" ")
-    buf.append(func.linkage_name)
+    buf.append(name)
     buf.append("(")
-    buf.append(function_params(func))
+    buf.append(params)
     buf.append(")")
     return buf.as_str()
 
 
 ## Prototype for an ordinary-module `external function` declaration.
 public function external_function_signature(ext: ir.ExternalFunction) -> str:
-    var buf = string.String.create()
-    buf.append("extern ")
-    buf.append(c_type(ext.return_type))
-    buf.append(" ")
-    buf.append(ext.c_name)
-    buf.append("(")
+    var params = string.String.create()
     var i: ptr_uint = 0
     while i < ext.params.len:
         if i > 0:
-            buf.append(", ")
+            params.append(", ")
         unsafe:
             let p = read(ext.params.data + i)
-            buf.append(c_decl(p.ty, p.linkage_name))
+            params.append(c_decl(p.ty, p.linkage_name))
         i += 1
     if ext.variadic:
         if ext.params.len > 0:
-            buf.append(", ")
-        buf.append("...")
+            params.append(", ")
+        params.append("...")
     else if ext.params.len == 0:
-        buf.append("void")
-    buf.append(")")
+        params.append("void")
+    var buf = string.String.create()
+    buf.append("extern ")
+    buf.append(function_declarator(ext.return_type, ext.c_name, params.as_str()))
     return buf.as_str()
 
 
@@ -4172,6 +4201,16 @@ public function render_static_assert(e: ref[Emitter], condition: ptr[ir.Expr], m
     return strings.join_five("_Static_assert(", render_expr(e, condition), ", ", message_text.as_str(), ");")
 
 
+function render_stmt_expr_body(e: ref[Emitter], buf: ref[string.String], body: span[ir.Stmt]) -> void:
+    var i: ptr_uint = 0
+    while i < body.len:
+        unsafe:
+            let stmt = read(body.data + i)
+            buf.append(render_stmt_expr_stmt(e, ptr_of(stmt)))
+            buf.append(" ")
+        i += 1
+
+
 public function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
     unsafe:
         match read(sp):
@@ -4188,8 +4227,34 @@ public function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
                 )
             ir.Stmt.stmt_expression as ex:
                 return strings.join_two(render_expr(e, ex.expression), ";")
+            ir.Stmt.stmt_return as r:
+                let value = r.value else:
+                    return "return;"
+                return strings.join_four("return ", render_expr(e, value), ";", "")
+            ir.Stmt.stmt_if as iff:
+                var buf = string.String.create()
+                buf.append("if (")
+                buf.append(render_expr(e, iff.condition))
+                buf.append(") { ")
+                render_stmt_expr_body(e, ref_of(buf), iff.then_body)
+                buf.append("}")
+                match iff.else_body:
+                    Option.some as else_stmts:
+                        if else_stmts.value.len > 0:
+                            buf.append(" else { ")
+                            render_stmt_expr_body(e, ref_of(buf), else_stmts.value)
+                            buf.append("}")
+                    Option.none:
+                        pass
+                return buf.as_str()
+            ir.Stmt.stmt_block as blk:
+                var buf = string.String.create()
+                buf.append("{ ")
+                render_stmt_expr_body(e, ref_of(buf), blk.body)
+                buf.append("}")
+                return buf.as_str()
             _:
-                fatal(c"c_backend: statement-expression supports only local/assignment/expression statements")
+                fatal(c"c_backend: statement-expression supports only local/assignment/expression/return/if/block statements")
 
 
 public function render_address_of_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:

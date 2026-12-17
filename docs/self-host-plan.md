@@ -11537,3 +11537,57 @@ ratchet; release split build and release smoke.
   state transitions), clock cap tests, named input/action tests, and
   `test/mt/engine_text_test.mt` (TTF atlas build, glyph lookup, metrics);
   engine test files green.
+
+### Session 328 — mtc 0.35.3 release
+
+Patch release for the SqlTea/LogTea/ArchiveTea and compiler-probes dogfooding
+findings plus the exposed standard-library gaps:
+
+- **S1 — function returning a function pointer:** function and external
+  declarations now compose function-pointer return declarators correctly
+  (`void (*f(void))(void*)` instead of `void (*)(void*) f(void)`), while
+  ordinary return types keep the existing text. Added C-backend and runtime
+  regression tests.
+- **S2 — nested `try` expressions:** `try expr` / `expr?` in arbitrary
+  expression positions lowers to a hidden propagation temp plus early-return
+  guard. Statement windows hoist the guard; lazy regions keep a GNU statement
+  expression, and `render_stmt_expr_stmt` now renders nested `if`/`return`/
+  block statements. Covers nested conditions, lazy conditional branches, and
+  async `await` operands; runtime tests in `test/mt/dogfood_fixes_test.mt`.
+- **S3 — qualified named types at call sites:** `qualify_type` now skips the
+  program/import bare-name lookup for `ty_named` types that already carry an
+  owning module, so `Result[Db, sqlite.Error]` is not rewritten to
+  `Result[Db, std.json.Error]` when the caller also imports `std.json`.
+  Added a multi-module C-backend regression.
+- **std.sqlite3:** binding policy exports `sqlite3_destructor_type`, includes
+  `bind_zeroblob`/`bind_zeroblob64`, and uses nullable destructor/blob
+  parameters; regenerated the wrapper and verified with a SQLite probe.
+- **std.tar:** public `Entry`/`Listing`/`parse_archive` with header checksum
+  validation, GNU longname handling, symlink/hardlink/other classification,
+  normalized path safety and duplicate detection, plus `extract_report` with
+  dry-run, collision/unsupported reporting, and deferred directory modes.
+  Existing `extract` now uses the validated parser.
+- **std.zstd:** replaced the generated wrapper with a hand-written facade that
+  preserves its raw exports and adds `Error`, `CONTENTSIZE_UNKNOWN`/
+  `CONTENTSIZE_ERROR`, `compress_bytes`, and streaming multi-frame
+  `decompress_bytes`; zstd is no longer in the imported-bindings registry
+  (30 generated wrappers remain).
+- **std.gzip / std.zlib / std.fs / std.ring_buffer:** gzip compress/decompress
+  accept `const_span[ubyte]` over const raw zlib inputs; `fs.append_text` and
+  `fs.append_bytes` use an O_APPEND uv write path; `RingBuffer.push` returns
+  the evicted element as `Option[T]` so owners can release it. Added
+  `test/mt/std_fixes_test.mt`.
+- Version **0.35.3**; docs, plan status, CLI oracle (272 cases), refactor
+  guard baseline, and bootstrap seed refreshed. Artifact
+  `dist/mtc-0.35.3-linux-x86_64.tar.gz` (13,584,107 bytes, sha256
+  `7ff9427879d632382fa379d7bbe56fd2f965850242099e284e95b3fec504fe87`),
+  clean-path release smoke green; installed locally as `mtc 0.35.3` and tagged
+  **v0.35.3**.
+
+Verification on frozen sources: bootstrap fixed point holds; compiler suite
+27/0; `test/mt` 232/0; golden CLI 272/272; `golden_diag` files=503 changed=25
+unrecorded=39 differ=0; `golden_lint` files=650 changed=81 unrecorded=43
+differ=0; `golden_format` modes=3 files=867 changed=94 unrecorded=79 differ=0;
+`format_lint` clean; conformance 83/83; imported bindings 30/30; refactor
+guard strict ratchet ok; release split build and release smoke green.
+

@@ -159,6 +159,62 @@ function test_parenthesized_adjacent_string_literals() -> void:
     expect_eq(s, "hello world")
 
 
+function add_five(value: int) -> int:
+    return value + 5
+
+
+function pick_adder() -> fn(value: int) -> int:
+    return add_five
+
+
+function nested_try_value(flag: bool) -> Result[int, str]:
+    if flag:
+        return Result[int, str].success(value = 3)
+    return Result[int, str].failure(error = "no")
+
+
+function nested_try_condition(flag: bool) -> Result[bool, str]:
+    if (try nested_try_value(flag)) != 0:
+        return Result[bool, str].success(value = true)
+    return Result[bool, str].success(value = false)
+
+
+function nested_try_lazy(flag: bool) -> Result[int, str]:
+    let chosen = if flag: (try nested_try_value(false)) else: (try nested_try_value(true))
+    return Result[int, str].success(value = chosen)
+
+
+@[test]
+function test_function_returning_function_pointer() -> void:
+    let adder = pick_adder()
+    expect_eq(adder(37), 42)
+
+
+@[test]
+function test_nested_try_in_expression_and_lazy_branch() -> void:
+    match nested_try_condition(true):
+        Result.success as payload:
+            expect(payload.value)
+        Result.failure:
+            expect(false, "nested try condition failed on success")
+    match nested_try_condition(false):
+        Result.success:
+            expect(false, "nested try condition unexpectedly succeeded")
+        Result.failure as payload:
+            expect_eq(payload.error, "no")
+
+    match nested_try_lazy(false):
+        Result.success as payload:
+            expect_eq(payload.value, 3)
+        Result.failure:
+            expect(false, "nested try lazy branch failed on taken success")
+    match nested_try_lazy(true):
+        Result.success:
+            expect(false, "nested try lazy branch unexpectedly succeeded")
+        Result.failure as payload:
+            expect_eq(payload.error, "no")
+
+
 function reinterpret_dummy_cb(p: ptr[void]) -> void:
     let _ = p
 

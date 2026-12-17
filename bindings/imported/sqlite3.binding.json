@@ -5,6 +5,7 @@
   "types": {
     "include": [
       "sqlite3",
+      "sqlite3_destructor_type",
       "sqlite3_stmt",
       "sqlite3_value",
       "sqlite3_context",
@@ -125,6 +126,8 @@
       "sqlite3_bind_double",
       "sqlite3_bind_text",
       "sqlite3_bind_blob",
+      "sqlite3_bind_zeroblob64",
+      "sqlite3_bind_zeroblob",
       "sqlite3_column_count",
       "sqlite3_column_name",
       "sqlite3_column_type",
@@ -159,6 +162,88 @@
       "sqlite3_vtab_in_next",
       "sqlite3_vtab_rhs_value"
     ],
-    "strip_prefix": "sqlite3_"
+    "strip_prefix": "sqlite3_",
+    "overrides": [
+      {
+        "raw": "sqlite3_bind_text",
+        "params": [
+          {
+            "name": "arg0",
+            "type": "ptr[sqlite3_stmt]"
+          },
+          {
+            "name": "arg1",
+            "type": "int"
+          },
+          {
+            "name": "arg2",
+            "type": "str",
+            "boundary_type": "cstr"
+          },
+          {
+            "name": "arg3",
+            "type": "int"
+          },
+          {
+            "name": "arg4",
+            "type": "sqlite3_destructor_type?"
+          }
+        ],
+        "return_type": "int"
+      },
+      {
+        "raw": "sqlite3_bind_blob",
+        "params": [
+          {
+            "name": "arg0",
+            "type": "ptr[sqlite3_stmt]"
+          },
+          {
+            "name": "arg1",
+            "type": "int"
+          },
+          {
+            "name": "arg2",
+            "type": "const_ptr[void]?"
+          },
+          {
+            "name": "arg3",
+            "type": "int"
+          },
+          {
+            "name": "arg4",
+            "type": "sqlite3_destructor_type?"
+          }
+        ],
+        "return_type": "int"
+      },
+      {
+        "raw": "sqlite3_create_module_v2",
+        "params": [
+          {
+            "name": "db",
+            "type": "ptr[sqlite3]"
+          },
+          {
+            "name": "z_name",
+            "type": "str",
+            "boundary_type": "cstr"
+          },
+          {
+            "name": "p",
+            "type": "const_ptr[sqlite3_module]"
+          },
+          {
+            "name": "p_client_data",
+            "type": "ptr[void]"
+          },
+          {
+            "name": "x_destroy",
+            "type": "sqlite3_destructor_type?"
+          }
+        ],
+        "return_type": "int"
+      }
+    ]
   }
 }

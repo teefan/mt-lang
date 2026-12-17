@@ -365,6 +365,30 @@ public function write_bytes(path: str, content: const_span[ubyte]) -> Result[boo
     return Result[bool, Error].success(value = true)
 
 
+public function append_text(path: str, content: str) -> Result[bool, Error]:
+    var storage = arena.create(path.len + 1)
+    defer: storage.release()
+
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_append_text(storage.to_cstr(path), content.data, content.len, raw_error)
+    if status_code != 0:
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs append text failed"))
+
+    return Result[bool, Error].success(value = true)
+
+
+public function append_bytes(path: str, content: const_span[ubyte]) -> Result[bool, Error]:
+    var storage = arena.create(path.len + 1)
+    defer: storage.release()
+
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_append_bytes(storage.to_cstr(path), content.data, content.len, raw_error)
+    if status_code != 0:
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs append bytes failed"))
+
+    return Result[bool, Error].success(value = true)
+
+
 public function set_permissions(path: str, mode: int) -> Result[bool, Error]:
     var storage = arena.create(path.len + 1)
     defer: storage.release()

@@ -1795,7 +1795,7 @@
     ]
   },
   "sizes": {
-    "total_code": 166821,
+    "total_code": 166908,
     "functions_over_limit": 54,
     "files_over_limit": 17,
     "files": {
@@ -1854,8 +1854,8 @@
         "max_function": 111
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 6586,
-        "code": 5304,
+        "lines": 6651,
+        "code": 5361,
         "max_line": 215,
         "max_function": 132
       },
@@ -2070,8 +2070,8 @@
         "max_function": 174
       },
       "projects/mtc/src/mtc/imported_bindings/registry.mt": {
-        "lines": 140,
-        "code": 134,
+        "lines": 136,
+        "code": 130,
         "max_line": 95,
         "max_function": 0
       },
@@ -2304,8 +2304,8 @@
         "max_function": 329
       },
       "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "lines": 1131,
-        "code": 898,
+        "lines": 1133,
+        "code": 900,
         "max_line": 193,
         "max_function": 250
       },
@@ -2346,8 +2346,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12603,
-        "code": 9370,
+        "lines": 12638,
+        "code": 9397,
         "max_line": 121,
         "max_function": 179
       },
@@ -2406,10 +2406,10 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/lowering/type_qualification.mt": {
-        "lines": 253,
-        "code": 178,
-        "max_line": 118,
-        "max_function": 233
+        "lines": 261,
+        "code": 183,
+        "max_line": 116,
+        "max_function": 241
       },
       "projects/mtc/src/mtc/lowering/type_resolution.mt": {
         "lines": 579,
@@ -3046,6 +3046,6 @@
   "markers": [],
   "tests": {
     "projects": 27,
-    "test_mt": 235
+    "test_mt": 236
   }
 }

@@ -230,6 +230,60 @@ function test_emits_c_stdint_header() -> void:
     expect_contains(text, "#include <stdint.h>")
     expect_contains(text, "#include <stdbool.h>")
 
+
+@[test]
+function test_function_returning_function_pointer_uses_declarator() -> void:
+    let source = <<-SRC
+        function target(value: int) -> int:
+            return value + 1
+
+        function pick() -> fn(value: int) -> int:
+            return target
+
+        function main() -> int:
+            let chosen = pick()
+            return chosen(41)
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "int32_t (*main_pick(void))(int32_t value);")
+    expect_contains(text, "int32_t (*main_pick(void))(int32_t value) {")
+    expect_not_contains(text, "(*)(int32_t value) main_pick")
+
+
+@[test]
+function test_imported_result_error_resolves_to_declaring_module() -> void:
+    let main_source = <<-SRC
+        import sqlite
+        import std.json as json
+
+        function main() -> int:
+            match sqlite.Db.open(":memory:"):
+                Result.success as payload:
+                    let _ = payload.value
+                    return 0
+                Result.failure as failure:
+                    let _ = failure.error.message
+                    return 1
+    SRC
+    let sqlite_source = <<-SRC
+        public struct Error:
+            message: str
+
+        public struct Db:
+            handle: int
+
+        extending Db:
+            public static function open(path: str) -> Result[Db, Error]:
+                return Result[Db, Error].failure(error = Error(message = "no"))
+    SRC
+    var c = compile_imports_to_c(main_source, "sqlite", sqlite_source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "std_result_Result_sqlite_Db_sqlite_Error")
+    expect_not_contains(text, "std_result_Result_sqlite_Db_std_json_Error")
+
 # =============================================================================
 #  Structs
 # =============================================================================
