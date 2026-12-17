@@ -9,6 +9,7 @@ import std.engine.gfx.shaders as shaders_mod
 import std.engine.gfx.text as text_mod
 import std.engine.handle as handle_mod
 import std.engine.types as types_mod
+import std.encoding as encoding
 import std.math as math
 import std.mem.arena as arena_mod
 import std.sdl3 as sdl
@@ -910,50 +911,62 @@ extending Batch2D:
     public editable function draw_text(font: text_mod.Font, input_text: str, desc: TextDesc) -> void:
         if not this.ready or input_text.len == 0:
             return
-        let advance = font.advance(desc.size)
+        let scale = font.scale_for(desc.size)
         let line_height = font.line_height(desc.size)
         var cursor_x: float = 0.0
         var cursor_y: float = 0.0
         var index: ptr_uint = 0
         while index < input_text.len:
-            let value = input_text.byte_at(index)
-            index += 1
-            if value == 10ub:
-                cursor_x = 0.0
-                cursor_y += line_height
-                continue
-            if value == 13ub:
-                continue
-            if value < 32ub or value > 126ub:
-                continue
-            if value != 32ub:
-                let glyph = font.glyph_uv(int<-value)
-                let instance = SpriteInstance(
-                    position = vec2(
-                        x = desc.position.x + cursor_x,
-                        y = desc.position.y + cursor_y,
-                    ),
-                    size = vec2(x = advance, y = line_height),
-                    rotation = 0.0,
-                    uv_rect = vec4(
-                        x = glyph.x,
-                        y = glyph.y,
-                        z = glyph.x + glyph.width,
-                        w = glyph.y + glyph.height,
-                    ),
-                    color = pack_color(types_mod.resolve_tint(desc.color)),
-                    pivot = vec2(x = 0.0, y = 0.0),
-                )
-                this.append_instance(
-                    font.texture,
-                    instance,
-                    desc.layer,
-                    desc.order,
-                    desc.blend,
-                    desc.material,
-                    desc.pass_id,
-                )
-            cursor_x += advance
+            let decoded = encoding.decode_utf8_codepoint(input_text, index)
+            match decoded:
+                Option.some as payload:
+                    let codepoint = payload.value
+                    let length = encoding.utf8_codepoint_length(input_text.byte_at(index))
+                    if length == 0:
+                        index += 1
+                    else:
+                        index += length
+                    if codepoint == 10u:
+                        cursor_x = 0.0
+                        cursor_y += line_height
+                    else if codepoint != 13u:
+                        let glyph_opt = font.glyph(codepoint)
+                        match glyph_opt:
+                            Option.some as glyph_payload:
+                                let glyph = glyph_payload.value
+                                let width = glyph.width * scale
+                                let height = glyph.height * scale
+                                if codepoint != 32u and width > 0.0 and height > 0.0:
+                                    let instance = SpriteInstance(
+                                        position = vec2(
+                                            x = desc.position.x + cursor_x + glyph.offset_x * scale,
+                                            y = desc.position.y + cursor_y + glyph.offset_y * scale,
+                                        ),
+                                        size = vec2(x = width, y = height),
+                                        rotation = 0.0,
+                                        uv_rect = vec4(
+                                            x = glyph.uv.x,
+                                            y = glyph.uv.y,
+                                            z = glyph.uv.x + glyph.uv.width,
+                                            w = glyph.uv.y + glyph.uv.height,
+                                        ),
+                                        color = pack_color(types_mod.resolve_tint(desc.color)),
+                                        pivot = vec2(x = 0.0, y = 0.0),
+                                    )
+                                    this.append_instance(
+                                        font.texture,
+                                        instance,
+                                        desc.layer,
+                                        desc.order,
+                                        desc.blend,
+                                        desc.material,
+                                        desc.pass_id,
+                                    )
+                                cursor_x += glyph.advance * scale
+                            Option.none:
+                                pass
+                Option.none:
+                    index += 1
 
     public editable function has_pending_draws() -> bool:
         return this.ready and this.command_count > 0

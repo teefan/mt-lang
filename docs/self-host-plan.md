@@ -11518,7 +11518,14 @@ ratchet; release split build and release smoke.
   `engine.init_with_config(EngineConfig)`, Tier-A wrappers for render targets,
   meshes, shaders, async asset state, and release helpers; updated engine
   examples and added `examples/engine/template.mt`.
+- **TTF/UTF-8 text (session 327 continued):** extended `std.engine.gfx.text`
+  with pure `TtfAtlas.build` (stb_truetype packing into a 512x512 atlas,
+  default ASCII/Latin ranges plus caller-supplied ranges), glyph UV/offset/
+  advance records, binary-search glyph lookup, `Font.load_ttf` upload through
+  `Resources`, `Font.release`, UTF-8 codepoint `measure`/`Batch2D.draw_text`,
+  and `EngineContext`/Tier-A `font_load_ttf`/`font_release` wrappers.
 - **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
   audio/shader failures, unload invalidation, watch cleanup, headless asset
-  state transitions), clock cap tests, and named input/action tests; engine
-  test files green.
+  state transitions), clock cap tests, named input/action tests, and
+  `test/mt/engine_text_test.mt` (TTF atlas build, glyph lookup, metrics);
+  engine test files green.

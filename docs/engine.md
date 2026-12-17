@@ -115,9 +115,15 @@ MSL/HLSL/DXIL at runtime.
 - **Audio and text:** `std.engine.audio` provides semantic buses,
   clips/streams, voices, pitch/pan, and 2D/3D position panning with linear
   distance attenuation; `AudioStream` currently stores pre-decoded PCM (true
-  file streaming and MP3 remain future work). `std.engine.gfx.text` uses the
-  embedded ASCII 8x8 bitmap font; `measure` and `draw_text` both skip
-  non-printable/non-ASCII bytes, and TTF/MSDF fonts are not wired yet.
+  file streaming and MP3 remain future work). `std.engine.gfx.text` provides
+  the embedded ASCII 8x8 bitmap font and runtime TTF atlases:
+  `TtfAtlas.build` rasterizes `stb_truetype` ranges (default ranges cover
+  ASCII, Latin-1, and Latin Extended-A; callers can pass custom `FontRange`
+  spans), `Font.load_ttf` uploads the RGBA atlas through `Resources`, and
+  `Font.glyph`/`measure`/`Batch2D.draw_text` operate on UTF-8 codepoints with
+  atlas UVs and per-glyph advance/offset metrics. `Font.release` frees the
+  glyph table and atlas texture; kerning, line wrapping, and MSDF fonts remain
+  future work.
 - **Example:** `examples/engine/template.mt` is the minimal configured
   template (`EngineConfig`, `init_with_config`, hot reload, named constants);
   `examples/engine/render_target.mt` renders a rotating lit cube

@@ -683,6 +683,22 @@ extending EngineContext:
         if this.batch2d.is_ready():
             this.batch2d.draw_text(font, input_text, desc)
 
+    public editable function font_load_ttf(
+        data: const_span[ubyte],
+        pixel_size: float,
+        ranges: const_span[text_mod.FontRange],
+    ) -> Option[text_mod.Font]:
+        return text_mod.Font.load_ttf(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            data,
+            pixel_size,
+            ranges,
+        )
+
+    public editable function font_release(font: ref[text_mod.Font]) -> void:
+        font.release(ref_of(this.gpu), ref_of(this.resources))
+
     public editable function poll_event() -> Option[events_mod.Event]:
         return this.events.poll_event()
 

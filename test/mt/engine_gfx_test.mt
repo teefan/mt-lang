@@ -294,6 +294,14 @@ function test_font_atlas_and_text_metrics() -> void:
         cell_height = 8u,
         atlas_width = 128u,
         atlas_height = 48u,
+        kind = text_mod.FontKind.bitmap8x8,
+        base_size = 8.0,
+        ascent = 8.0,
+        descent = 0.0,
+        line_gap = 0.0,
+        line_height_px = 8.0,
+        glyphs = null,
+        glyph_count = 0u,
     )
     let single = font.measure("Hi", 8.0)
     expect(near(single.width, 16.0))

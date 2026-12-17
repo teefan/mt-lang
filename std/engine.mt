@@ -17,6 +17,7 @@ import std.engine.gfx.batch2d as batch2d_mod
 import std.engine.gfx.camera as camera_mod
 import std.engine.gfx.renderer3d as renderer3d_mod
 import std.engine.gfx.resources as resources_mod
+import std.engine.gfx.text as text_mod
 import std.engine.handle as handle_mod
 import std.engine.input as engine_input
 import std.engine.types as types_mod
@@ -828,3 +829,19 @@ public function audio_stream_release(stream: handle_mod.Handle[audio_mod.AudioSt
     let context = require_context()
     unsafe:
         return context.audio_stream_release(stream)
+
+
+public function font_load_ttf(
+    data: const_span[ubyte],
+    pixel_size: float,
+    ranges: const_span[text_mod.FontRange],
+) -> Option[text_mod.Font]:
+    let context = require_context()
+    unsafe:
+        return context.font_load_ttf(data, pixel_size, ranges)
+
+
+public function font_release(font: ref[text_mod.Font]) -> void:
+    let context = require_context()
+    unsafe:
+        context.font_release(font)

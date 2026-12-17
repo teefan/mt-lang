@@ -18,6 +18,13 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine TTF/UTF-8 text (session 327 continued)**: `std.engine.gfx.text`
+  gains `TtfAtlas.build` (stb_truetype packed ranges, default ASCII/Latin),
+  `Font.load_ttf` GPU atlas upload, per-glyph UV/offset/advance metrics,
+  UTF-8 codepoint layout and measurement in `Batch2D.draw_text`/`Font.measure`,
+  and `Font.release`; `EngineContext.font_load_ttf`/`font_release` and Tier-A
+  wrappers expose it. Added `test/mt/engine_text_test.mt` building an atlas
+  from the bundled font and checking glyph lookup/metrics.
 - **std.engine onboarding surface (session 327 continued)**: named input
   constants (`KEY_*`, `MOUSE_BUTTON_*`, `GAMEPAD_BUTTON_*`, `GAMEPAD_AXIS_*`)
   live in `std.engine.input` and are re-exported from `std.engine`;
