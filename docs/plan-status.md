@@ -18,6 +18,11 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine text wrapping/alignment (session 329 continued)**: added
+  `Font.next_line`/`measure_wrapped` for UTF-8 word wrapping and newline
+  iteration, `TextAlign` + `TextDesc.align`/`wrap_width` alignment within a
+  wrap box, and line-based `Batch2D.draw_text`; tests cover wrap breaking,
+  forced newlines, and default descriptor fields.
 - **std.engine audio low-pass effects (session 329 continued)**: added
   per-voice and per-bus one-pole low-pass filters in the software mix path
   (`set_voice_low_pass`, `set_bus_low_pass`, `low_pass_coefficient`) with

@@ -40,6 +40,18 @@ public enum FontKind: ubyte
     bitmap8x8 = 0
     ttf = 1
 
+public enum TextAlign: ubyte
+    left = 0
+    center = 1
+    right = 2
+
+public struct TextLine:
+    start: ptr_uint
+    end: ptr_uint
+    next_start: ptr_uint
+    width: float
+    had_newline: bool
+
 public struct Font:
     texture: handle_mod.Handle[resources_mod.Texture]
     cell_width: uint
@@ -382,45 +394,112 @@ extending Font:
         ))
 
     public function measure(input_text: str, size: float) -> TextMetrics:
+        return this.measure_wrapped(input_text, size, 0.0)
+
+    public function measure_wrapped(input_text: str, size: float, wrap_width: float) -> TextMetrics:
         if input_text.len == 0:
             return TextMetrics(width = 0.0, height = 0.0, line_count = 0u)
+        var maximum = wrap_width
+        if maximum < 0.0:
+            maximum = 0.0
+        var cursor: ptr_uint = 0
+        var lines: uint = 0u
+        var widest: float = 0.0
+        while cursor < input_text.len:
+            let line_opt = this.next_line(input_text, cursor, size, maximum)
+            let line = line_opt else:
+                break
+            lines += 1u
+            if line.width > widest:
+                widest = line.width
+            cursor = line.next_start
+            if line.had_newline and cursor >= input_text.len:
+                lines += 1u
+                break
+        return TextMetrics(
+            width = widest,
+            height = float<-lines * this.line_height(size),
+            line_count = lines,
+        )
+
+    public function next_line(
+        input_text: str,
+        line_start: ptr_uint,
+        size: float,
+        wrap_width: float,
+    ) -> Option[TextLine]:
+        if input_text.len == 0 or line_start >= input_text.len:
+            return Option[TextLine].none
         let scale = this.scale_for(size)
-        let line_height = this.line_height(size)
-        var line_width: float = 0.0
-        var max_width: float = 0.0
-        var lines: uint = 1u
-        var index: ptr_uint = 0
-        while index < input_text.len:
-            let decoded = encoding.decode_utf8_codepoint(input_text, index)
+        var maximum = wrap_width
+        if maximum < 0.0:
+            maximum = 0.0
+        var cursor = line_start
+        var width: float = 0.0
+        var has_break = false
+        var break_end: ptr_uint = line_start
+        var break_next: ptr_uint = line_start
+        var break_width: float = 0.0
+        while cursor < input_text.len:
+            let decoded = encoding.decode_utf8_codepoint(input_text, cursor)
             match decoded:
                 Option.some as payload:
                     let codepoint = payload.value
-                    let length = encoding.utf8_codepoint_length(input_text.byte_at(index))
-                    if length == 0:
-                        index += 1
-                    else:
-                        index += length
+                    let length = encoding.utf8_codepoint_length(input_text.byte_at(cursor))
+                    let step = if length == 0: 1 else: length
                     if codepoint == 10u:
-                        if line_width > max_width:
-                            max_width = line_width
-                        lines += 1u
-                        line_width = 0.0
-                    else if codepoint != 13u:
+                        return Option[TextLine].some(value = TextLine(
+                            start = line_start,
+                            end = cursor,
+                            next_start = cursor + 1,
+                            width = width,
+                            had_newline = true,
+                        ))
+                    if codepoint != 13u:
                         let glyph_opt = this.glyph(codepoint)
                         match glyph_opt:
                             Option.some as glyph_payload:
-                                line_width += glyph_payload.value.advance * scale
+                                let advance = glyph_payload.value.advance * scale
+                                if (
+                                    maximum > 0.0
+                                    and cursor > line_start
+                                    and width + advance > maximum
+                                ):
+                                    if has_break and break_end > line_start:
+                                        return Option[TextLine].some(value = TextLine(
+                                            start = line_start,
+                                            end = break_end,
+                                            next_start = break_next,
+                                            width = break_width,
+                                            had_newline = false,
+                                        ))
+                                    return Option[TextLine].some(value = TextLine(
+                                        start = line_start,
+                                        end = cursor,
+                                        next_start = cursor,
+                                        width = width,
+                                        had_newline = false,
+                                    ))
+                                width += advance
+                                if codepoint == 32u:
+                                    has_break = true
+                                    break_end = cursor
+                                    break_next = cursor + step
+                                    break_width = width - advance
                             Option.none:
                                 pass
+                        cursor += step
+                    else:
+                        cursor += step
                 Option.none:
-                    index += 1
-        if line_width > max_width:
-            max_width = line_width
-        return TextMetrics(
-            width = max_width,
-            height = float<-lines * line_height,
-            line_count = lines,
-        )
+                    cursor += 1
+        return Option[TextLine].some(value = TextLine(
+            start = line_start,
+            end = cursor,
+            next_start = cursor,
+            width = width,
+            had_newline = false,
+        ))
 
     public editable function release(
         device: ref[device_mod.GpuDevice],

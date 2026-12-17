@@ -171,9 +171,11 @@ convert between them. Closed/headless windows use an identity ratio.
   ASCII, Latin-1, and Latin Extended-A; callers can pass custom `FontRange`
   spans), `Font.load_ttf` uploads the RGBA atlas through `Resources`, and
   `Font.glyph`/`measure`/`Batch2D.draw_text` operate on UTF-8 codepoints with
-  atlas UVs and per-glyph advance/offset metrics. `Font.release` frees the
-  glyph table and atlas texture; kerning, line wrapping, and MSDF fonts remain
-  future work.
+  atlas UVs and per-glyph advance/offset metrics. `Font.next_line` and
+  `measure_wrapped` handle UTF-8 word wrapping and newline iteration;
+  `TextDesc.align` (`TextAlign.left`/`center`/`right`) aligns lines within
+  `TextDesc.wrap_width`. `Font.release` frees the
+  glyph table and atlas texture; kerning and MSDF fonts remain future work.
 - **Example:** `examples/engine/template.mt` is the minimal configured
   template (`EngineConfig`, `init_with_config`, hot reload, named constants);
   `examples/engine/reference_game.mt` is a playable arcade shooter using VFS

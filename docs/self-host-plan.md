@@ -11625,4 +11625,8 @@ guard strict ratchet ok; release split build and release smoke green.
   per-bus one-pole low-pass filters with persistent state in the software
   mixer, `low_pass_coefficient`, cutoff clamping/disable reset, context/Tier-A
   wrappers, and headless filter tests.
+- **Text wrapping/alignment (session 329 continued):** added
+  `Font.next_line`/`measure_wrapped`, `TextAlign` and
+  `TextDesc.align`/`wrap_width` line drawing in `Batch2D`, with wrap/newline
+  tests.
 

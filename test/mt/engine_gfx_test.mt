@@ -226,6 +226,8 @@ function test_sprite_instance_packing_layout() -> void:
     expect_eq(text.blend, batch2d_mod.BLEND_ALPHA)
     expect(text.size == 8.0)
     expect_eq(text.color.a, 255ub)
+    expect(text.align == text_mod.TextAlign.left)
+    expect(text.wrap_width == 0.0)
 
     let rect = batch2d_mod.RectDesc.create()
     expect_eq(rect.blend, batch2d_mod.BLEND_ALPHA)
@@ -329,6 +331,25 @@ function test_font_atlas_and_text_metrics() -> void:
     expect(near(font.advance(16.0), 16.0))
     expect(near(font.line_height(16.0), 16.0))
     expect(near(font.advance(0.0), 8.0))
+
+    let wrapped = font.measure_wrapped("AA BB", 8.0, 24.0)
+    expect(near(wrapped.width, 16.0))
+    expect(near(wrapped.height, 16.0))
+    expect_eq(wrapped.line_count, 2u)
+    let first_line = font.next_line("AA BB", 0, 8.0, 24.0).unwrap()
+    expect_eq(first_line.start, 0)
+    expect_eq(first_line.end, 2)
+    expect_eq(first_line.next_start, 3)
+    expect(near(first_line.width, 16.0))
+    expect(not first_line.had_newline)
+    let second_line = font.next_line("AA BB", first_line.next_start, 8.0, 24.0).unwrap()
+    expect_eq(second_line.start, 3)
+    expect_eq(second_line.end, 5)
+    expect(near(second_line.width, 16.0))
+    let forced = font.next_line("A\nB", 0, 8.0, 0.0).unwrap()
+    expect_eq(forced.end, 1)
+    expect_eq(forced.next_start, 2)
+    expect(forced.had_newline)
 
 
 @[test]
