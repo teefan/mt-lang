@@ -28,6 +28,25 @@ public const CLIP_TAG: ubyte = 1ub
 public const STREAM_TAG: ubyte = 2ub
 public const VOICE_TAG: ubyte = 3ub
 public const DEFAULT_POSITION_RANGE: float = 100.0
+public const MIN_FILTER_CUTOFF: float = 20.0
+public const MAX_FILTER_CUTOFF: float = 20000.0
+
+
+public function low_pass_coefficient(cutoff_hz: float) -> float:
+    if cutoff_hz <= 0.0:
+        return 0.0
+    var cutoff = cutoff_hz
+    if cutoff < MIN_FILTER_CUTOFF:
+        cutoff = MIN_FILTER_CUTOFF
+    if cutoff > MAX_FILTER_CUTOFF:
+        cutoff = MAX_FILTER_CUTOFF
+    let omega = 6.283185307179586 * double<-cutoff / double<-MIX_SAMPLE_RATE
+    var alpha = 1.0 - math.exp(-omega)
+    if alpha < 0.0:
+        alpha = 0.0
+    if alpha > 1.0:
+        alpha = 1.0
+    return float<-alpha
 
 public struct AudioClip:
     samples: ptr[float]?
@@ -45,6 +64,10 @@ public struct Voice:
     cursor: double
     looping: bool
     position_gain: float
+    low_pass_enabled: bool
+    low_pass_cutoff: float
+    low_pass_left: float
+    low_pass_right: float
 
 public struct AudioBackend:
     mixer: audio_mod.Mixer
@@ -63,6 +86,10 @@ public struct AudioBackend:
     listener_3d_position: vec3
     listener_3d_forward: vec3
     listener_3d_up: vec3
+    bus_low_pass_enabled: array[bool, 5]
+    bus_low_pass_cutoff: array[float, 5]
+    bus_low_pass_left: array[float, 5]
+    bus_low_pass_right: array[float, 5]
 
 
 struct PcmData:
@@ -787,6 +814,46 @@ extending AudioBackend:
     public function effective_bus_gain(bus: int) -> float:
         return this.mixer.effective_bus_gain(bus)
 
+    public editable function set_voice_low_pass(
+        voice_handle: handle_mod.Handle[Voice],
+        cutoff_hz: float,
+    ) -> void:
+        let entry = this.voices.get(voice_handle) else:
+            return
+        var voice = unsafe: read(entry)
+        if cutoff_hz <= 0.0:
+            voice.low_pass_enabled = false
+            voice.low_pass_cutoff = 0.0
+        else:
+            var cutoff = cutoff_hz
+            if cutoff < MIN_FILTER_CUTOFF:
+                cutoff = MIN_FILTER_CUTOFF
+            if cutoff > MAX_FILTER_CUTOFF:
+                cutoff = MAX_FILTER_CUTOFF
+            voice.low_pass_enabled = true
+            voice.low_pass_cutoff = cutoff
+        voice.low_pass_left = 0.0
+        voice.low_pass_right = 0.0
+        unsafe: read(entry) = voice
+
+    public editable function set_bus_low_pass(bus: int, cutoff_hz: float) -> void:
+        if bus < 0 or ptr_uint<-bus >= BUS_STREAM_COUNT:
+            return
+        let slot = ptr_uint<-bus
+        if cutoff_hz <= 0.0:
+            this.bus_low_pass_enabled[slot] = false
+            this.bus_low_pass_cutoff[slot] = 0.0
+        else:
+            var cutoff = cutoff_hz
+            if cutoff < MIN_FILTER_CUTOFF:
+                cutoff = MIN_FILTER_CUTOFF
+            if cutoff > MAX_FILTER_CUTOFF:
+                cutoff = MAX_FILTER_CUTOFF
+            this.bus_low_pass_enabled[slot] = true
+            this.bus_low_pass_cutoff[slot] = cutoff
+        this.bus_low_pass_left[slot] = 0.0
+        this.bus_low_pass_right[slot] = 0.0
+
     editable function apply_bus_gains() -> void:
         if this.device == 0:
             return
@@ -893,6 +960,10 @@ extending AudioBackend:
             let pitch = double<-mix_voice.pitch
             let frames_double = double<-source_frames
             let last_frame = int<-source_frames - 1
+            let use_filter = voice.low_pass_enabled
+            let filter_coefficient = if use_filter: low_pass_coefficient(voice.low_pass_cutoff) else: 0.0
+            var filter_left = voice.low_pass_left
+            var filter_right = voice.low_pass_right
             var cursor = voice.cursor
             var finished = false
             var frame: ptr_uint = 0
@@ -917,15 +988,41 @@ extending AudioBackend:
                     let next_right = unsafe: read(samples + base1 + 1)
                     left = left + (next_left - left) * fraction
                     right = right + (next_right - right) * fraction
+                if use_filter:
+                    filter_left = filter_left + (left - filter_left) * filter_coefficient
+                    filter_right = filter_right + (right - filter_right) * filter_coefficient
+                    left = filter_left
+                    right = filter_right
                 let out_base = frame * 2
                 this.mix_buffer[out_base] = this.mix_buffer[out_base] + left * left_gain
                 this.mix_buffer[out_base + 1] = this.mix_buffer[out_base + 1] + right * right_gain
                 cursor += pitch
                 frame += 1
-            unsafe: read(voice_entry).cursor = cursor
+            unsafe:
+                read(voice_entry).cursor = cursor
+                if use_filter:
+                    read(voice_entry).low_pass_left = filter_left
+                    read(voice_entry).low_pass_right = filter_right
             if finished:
                 this.mixer.stop(slot)
             slot += 1
+
+        if bus >= 0 and ptr_uint<-bus < BUS_STREAM_COUNT:
+            let bus_slot = ptr_uint<-bus
+            if this.bus_low_pass_enabled[bus_slot]:
+                let coefficient = low_pass_coefficient(this.bus_low_pass_cutoff[bus_slot])
+                var bus_left = this.bus_low_pass_left[bus_slot]
+                var bus_right = this.bus_low_pass_right[bus_slot]
+                var filter_frame: ptr_uint = 0
+                while filter_frame < frame_count:
+                    let output_base = filter_frame * 2
+                    bus_left = bus_left + (this.mix_buffer[output_base] - bus_left) * coefficient
+                    bus_right = bus_right + (this.mix_buffer[output_base + 1] - bus_right) * coefficient
+                    this.mix_buffer[output_base] = bus_left
+                    this.mix_buffer[output_base + 1] = bus_right
+                    filter_frame += 1
+                this.bus_low_pass_left[bus_slot] = bus_left
+                this.bus_low_pass_right[bus_slot] = bus_right
 
     editable function push_bus_chunk(bus: ptr_uint) -> void:
         this.mix_bus_chunk(int<-bus, MIX_CHUNK_FRAMES)

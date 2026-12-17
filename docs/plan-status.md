@@ -18,6 +18,11 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine audio low-pass effects (session 329 continued)**: added
+  per-voice and per-bus one-pole low-pass filters in the software mix path
+  (`set_voice_low_pass`, `set_bus_low_pass`, `low_pass_coefficient`) with
+  clamped cutoffs, persistent filter state, context/Tier-A wrappers, and
+  headless tests.
 - **std.engine scene layer (session 329 continued)**: added
   `std.engine.scene` with `EntityAllocator` + `ComponentTable` transforms and
   sprites, parented 2D transform composition with cycle rejection, fixed-tick

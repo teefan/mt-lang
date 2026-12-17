@@ -841,6 +841,21 @@ public function set_voice_listener_3d(
         context.set_voice_listener_3d(voice, source, max_distance)
 
 
+public function set_voice_low_pass(
+    voice: handle_mod.Handle[audio_mod.Voice],
+    cutoff_hz: float,
+) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_voice_low_pass(voice, cutoff_hz)
+
+
+public function set_bus_low_pass(bus: int, cutoff_hz: float) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_bus_low_pass(bus, cutoff_hz)
+
+
 public function is_voice_active(voice: handle_mod.Handle[audio_mod.Voice]) -> bool:
     let context = require_context()
     unsafe:

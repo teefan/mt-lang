@@ -11621,4 +11621,8 @@ guard strict ratchet ok; release split build and release smoke green.
   submission, `EngineContext` default scene helpers, Tier-A wrappers, std
   catalog registration, docs, and the reference-game port; added
   `test/mt/engine_scene_test.mt`.
+- **Audio low-pass effects (session 329 continued):** added per-voice and
+  per-bus one-pole low-pass filters with persistent state in the software
+  mixer, `low_pass_coefficient`, cutoff clamping/disable reset, context/Tier-A
+  wrappers, and headless filter tests.
 

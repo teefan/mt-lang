@@ -201,3 +201,36 @@ function test_audio_listener_positioning() -> void:
     expect(near(backend.voices.at(voice).unwrap().position_gain, 0.5))
     backend.set_voice_listener_3d(voice, vec3(x = -50.0, y = 0.0, z = 0.0), 100.0)
     expect(near(backend.mixer.voices[slot].pan, -0.5))
+
+
+@[test]
+function test_audio_low_pass_controls() -> void:
+    let low = engine_audio.low_pass_coefficient(100.0)
+    let high = engine_audio.low_pass_coefficient(10000.0)
+    expect(low > 0.0 and low < high and high <= 1.0)
+    expect(engine_audio.low_pass_coefficient(0.0) == 0.0)
+
+    var backend = engine_audio.AudioBackend.empty()
+    defer: backend.release()
+    let clip = backend.create_clip_from_pcm(FOUR_FRAMES.as_span(), 48000)
+    let voice = backend.play_clip(clip, audio_mod.BUS_SFX, 1.0, 1.0, 0.0, 5, true)
+    expect(voice.is_valid())
+    backend.set_voice_low_pass(voice, 1000.0)
+    let filtered = backend.voices.at(voice).unwrap()
+    expect(filtered.low_pass_enabled)
+    expect(near(filtered.low_pass_cutoff, 1000.0))
+    backend.set_voice_low_pass(voice, 0.0)
+    let cleared = backend.voices.at(voice).unwrap()
+    expect(not cleared.low_pass_enabled)
+    expect(cleared.low_pass_cutoff == 0.0)
+
+    backend.set_bus_low_pass(audio_mod.BUS_SFX, 800.0)
+    let sfx_slot = ptr_uint<-audio_mod.BUS_SFX
+    expect(backend.bus_low_pass_enabled[sfx_slot])
+    expect(near(backend.bus_low_pass_cutoff[sfx_slot], 800.0))
+    backend.set_voice_low_pass(voice, 5000.0)
+    backend.update(0.03)
+    let mixed = backend.voices.at(voice).unwrap()
+    expect(mixed.low_pass_left != 0.0 or mixed.low_pass_right != 0.0)
+    backend.set_bus_low_pass(audio_mod.BUS_SFX, 0.0)
+    expect(not backend.bus_low_pass_enabled[sfx_slot])

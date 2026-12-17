@@ -160,6 +160,10 @@ convert between them. Closed/headless windows use an identity ratio.
   `set_listener_3d(position, forward, up)`) and
   `set_voice_listener_2d`/`set_voice_listener_3d` position voices relative to
   the stored listener (3D pan uses the listener's right vector).
+  Per-voice and per-bus one-pole low-pass filters (`set_voice_low_pass`,
+  `set_bus_low_pass`, `low_pass_coefficient`; cutoff <= 0 disables and resets
+  state, clamped to 20-20000 Hz) run in the software mix path with persistent
+  per-voice/bus filter state.
   `AudioStream` currently stores pre-decoded PCM (true
   file streaming and MP3 remain future work). `std.engine.gfx.text` provides
   the embedded ASCII 8x8 bitmap font and runtime TTF atlases:

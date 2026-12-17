@@ -485,6 +485,15 @@ extending EngineContext:
     ) -> void:
         this.audio.set_voice_listener_3d(voice, source, max_distance)
 
+    public editable function set_voice_low_pass(
+        voice: handle_mod.Handle[audio_mod.Voice],
+        cutoff_hz: float,
+    ) -> void:
+        this.audio.set_voice_low_pass(voice, cutoff_hz)
+
+    public editable function set_bus_low_pass(bus: int, cutoff_hz: float) -> void:
+        this.audio.set_bus_low_pass(bus, cutoff_hz)
+
     public editable function catalog_load_text(text: str) -> bool:
         return this.catalog.parse(text)
 
