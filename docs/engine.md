@@ -27,7 +27,7 @@ std/engine/gfx/text.mt            Embedded 8x8 font layout and metrics
 std/engine/gfx/font8x8.mt         Embedded 8x8 bitmap font data
 std/engine/gfx/renderer3d.mt      Mesh/Material, render targets, compute, blits
 std/engine/audio.mt               SDL_AudioStream device, buses, clips, streams, voices
-std/engine/vfs.mt                 Phase 7 placeholder: virtual filesystem mounts
+std/engine/vfs.mt                 Virtual filesystem mounts (directories, MTAP packs, memory blobs)
 std/engine/assets.mt              Phase 7 placeholder: async loading and hot reload
 ```
 
@@ -114,6 +114,21 @@ MSL/HLSL/DXIL at runtime.
   2D corner marker flushed into the same pass, then runs a custom
   Reinhard-tonemap + vignette fragment shader fullscreen over the swapchain
   sampling the target's color texture.
+
+## Virtual filesystem
+
+- `std.engine.vfs.Vfs` owns a generational `SlotMap` of mounts and resolves
+  normalized virtual paths with longest-prefix mount matching.
+- `normalize_virtual_path` canonicalizes forward/back slashes, empty segments
+  and `.`/`..`, preserves URI schemes such as `assets://`, and rejects paths
+  that escape the virtual root.
+- Backends: `mount_directory` for OS directories via `std.fs`,
+  `mount_archive` for MTAP packs via `std.asset_pack`, and `mount_memory` for
+  owned byte blobs. `read_bytes`, `read_text`, `stat`, `exists`, `unmount`
+  (stale-safe handle), `mount_count`, and `release` cover synchronous access;
+  headless coverage lives in `test/mt/engine_vfs_test.mt`.
+- ZIP archive backends, async loading via `SDL_AsyncIO`, and mtime hot reload
+  remain the next Phase 7 steps.
 
 ## Invariants
 

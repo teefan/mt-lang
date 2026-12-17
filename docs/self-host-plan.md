@@ -11353,3 +11353,33 @@ differ=0; `format_lint` 947 files clean; `refactor_guard --check --strict
 --ratchet` ok; `split_build` full; conformance 83/83; strict-types census 0
 warnings; imported bindings 31/31 plus `stb_truetype` rebind check; parallel
 DiskTea/TopTea build stress clean; release split build and release smoke.
+
+### Session 324 — std.engine Phase 7 start: VFS mount table
+
+- **`std.engine.vfs`:** implemented `Vfs` with a generational mount table
+  (`Handle[Mount]`, `MOUNT_TAG`), `normalize_virtual_path` (slash/backslash
+  normalization, empty/`.` collapse, `..` resolution with root-escape
+  rejection, URI scheme preservation such as `assets://`, fixed 64-segment
+  stack without heap scratch), longest-prefix mount matching, and
+  `mount_directory` / `mount_archive` / `mount_memory` backends. Added
+  synchronous `read_bytes`, `read_text` (UTF-8 validation), `stat`
+  (`EntryInfo` with file/directory kind, size, mtime), `exists`, `unmount`
+  (stale-handle safe), `mount_count`, and ownership-aware `release`.
+  Archive mounts wrap `std.asset_pack.Reader`; directory mounts use
+  `std.fs`; memory mounts copy owned `bytes.Bytes`.
+- **`std.asset_pack`:** added `Reader.contains` and `Reader.entry_size` so VFS
+  `exists`/`stat` inspect the in-memory MTAP index without reading payloads.
+- **Tests:** added `test/mt/engine_vfs_test.mt` covering virtual path
+  normalization/escapes, OS directory mounts, missing/non-directory/duplicate
+  mounts, nested longest-prefix mounts, stale unmounts, memory blobs
+  (including binary UTF-8 rejection), MTAP archive mounts and stats, invalid
+  archives, and error mapping. Full `test/mt` is **224/0** on 0.35.1.
+- **Docs:** updated `docs/engine.md` module map and VFS section; ZIP archive
+  backend, SDL_AsyncIO asset manager, and mtime hot reload remain next.
+
+Verification on 0.35.1: rebuilt seed→dev compiler (`mtc 0.35.1`) and stage2;
+full `test/mt` 224/0; `strict_c`; examples 326/0; `format_lint` clean;
+`golden_cli` 272/272; `golden_lint` files=665 changed=66 unrecorded=41
+differ=0; `golden_diag` files=512 changed=16 unrecorded=37 differ=0;
+`golden_format` modes=3 files=882 changed=79 unrecorded=72 differ=0;
+`refactor_guard --check --strict --ratchet` ok.

@@ -18,6 +18,16 @@ Current project line: **0.35.1, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine Phase 7 start — VFS (session 324)**: `std.engine.vfs.Vfs`
+  provides a generational mount table with longest-prefix virtual path
+  resolution, separator/`.`/`..` normalization and escape rejection, OS
+  directory mounts, MTAP archive mounts (with `std.asset_pack` entry metadata
+  helpers), and owned memory blobs; synchronous `read_bytes`/`read_text`,
+  `stat`, `exists`, `unmount`, and `release` are covered by
+  `test/mt/engine_vfs_test.mt` on compiler **0.35.1** (full `test/mt`
+  224/0, all std/example/oracle gates green). Next Phase 7 work: SDL_AsyncIO
+  async asset manager with stable placeholder handles, then mtime hot reload
+  (ZIP archive backend still pending alongside those).
 - **0.35.1 (session 323)**: patch release for the 0.35.0 pin/dogfooding
   findings.  Declaration parameter rendering preserves `= default`
   expressions so serialized `.mti` interface sources and independent
