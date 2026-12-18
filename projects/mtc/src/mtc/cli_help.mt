@@ -7,7 +7,7 @@ import std.terminal as terminal
 
 ## The CLI version string, printed by `mtc version`; `tools/release.sh` checks
 ## that the general help banner carries the same version.
-public const VERSION: str = "0.35.3"
+public const VERSION: str = "0.36.0"
 
 ## One command in the help index and shell completion scripts.
 public struct CommandSummary:
@@ -244,7 +244,7 @@ function print_usage_block(to_err: bool) -> void:
 
 ## The general help (`mtc`, `mtc help`, `mtc --help`).
 public function print_help(to_err: bool) -> void:
-    emit_line(to_err, "mtc 0.35.3 — the Milk Tea compiler")
+    emit_line(to_err, "mtc 0.36.0 — the Milk Tea compiler")
     emit_line(to_err, "")
     emit_line(to_err, "Usage: mtc <command> [options]")
     emit_line(to_err, "")

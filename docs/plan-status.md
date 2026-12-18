@@ -1,10 +1,8 @@
 # Planning Status
 
-Current project line: **0.35.3, released** (`main`).  The newest tag is
-`v0.35.3`; the release archive and checksum are in `dist/`.  `main` also
-carries the post-0.35.3 removal of `std.engine` and `std.shadercross`
-(Session 337).  The affine, drop-hook and owned-teardown work is archived on
-`archive/post-0.18`.
+Current project line: **0.36.0, released** (`main`).  The newest tag is
+`v0.36.0`; the release archive and checksum are in `dist/`.  The affine,
+drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
 
@@ -12,7 +10,7 @@ carries the post-0.35.3 removal of `std.engine` and `std.shadercross`
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.34.0 section is current.
+  historical; the 0.36.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -20,14 +18,22 @@ carries the post-0.35.3 removal of `std.engine` and `std.shadercross`
 
 ## Active work
 
-- **`std.engine` removed from `std` (session 337)**: deleted the 23-module
-  engine tree, its 18 tests, audio fixtures, 13 examples, `docs/engine.md`,
-  and the engine-only `std.shadercross` binding/toolchain/vendored wiring;
-  restored `std.audio`, `std.input`, `std.string`, `std.asset_pack`,
-  `std.image`, and `std.linear_algebra` to their pre-engine APIs.  Kept
-  correctness fixes in retained code (cross-module default-enum lowering,
-  `Mixer.play` priority guard, `stb_vorbis` split-build guard, `cgltf`
-  implementation flag).  See Session 337 in `docs/self-host-plan.md`.
+- **0.36.0 (session 337) — remove `std.engine` from `std`**: deleted the
+  23-module engine tree, its 18 tests, audio fixtures, 13 examples,
+  `docs/engine.md`, and the engine-only `std.shadercross`
+  binding/toolchain/vendored wiring; restored `std.audio`, `std.input`,
+  `std.string`, `std.asset_pack`, `std.image`, and `std.linear_algebra` to
+  their pre-engine APIs.  Kept correctness fixes in retained code
+  (cross-module default-enum lowering, `Mixer.play` priority guard,
+  `stb_vorbis` split-build guard, `cgltf` implementation flag) and includes
+  the 0.35.1–0.35.3 patch work.  Artifact
+  `dist/mtc-0.36.0-linux-x86_64.tar.gz` (13,492,175 bytes, sha256
+  `e906ec71729ec08535763b5f2cdaf85b8a4e0b664c3216564ebb8edcbcde65cb`)
+  passed release smoke, deterministic packaging, and the Ubuntu 24.04/Arch
+  container smokes, and is tagged **v0.36.0**.  Version 0.36.0; docs, CLI
+  oracle (20 version-bearing rows), refactor guard, and bootstrap seed
+  updated; installed locally as `mtc 0.36.0`.  See Session 337 in
+  `docs/self-host-plan.md`.
 - **0.35.3 (session 328)**: patch release for the SqlTea/LogTea/ArchiveTea
   and compiler-probes dogfooding findings.  Fixes `fn(...)` function returns
   emitting invalid C declarators, nested `try` expressions in arbitrary

@@ -5,8 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *Unreleased — remove `std.engine` from `std`*,
-*0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
+**Start here:** read the *0.36.0 (released)*, *0.33.0 (released)*,
+*0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
@@ -18,7 +18,7 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## Unreleased — remove `std.engine` from `std`
+## 0.36.0 (released) — remove `std.engine` from `std`
 
 The 2026-12-16..17 engine period (`07c71b53..6f09b6d8`, plus the uncommitted
 sessions 330–336) was removed from `std`; the engine is a domain-specific
@@ -35,19 +35,30 @@ are in *Session 337* below.
   engine-only raw-deflate gzip/zlib helpers.  Kept the retained-code fixes
   (cross-module default-enum lowering, `stb_vorbis` split-build guard,
   `cgltf` implementation flag) and all unrelated 0.35.0–0.35.3 work.  The
-  engine and shadercross remain available in git history at `v0.35.3`.
+  engine and shadercross remain in the 0.35.3 release history.
 
-Verification: bootstrap fixed point; compiler suite 27/0; `test/mt` 219/0;
-examples 320/0; `golden_cli` 272/272 (only `std-list`, `std-list-json`, and
-`toolchain-doctor` changed); `golden_diag` files=504 changed=24 unrecorded=10
-differ=0; `golden_lint` files=652 changed=79 unrecorded=14 differ=0;
-`golden_format` modes=3 files=871 changed=89 unrecorded=38 differ=0;
-`format_lint` clean; `strict_c` clean; conformance 83/83; imported bindings
-29/29; refactor guard strict ratchet; docs smoke; box2d/sdcpp/gen_editor/
-tetris/packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets smokes
-green.  `async_smoke`: `async_stress_test.mt` passes; `async_network_lobby.mt`
-fails on this host because nftables drops its UDP broadcast (pre-existing,
-untouched network code).
+Verification: bootstrap fixed point (including refreshed seed); compiler suite
+27/0; `test/mt` 219/0; examples 320/0; `golden_cli` 272/272 (20 version-bearing
+cases plus the removal cases from Session 337); `golden_diag` files=504
+changed=24 unrecorded=10 differ=0; `golden_lint` files=652 changed=79
+unrecorded=14 differ=0; `golden_format` modes=3 files=871 changed=89
+unrecorded=38 differ=0; `format_lint` clean (915 files); `strict_c` clean;
+`strict_types` 0 warnings; conformance 83/83; LSP conformance 39/39; imported
+bindings 29/29; refactor guard strict ratchet; split_build full; watch_smoke
+soak 100; docs smoke; box2d/sdcpp/gen_editor/tetris/packed_assets/hot_reload/
+audio_bank/assets_cook/ecs_audio_assets smokes green.  `async_smoke`:
+`async_stress_test.mt` passes; `async_network_lobby.mt` fails on this host
+because nftables drops its UDP broadcast (pre-existing, untouched network
+code).
+
+Release: tag `v0.36.0`; artifact `dist/mtc-0.36.0-linux-x86_64.tar.gz`
+(13,492,175 bytes, sha256
+`e906ec71729ec08535763b5f2cdaf85b8a4e0b664c3216564ebb8edcbcde65cb`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,310,376 bytes, sha256
+`683de6b02fb3e39cdfb72962ef24ed7c962cec03370771501768a37a4cc30a58`);
+deterministic packaging checksum matched; clean-path release smoke and clean
+container smokes (Ubuntu 24.04, Arch Linux) green; installed locally as
+`mtc 0.36.0`.
 
 ## 0.33.0 (released) — remove the 2D framework from `std`
 
@@ -11156,19 +11167,34 @@ same range (0.35.0–0.35.3) and pre-engine `std` modules stay.
 - **Docs/oracles:** pruned engine status/session notes, added the top-level
   removal section, deleted `docs/engine.md`, removed the README engine bullet
   and the `std.engine`/SDL_shadercross build-guide notes, re-recorded the
-  three changed CLI oracle cases (`std-list`, `std-list-json`,
+  three changed removal CLI oracle cases (`std-list`, `std-list-json`,
   `toolchain-doctor`), and refreshed `tools/refactor_baseline.json`
   (`total_code` 166981 -> 166692, `test_mt` 223).
+- **Release:** version **0.36.0**; bumped `cli_help.VERSION` and the help
+  banner plus the version-bearing README/index/manual/LSP/Docker references,
+  re-recorded the 20 version-bearing CLI oracle cases, refreshed the bootstrap
+  seed, and built with `tools/release.sh --version 0.36.0 --refresh-seed
+  --install`.  Artifact `dist/mtc-0.36.0-linux-x86_64.tar.gz` (13,492,175
+  bytes, sha256
+  `e906ec71729ec08535763b5f2cdaf85b8a4e0b664c3216564ebb8edcbcde65cb`);
+  seed `vendor/bootstrap/linux-x86_64/mtc` (8,310,376 bytes, sha256
+  `683de6b02fb3e39cdfb72962ef24ed7c962cec03370771501768a37a4cc30a58`);
+  deterministic packaging checksum matched; release smoke and clean-container
+  smokes (Ubuntu 24.04, Arch Linux) green; installed locally as `mtc 0.36.0`;
+  tagged **v0.36.0**.
 
-Verification: bootstrap fixed point (`stage2.c == stage3.c`); compiler suite
-27/0; `test/mt` 219/0; examples 320/0; `golden_cli` 272/272 (only the three
-named cases changed); `golden_diag` files=504 changed=24 unrecorded=10
-differ=0; `golden_lint` files=652 changed=79 unrecorded=14 differ=0;
-`golden_format` modes=3 files=871 changed=89 unrecorded=38 differ=0;
-`format_lint` clean; `strict_c` ok; conformance 83/83; imported bindings 29/29
-plus the stable_diffusion rebind check; refactor guard strict ratchet and
-guard tests 15/0; docs smoke ok; box2d/sdcpp/gen_editor/tetris/
-packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets smokes green.
-`async_smoke`: `async_stress_test.mt` passes; `examples/async_network_lobby.mt`
-fails on this host because nftables drops UDP broadcast (pre-existing and
-untouched by this change).
+Verification: bootstrap fixed point with the refreshed 0.36.0 seed
+(`stage2.c == stage3.c`); compiler suite 27/0; `test/mt` 219/0; examples 320/0;
+`golden_cli` 272/272 (20 version-bearing cases plus the three removal cases);
+`golden_diag` files=504 changed=24 unrecorded=10 differ=0; `golden_lint`
+files=652 changed=79 unrecorded=14 differ=0; `golden_format` modes=3 files=871
+changed=89 unrecorded=38 differ=0; `format_lint` clean (915 files); `strict_c`
+ok; `strict_types` 0 warnings; conformance 83/83; LSP conformance 39/39;
+imported bindings 29/29 plus the stable_diffusion rebind check; refactor
+guard strict ratchet and guard tests 15/0; split_build full; watch_smoke soak
+100; docs smoke ok; box2d/sdcpp/gen_editor/tetris/packed_assets/hot_reload/
+audio_bank/assets_cook/ecs_audio_assets smokes green; release smoke,
+deterministic packaging, and Ubuntu 24.04/Arch container smokes green;
+installed locally as `mtc 0.36.0`.  `async_smoke`: `async_stress_test.mt`
+passes; `examples/async_network_lobby.mt` fails on this host because nftables
+drops UDP broadcast (pre-existing and untouched by this change).
