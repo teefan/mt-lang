@@ -584,7 +584,7 @@ function types_value(ctx: ref[SexprContext], t: types.Type) -> SexprValue:
             if im_bp.args.len > 0:
                 # The host's instance subclass follows the declaration kind: a
                 # generic variant (Option/Result or a user variant such as
-                # engine.types.Outcome) is a VariantInstance, a generic struct a
+                # types.Outcome) is a VariantInstance, a generic struct a
                 # StructInstance.
                 let kind = imported_type_class(ctx, im_bp.module_name, im_bp.name)
                 let cls = if kind == "Variant" or im_bp.name == "Option" or im_bp.name == "Result": "VariantInstance" else: "StructInstance"

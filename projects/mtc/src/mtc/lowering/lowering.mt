@@ -2773,7 +2773,7 @@ function register_external_struct_layout(ctx: ref[LoweringContext], ty: types.Ty
 
 ## The struct fields of the type a destructuring initializer evaluates to.  The
 ## fields live in the DECLARING module's struct table, and the source-level type
-## name may be import-qualified (`types.Transform` for `engine.types`), which a
+## name may be import-qualified (`types.Transform`), which a
 ## lookup by that written name in the current module would miss — the value's own
 ## type carries the authoritative module and name.
 public function struct_fields_of(ctx: ref[LoweringContext], t: types.Type) -> Option[span[analyzer.FieldEntry]]:
@@ -3047,7 +3047,7 @@ public function struct_in_source(module_analysis: analyzer.Analysis, name: str) 
 ## The type of a concrete generic variant instance.  A prelude `Option`/`Result`
 ## instance keeps its global, un-prefixed C name (`std_option_Option_int`), while
 ## a user-defined variant instance is named after its declaring module
-## (`engine_types_Outcome_int_engine_types_EngineError`).
+## (`types_Outcome_int_types_EngineError`).
 
 public function variant_declaring_module(ctx: ref[LoweringContext], name: str) -> Option[str]:
     if variant_in_source(ctx.analysis, name):
@@ -6234,7 +6234,7 @@ public function find_interface_analysis(ctx: ref[LoweringContext], iface_name: s
                 if not rest.is_valid_utf8():
                     break
                 # `mod_name` is what the use site wrote, which may be an import
-                # alias (`ifaces.Identifiable` for `engine.interfaces`): look the
+                # alias (`ifaces.Identifiable` from another module): look the
                 # analysis up under the real module name.
                 var target_module = mod_name
                 let alias_ptr = ctx.analysis.imports.get(mod_name)
@@ -11617,7 +11617,7 @@ public function variant_base_c_name(ty: types.Type, module_name: str) -> str:
             # suffix of a concrete generic instance, and it prefixes the prelude
             # variants (`std_option_Option_int`).  A bare `qualified_c_name`
             # would drop the arguments of a user-defined instance
-            # (`engine_types_Outcome_int_EngineError` -> `engine_types_Outcome`).
+            # (`types_Outcome_int_EngineError` -> `types_Outcome`).
             result = naming.type_c_key(ty)
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)

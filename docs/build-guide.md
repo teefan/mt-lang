@@ -869,10 +869,7 @@ On Linux desktop a raylib build compiles raylib's bundled GLFW (`rglfw.c`), so
 it needs no system GLFW package, only the X11 and OpenGL development headers
 (Ubuntu: `libx11-dev libxext-dev libxcursor-dev libxrandr-dev libxinerama-dev
 libxi-dev libgl-dev`; Arch: `libx11 libxext libxcursor libxrandr libxinerama
-libxi mesa`).  The vendored SDL3 build used by `std.engine`/`std.sdl3`
-additionally enables X11 XFixes/XSync/XScrnSaver/XTest support, so install
-`libxfixes-dev libxrender-dev libxss-dev libxtst-dev` on Ubuntu (Arch:
-`libxfixes libxrender libxss libxtst`).
+libxi mesa`).
 
 ### Vendored stable-diffusion.cpp
 

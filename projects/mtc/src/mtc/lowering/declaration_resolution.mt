@@ -259,7 +259,7 @@ public function extract_generic_struct_fields(
     return Option[span[ir.Field]].some(value = ir_fields.as_span())
 
 ## Ensure a concrete declaration exists for a user-defined generic variant
-## instance (`Outcome[int, EngineError]` from `engine.types`).  Mirrors
+## instance (`Outcome[int, EngineError]` from `types`).  Mirrors
 ## `extract_generic_struct_fields`: the arms' field types resolve in the
 ## DECLARING module with the type parameters substituted, and the instance is
 ## pushed onto `pending_generic_variants` — the collection that reaches

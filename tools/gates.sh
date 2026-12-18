@@ -149,7 +149,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|engine_game_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -188,7 +188,6 @@ gate_label() {
         gen_editor_smoke) echo "generative-image editor surface probe (build + run, no weights)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
-        engine_game_smoke) echo "std.engine reference game smoke under Xvfb (build + 5 frames)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
@@ -224,7 +223,6 @@ gate_cmd() {
         async_smoke)   echo "gates_async_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
         tetris_smoke)  echo "gates_tetris_smoke" ;;
-        engine_game_smoke) echo "gates_engine_game_smoke" ;;
         packed_assets_smoke) echo "gates_packed_assets_smoke" ;;
         hot_reload_smoke) echo "gates_hot_reload_smoke" ;;
         audio_bank_smoke) echo "gates_audio_bank_smoke" ;;
@@ -233,7 +231,7 @@ gate_cmd() {
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
         soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
-        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc && tools/rebind_binding.rb shadercross --check --self build/stage2/mtc" ;;
+        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc" ;;
         dap)           echo "ruby tools/dap_smoke.rb && ruby tools/dap_async_probe.rb" ;;
         wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
         docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;
@@ -265,7 +263,6 @@ gate_summary() {
         assets_cook)    echo "^assets cook:" ;;
         ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
-        engine_game_smoke) echo "^engine game smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
         hot_reload_smoke) echo "^hot reload smoke:" ;;
         audio_bank_smoke) echo "^audio bank smoke:" ;;
@@ -512,29 +509,6 @@ gates_tetris_smoke() {
     echo "tetris smoke: ok (5 frames)"
 }
 
-gates_engine_game_smoke() {
-    local bin="$ROOT/tmp/engine-reference-game"
-    local build_log="$ROOT/tmp/engine-reference-game-build.log"
-    local out run_rc
-    if ! command -v xvfb-run >/dev/null 2>&1; then
-        echo "engine game smoke: xvfb-run is required"
-        return 1
-    fi
-    if ! timeout 300 build/stage2/mtc build examples/engine/reference_game.mt -I . -o "$bin" >"$build_log" 2>&1; then
-        echo "engine game smoke: FAIL build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    out="$(MT_ENGINE_SMOKE_FRAMES=5 timeout 60 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "engine game smoke: FAIL run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    echo "engine game smoke: ok (5 frames; $(printf '%s\n' "$out" | tail -1))"
-}
-
 # The bounce game is the 2D-framework acceptance test: it uses no framework
 # modules, so it proves the primitives (`entity`, `component_table`, `ecs`) are
 # enough to write a playable game.  Two runs: a short one that proves it starts
@@ -730,8 +704,8 @@ gates_for_area() {
         hygiene)   echo "format_lint" ;;
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke gen_editor_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "strict_c examples golden_lint format_lint box2d_smoke gen_editor_smoke engine_game_smoke" ;;
-        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke async_smoke tetris_smoke engine_game_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        std)       echo "strict_c examples golden_lint format_lint box2d_smoke gen_editor_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

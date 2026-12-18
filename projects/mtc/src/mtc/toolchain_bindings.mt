@@ -20,7 +20,7 @@ public struct RawBinding:
 
 
 public function binding_count() -> ptr_uint:
-    return 36
+    return 35
 
 
 public function binding_at(index: ptr_uint) -> RawBinding:
@@ -408,19 +408,6 @@ public function binding_at(index: ptr_uint) -> RawBinding:
             candidate_count = 1,
             candidates_from_root = true,
             prepare_source = 18,
-        )
-    if index == 35:
-        return RawBinding(
-            name = "shadercross",
-            module_name = "std.c.shadercross",
-            env_var = "",
-            header_label = "SDL3_shadercross/SDL_shadercross.h",
-            candidates = array[str, 2](
-                "third_party/sdl3_shadercross-upstream/include/SDL3_shadercross/SDL_shadercross.h", ""
-            ),
-            candidate_count = 1,
-            candidates_from_root = true,
-            prepare_source = 19,
         )
     return RawBinding(
         name = "",

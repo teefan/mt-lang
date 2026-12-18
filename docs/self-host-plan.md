@@ -5,7 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
+**Start here:** read the *Unreleased — remove `std.engine` from `std`*,
+*0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
@@ -16,6 +17,37 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## Unreleased — remove `std.engine` from `std`
+
+The 2026-12-16..17 engine period (`07c71b53..6f09b6d8`, plus the uncommitted
+sessions 330–336) was removed from `std`; the engine is a domain-specific
+framework that had grown inside `std`, so it is removed rather than re-homed,
+and the pre-period `std` APIs are restored.  The full manifest and rationale
+are in *Session 337* below.
+
+- Deleted 23 engine modules (`std/engine.mt` + `std/engine/**`), 18 engine
+  tests, the audio fixtures, 13 engine examples, `docs/engine.md`, and the
+  engine-only `std.shadercross` wrapper/binding/toolchain/vendored plumbing.
+- Restored `std.audio` (keeping only the `Mixer.play` priority-stealing guard),
+  `std.input`, `std.string`, `std.asset_pack`, `std.image`, and
+  `std.linear_algebra` to their pre-engine APIs and tests; removed the
+  engine-only raw-deflate gzip/zlib helpers.  Kept the retained-code fixes
+  (cross-module default-enum lowering, `stb_vorbis` split-build guard,
+  `cgltf` implementation flag) and all unrelated 0.35.0–0.35.3 work.  The
+  engine and shadercross remain available in git history at `v0.35.3`.
+
+Verification: bootstrap fixed point; compiler suite 27/0; `test/mt` 219/0;
+examples 320/0; `golden_cli` 272/272 (only `std-list`, `std-list-json`, and
+`toolchain-doctor` changed); `golden_diag` files=504 changed=24 unrecorded=10
+differ=0; `golden_lint` files=652 changed=79 unrecorded=14 differ=0;
+`golden_format` modes=3 files=871 changed=89 unrecorded=38 differ=0;
+`format_lint` clean; `strict_c` clean; conformance 83/83; imported bindings
+29/29; refactor guard strict ratchet; docs smoke; box2d/sdcpp/gen_editor/
+tetris/packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets smokes
+green.  `async_smoke`: `async_stress_test.mt` passes; `async_network_lobby.mt`
+fails on this host because nftables drops its UDP broadcast (pre-existing,
+untouched network code).
 
 ## 0.33.0 (released) — remove the 2D framework from `std`
 
@@ -10319,327 +10351,6 @@ Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 209/0;
 golden CLI 272/272; golden format/lint/diag differ=0; format_lint; refactor
 guard strict ratchet; release split build and release smoke.
 
-### Session 302 — std.engine Phase 0: SDL_shadercross vendoring + engine scaffold
-
-First phase of the `std.engine` game-engine plan:
-
-- **SDL_shadercross vendoring:** pinned
-  `sdl3_shadercross: 2397ead46af80e99ee859d07738b06075d93f930` in
-  `config/upstream_versions.yml` and `projects/mtc/src/mtc/upstream_sources.mt`
-  (source_count 19 -> 20), with recursive `--depth 1` submodule bootstrap for
-  SPIRV-Cross, SPIRV-Headers, SPIRV-Tools, DirectXShaderCompiler, and DXC's
-  DirectX-Headers.  Added `bindings/{raw,nullable,imported}/shadercross*.json`
-  and generated `std/c/shadercross.mt` + `std/shadercross.mt` (registry now 31
-  imported wrappers; `toolchain_bindings` now 36 raw bindings).
-  `build.mt` prepares the vendored static build via CMake + Ninja
-  (`SDLSHADERCROSS_VENDORED=ON`, `SDLSHADERCROSS_DXC=ON`,
-  `SPIRVCROSS_SHARED=OFF`), links SPIRV-Cross/DXC (including `-lstdc++`,
-  `-ldl`, and the prefix rpath for `libdxcompiler.so`), and adds the
-  shadercross include path.  The shadercross raw-rebind check is part of the
-  bindings gate.
-- **Engine scaffold:** added `std/engine.mt` plus 18 doc-commented modules
-  under `std/engine/` (`handle`, `types`, `clock`, `context`, `window`,
-  `events`, `input`, `gfx/*`, `audio`, `vfs`, `assets`), registered all 19 in
-  `std_catalog.mt` under "Game & Graphics", and added `docs/engine.md`
-  (module map, tiers, invariants).  `std` module discovery now walks nested
-  directories recursively so `engine.gfx.*` appears in `mtc std list`/search.
-  `examples/engine/shadercross_probe.mt` compiles HLSL to SPIR-V through the
-  binding.
-- Reviewed baseline/oracle updates: CLI golden refreshed for the new
-  `std list` rows and `toolchain doctor` entries (`std-list`, `std-list-json`,
-  `toolchain-doctor`); refactor baseline refreshed for the new compiler code
-  and 19 catalog entries (`total_code` +283, `duplicated_lines` +83,
-  `functions_over_limit` unchanged at 46 after splitting `source_at`).
-
-Verification: dev build + IR verify; compiler suite 26/0; bootstrap fixed
-point; bindings (`imported-bindings --all --check` 31/31, `shadercross`
-rebind OK, box2d/sdcpp/gen-editor smokes); `strict_c`; examples 321/0;
-golden lint/diag/format differ=0; CLI golden 272/272; `test/mt` 207/0;
-format_lint; docs smoke; refactor guard; shadercross probe built, linked, and
-ran HLSL -> SPIR-V at runtime.
-
-### Session 303 — std.engine Phase 1: headless core
-
-Headless engine foundation, no SDL3 dependency in any of these modules:
-
-- **`std.engine.handle`:** `Handle[T]` packs
-  `[index:32 | generation:24 | tag:8]` in a `ulong` with `from_parts`,
-  `raw_id`, `index`, `generation`, `tag`, `is_valid`, and `invalid`.
-  `SlotMap[T]` stores `items`/`generations`/`occupied`/`free_list`; insert
-  reuses free slots with the next generation, `get`/`set`/`remove`/`contains`
-  reject stale, wrong-tag, and out-of-range handles, `remove`/`clear` advance
-  generations (wrapping past `0xFFFFFF` to 1, skipping 0), and `release` frees
-  the backing storage.  Pointers returned by `get` document their mutation
-  lifetime.
-- **`std.engine.clock`:** `Clock` with `now_ns`, clamped `dt_sec` (0.25s),
-  `fixed_dt_sec` (default 1/60, `from_tick_hz`/`with_fixed_dt`/`set_fixed_dt`),
-  `accumulator`, `interp_alpha` in [0, 1], `frame_count`, and `tick_count`;
-  `begin_frame(now_ns)` tracks monotonic time (ignoring backward jumps),
-  `step_fixed()` consumes fixed steps.
-- **`std.engine.types`:** `Color` alias + RGB presets, `rgb`/`rgba`, `Rect`
-  (`create`, `from_bounds`, `right`, `bottom`, `center`, `area`, `contains`,
-  `intersects`; empty rects contain/intersect nothing), `ColorF` conversions
-  with rounding/clamping, and `DEFAULT_SCALE`/`DEFAULT_TINT`/`DEFAULT_UV`.
-- **`std.engine.context`:** `EngineConfig` defaults (`1280x720`, 60 Hz, 4 MiB
-  frame arena, `debug_gpu`/`hot_reload` flags) + validation, and heap-owned
-  `EngineContext` aggregating config, `std.mem.arena.Arena`, `Clock`, and
-  `FrameInput` with `reset_frame_arena`/`dt`/`fixed_dt`/`release`.
-- **`std.input` + `std.engine.input`:** extended `InputKind` with
-  `gamepad_axis`, `InputSnapshot` with clamped gamepad axes and mouse
-  position/delta, `InputState` current/previous snapshots with pressed/released
-  edges, `ActionBuffer` timed press windows, `radial_deadzone`, and
-  `InputMap.bind_gamepad_axis`/`set_deadzone`/`action_axis`/`action_vector`.
-  `FrameInput` wraps these with per-frame begin/setters, action queries, mouse
-  vectors, and `action_pressed_buffered`/`consume_action`.
-- **Tests:** added `engine_handle_test.mt`, `engine_clock_test.mt`,
-  `engine_context_test.mt`, `engine_types_test.mt`, `engine_input_test.mt`;
-  extended `input_test.mt` and `input_state_test.mt`.
-
-Verification: focused tests all pass; full `test/mt` **212/0**; `dev_build`
-+ IR verify; compiler suite 26/0; `refactor_guard`; `strict_c`; examples
-321/0; `golden_cli` 272/272; `golden_lint`/`golden_diag`/`golden_format`
-differ=0; `format_lint`; box2d/gen-editor smokes.  No compiler source
-changes, so the refactor baseline and CLI golden are unchanged.
-
-### Session 304 — std.engine Phase 2: window, events, and loop
-
-Platform layer and Tier-A façade:
-
-- **`std.engine.events`:** pure `Event` variant + payload structs for quit,
-  key, mouse motion/button/wheel, text input (arena-backed `str`), window
-  resize/focus/close, file drop, gamepad button/axis/device, and user events;
-  `EventQueue` (`push`, `poll_event`, `pending`, `clear`, `with_capacity`,
-  `release`) pre-sized to 256 events.
-- **`std.engine.window`:** `Window.closed/create/destroy` (SDL video+gamepad
-  init/quit, resizable + HiDPI flags), size/pixel_size/display_scale,
-  title/size/resizable/fullscreen/toggle, cursor show/hide, text input
-  start/stop, four-slot gamepad open/close tracking, `pump_events` (updates
-  window size, translates events, attaches/detaches gamepads, normalizes axis
-  values, pushes events and feeds `FrameInput`), `translate_event` for
-  stateless SDL events, and `ticks_ns`.
-- **`std.engine.input` + `std.input`:** `FrameInput.apply_event` feeds key,
-  mouse, gamepad button/axis, and device-removal events into state;
-  `clear_gamepad` resets a slot on removal.
-- **`std.engine.context`:** `EngineConfig` gains `resizable`/`high_dpi`;
-  `EngineContext` owns window/event queue/running state with headless
-  `create`, `create_windowed`, `open_window`, `begin_frame(now_ns)` (clear
-  events, update clock, swap input buffers, pump + auto-quit on close/quit),
-  `step_fixed`, `end_frame` (clear events + reset arena), `poll_event`,
-  `request_quit`, `is_running`, and `interp_alpha`.
-- **`std.engine`:** Tier-A façade over a TLS active context (`init`,
-  `shutdown`, `begin_frame`, `step_fixed`, `end_frame`, `poll_event`,
-  `request_quit`, `dt`/`fixed_dt`/`interp_alpha`, key/mouse/gamepad queries).
-  `examples/engine/window.mt` logs events, closes on ESC, and logs fixed 60Hz
-  ticks.
-- **Tests:** added `engine_events_test.mt` and `engine_window_test.mt`;
-  extended `engine_input_test.mt` and `engine_context_test.mt`; full
-  `test/mt` now **214/0**.
-
-Verification: focused tests; full `test/mt` 214/0; `dev_build`/dev suite
-26/0; `strict_c`; examples 322/0 (new window example); `golden_cli`
-272/272; lint/diag/format oracles differ=0; `format_lint`; box2d/gen-editor
-smokes; window example built and run under Xvfb through 60/120 fixed ticks.
-`refactor_guard` is green with `--tolerance 16`; the 16-line total-code delta
-is concurrent uncommitted raylib vendored-build changes in `build.mt`, not
-Phase 2.
-
-### Session 305 — std.engine Phase 3: SDL_GPU device and resources
-
-GPU device, built-in resources, and frame-loop integration:
-
-- **`std.engine.gfx.device`:** `GpuDevice.closed/create` requests
-  `SPIRV | DXIL | MSL` (format flags 26) and claims the window swapchain;
-  allocates three 4 MiB upload transfer buffers. Frame lifecycle:
-  `begin_frame` acquires a command buffer and swapchain texture (a minimized /
-  zero-size window with a NULL texture cancels the buffer cleanly),
-  `clear(ColorF)` records a clear render pass, and `end_frame` submits.
-  `write_transfer` reserves 512-byte-aligned slices through map/unmap;
-  `begin_upload`/`begin_copy_pass`/`end_copy_pass`/`end_upload` support both
-  in-frame uploads and standalone init uploads (cycling the transfer slot).
-  `destroy` submits pending buffers, waits idle, releases transfer buffers and
-  the window claim, then destroys the device. Raw device/command
-  buffer/swapchain accessors and `debug_mode` are exposed.
-- **`std.engine.gfx.resources`:** `Resources` owns generational `SlotMap`s for
-  `Texture`, `Buffer`, and `Sampler` plus deterministic built-in handles
-  `TEX_WHITE` (1x1 RGBA8), `TEX_CHECKER` (8x8 checker), `SAMPLER_NEAREST`,
-  and `SAMPLER_LINEAR`. Provides texture/buffer/sampler creation, standalone
-  and in-frame texture/buffer upload helpers, raw accessors, and resource
-  release before device teardown. `Resources.create` uploads both built-ins on
-  init and verifies their handles.
-- **`std.engine.context`:** owns `gpu` and `resources`; headless `create` keeps
-  them closed/empty, while `create_windowed` opens window + GPU, `open_gpu`
-  initializes device and resources, and `release` tears down
-  resources -> GPU -> window. `begin_frame` acquires the GPU frame and
-  `end_frame` submits it; `clear(ColorF)`/`has_swapchain` are exposed for
-  callers.
-- **`std.engine`:** Tier-A `clear(r, g, b, a)`, `clear_color`, and
-  `has_swapchain` façade helpers. `examples/engine/clear.mt` cycles the clear
-  color and closes on ESC.
-- **Tests:** added `engine_gfx_test.mt` (shader format/usage constants,
-  built-in handle packing, closed device/empty resources); context test checks
-  the headless GPU path; full `test/mt` now **215/0**.
-
-Verification: focused tests; full `test/mt` 215/0; std gates `strict_c`,
-examples 323/0 (new clear example), `golden_lint`, `format_lint`, and
-box2d/gen-editor smokes; GPU runtime probes under Xvfb (120 frames with
-`swapchain=true` at ~60 Hz, standalone and in-frame buffer/texture uploads,
-clear example 4-second run). `golden_cli` currently reports only the
-`0.34.4` vs `0.34.5` version-string drift from the stale `build/stage2/mtc`;
-rebuilding stage2 is blocked by concurrent uncommitted compiler edits
-(`lowering/foreign.mt`, `lexer`, `match`), not by Phase 3 (no compiler source
-changes from this phase).
-### Session 306 — std.engine Phase 4: 2D renderer, embedded font, and cameras
-
-Auto-batched 2D rendering and math layer:
-
-- **`std.engine.gfx.shaders`:** built-in 2D instanced HLSL vertex/fragment
-  shaders compiled through `SDL_shadercross` (HLSL -> SPIR-V ->
-  active-backend `SDL_GPUShader`), with `ShaderCache` keyed compilation
-  (`get_sprite2d`) and reflection-ready compile/cache structs.
-- **`std.engine.gfx.font8x8` + `text`:** embedded 8x8 bitmap glyphs for
-  printable ASCII 32..126, 128x48 RGBA8 atlas generation and UV lookup;
-  `Font.create_default` uploads the atlas through `Resources`, with
-  `measure`/`advance`/`line_height` metrics and newline handling.
-- **`std.engine.gfx.camera`:** `mat4_mul`/`mat4_mul_vec4` helpers; `Camera2D`
-  (`position`, `zoom`, `rotation`, `viewport`, `world_to_screen`,
-  `screen_to_world`, projection matrix, `pan`/`zoom_by`) and `Camera3D`
-  (left-handed view, perspective with z in [0,1], orthographic, view
-  projection).
-- **`std.engine.gfx.batch2d`:** exact 64-bit `SortKey64` layout
-  (`pass 4 | layer 8 | blend 3 | texture 16 | material 13 | order 20`),
-  stable insertion sort for N < 64 and LSD radix sort otherwise (with sorted
-  fast path), 48-byte `SpriteInstance` and 72-byte `DrawCmd2D` in a
-  preallocated arena workspace; `SpriteDesc`/`RectDesc`/`CircleDesc`/
-  `LineDesc`/`TextDesc`, `draw_sprite`/`draw_rect`/`draw_circle`/`draw_line`/
-  `draw_text`, per-command scissor, blend pipelines
-  (none/alpha/additive/multiply), contiguous `(pipeline, texture, scissor)`
-  run grouping, transfer-ring instance upload, and a raw render-target
-  override hook.
-- **`std.engine.context` + `std.engine`:** context owns `ShaderCache` and
-  `Batch2D`, initializes them in `open_gpu`, resets rolls in `begin_frame`
-  and flushes/submits in `end_frame`; Tier-A `clear(Color)`/
-  `clear_color(ColorF)`, `draw_sprite`/`draw_sprite_colored`/`draw_rect`/
-  `draw_circle`/`draw_line`/`draw_text`, camera/scissor controls, and color
-  constants/`rgb`/`rgba`. `examples/engine/sprites.mt` renders 50,000 sprites
-  plus HUD text in two draw runs.
-- **Tests:** added sort-key bit layout/ordering, insertion+radix sorting,
-  instance/command packing layout, draw-run grouping, font atlas/metrics,
-  Camera2D round-trip/matrix, and Camera3D view/projection tests; full
-  `test/mt` now **217/0**.
-
-Verification: focused tests; full `test/mt` 217/0 with rebuilt 0.34.6 stage2;
-compiler suite 26/0; `bootstrap.sh --stage 2`; `refactor_guard --strict
---ratchet`; std gates `strict_c`, examples 324/0, `golden_lint`,
-`format_lint`, box2d/gen-editor smokes; CLI oracle re-recorded 272/272
-(version 0.34.6 + engine modules); diag/lint/format oracles differ=0. Xvfb
-GPU readback probe verified colors, orientation, multi-run `first_instance`
-fetching, circle, line, and glyph pixels; sprites example measured ~61 FPS
-with 50,000 sprites + HUD.
-
-### Session 307 — std.engine Phase 5: audio mixer, voices, and action demo
-
-Audio state, SDL stream backend, and semantic action wiring:
-
-- **`std.audio`:** semantic bus constants (`BUS_MASTER` -> `BUS_SFX`,
-  `BUS_MUSIC`, `BUS_UI`, `BUS_VOICE`), per-bus and master mute, hierarchical
-  `effective_bus_gain`, voice `pitch`/`pan` with clamping, linear fade-out via
-  `fade_out`/`update`, and effective gain incorporating fade while preserving
-  deterministic priority-stealing allocation.
-- **`std.engine.events` + `window`:** `AudioDeviceEventKind`/`AudioDeviceEvent`
-  and `Event.audio_device` translated from SDL audio device
-  added/removed/format-changed events; non-consuming `EventQueue.event_at`.
-- **`std.engine.audio`:** `AudioBackend` owns the deterministic mixer, handle
-  SlotMaps for `AudioClip`/`AudioStream`/`Voice`, and five bus
-  `SDL_AudioStream`s bound to the default playback device. WAV loads via
-  `SDL_LoadWAV`, OGG via `stb_vorbis`, both converted to canonical 48 kHz
-  stereo F32 PCM (identity fast path included); PCM synthesis helpers create
-  clips/streams directly. Software mixing renders 512-frame chunks per bus,
-  applies voice gain/fade/pitch/pan, pushes to bus streams whose SDL gains
-  follow master/bus volume and mutes. Voice APIs expose volume/pitch/pan,
-  2D/3D position panning, fade-out, stop, and active queries; they support
-  priority stealing and stale-handle cleanup. Device format changes refresh
-  bound stream specs; missing devices fall back to silent state.
-- **`std.engine.context` + `std.engine`:** context owns `AudioBackend`,
-  `create_windowed` opens audio with graceful fallback, `begin_frame` routes
-  audio-device events to the backend, and `end_frame` advances/mixes audio.
-  Tier-A façade adds semantic action queries (`action_down/pressed/released/
-  axis/vector/pressed_buffered/consume_action`) and audio loading, playback,
-  voice, and bus controls.
-- **Example:** `examples/engine/audio_actions.mt` plays looping OGG music on
-  `BUS_MUSIC` and triggers overlapping pitch/pan-varied WAV SFX on `BUS_SFX`
-  from `ACT_FIRE` (Space/mouse/gamepad via `InputMap`), with HUD feedback.
-- **Tests:** extended `audio_mixer_test.mt` (bus hierarchy/mute, pitch/pan,
-  fade); added `engine_audio_test.mt` (headless voices, music/buses, stealing);
-  extended event/window/context tests for audio-device events and headless
-  audio state; full `test/mt` now **218/0**.
-
-Verification: focused tests; full `test/mt` 218/0; std gates `strict_c`,
-examples 325/0, `golden_lint`, `format_lint`, box2d/gen-editor smokes; oracles
-CLI 272/272 and diag/lint/format differ=0. Dummy-driver probe confirmed device
-open, OGG/WAV decoding, active music+SFX mixing, and fade cleanup; X11 Xvfb +
-`SDL_AUDIODRIVER=dummy` smoke delivered real Space key events through
-`ACT_FIRE` (overlapping shots with rising voices); clear/sprites examples still
-run with audio initialized.
-
-### Session 308 — std.engine Phase 6: 3D pipeline, RenderTargets, shadercross reflection, compute
-
-Offscreen 3D rendering, runtime shader reflection/reload, and compute dispatch:
-
-- **`std.engine.gfx.resources`:** added `RenderTarget` handles to `Resources`
-  (`color_texture`, optional depth texture, dimensions, color/depth formats)
-  with `create_render_target`, `create_render_target_hdr` (`RGBA16F` color +
-  `DEPTH32F` depth), `create_render_target_rgba8`, color/depth texture
-  accessors, and raw render-target texture accessors. Added
-  `TEXTURE_FORMAT_RGBA8`/`RGBA16F`/`DEPTH32F` and `RENDER_TARGET_TAG`.
-- **`std.engine.gfx.shaders`:** added `ShaderReflection`/`ShaderResourceCounts`
-  populated via `SDL_ShaderCross_ReflectGraphicsSPIRV`, public
-  `reflect_graphics_spirv_bytes`/`reflect_hlsl_graphics`,
-  auto-reflected HLSL compilation (`compile_hlsl_program_auto`), SPIR-V
-  graphic program creation (`compile_spirv_graphics_program`), and
-  `create_compute_pipeline_hlsl` (compute SPIR-V reflection + pipeline
-  create). Added built-in lit/unlit 3D shader sources and the fullscreen
-  vertex shader. `ShaderCache` gains `get_or_compile_hlsl`, `invalidate`, and
-  `reload_hlsl` hot-reload hooks.
-- **`std.engine.gfx.renderer3d`:** implemented `MeshVertex`/`Mesh`
-  (`create`, `create_cube` with 24 vertices/36 uint indices), `Material`
-  (lit/unlit color/directional light), target-format-cached 3D graphics
-  pipelines with optional depth test, `Renderer3D.pass_begin/pass_end`
-  (offscreen `RenderTarget` or `SWAPCHAIN`, color/depth clears, viewport/
-  scissor), `draw_mesh`, `draw_fullscreen_shader` (runtime-compiled custom
-  fragment shader sampling a target texture), `drop_shader_pipelines`/
-  `invalidate_shader`, and the compute lifecycle
-  (`create_compute_pipeline`, `compute_begin[_with_buffers]`,
-  `compute_bind_pipeline`, `compute_bind_storage_buffers`,
-  `compute_bind_storage_texture`, `compute_push_uniform`, `compute_dispatch`,
-  `compute_end`).
-- **`std.engine.gfx.camera` + `device`:** added
-  `mat4_translation`/`mat4_scale`/`mat4_rotation_x/y/z` model-matrix helpers
-  and `GpuDevice.swapchain_texture_format`.
-- **`std.engine.context` + `std.engine`:** context owns `renderer3d`, ends
-  active render/compute passes at `end_frame`, and exposes render-target
-  creation, `pass_begin/pass_end`, shader compile/invalidate/reload, mesh
-  creation, mesh/fullscreen draws, compute calls, and raw escape hatches
-  (`gpu_raw_device`, `gpu_raw_command_buffer`/`gpu_raw_cmdbuf`,
-  `gpu_raw_render_pass`); façade adds `FMT_*`/`SWAPCHAIN` constants and raw
-  pointers.
-- **Example:** `examples/engine/render_target.mt` renders a rotating lit cube
-  into a 640x360 offscreen HDR (`RGBA16F`) render target with depth testing,
-  then blits it to the swapchain through a custom Reinhard-tonemap + vignette
-  fragment shader.
-- **Tests:** added `mat4` transform-helper tests, render-target/mesh/material
-  constants and closed-state tests, and HLSL sampler/uniform reflection tests
-  to `engine_gfx_test.mt`; full `test/mt` remains **218/0** test files.
-
-Verification: focused `engine_gfx_test` 13/13; full `test/mt` 218/0; `strict_c`;
-examples 326/0; `golden_lint` files=687 changed=44 unrecorded=34 differ=0;
-`format_lint` clean; `golden_cli` 272/272; `golden_diag` files=513 changed=15
-unrecorded=34 differ=0; `golden_format` modes=3 files=906 changed=55
-unrecorded=55 differ=0; `refactor_guard --strict --ratchet` ok. Xvfb run of
-`render_target.mt` captured the centered depth-tested orange cube through the
-HDR target and tonemapping/vignette post-process; a debug-GPU compute probe
-dispatched a `[numthreads(64,1,1)]` shader over a read-write storage buffer and
-verified all 64 downloaded values; `emit-c` emits the new example cleanly.
-
 ### Session 309 — OS-readiness verification and upstream fixes
 
 Confirmed and fixed OS-development findings from the 0.34.6 evaluation:
@@ -10685,58 +10396,6 @@ under GCC and Clang; freestanding x86_64 kernel builds with only
 differ=0, `golden_lint` differ=0, `golden_format` differ=0, and
 `refactor_guard --check --strict --ratchet` ok (baseline refreshed for this
 reviewed structural growth).
-
-### Session 310 — std.engine review hardening (Phases 0–6)
-
-Follow-up fixes from the Phase 0–6 engine review, in priority order:
-
-- **Input:** `MouseMotion` events accumulate deltas via
-  `InputSnapshot.add_mouse_delta`, `InputState.begin_frame` resets the current
-  frame delta, and window focus loss clears held keys/mouse/gamepad buttons and
-  axes. `ActionBuffer` is now a fixed 32-entry array with no heap allocation.
-- **Audio:** `Mixer.play` compares incoming priority against the lowest active
-  victim and rejects lower-priority voices when full (equal/higher still steal
-  the oldest victim). `AudioBackend` pre-reserves `voices` for
-  `VOICE_CAPACITY`. `Voice.position_gain` adds linear distance attenuation to
-  `set_voice_position_2d`/`3d` alongside panning and feeds `mix_bus_chunk`.
-- **GPU/transfer synchronization:** added `GpuDevice.cancel_frame` and used it
-  on the minimized/null-swapchain and acquisition-failure paths so
-  `frame_active` never remains stuck; `MapGPUTransferBuffer` now maps with
-  `cycle=true`, and `Resources.upload_buffer` accepts a `cycle` flag used by
-  Batch2D per-frame instance uploads.
-- **2D render-target passes:** Batch2D now keeps pipeline sets keyed by target
-  color/depth format (`pipeline_sets`, reserved capacity 4) and exposes
-  `upload_instances`/`draw_instances`/`consume_draws`; `Renderer3D` exposes
-  `pause_pass`/`resume_pass` retaining target textures and formats. The
-  context folds pending Batch2D draws into the active offscreen/swapchain pass
-  at `pass_end` (pause, upload, resume with LOAD, draw, end), flushes pending
-  2D before a new pass, ends active passes before compute, and routes
-  `end_frame` through `pass_end`.
-- **Descriptors/text/shader reflection:** zero blend is now default alpha
-  (`BLEND_ALPHA=0`, `BLEND_NONE=3`); `types.resolve_tint` maps all-zero tint
-  to white; `Material` normalizes zero color/light; Batch2D always validates
-  texture handles; `text.measure` skips non-printable/non-ASCII bytes to match
-  `draw_text`; `ShaderReflection` carries copied input/output variable metadata
-  (name/location/vector type/size via `ShaderIOVar.name_str`), and
-  `reflect_hlsl_compute` exposes compute resource counts and threadgroup sizes.
-- **Docs:** `docs/engine.md` corrected for the embedded ASCII-only font (no
-  TTF), Phase 7 VFS/assets placeholders, HLSL/precompiled SPIR-V source input
-  (no direct GLSL source), pre-decoded `AudioStream` limitation/MP3 pending,
-  compute binding limits, and descriptor zero-default semantics.
-- **Tests:** added mouse-delta accumulation/reset and focus-loss tests,
-  fixed-capacity ActionBuffer, priority rejection in mixer/backend,
-  preallocated voice table, spatial attenuation, IO/compute reflection,
-  zero-default descriptors, `cancel_frame`, and non-ASCII text metrics.
-
-Verification: focused engine tests all pass; full `test/mt` 219/0;
-`strict_c`; examples 326/0; `format_lint` clean; `golden_cli` 272/272;
-`golden_lint` files=677 changed=54 unrecorded=34 differ=0; `golden_diag`
-files=513 changed=15 unrecorded=34 differ=0; `golden_format` modes=3 files=893
-changed=68 unrecorded=56 differ=0; `refactor_guard --check --strict --ratchet`
-ok. Xvfb run of `render_target.mt` captured the cube plus the 2D-in-pass corner
-marker (323 marker samples / 690 cube samples); sprites demo screenshot
-non-black; `audio_actions.mt` ran under dummy audio; the rebuilt debug-GPU
-compute probe verified all 64 storage-buffer values after reflection changes.
 
 ### Session 311 — low-level language hooks and first-class freestanding builds
 
@@ -11261,6 +10920,11 @@ cache bugs it exposed:
 
 ### Session 322 — mtc 0.35.0 release
 
+> **Post-release (session 337):** `std.engine` and `std.shadercross` named in
+> this record were removed from the tree after 0.35.3; the 0.35.0 artifact
+> and seed still contain them, and this section records that release, not the
+> current tree.  See Session 337.
+
 Feature release bundling the post-0.34.8 work on top of `0.34.8`:
 
 - **Standard library and OS surface:** `std.engine` Phases 0-6 (SDL3-backed
@@ -11354,88 +11018,6 @@ differ=0; `format_lint` 947 files clean; `refactor_guard --check --strict
 warnings; imported bindings 31/31 plus `stb_truetype` rebind check; parallel
 DiskTea/TopTea build stress clean; release split build and release smoke.
 
-### Session 324 — std.engine Phase 7 start: VFS mount table
-
-- **`std.engine.vfs`:** implemented `Vfs` with a generational mount table
-  (`Handle[Mount]`, `MOUNT_TAG`), `normalize_virtual_path` (slash/backslash
-  normalization, empty/`.` collapse, `..` resolution with root-escape
-  rejection, URI scheme preservation such as `assets://`, fixed 64-segment
-  stack without heap scratch), longest-prefix mount matching, and
-  `mount_directory` / `mount_archive` / `mount_memory` backends. Added
-  synchronous `read_bytes`, `read_text` (UTF-8 validation), `stat`
-  (`EntryInfo` with file/directory kind, size, mtime), `exists`, `unmount`
-  (stale-handle safe), `mount_count`, and ownership-aware `release`.
-  Archive mounts wrap `std.asset_pack.Reader`; directory mounts use
-  `std.fs`; memory mounts copy owned `bytes.Bytes`.
-- **`std.asset_pack`:** added `Reader.contains` and `Reader.entry_size` so VFS
-  `exists`/`stat` inspect the in-memory MTAP index without reading payloads.
-- **Tests:** added `test/mt/engine_vfs_test.mt` covering virtual path
-  normalization/escapes, OS directory mounts, missing/non-directory/duplicate
-  mounts, nested longest-prefix mounts, stale unmounts, memory blobs
-  (including binary UTF-8 rejection), MTAP archive mounts and stats, invalid
-  archives, and error mapping. Full `test/mt` is **224/0** on 0.35.1.
-- **Docs:** updated `docs/engine.md` module map and VFS section; ZIP archive
-  backend, SDL_AsyncIO asset manager, and mtime hot reload remain next.
-
-Verification on 0.35.1: rebuilt seed→dev compiler (`mtc 0.35.1`) and stage2;
-full `test/mt` 224/0; `strict_c`; examples 326/0; `format_lint` clean;
-`golden_cli` 272/272; `golden_lint` files=665 changed=66 unrecorded=41
-differ=0; `golden_diag` files=512 changed=16 unrecorded=37 differ=0;
-`golden_format` modes=3 files=882 changed=79 unrecorded=72 differ=0;
-`refactor_guard --check --strict --ratchet` ok.
-
-### Session 325 — std.engine Phase 7: ZIP, async assets, hot reload
-
-- **VFS ZIP and OS resolution:** `Vfs.mount_zip` parses ZIP central-directory
-  metadata at mount time, validates bounds and local headers, rejects
-  encrypted/unsupported/ZIP64/multi-disk archives, reads stored entries
-  directly and inflates deflate entries through a new raw-deflate helper in
-  `std.c.zlib_support.h` / `std.gzip.decompress_raw_bytes`, and supports
-  file/directory stats plus ZIP directory-prefix matching. Added
-  `Vfs.resolve_os_path` for directory mounts, used by asset loading and hot
-  reload; `test/mt/engine_vfs_test.mt` now covers stored/deflated ZIP reads,
-  invalid archives, duplicate mounts, stats, and OS-path resolution.
-- **`std.engine.assets`:** replaced the placeholder with `AssetManager`
-  (SDL_AsyncIO queue, generic `FileRequest` API with VFS/direct OS path
-  resolution and sync memory/archive fallback, Texture/AudioClip/ShaderAsset
-  SlotMaps, watch list). `texture_load_async` allocates an 8x8 checker
-  placeholder and swaps decoded RGBA pixels into the same texture handle using
-  `Resources.replace_rgba_texture`; `Resources.create_checker_texture` and an
-  upload helper were factored out. `audio_load_async` returns a stable silent
-  placeholder clip and decodes WAV/OGG memory bytes in place via
-  `AudioBackend.replace_clip_from_bytes` (WAV through `SDL_LoadWAV_IO`, OGG
-  through `stb_vorbis.decode_memory` plus mixer conversion). `shader_load_file`
-  loads/compiles combined HLSL files and `draw_fullscreen_shader_asset` draws
-  them; `EngineContext` owns `vfs`/`assets`, wires `EngineConfig.hot_reload`,
-  polls/updates in `begin_frame`, and the Tier-A façade adds `texture_load`,
-  `texture_load_async`, and `load_clip_async`.
-- **Hot reload:** mtime polling runs at 4 Hz (`0.25 s`) for OS-backed
-  textures, shaders, and audio clips loaded while `hot_reload` is enabled;
-  reloads preserve handles, update texture contents through
-  `replace_rgba_texture`, drop/recompile shader pipelines through
-  `drop_shader_pipelines` + `ShaderCache.reload_hlsl`, and replace audio clip
-  PCM. Failed reloads keep the previous resource; pending requests are not
-  prematurely treated as failed (fixes the async completion race).
-- **C compatibility:** added `std/c/stb_vorbis_support.h` and switched the
-  raw stb_vorbis binding include to it so internal stb_vorbis macros (notably
-  `L`) are undefined after the implementation, allowing stb_image and
-  stb_vorbis to compile in either include order.
-- **Tests:** added `test/mt/engine_assets_test.mt` covering async file loads
-  (VFS/direct/missing/UTF-8), virtual memory/blob sources, headless context
-  polling, async WAV clip decode, and audio clip mtime hot reload. Headless
-  suite now covers async completion ordering after the pending-request fix;
-  an Xvfb GPU probe verified texture placeholder swap plus texture/shader
-  hot reload under the same handles.
-
-Verification on 0.35.1: focused engine tests green; full `test/mt` 229 files,
-0 failed; `strict_c` compiler self-build under `-Werror` passed (230 objects);
-examples emit-c 326/0; `format_lint` 950 files clean; `golden_cli` 272/272;
-`golden_lint` files=658 changed=73 unrecorded=41 differ=0; `golden_diag`
-files=507 changed=21 unrecorded=37 differ=0; `golden_format` modes=3
-files=875 changed=86 unrecorded=74 differ=0; `refactor_guard --check --strict
---ratchet` ok; imported bindings 31/31 changed=0/new=0; Xvfb hot-reload probe
-rc=0.
-
 ### Session 326 — mtc 0.35.2 release
 
 Patch release for the NetTea HTTP/API-workbench dogfooding findings:
@@ -11475,68 +11057,6 @@ refreshed seed); compiler suite 27/0; `test/mt` 228/0; golden CLI 272/272;
 format/lint/diag parity differ=0; `format_lint` 950 files clean; conformance
 83/83; strict-types census 0; imported bindings 31/31; refactor guard strict
 ratchet; release split build and release smoke.
-
-### Session 327 — std.engine resource lifetime, non-fatal errors, and loop hardening
-
-- **Resource lifetime:** `Resources.destroy_texture`/`destroy_buffer`/
-  `destroy_sampler`/`destroy_render_target` (render targets tear down owned
-  color/depth textures), `Mesh.release`, and `AudioBackend.unload_clip`/
-  `unload_stream`; `AudioBackend.has_clip`/`has_stream` probes.
-  `EngineContext` adds `texture_state`, `audio_clip_state`,
-  `texture_release`, `audio_clip_release`, `audio_stream_release`,
-  `render_target_release`, `mesh_release`, and `shader_release`, with stale
-  handle rejection and watch/status cleanup.
-- **Asset manager:** typed async loads record `AssetStatus` entries in
-  `AssetManager.asset_states`, expose `target_state`, drop completed
-  `FileRequest` entries after apply (releasing their path/data), and add
-  `watch_count`, `drop_watches`, `drop_asset_status`, and
-  `remove_shader_asset`.
-- **Recoverable errors:** shader compile helpers (`compile_hlsl_program_auto`,
-  `compile_spirv_graphics_program`, `compile_stage`, compute pipeline) and
-  `ShaderCache` load/reload return `Option`/nullable/valid handles instead of
-  calling `fatal` on compiler errors; sync WAV/OGG decode failures return
-  invalid handles. Shader hot reload compiles a new pair before dropping
-  pipelines and replacing the cache entry (`replace_pair`), preserving the
-  live shader on bad edits.
-- **Loop hardening:** `Clock.max_steps_per_frame` (default 8) /
-  `Clock.set_max_steps` clamp catch-up steps, exposed as
-  `EngineConfig.max_fixed_steps`; minimized GPU frames throttle with a short
-  delay instead of busy-spinning. `Window.create`/`destroy` use
-  `SDL_InitSubSystem`/`SDL_QuitSubSystem` for video/gamepad so audio and other
-  engine subsystems are not torn down globally.
-- **Split build fix:** `std/c/stb_vorbis_support.h` now includes
-  `stb_vorbis.c` as declarations (`STB_VORBIS_HEADER_ONLY`) unless
-  `STB_VORBIS_IMPLEMENTATION` is set, and `build.mt` tracks
-  `uses_stb_vorbis` and emits that define as a root-unit implementation
-  flag. Previously every self-contained split unit defined `stb_vorbis`
-  symbols, so split builds of engine programs failed at link with duplicate
-  definitions.
-- **Onboarding surface (session 327 continued):** added named input constants
-  (`KEY_*`, `MOUSE_BUTTON_*`, `GAMEPAD_BUTTON_*`, `GAMEPAD_AXIS_*`) in
-  `std.engine.input`, re-exported from `std.engine`; added `std.input.ActionId`
-  and returned it from `InputMap.add_action`; added
-  `engine.init_with_config(EngineConfig)`, Tier-A wrappers for render targets,
-  meshes, shaders, async asset state, and release helpers; updated engine
-  examples and added `examples/engine/template.mt`.
-- **TTF/UTF-8 text (session 327 continued):** extended `std.engine.gfx.text`
-  with pure `TtfAtlas.build` (stb_truetype packing into a 512x512 atlas,
-  default ASCII/Latin ranges plus caller-supplied ranges), glyph UV/offset/
-  advance records, binary-search glyph lookup, `Font.load_ttf` upload through
-  `Resources`, `Font.release`, UTF-8 codepoint `measure`/`Batch2D.draw_text`,
-  and `EngineContext`/Tier-A `font_load_ttf`/`font_release` wrappers.
-- **2D sheet/animation helpers (session 327 continued):** added `SpriteSheet`
-  grid frame UV lookup and `SpriteAnimation` timing helpers to `Batch2D`,
-  `EngineContext`/Tier-A `draw_sprite_sheet`, and frame/timing tests.
-- **Reference game + Xvfb gate (session 327 continued):** added
-  `examples/engine/reference_game.mt` (VFS assets, async loads, TTF HUD,
-  actions, fixed step + interpolation, audio, `MT_ENGINE_SMOKE_FRAMES` smoke
-  hook), letter/digit input constants, and the `engine_game_smoke` gate
-  (build + 5 Xvfb frames) wired into the std/examples gate areas.
-- **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
-  audio/shader failures, unload invalidation, watch cleanup, headless asset
-  state transitions), clock cap tests, named input/action tests, and
-  `test/mt/engine_text_test.mt` (TTF atlas build, glyph lookup, metrics);
-  engine test files green.
 
 ### Session 328 — mtc 0.35.3 release
 
@@ -11591,70 +11111,64 @@ differ=0; `golden_format` modes=3 files=867 changed=94 unrecorded=79 differ=0;
 `format_lint` clean; conformance 83/83; imported bindings 30/30; refactor
 guard strict ratchet ok; release split build and release smoke green.
 
-### Session 329 — std.engine rounded rects and DPI coordinate helpers
 
-- **Rounded rects:** `RoundedRectDesc` and `Batch2D.draw_rounded_rect`
-  assemble non-overlapping rect bars and circle-texture corners with clamped
-  radius and plain-rect fallback; `EngineContext.draw_rounded_rect` and the
-  Tier-A `draw_rounded_rect` wrap it.
-- **DPI coordinates:** `Window.pixel_ratio`, `logical_to_pixel`, and
-  `pixel_to_logical` expose the logical-vs-pixel ratio; `EngineContext`/Tier-A
-  `mouse_position_render`, `window_to_render`, and `render_to_window` provide
-  input-to-render conversion (identity for closed/headless windows). Added
-  descriptor-default and closed-window tests; docs/engine.md documents the
-  coordinate spaces.
-- **Listener + textured materials (session 329 continued):** added
-  `AudioBackend` listener state and `set_voice_listener_2d`/`3d` helpers
-  (3D pan from the listener right vector, linear attenuation); added
-  `Material.texture`/`sampler` with white/linear defaults and texture sampling
-  in the built-in lit/unlit 3D fragment shaders; documented the SDL_GPU-only
-  platform support matrix.
-- **Named asset catalog (session 329 continued):** added `AssetCatalog` manifest
-  parsing (`kind name path`, comments/blank lines, duplicate and malformed line
-  rejection), borrowed `AssetLocator` lookup, `EngineContext.catalog_load`/
-  `catalog_load_text` and typed catalog loaders for textures, audio, shaders,
-  and fonts, plus Tier-A wrappers and headless tests.
-- **Scene layer (session 329 continued):** added `std.engine.scene` with
-  `Transform2D`/`Sprite2D` component tables, `EntityAllocator` ownership,
-  parent hierarchy composition with cycle rejection, `begin_tick` world
-  snapshots and interpolated `render_transform`, `Scene.render` sprite
-  submission, `EngineContext` default scene helpers, Tier-A wrappers, std
-  catalog registration, docs, and the reference-game port; added
-  `test/mt/engine_scene_test.mt`.
-- **Audio low-pass effects (session 329 continued):** added per-voice and
-  per-bus one-pole low-pass filters with persistent state in the software
-  mixer, `low_pass_coefficient`, cutoff clamping/disable reset, context/Tier-A
-  wrappers, and headless filter tests.
-- **Text wrapping/alignment (session 329 continued):** added
-  `Font.next_line`/`measure_wrapped`, `TextAlign` and
-  `TextDesc.align`/`wrap_width` line drawing in `Batch2D`, with wrap/newline
-  tests.
-- **Immediate-mode UI (session 329 continued):** added `std.engine.ui` with
-  sequential-id hot/active state, panels, aligned/wrapped labels, buttons, and
-  draggable sliders using render-space mouse coordinates, plus headless widget
-  interaction tests, catalog registration, and docs.
-- **VFS directory listing (session 329 continued):** added
-  `asset_pack.Reader.list_paths`, `Vfs.DirectoryListing`, and
-  `Vfs.list_directory` for OS directory, MTAP archive, and ZIP mounts (owned
-  names, immediate-child filtering), with VFS test coverage.
-- **Complete immediate-mode UI toolkit (session 329 continued):** expanded
-  `std.engine.ui` with theme tokens, stable hashed ids, keyboard focus,
-  layout helpers, core widgets (cards/buttons/choices/sliders/tabs/progress/
-  lists/table headers/images/tooltips), popup combos and menus, clipped scroll
-  views, modals, color picker, and caller-owned single-line text editing with
-  UTF-8 selection/clipboard support. `FrameInput` now records text and wheel
-  input, `InputSnapshot` stores SDL special keycodes, and default arguments of
-  enum type resolve through the expected parameter type in lowering (fixing
-  cross-module defaults such as `ButtonKind.normal`). Added `String.insert`/
-  `remove_range`, a UI showcase example, reference-game HUD integration, and
-  expanded headless UI tests.
-- **UI parity with Raygui/Dear ImGui (session 329 continued):** extended
-  `std.engine.ui` with numeric fields/spinner/drag/slider bar, multi-line
-  `text_area`, scrollable `list_view`, `grid`, `selectable`,
-  `table_header_bar`, container/header/tree/status/tab/window widgets,
-  `message_box`/`text_input_box`, `popup_menu` with checked/disabled masks and
-  right-mouse support, `plot_lines`/`plot_histogram`, `color_picker_hsv`, and
-  label/image/invisible buttons plus toggle groups. Updated the showcase,
-  expanded headless tests, and documented the Raygui/ImGui parity matrix and
-  deliberate limits.
+### Session 337 — remove `std.engine` from `std`
 
+Strict revert of the 2026-12-16..17 engine period (`07c71b53..6f09b6d8` plus
+the uncommitted sessions 330–336) to the pre-engine state `3b3399d9` (release
+`0.34.8`).  `std.engine` was a game-domain framework that grew inside `std`;
+it had no compiler language, semantic, lowering, or runtime-core integration,
+so it is removed rather than re-homed.  Unrelated compiler work landed in the
+same range (0.35.0–0.35.3) and pre-engine `std` modules stay.
+
+- **Deleted:** 23 engine modules (`std/engine.mt` plus `std/engine/**`,
+  including `model.mt` and `collision.mt`), the 18 `test/mt/engine_*_test.mt`
+  files, `test/mt/audio_mixer_test.mt` (replaced by
+  `test/mt/audio_priority_test.mt`), the audio fixtures, the 13
+  `examples/engine/**` examples and glTF fixtures, `docs/engine.md`, and the
+  engine-only `std.shadercross` wrapper/raw binding
+  (`std/shadercross.mt`, `std/c/shadercross.mt`, and
+  `bindings/{raw,nullable,imported}/shadercross*`).
+- **Restored to pre-engine API:** `std/audio` (keeping only the
+  priority-aware voice-stealing guard in `Mixer.play`), `std/input`,
+  `std/string`, `std/asset_pack`, `std/image`, `std/linear_algebra`, and
+  their pre-engine tests.  Removed the engine-only raw-deflate helpers from
+  `std/gzip.mt`, `std/c/zlib.mt`, and `std/c/zlib_support.h`; returned
+  `std.stb_vorbis` to the decode-only public surface while keeping the
+  split-build implementation guard (`std/c/stb_vorbis_support.h` plus
+  `-DSTB_VORBIS_IMPLEMENTATION`), and kept the `-DCGLTF_IMPLEMENTATION` fix
+  for the pre-existing `std.cgltf`.
+- **Compiler/toolchain cleanup:** removed the 23 engine `std_catalog.mt`
+  entries and restored the two-level `std list` walk in `main/std_cli.mt`;
+  removed `shadercross` from the imported-bindings registry (30 -> 29), raw
+  toolchain bindings (36 -> 35), upstream sources (20 -> 19),
+  `config/upstream_versions.yml`, `build.mt` vendored build/link/include
+  plumbing, the four engine gates, and the shadercross rebind check in
+  `tools/gates.sh`.  Reverted the engine-only CI changes (SDL3 X11 packages
+  in `.github/actions/setup/action.yml` and the vendored-DXC timeout bump in
+  `.github/workflows/ci.yml`).  Replaced engine-module examples in compiler
+  comments with neutral names.
+- **Kept correctness fixes:** the cross-module default-enum argument lowering
+  fix in `lowering/member_access.mt` with its `interface_test.mt` coverage,
+  the `Mixer.play` priority guard, the `stb_vorbis` split-build guard, and the
+  `cgltf` implementation flag.  All 0.35.0–0.35.3 compiler/OS/dogfooding work
+  and `std` fixes stay untouched.
+- **Docs/oracles:** pruned engine status/session notes, added the top-level
+  removal section, deleted `docs/engine.md`, removed the README engine bullet
+  and the `std.engine`/SDL_shadercross build-guide notes, re-recorded the
+  three changed CLI oracle cases (`std-list`, `std-list-json`,
+  `toolchain-doctor`), and refreshed `tools/refactor_baseline.json`
+  (`total_code` 166981 -> 166692, `test_mt` 223).
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`); compiler suite
+27/0; `test/mt` 219/0; examples 320/0; `golden_cli` 272/272 (only the three
+named cases changed); `golden_diag` files=504 changed=24 unrecorded=10
+differ=0; `golden_lint` files=652 changed=79 unrecorded=14 differ=0;
+`golden_format` modes=3 files=871 changed=89 unrecorded=38 differ=0;
+`format_lint` clean; `strict_c` ok; conformance 83/83; imported bindings 29/29
+plus the stable_diffusion rebind check; refactor guard strict ratchet and
+guard tests 15/0; docs smoke ok; box2d/sdcpp/gen_editor/tetris/
+packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets smokes green.
+`async_smoke`: `async_stress_test.mt` passes; `examples/async_network_lobby.mt`
+fails on this host because nftables drops UDP broadcast (pre-existing and
+untouched by this change).

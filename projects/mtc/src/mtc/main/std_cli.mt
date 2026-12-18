@@ -716,14 +716,6 @@ function emit_std_search_json(query: str, entries: ref[vec.Vec[StdCatalogEntry]]
 
 function collect_std_entries(root: str) -> vec.Vec[StdCatalogEntry]:
     var entries = vec.Vec[StdCatalogEntry].create()
-    collect_std_directory(root, "", ref_of(entries))
-    entries.sort_by(std_entry_compare)
-    return entries
-
-
-## Recursively collect modules under one std directory, skipping the top-level
-## `std/c` raw-binding tree. `prefix` is the dot-joined logical module path.
-function collect_std_directory(root: str, prefix: str, entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
     match fs.list_entries(root):
         Result.success as names_payload:
             var names = names_payload.value
@@ -733,26 +725,36 @@ function collect_std_directory(root: str, prefix: str, entries: ref[vec.Vec[StdC
                 let name = names.get(i) else:
                     break
                 var full = path_ops.join(root, name)
+                defer: full.release()
                 if name.ends_with(".mt") and fs.is_file(full.as_str()):
-                    var logical = string.String.create()
-                    if prefix.len > 0:
-                        logical.append(prefix)
-                        logical.push_byte('.')
-                    logical.append(std_logical_name(name))
-                    std_add_entry(entries, full.as_str(), logical.as_str())
-                    logical.release()
-                else if fs.is_directory(full.as_str()) and not (prefix.len == 0 and name.equal("c")):
-                    var child_prefix = string.String.create()
-                    if prefix.len > 0:
-                        child_prefix.append(prefix)
-                        child_prefix.push_byte('.')
-                    child_prefix.append(name)
-                    collect_std_directory(full.as_str(), child_prefix.as_str(), entries)
-                    child_prefix.release()
-                full.release()
+                    std_add_entry(ref_of(entries), full.as_str(), std_logical_name(name))
+                else if fs.is_directory(full.as_str()) and not name.equal("c"):
+                    match fs.list_entries(full.as_str()):
+                        Result.success as sub_payload:
+                            var subs = sub_payload.value
+                            defer: subs.release()
+                            var si: ptr_uint = 0
+                            while si < subs.len():
+                                let sname = subs.get(si) else:
+                                    break
+                                if sname.ends_with(".mt"):
+                                    var sfull = path_ops.join(full.as_str(), sname)
+                                    if fs.is_file(sfull.as_str()):
+                                        var logical = string.String.create()
+                                        logical.append(name)
+                                        logical.push_byte('.')
+                                        logical.append(std_logical_name(sname))
+                                        std_add_entry(ref_of(entries), sfull.as_str(), logical.as_str())
+                                        logical.release()
+                                    sfull.release()
+                                si += 1
+                        Result.failure:
+                            pass
                 i += 1
         Result.failure:
             pass
+    entries.sort_by(std_entry_compare)
+    return entries
 
 
 function std_entry_compare(left: ptr[StdCatalogEntry], right: ptr[StdCatalogEntry]) -> int:

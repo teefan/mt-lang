@@ -10,9 +10,9 @@ public struct BindingEntry:
     raw_module_name: str
     policy_path: str
 
-public const ALL_COUNT: ptr_uint = 30
+public const ALL_COUNT: ptr_uint = 29
 
-public const ALL: array[BindingEntry, 30] = array[BindingEntry, 30](
+public const ALL: array[BindingEntry, 29] = array[BindingEntry, 29](
     BindingEntry(
         name = "raymath", module_name = "std.raymath",
         binding_path = "std/raymath.mt", raw_module_name = "std.c.raymath",
@@ -129,8 +129,4 @@ public const ALL: array[BindingEntry, 30] = array[BindingEntry, 30](
         name = "stable_diffusion", module_name = "std.stable_diffusion",
         binding_path = "std/stable_diffusion.mt", raw_module_name = "std.c.stable_diffusion",
         policy_path = "bindings/imported/stable_diffusion.binding.json"),
-    BindingEntry(
-        name = "shadercross", module_name = "std.shadercross",
-        binding_path = "std/shadercross.mt", raw_module_name = "std.c.shadercross",
-        policy_path = "bindings/imported/shadercross.binding.json"),
 )

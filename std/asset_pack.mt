@@ -176,46 +176,6 @@ extending Reader:
 
         return Result[bytes.Bytes, Error].failure(error = Error.entry_not_found)
 
-    public function contains(logical_path: str) -> bool:
-        if this.closed or this.file == null:
-            return false
-
-        var entry_index: ptr_uint = 0
-        while entry_index < this.index.len():
-            let entry_ptr = this.index.get(entry_index) else:
-                break
-            if unsafe: read(entry_ptr).path.as_str().equal(logical_path):
-                return true
-            entry_index += 1
-        return false
-
-    public function entry_size(logical_path: str) -> Option[ptr_uint]:
-        if this.closed or this.file == null:
-            return Option[ptr_uint].none
-
-        var entry_index: ptr_uint = 0
-        while entry_index < this.index.len():
-            let entry_ptr = this.index.get(entry_index) else:
-                break
-            let entry = unsafe: read(entry_ptr)
-            if entry.path.as_str().equal(logical_path):
-                return Option[ptr_uint].some(value = entry.unpacked_size)
-            entry_index += 1
-        return Option[ptr_uint].none
-
-    public function list_paths() -> vec.Vec[string.String]:
-        var paths = vec.Vec[string.String].create()
-        if this.closed:
-            return paths
-        var entry_index: ptr_uint = 0
-        while entry_index < this.index.len():
-            let entry_ptr = this.index.get(entry_index) else:
-                break
-            let entry = unsafe: read(entry_ptr)
-            paths.push(string.String.from_str(entry.path.as_str()))
-            entry_index += 1
-        return paths
-
 
 function valid_magic(header: ptr[ubyte]) -> bool:
     unsafe:

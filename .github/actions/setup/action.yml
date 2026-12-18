@@ -17,8 +17,7 @@ runs:
         sudo apt-get install -y -qq --no-install-recommends \
           build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar \
           xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
-          libxinerama-dev libxext-dev libxfixes-dev libxrender-dev \
-          libxss-dev libxtst-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
+          libxinerama-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
 
     - name: Fetch vendored sources
       shell: bash

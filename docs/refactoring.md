@@ -473,20 +473,13 @@ chained-hover audit added file-scoped module resolution
 type key/builtin fields, and the self-better imported-variant-arm hover (+160
 code lines, −12 duplicated lines, −6 windows).
 
-Session 327 refreshed the baseline for the compiler build-flag fix in
-`build.mt` (+6 code lines: `uses_stb_vorbis` and its root-unit
-`-DSTB_VORBIS_IMPLEMENTATION` flag) and the new engine test files
-(`test_mt` 232 → 235).  No layering, naming, marker, or dead-export changes.
-
-Session 329 refreshed the baseline for the `std.engine.scene` catalog entry in
-`std_catalog.mt` (+4 code lines) and the new scene test file
-(`test_mt` 236 → 237); the CLI oracle was re-recorded for the two `std list`
-cases that include the new module. The same session refreshed it again for
-the `std.engine.ui` catalog entry (+4 code lines) and UI test file
-(`test_mt` 237 → 238), re-recording the same two `std list` oracle cases.
-The same session refreshed it for the cross-module default-enum lowering fix
-in `lowering/member_access.mt` (+65 code lines: `lower_expected_enum_member`
-and the expected-type fallback in `lower_identifier_member`, which crossed
-the 200-line function threshold; `functions_over_limit` 54 → 55). The CLI
-oracle was re-recorded again for the updated `engine.ui` catalog description
-in the same two `std list` cases.
+Session 337 removed `std.engine` from `std` and the engine-only
+`std.shadercross` binding/toolchain/vendored wiring.  The compiler-side
+changes were the 23 removed `std_catalog.mt` entries, the restored two-level
+`std list` walk in `std_cli.mt`, the shadercross removal from `build.mt`,
+`toolchain_bindings.mt`, `upstream_sources.mt`, and `config/upstream_versions.yml`,
+and retained correctness fixes (cross-module default-enum lowering in
+`lowering/member_access.mt`, the `stb_vorbis` root-unit implementation flag,
+and the `cgltf` implementation flag).  The baseline was refreshed:
+`total_code` 166981 -> 166692 and `test_mt` 223 (down from 241 in the
+engine-period baseline); no layering, naming, marker, or dead-export changes.

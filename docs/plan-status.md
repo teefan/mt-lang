@@ -1,7 +1,9 @@
 # Planning Status
 
 Current project line: **0.35.3, released** (`main`).  The newest tag is
-`v0.35.3`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+`v0.35.3`; the release archive and checksum are in `dist/`.  `main` also
+carries the post-0.35.3 removal of `std.engine` and `std.shadercross`
+(Session 337).  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,74 +20,14 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
-- **std.engine UI parity with Raygui/Dear ImGui (session 329 continued)**:
-  expanded `std.engine.ui` to cover the full Raygui control surface and core
-  ImGui widget families: `spinner`, editable `value_box_int`/`value_box_float`,
-  `drag_float`, `slider_int`/`slider_bar`, multi-line `text_area`
-  (wrap/scroll/selection/clipboard/line navigation), `list_view`, `grid`,
-  `selectable`, `table_header_bar`, `group_box`, `tab_bar`, `status_bar`,
-  `collapsing_header`, `tree_node`, `label_button`, `image_button`,
-  `invisible_button`, `toggle_group`, `window_box`, `message_box`,
-  `text_input_box`, `popup_menu` (right-click, checked/disabled masks),
-  `plot_lines`/`plot_histogram`, and `color_picker_hsv` (SV square + hue/alpha
-  bars) alongside the RGBA color picker. Added right-mouse state, Tab-blur
-  cleanup, expanded showcase/tests, and a documented parity/limitations matrix.
-- **std.engine complete immediate-mode UI toolkit (session 329 continued)**:
-  expanded `std.engine.ui` into a themed immediate-mode GUI with stable hashed
-  ids, keyboard focus/Tab traversal, `UiLayout` row/column cursors, cards,
-  buttons (normal/primary/active/danger/ghost), checkboxes, radios, toggles,
-  sliders, tabs, progress bars, list rows, sortable table headers, images,
-  tooltips, combos/menu buttons with blocking popups, clipped/draggable scroll
-  views, modal dialogs, color picker/swatches, and caller-owned single-line
-  text input with UTF-8 cursor/selection/clipboard editing. `FrameInput` now
-  captures text input and mouse wheel; `InputSnapshot` stores SDL special
-  keycodes. Fixed compiler default-argument lowering for bare enum defaults
-  (e.g. `ButtonKind.normal`) and added `String.insert`/`remove_range`. Added a
-  full showcase example, UI HUD in the reference game, and expanded headless
-  UI/input tests; docs and catalog updated.
-- **std.engine VFS directory listing (session 329 continued)**: added
-  `DirectoryListing` + `Vfs.list_directory` for OS directory, MTAP archive,
-  and ZIP mounts (immediate-child names, not_directory/unreadable errors) and
-  `asset_pack.Reader.list_paths`; tests cover directory, archive, and ZIP
-  listings.
-- **std.engine immediate-mode UI (session 329 continued)**: added
-  `std.engine.ui` (`Ui` hot/active sequential ids, `panel`, aligned `label`,
-  `button`, and draggable `slider`) with screen-space mouse input, disabled
-  state, catalog registration, docs, and headless input tests.
-- **std.engine text wrapping/alignment (session 329 continued)**: added
-  `Font.next_line`/`measure_wrapped` for UTF-8 word wrapping and newline
-  iteration, `TextAlign` + `TextDesc.align`/`wrap_width` alignment within a
-  wrap box, and line-based `Batch2D.draw_text`; tests cover wrap breaking,
-  forced newlines, and default descriptor fields.
-- **std.engine audio low-pass effects (session 329 continued)**: added
-  per-voice and per-bus one-pole low-pass filters in the software mix path
-  (`set_voice_low_pass`, `set_bus_low_pass`, `low_pass_coefficient`) with
-  clamped cutoffs, persistent filter state, context/Tier-A wrappers, and
-  headless tests.
-- **std.engine scene layer (session 329 continued)**: added
-  `std.engine.scene` with `EntityAllocator` + `ComponentTable` transforms and
-  sprites, parented 2D transform composition with cycle rejection, fixed-tick
-  world-transform snapshots, interpolation, and Batch2D sprite submission;
-  `EngineContext` owns a default scene with `scene_begin_tick`/`draw_scene`
-  helpers and Tier-A wrappers. Ported `examples/engine/reference_game.mt` to
-  scene entities and added headless scene tests.
-- **std.engine named asset catalog (session 329 continued)**:
-  `AssetCatalog` parses `kind name path` manifests, rejects duplicates and
-  malformed lines, exposes borrowed `AssetLocator` lookups, and integrates with
-  `EngineContext.catalog_load(_text)` plus typed loaders for textures, audio
-  clips/streams, shaders, and fonts; Tier-A wrappers added.
-- **std.engine listener + textured 3D materials (session 329 continued)**:
-  audio listener state (`set_listener_2d`/`set_listener_3d`) and relative
-  `set_voice_listener_2d`/`set_voice_listener_3d` positioning with 3D
-  right-vector panning; built-in 3D lit/unlit shaders sample a bound material
-  texture/sampler, and `Material` adds `texture`/`sampler` fields with
-  white/linear fallback. Documented the SDL_GPU-only platform support matrix.
-- **std.engine rounded rects + DPI coordinates (session 329)**:
-  `RoundedRectDesc`/`Batch2D.draw_rounded_rect` build rounded panels from
-  non-overlapping bars plus circle-texture corners; `EngineContext` and Tier-A
-  wrappers expose it. `Window.pixel_ratio`/`logical_to_pixel`/`pixel_to_logical`
-  and context/Tier-A `window_to_render`/`render_to_window`/`mouse_position_render`
-  define the logical-vs-pixel coordinate contract (identity when closed).
+- **`std.engine` removed from `std` (session 337)**: deleted the 23-module
+  engine tree, its 18 tests, audio fixtures, 13 examples, `docs/engine.md`,
+  and the engine-only `std.shadercross` binding/toolchain/vendored wiring;
+  restored `std.audio`, `std.input`, `std.string`, `std.asset_pack`,
+  `std.image`, and `std.linear_algebra` to their pre-engine APIs.  Kept
+  correctness fixes in retained code (cross-module default-enum lowering,
+  `Mixer.play` priority guard, `stb_vorbis` split-build guard, `cgltf`
+  implementation flag).  See Session 337 in `docs/self-host-plan.md`.
 - **0.35.3 (session 328)**: patch release for the SqlTea/LogTea/ArchiveTea
   and compiler-probes dogfooding findings.  Fixes `fn(...)` function returns
   emitting invalid C declarators, nested `try` expressions in arbitrary
@@ -102,51 +44,6 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
   `7ff9427879d632382fa379d7bbe56fd2f965850242099e284e95b3fec504fe87`) passed
   release smoke and is tagged **v0.35.3**.  Version 0.35.3; docs, CLI oracle,
   refactor baseline, and bootstrap seed updated.
-- **std.engine 2D sheet/animation helpers (session 327 continued)**:
-  `Batch2D` adds `SpriteSheet` (frame count/size, normalized grid frame UVs
-  with spacing/margin) and `SpriteAnimation` (looping/clamped frame selection
-  from elapsed time), plus `EngineContext.draw_sprite_sheet` and Tier-A
-  `draw_sprite_sheet`; tests cover frame math and animation timing.
-- **std.engine reference game + Xvfb gate (session 327 continued)**:
-  `examples/engine/reference_game.mt` exercises VFS directory mounts, async
-  texture/audio loads, TTF HUD text, action maps, fixed-step simulation with
-  interpolation, audio buses, and enemy sprites; it honors
-  `MT_ENGINE_SMOKE_FRAMES` for deterministic smoke runs. Added letter/digit
-  key constants and the `engine_game_smoke` gate (build + 5 Xvfb frames).
-- **std.engine TTF/UTF-8 text (session 327 continued)**: `std.engine.gfx.text`
-  gains `TtfAtlas.build` (stb_truetype packed ranges, default ASCII/Latin),
-  `Font.load_ttf` GPU atlas upload, per-glyph UV/offset/advance metrics,
-  UTF-8 codepoint layout and measurement in `Batch2D.draw_text`/`Font.measure`,
-  and `Font.release`; `EngineContext.font_load_ttf`/`font_release` and Tier-A
-  wrappers expose it. Added `test/mt/engine_text_test.mt` building an atlas
-  from the bundled font and checking glyph lookup/metrics.
-- **std.engine onboarding surface (session 327 continued)**: named input
-  constants (`KEY_*`, `MOUSE_BUTTON_*`, `GAMEPAD_BUTTON_*`, `GAMEPAD_AXIS_*`)
-  live in `std.engine.input` and are re-exported from `std.engine`;
-  `std.input.ActionId` names action IDs and `InputMap.add_action` returns it.
-  `engine.init_with_config(EngineConfig)` replaces config-dropping init-only
-  setup, and the Tier-A façade wraps render targets, meshes, shader assets,
-  async asset state, and resource release helpers. Engine examples use
-  returned action IDs and named constants; `examples/engine/template.mt` adds
-  a minimal configured starter with hot reload.
-- **std.engine lifecycle and recoverable errors (session 327)**: added
-  per-resource teardown (`Resources.destroy_texture`/`destroy_buffer`/
-  `destroy_sampler`/`destroy_render_target`, `Mesh.release`,
-  `AudioBackend.unload_clip`/`unload_stream`), context release/state wrappers
-  (`texture_state`, `audio_clip_state`, `texture_release`,
-  `audio_clip_release`, `audio_stream_release`, `render_target_release`,
-  `mesh_release`, `shader_release`), and asset cleanup (`watch_count`,
-  `drop_watches`, `drop_asset_status`, `remove_shader_asset`, typed
-  `asset_states` tracking). Shader compilation and cache APIs now return
-  `Option`/invalid handles on failure instead of aborting; sync audio decode
-  failures return invalid handles; shader hot reload compiles before dropping
-  pipelines and swapping the cache, so a broken edit keeps the previous shader.
-  Windows balance SDL subsystem init/quit; `EngineConfig.max_fixed_steps` caps
-  fixed substeps and minimized frames throttle instead of busy-spinning.
-  Split builds emit the `stb_vorbis` implementation once through the
-  root-unit `-DSTB_VORBIS_IMPLEMENTATION` flag, fixing duplicate symbols in
-  engine apps. Added `test/mt/engine_lifecycle_test.mt` and clock cap tests;
-  engine suite green.
 - **0.35.2 (session 326)**: patch release for the NetTea HTTP/API-workbench
   dogfooding findings.  Variant-arm constructors (`V.arm(x = ...)`,
   `Option[T].some(value = ...)`, imported arms) now validate named payload
@@ -163,33 +60,6 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
   `b794be9556d8ef9d0867232c2858c7594e3db24c71cf52fe48ff5ec1c8eb8d4b`) passed
   release smoke and is tagged as **v0.35.2**.  Version 0.35.2; docs,
   CLI/format oracles, refactor guard, and bootstrap seed updated.
-- **std.engine Phase 7 — VFS, async assets, hot reload (session 325)**: added
-  ZIP archive mounts (stored/deflate via raw zlib inflate, metadata bounds,
-  unsupported-format rejection), `Vfs.resolve_os_path`, and the
-  `std.engine.assets` manager with SDL_AsyncIO file requests, stable
-  texture/audio placeholder handles, shader-file loading, and 4 Hz mtime hot
-  reload behind stable handles for textures, shaders, and audio clips.
-  `EngineContext` owns `vfs`/`assets`, wires `EngineConfig.hot_reload`, polls
-  completions in `begin_frame`, and exposes texture/audio/shader asset wrappers;
-  Tier-A adds `texture_load`, `texture_load_async`, and `load_clip_async`.
-  Headless coverage lives in `test/mt/engine_vfs_test.mt` and
-  `test/mt/engine_assets_test.mt`; runtime Xvfb probe verified placeholder
-  swap plus texture/shader hot reload. `std.c.stb_vorbis` now wraps its
-  external C include with macro cleanup so stb_image/stb_vorbis can coexist
-  in either include order. Verified on 0.35.1: `test/mt` 229 files/0 failed,
-  `strict_c` compiler self-build passed, examples 326/0, `format_lint` 950
-  files clean, `golden_cli` 272/272 and diag/lint/format differ=0,
-  `refactor_guard` ok, bindings 31/31, Xvfb hot-reload probe rc=0.
-- **std.engine Phase 7 start — VFS (session 324)**: `std.engine.vfs.Vfs`
-  provides a generational mount table with longest-prefix virtual path
-  resolution, separator/`.`/`..` normalization and escape rejection, OS
-  directory mounts, MTAP archive mounts (with `std.asset_pack` entry metadata
-  helpers), and owned memory blobs; synchronous `read_bytes`/`read_text`,
-  `stat`, `exists`, `unmount`, and `release` are covered by
-  `test/mt/engine_vfs_test.mt` on compiler **0.35.1** (full `test/mt`
-  224/0, all std/example/oracle gates green). Next Phase 7 work: SDL_AsyncIO
-  async asset manager with stable placeholder handles, then mtime hot reload
-  (ZIP archive backend still pending alongside those).
 - **0.35.1 (session 323)**: patch release for the 0.35.0 pin/dogfooding
   findings.  Declaration parameter rendering preserves `= default`
   expressions so serialized `.mti` interface sources and independent
@@ -214,8 +84,9 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
   `.mti` interfaces, independent per-module lowering, `.mti` frontend and
   persistent unit-source caches, generic/opaque interface layouts, extended
   `--shared-runtime` helper deduplication, and `--explain` build plans are
-  included.  Also bundles `std.engine` Phases 0-6 (SDL3-backed window/input/
-  events/2D/3D/audio/shadercross), data attributes/external vars/no-main
+  included.  That release also bundled `std.engine` Phases 0-6 (SDL3-backed
+  window/input/events/2D/3D/audio/shadercross), which were removed from the
+  tree after 0.35.3 (Session 337), plus data attributes/external vars/no-main
   freestanding OS support, and the QEMU smoke fixture.  Artifact
   `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,082 bytes, sha256
   `5aae2c1433008f7289ec353080479fdb3a15ae3b7d7aa8ee860ce4f9f240b926`)
@@ -350,34 +221,6 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
   `dist/mtc-0.34.7-linux-x86_64.tar.gz` (13,366,786 bytes, sha256
   `16f3f6c0d4ae90d7d84da3fbf34677037354797e087cbb9a9ed3372681647469`)
   passed release smoke and is tagged as **v0.34.7**.
-- **std.engine (sessions 302–308, Phases 0–6; review hardening session 310)**: vendored and bound
-  SDL_shadercross (with SPIRV-Cross, SPIRV-Tools, and DXC) as
-  `std.c.shadercross` / `std.shadercross`, scaffolded the `std.engine` module
-  tree (19 modules registered in `std_catalog`, recursive `mtc std list`
-  discovery, `docs/engine.md`), and landed the headless core (generational
-  `Handle[T]`/`SlotMap[T]`, fixed-timestep `Clock`, `Rect`/color types,
-  `EngineConfig`/`EngineContext` + frame arena, extended `std.input`,
-  `FrameInput`), platform layer (events, SDL3 window/gamepad lifecycle,
-  TLS-backed Tier-A façade, loop), SDL_GPU device/resources layer (swapchain,
-  transfer ring, built-ins), auto-batched 2D renderer (sort-keyed batching,
-  embedded 8x8 font, `Camera2D`/`Camera3D`, Tier-A draw helpers), audio
-  mixer/action layer (semantic bus hierarchy with mute/fade/pitch/pan,
-  WAV/OGG clips and streams, SDL audio device/bus streams with hot-swap
-  refresh, voice handles, Tier-A action and audio APIs), and the 3D pipeline
-  layer (`RenderTarget` color/depth passes, `Mesh`/`Material` lit/unlit
-  pipelines, `Camera3D` model-matrix helpers, fullscreen custom-shader blits,
-  HLSL/SPIR-V shader reflection and cache reload hooks, and compute pipeline
-  dispatch). Review hardening fixed per-frame mouse-delta accumulation/reset,
-  priority-aware voice stealing, minimized-frame cancellation state,
-  GPU transfer/buffer cycling, 2D-in-render-pass batching, fixed-capacity
-  action/voice preallocation, zero-default tint/blend/material normalization,
-  spatial attenuation, expanded shader IO/compute reflection, focus-loss input
-  clearing, and text metric alignment.
-  `examples/engine/window.mt`, `clear.mt`, `sprites.mt` (50k sprites + HUD,
-  ~60 FPS under Xvfb), `audio_actions.mt` (music + pitch-varied `ACT_FIRE`
-  SFX), `render_target.mt` (rotating cube + 2D marker -> offscreen HDR target
-  -> custom post-process shader), and `shadercross_probe.mt` verify the stack.
-  Next: Phase 7 VFS, async assets, and hot reload.
 - **0.34.6 (session 301)**: patch release for the three open 0.34.4 tea-suite
   dogfooding defects.  Integer `match` arms using named constants fold to
   literal C case labels, mutable `str_buffer[N] as ptr[char]` foreign arguments

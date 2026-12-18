@@ -28,7 +28,7 @@ struct UpstreamSource:
 
 
 public function source_count() -> ptr_uint:
-    return 20
+    return 19
 
 
 public function source_at(index: ptr_uint) -> UpstreamSource:
@@ -213,74 +213,16 @@ public function source_at(index: ptr_uint) -> UpstreamSource:
             sentinels = array[str, 6]("cgltf.h", "", "", "", "", ""),
             sentinel_count = 1,
         )
-    if index >= 18:
-        return source_at_tail(index)
-    return empty_upstream_source()
-
-
-## Entries 18+ and the out-of-range fallback, split out so `source_at` stays
-## below the structural guard's function-length limit.
-function source_at_tail(index: ptr_uint) -> UpstreamSource:
-    if index == 18:
+    return UpstreamSource(
+        name = "stable_diffusion_cpp",
+        dir = "third_party/stable-diffusion.cpp-upstream",
+        url = "https://github.com/leejet/stable-diffusion.cpp.git",
+        revision = "786ac39b36526c7d1b880b4f5bb316d278dc7b75",
         # `ggml/CMakeLists.txt` is the submodule discriminator: the parent clone
         # alone is not a usable build tree, so a checkout that skipped the
         # submodule must fail here instead of at the first CMake configure.
-        return create_upstream_source(
-            "stable_diffusion_cpp",
-            "third_party/stable-diffusion.cpp-upstream",
-            "https://github.com/leejet/stable-diffusion.cpp.git",
-            "786ac39b36526c7d1b880b4f5bb316d278dc7b75",
-            array[str, 6]("CMakeLists.txt", "include/stable-diffusion.h", "ggml/CMakeLists.txt", "", "", ""),
-            3,
-        )
-    if index == 19:
-        # The vendored CMake build needs SPIRV-Cross/Tools/Headers and DXC
-        # (plus DXC's DirectX-Headers) submodules; a parent-only checkout
-        # fails at configure, so every pinned submodule is a sentinel.
-        return create_upstream_source(
-            "sdl3_shadercross",
-            "third_party/sdl3_shadercross-upstream",
-            "https://github.com/libsdl-org/SDL_shadercross.git",
-            "2397ead46af80e99ee859d07738b06075d93f930",
-            array[str, 6](
-                "include/SDL3_shadercross/SDL_shadercross.h",
-                "external/SPIRV-Cross/CMakeLists.txt",
-                "external/SPIRV-Headers/CMakeLists.txt",
-                "external/SPIRV-Tools/CMakeLists.txt",
-                "external/DirectXShaderCompiler/CMakeLists.txt",
-                "external/DirectXShaderCompiler/external/DirectX-Headers/CMakeLists.txt",
-            ),
-            6,
-        )
-    return empty_upstream_source()
-
-
-function create_upstream_source(
-    name: str,
-    dir: str,
-    url: str,
-    revision: str,
-    sentinels: array[str, 6],
-    sentinel_count: ptr_uint,
-) -> UpstreamSource:
-    return UpstreamSource(
-        name = name,
-        dir = dir,
-        url = url,
-        revision = revision,
-        sentinels = sentinels,
-        sentinel_count = sentinel_count,
-    )
-
-
-function empty_upstream_source() -> UpstreamSource:
-    return UpstreamSource(
-        name = "",
-        dir = "",
-        url = "",
-        revision = "",
-        sentinels = array[str, 6]("", "", "", "", "", ""),
-        sentinel_count = 0,
+        sentinels = array[str, 6]("CMakeLists.txt", "include/stable-diffusion.h", "ggml/CMakeLists.txt", "", "", ""),
+        sentinel_count = 3,
     )
 
 ## `config/upstream_versions.yml`'s entry for one source.
@@ -425,38 +367,6 @@ function init_submodule(
             return false
 
 
-## Initialize every pinned submodule (including nested ones) for a source tree.
-## Shallow fetch keeps the nested DirectXShaderCompiler dependency tree
-## practical to vendor.
-function init_submodules_recursive(
-    checkout: str,
-    source_name: str,
-    failure_message: ref[string.String],
-) -> bool:
-    var command = vec.Vec[str].create()
-    defer: command.release()
-    command.push("git")
-    command.push("-C")
-    command.push(checkout)
-    command.push("submodule")
-    command.push("update")
-    command.push("--init")
-    command.push("--recursive")
-    command.push("--depth")
-    command.push("1")
-    match run_command(command.as_span()):
-        Result.success:
-            return true
-        Result.failure as failure:
-            var error = failure.error
-            failure_message.assign("failed to initialize submodules for ")
-            failure_message.append(source_name)
-            failure_message.append(":\n")
-            failure_message.append(error.as_str())
-            error.release()
-            return false
-
-
 ## Clone the pinned revision into a staging directory, verify it, then replace
 ## any existing checkout atomically so an interrupted bootstrap never leaves a
 ## partial tree at the destination.
@@ -547,9 +457,6 @@ public function bootstrap_source(
             if not init_submodule(staging.as_str(), submodules[si], src.name, failure_message):
                 return false
             si += 1
-    if src.name.equal("sdl3_shadercross"):
-        if not init_submodules_recursive(staging.as_str(), src.name, failure_message):
-            return false
 
     if not source_complete(staging.as_str(), src, overrides):
         failure_message.assign("bootstrapped ")

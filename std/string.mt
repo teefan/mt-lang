@@ -44,36 +44,6 @@ extending String:
             fatal(c"string.truncate new length exceeds current length")
         this.len = new_len
 
-    public editable function insert(offset: ptr_uint, value: str) -> void:
-        if offset > this.len:
-            fatal(c"string.insert offset exceeds current length")
-        if value.len == 0:
-            return
-        if value.len > heap.ptr_uint_max - this.len:
-            fatal(c"string.insert size overflow")
-        let new_len = this.len + value.len
-        this.reserve(new_len)
-        let data = this.data else:
-            fatal(c"string.insert missing storage")
-        unsafe:
-            if offset < this.len:
-                heap.move_bytes(data + offset + value.len, data + offset, this.len - offset)
-            heap.copy_bytes(data + offset, ptr[ubyte]<-value.data, value.len)
-        this.len = new_len
-
-    public editable function remove_range(start: ptr_uint, count: ptr_uint) -> void:
-        if start > this.len or count > this.len - start:
-            fatal(c"string.remove_range range exceeds current length")
-        if count == 0:
-            return
-        let data = this.data else:
-            fatal(c"string.remove_range missing storage")
-        let trailing = this.len - start - count
-        unsafe:
-            if trailing > 0:
-                heap.move_bytes(data + start, data + start + count, trailing)
-        this.len -= count
-
     public editable function release() -> void:
         if this.owns_storage:
             heap.release(this.data)
