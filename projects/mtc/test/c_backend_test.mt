@@ -1854,3 +1854,37 @@ function test_split_executable_does_not_mark_internal_symbols_hidden() -> void:
     let text = unit_source(ref_of(output), "main")
     expect_contains(text, "int32_t main_helper(void) {")
     expect_not_contains(text, "visibility(\"hidden\")")
+
+
+## A bare `null` initializing an `opaque?` field is the null pointer, like the
+## field's own declaration.  The struct literal used to take the analyzer's
+## form of the field type (`Nullable(Imported)`), which the backend cannot
+## recognize as pointer-like, and emitted `(mt_opt_std_c_stdio_FILE){0}` — a
+## type declared nowhere, so the generated C did not compile.
+@[test]
+function test_null_in_opaque_nullable_field_is_the_null_pointer() -> void:
+    let source = <<-SRC
+        import std.c.stdio as c
+        import std.stdio as stdio
+
+        struct Sink:
+            stream: c.FILE?
+            failed: bool
+
+        struct Wrapper:
+            inner: Sink
+
+        function main() -> int:
+            var sink = Sink(stream = null, failed = false)
+            var wrapped = Wrapper(inner = Sink(stream = null, failed = true))
+            stdio.print("ok\n")
+            return 0
+    SRC
+    var c_text = compile_to_c(source)
+    defer: c_text.release()
+    let text = c_text.as_str()
+    expect_contains(text, "FILE* stream;")
+    expect_contains(text, ".stream = NULL")
+    expect_not_contains(text, "mt_opt_std_c_stdio_FILE")
+    # The nested literal is initialized the same way.
+    expect_contains(text, ".inner = { .stream = NULL, .failed = true }")

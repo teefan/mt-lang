@@ -24,7 +24,7 @@ public const DIFFICULTY_FUNCTION_LINES: ptr_uint = 200
 public const DIFFICULTY_FILE_CODE_LINES: ptr_uint = 2000
 public const SOURCE_ROOT: str = "projects/mtc/src"
 
-const LAYER_RANK_COUNT: ptr_uint = 39
+const LAYER_RANK_COUNT: ptr_uint = 40
 const MARKER_WORD_COUNT: ptr_uint = 4
 
 const MARKER_WORDS: array[str, 4] = array[str, 4]("TODO", "FIXME", "XXX", "HACK")
@@ -37,7 +37,7 @@ public struct RankEntry:
     area: str
     rank: int
 
-public const LAYER_RANKS: array[RankEntry, 39] = array[RankEntry, 39](
+public const LAYER_RANKS: array[RankEntry, 40] = array[RankEntry, 40](
     RankEntry(area = "float_text", rank = 0),
     RankEntry(area = "http_util", rank = 0),
     RankEntry(area = "strings", rank = 0),
@@ -49,6 +49,7 @@ public const LAYER_RANKS: array[RankEntry, 39] = array[RankEntry, 39](
     RankEntry(area = "browser", rank = 0),
     RankEntry(area = "wasm_shell", rank = 0),
     RankEntry(area = "docs_public", rank = 0),
+    RankEntry(area = "pack", rank = 0),
     RankEntry(area = "lexer", rank = 1),
     RankEntry(area = "parser", rank = 2),
     RankEntry(area = "c_naming", rank = 3),

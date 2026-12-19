@@ -69,6 +69,7 @@ import mtc.main.build_cli as build_cli
 import mtc.main.assets_cli as assets_cli
 import mtc.main.check_report as check_report
 import mtc.main.help_cli as help_cli
+import mtc.main.pack_cli as pack_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -350,6 +351,9 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
 
     if cmd == "assets":
         return assets_cli.assets_command(args)
+
+    if cmd == "pack":
+        return pack_cli.pack_command(args)
 
     if cmd == "run-module":
         return build_cli.run_module_command(args)
@@ -3632,7 +3636,7 @@ function completions_command(args: span[str]) -> int:
         stdio.print_line("_mtc() {")
         stdio.print_line("  local cur=\"${COMP_WORDS[COMP_CWORD]}\"")
         stdio.print_line("  if [ \"${COMP_CWORD}\" -eq 1 ]; then")
-        stdio.print_line("    COMPREPLY=( $(compgen -W \"check build run watch assets run-module test new format lint lex parse lower emit-c debug deps toolchain bindgen cache docs std examples snapshot lsp dap completions help version\" -- \"${cur}\") )")
+        stdio.print_line("    COMPREPLY=( $(compgen -W \"check build run watch assets pack run-module test new format lint lex parse lower emit-c debug deps toolchain bindgen cache docs std examples snapshot lsp dap completions help version\" -- \"${cur}\") )")
         stdio.print_line("  fi")
         stdio.print_line("}")
         stdio.print_line("complete -F _mtc mtc")

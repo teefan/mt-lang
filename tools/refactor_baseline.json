@@ -26,6 +26,7 @@
       "lowering": 6,
       "lsp": 9,
       "main": 10,
+      "pack": 0,
       "packages": 4,
       "parser": 2,
       "pretty_printer": 5,
@@ -141,6 +142,7 @@
       "main -> lowering",
       "main -> lsp",
       "main -> main",
+      "main -> pack",
       "main -> packages",
       "main -> parser",
       "main -> pretty_printer",
@@ -151,6 +153,8 @@
       "main -> target",
       "main -> toolchain_cli",
       "main -> wasm_preview",
+      "pack -> pack",
+      "pack -> strings",
       "packages -> cli_help",
       "packages -> packages",
       "parser -> lexer",
@@ -338,10 +342,15 @@
     "main.check_report": "check_report",
     "main.format_cli": "format_cli",
     "main.help_cli": "help_cli",
+    "main.pack_cli": "pack_cli",
     "main.snapshot_debug_cli": "snapshot_debug_cli",
     "main.std_cli": "std_cli",
     "main.test_cli": "test_cli",
     "main.watch_cli": "watch_cli",
+    "pack.collect": "collect",
+    "pack.guard": "guard",
+    "pack.ignore": "ignore",
+    "pack.output": "output",
     "packages.editor": "editor",
     "packages.graph": "graph",
     "packages.lock": "package_lock",
@@ -405,8 +414,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1403,
-    "duplicated_lines": 9302,
+    "windows": 1407,
+    "duplicated_lines": 9334,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -657,6 +666,7 @@
       "3093378623328bd4dd7b9b20b50095ebd614141e",
       "30c855a8a2b2019f284a4f37f09641d91ee675ff",
       "30dba621f9dbc442ea68df8bcee5ed831b188978",
+      "3125a6a226225850cd2cb477f996431ddce127d7",
       "3154afe87bdc15f43c1344089ab1322071f6a4b0",
       "315f578721094d30ed842380b012043b084b6675",
       "31be78819a2cf4bd8b85df354c100d2204e237c5",
@@ -727,6 +737,7 @@
       "3de044a3c16f864a002c75dfc49b5f30700a2d73",
       "3deca34c08fa56996279ecb9d05dfaffbad68714",
       "3df0f54a008384e871d5d6db26b6cf7771edaf41",
+      "3e3f86223ba2a8889789ad1ea6c70b15901bff12",
       "3e66981a2b53f13debcb3e5afd521ebb70397fd0",
       "3e6c4de08c2b7ff4b7774664eb697d754b42fe63",
       "3ed0308c3a74fd371ad12b0671986e9ef2b5c434",
@@ -1099,6 +1110,7 @@
       "7d3d8e7c2cef66748c0ce33827c667982800e110",
       "7d40e436f86793336542ea0886d05e4529726488",
       "7d543e83f135d203b1f51e8290ace392b9c0b5c4",
+      "7d61afc8f628e6c7016595f5d79e639eba761862",
       "7dad294a9a31c2541fa6eddb2c5c8ffe1896f6b6",
       "7e5760ef6de023c4440ff328ab558f435cce8db9",
       "7e95b25a38b1cc721c47e4ceafad87a71ecbae8d",
@@ -1134,6 +1146,7 @@
       "84d455734af8874ea81b2f4125f52796c454928d",
       "84db928ca513b879bb6232943d837b03d58a78df",
       "84f859c0ea01287b2752bd6ae8b81247c9146bb7",
+      "8508b75d054812431cef80b02a84eff7805407a9",
       "85420b351a2ec8fa66216f82e648bdc17c8a61da",
       "85663a03433f73313957acdf52bf81011d24d8f6",
       "85d866309ee4fecf967f475f57e49a223567ad5b",
@@ -1814,7 +1827,7 @@
     ]
   },
   "sizes": {
-    "total_code": 167593,
+    "total_code": 168816,
     "functions_over_limit": 55,
     "files_over_limit": 17,
     "files": {
@@ -1951,10 +1964,10 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "lines": 844,
-        "code": 791,
+        "lines": 883,
+        "code": 830,
         "max_line": 439,
-        "max_function": 218
+        "max_function": 250
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
         "lines": 693,
@@ -2113,7 +2126,7 @@
         "max_function": 76
       },
       "projects/mtc/src/mtc/lexer/lexer.mt": {
-        "lines": 1384,
+        "lines": 1385,
         "code": 1082,
         "max_line": 121,
         "max_function": 195
@@ -2371,8 +2384,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12638,
-        "code": 9397,
+        "lines": 12646,
+        "code": 9399,
         "max_line": 121,
         "max_function": 179
       },
@@ -2575,7 +2588,7 @@
         "max_function": 86
       },
       "projects/mtc/src/mtc/lsp/navigation.mt": {
-        "lines": 6082,
+        "lines": 6083,
         "code": 4777,
         "max_line": 206,
         "max_function": 226
@@ -2713,8 +2726,8 @@
         "max_function": 46
       },
       "projects/mtc/src/mtc/main.mt": {
-        "lines": 4199,
-        "code": 3408,
+        "lines": 4203,
+        "code": 3411,
         "max_line": 277,
         "max_function": 257
       },
@@ -2754,6 +2767,12 @@
         "max_line": 90,
         "max_function": 46
       },
+      "projects/mtc/src/mtc/main/pack_cli.mt": {
+        "lines": 190,
+        "code": 160,
+        "max_line": 126,
+        "max_function": 80
+      },
       "projects/mtc/src/mtc/main/snapshot_debug_cli.mt": {
         "lines": 298,
         "code": 267,
@@ -2777,6 +2796,30 @@
         "code": 127,
         "max_line": 112,
         "max_function": 31
+      },
+      "projects/mtc/src/mtc/pack/collect.mt": {
+        "lines": 512,
+        "code": 400,
+        "max_line": 115,
+        "max_function": 49
+      },
+      "projects/mtc/src/mtc/pack/guard.mt": {
+        "lines": 146,
+        "code": 111,
+        "max_line": 118,
+        "max_function": 14
+      },
+      "projects/mtc/src/mtc/pack/ignore.mt": {
+        "lines": 346,
+        "code": 245,
+        "max_line": 105,
+        "max_function": 42
+      },
+      "projects/mtc/src/mtc/pack/output.mt": {
+        "lines": 349,
+        "code": 263,
+        "max_line": 223,
+        "max_function": 25
       },
       "projects/mtc/src/mtc/packages/editor.mt": {
         "lines": 491,
@@ -3070,7 +3113,7 @@
   },
   "markers": [],
   "tests": {
-    "projects": 27,
-    "test_mt": 224
+    "projects": 28,
+    "test_mt": 225
   }
 }

@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 26
+    return 27
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -37,50 +37,52 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
     if index == 4:
         return CommandSummary(name = "assets", summary = "Cook a package build.assets directory into assets.mtpack")
     if index == 5:
-        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
+        return CommandSummary(name = "pack", summary = "Pack a project into one file for AI review")
     if index == 6:
-        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
+        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
     if index == 7:
-        return CommandSummary(name = "new", summary = "Scaffold a new package")
+        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
     if index == 8:
-        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
+        return CommandSummary(name = "new", summary = "Scaffold a new package")
     if index == 9:
-        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
+        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
     if index == 10:
-        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
+        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
     if index == 11:
-        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
+        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
     if index == 12:
-        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
+        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
     if index == 13:
-        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
+        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
     if index == 14:
-        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
+        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
     if index == 15:
-        return CommandSummary(name = "deps", summary = "Manage package dependencies")
+        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
     if index == 16:
-        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
+        return CommandSummary(name = "deps", summary = "Manage package dependencies")
     if index == 17:
-        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
+        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
     if index == 18:
-        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
+        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
     if index == 19:
-        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
+        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
     if index == 20:
-        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
+        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
     if index == 21:
-        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
+        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
     if index == 22:
-        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
+        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
     if index == 23:
-        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
     if index == 24:
+        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+    if index == 25:
         return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 39
+    return 40
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -140,66 +142,71 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     if index == 14:
         return UsageEntry(
+            command = "pack",
+            text = "       mtc pack [PATH] [-o OUTPUT] [--style xml|markdown] [--ignore GLOBS] [--include GLOBS]",
+        )
+    if index == 15:
+        return UsageEntry(
             command = "test",
             text = "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
         )
-    if index == 15:
+    if index == 16:
         return UsageEntry(
             command = "run-module",
             text = "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
         )
-    if index == 16:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
     if index == 17:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain doctor")
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
     if index == 18:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain tools")
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain doctor")
     if index == 19:
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain tools")
+    if index == 20:
         return UsageEntry(
             command = "deps",
             text = "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
         )
-    if index == 20:
-        return UsageEntry(command = "deps", text = "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     if index == 21:
-        return UsageEntry(command = "deps", text = "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
+        return UsageEntry(command = "deps", text = "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     if index == 22:
-        return UsageEntry(command = "deps", text = "       mtc deps tree [PATH_OR_PACKAGE]")
+        return UsageEntry(command = "deps", text = "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
     if index == 23:
-        return UsageEntry(command = "deps", text = "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
+        return UsageEntry(command = "deps", text = "       mtc deps tree [PATH_OR_PACKAGE]")
     if index == 24:
-        return UsageEntry(command = "deps", text = "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
+        return UsageEntry(command = "deps", text = "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
     if index == 25:
-        return UsageEntry(command = "deps", text = "       mtc deps fetch [PATH_OR_PACKAGE]")
+        return UsageEntry(command = "deps", text = "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
     if index == 26:
+        return UsageEntry(command = "deps", text = "       mtc deps fetch [PATH_OR_PACKAGE]")
+    if index == 27:
         return UsageEntry(
             command = "bindgen",
             text = "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
         )
-    if index == 27:
-        return UsageEntry(command = "cache", text = "       mtc cache purge|status")
     if index == 28:
+        return UsageEntry(command = "cache", text = "       mtc cache purge|status")
+    if index == 29:
         return UsageEntry(
             command = "docs",
             text = "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]",
         )
-    if index == 29:
-        return UsageEntry(command = "std", text = "       mtc std list [--json]")
     if index == 30:
-        return UsageEntry(command = "std", text = "       mtc std show MODULE")
+        return UsageEntry(command = "std", text = "       mtc std list [--json]")
     if index == 31:
-        return UsageEntry(command = "std", text = "       mtc std doc MODULE [SYMBOL] [--json]")
+        return UsageEntry(command = "std", text = "       mtc std show MODULE")
     if index == 32:
-        return UsageEntry(command = "std", text = "       mtc std search QUERY [--json]")
+        return UsageEntry(command = "std", text = "       mtc std doc MODULE [SYMBOL] [--json]")
     if index == 33:
-        return UsageEntry(command = "examples", text = "       mtc examples list [--json]")
+        return UsageEntry(command = "std", text = "       mtc std search QUERY [--json]")
     if index == 34:
-        return UsageEntry(command = "examples", text = "       mtc examples show SECTION")
+        return UsageEntry(command = "examples", text = "       mtc examples list [--json]")
     if index == 35:
-        return UsageEntry(command = "snapshot", text = "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
+        return UsageEntry(command = "examples", text = "       mtc examples show SECTION")
     if index == 36:
-        return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
+        return UsageEntry(command = "snapshot", text = "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
     if index == 37:
+        return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
+    if index == 38:
         return UsageEntry(command = "dap", text = "       mtc dap [--backend KIND] [--adapter-path PATH]")
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -286,6 +293,38 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -o, --output OUTPUT          Output .mtpack path.")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "pack":
+        emit_line(
+            to_err,
+            "Usage: mtc pack [PATH] [-o OUTPUT] [--style xml|markdown] [--ignore GLOBS] [--include GLOBS]",
+        )
+        emit_line(to_err, "")
+        emit_line(to_err, "  Pack a project tree into one document for an AI assistant or a reviewer.")
+        emit_line(to_err, "  PATH defaults to the current directory; the pack goes to stdout unless")
+        emit_line(to_err, "  -o names a file.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  The document holds a file summary, the directory tree, and the full")
+        emit_line(to_err, "  content of every text file.  A file that is not text is listed in the")
+        emit_line(to_err, "  tree only.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Selection: built-in defaults (build/, dist/, out/, tmp/, .git/, logs,")
+        emit_line(to_err, "  caches), then .git/info/exclude, the .gitignore files (deeper files win),")
+        emit_line(to_err, "  --ignore, and --include.  Symlinks are never followed.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Secret guard: known credential files (.env, *.pem, *.key, ...) and")
+        emit_line(to_err, "  text holding credential-shaped tokens are left out and reported on")
+        emit_line(to_err, "  stderr.  --include forces one back in.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    -o, --output OUTPUT          Write the pack to OUTPUT instead of stdout.")
+        emit_line(to_err, "    --style xml|markdown         Document style (default xml).")
+        emit_line(to_err, "    --ignore GLOBS               Comma-separated gitignore-style patterns to")
+        emit_line(to_err, "                                 exclude, relative to PATH; repeatable.")
+        emit_line(to_err, "    --include GLOBS              Patterns to keep whatever the ignore rules")
+        emit_line(to_err, "                                 and the secret guard say; repeatable.")
         if to_err:
             let _ = terminal.flush_stderr()
         return true

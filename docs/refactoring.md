@@ -53,7 +53,7 @@ An unclassified module or import target is a violation, so a new file must be
 classified deliberately. The rank table lives in `LAYER_RANKS`; legitimate
 upward edges would go in `ALLOWED_UPWARD` with a reason.
 
-Current graph: **123 edges, 0 violations**. Notable same-rank peers:
+Current graph: **136 edges, 0 violations**. Notable same-rank peers:
 `semantic`/`c_naming` (type-name mangling), `linter`/`formatter` (fix candidates
 use tidy), `pretty_printer`/`ir` (the IR formatter), and
 `imported_bindings`/`formatter`.  `strings` is the shared rank-0 text leaf; the
@@ -116,7 +116,7 @@ helpers.
 Normalized 12-line windows (comments/blanks stripped, literals replaced with
 `S`/`N`) hashed across all functions. Overlapping windows make the cluster count
 large; `duplicated_lines` is the ratcheted metric. Current baseline:
-**8,619 duplicated lines in 1,263 window clusters**.  The session-165 tidy
+**9,334 duplicated lines in 1,407 window clusters**.  The session-165 tidy
 formatting pass mechanically raised this count: wrapped lines repeat the same
 emission/frame windows more often (see §6); it is layout, not a behavior
 regression.  Session 125 fixed the
@@ -492,3 +492,15 @@ to stay below the 200-line function threshold.  The baseline was refreshed:
 -> 1403), `functions_over_limit` 55 and `files_over_limit` 17 unchanged, and
 dead exports unchanged at 0 unused / 7 test-only (`lint_source` shifted to
 line 202).  No layering, naming, vocabulary, or marker violations.
+
+Session 342 added the `pack` area for `mtc pack` (`pack/ignore.mt`,
+`pack/guard.mt`, `pack/collect.mt`, `pack/output.mt`) and
+`main/pack_cli.mt`.  `pack` is a rank-0 area that imports `std` and
+`strings` only, and adds the three edges `main -> pack`, `pack -> pack`, and
+`pack -> strings`.  The baseline was refreshed: `total_code` 167593 ->
+168816, `duplicated_lines` 9302 -> 9334 (windows 1403 -> 1407; the new help
+block's `emit_line` runs match the existing help blocks once literals are
+normalized away), `functions_over_limit` 55 and `files_over_limit` 17
+unchanged, dead exports unchanged, test files 27 -> 28 (`projects`) and
+224 -> 225 (`test/mt`).  No layering, naming, vocabulary, or marker
+violations.

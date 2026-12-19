@@ -26,6 +26,8 @@ mtc std show vec                # full source, when fields/bodies matter
 
 mtc examples list               # compilable language-tour sections
 mtc examples show 16            # async; also `show async`
+
+mtc pack . -o pack.xml          # whole project in one file, for an AI web UI review
 ```
 
 For CLI flags, run `mtc help <command>` or `mtc help <command> --json`.

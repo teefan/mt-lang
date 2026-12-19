@@ -6086,7 +6086,13 @@ function lower_aggregate_literal_impl(
     ))
 
 
-## Find the type of a field in a struct by name.
+## Find the type of a field in a struct by name, in the form the struct's
+## definition carries into the IR.  The analyzer records a raw-module opaque as
+## an ordinary imported type, so the field type is mapped to `Types::Opaque`
+## exactly as `lower_struct_decl` maps it.  Without that, a bare `null`
+## re-typed against an `opaque?` field carries `Nullable(Imported)`: the
+## backend cannot tell an imported name is pointer-like, renders the
+## value-optional spelling `(mt_opt_...){0}`, and no such type is declared.
 public function find_struct_field_type(
     ctx: ref[LoweringContext],
     struct_name: str,
@@ -6100,7 +6106,7 @@ public function find_struct_field_type(
         while fi < entries.len:
             unsafe:
                 if read(entries.data + fi).name == field_name:
-                    return Option[types.Type].some(value = read(entries.data + fi).ty)
+                    return Option[types.Type].some(value = opaqueify_type(ctx, read(entries.data + fi).ty))
             fi += 1
     match find_imported_analysis(ctx, source_module):
         Option.some as ia:
@@ -6111,7 +6117,9 @@ public function find_struct_field_type(
                 while ifi < ientries.len:
                     unsafe:
                         if read(ientries.data + ifi).name == field_name:
-                            return Option[types.Type].some(value = read(ientries.data + ifi).ty)
+                            return Option[types.Type].some(
+                                value = opaqueify_type(ctx, read(ientries.data + ifi).ty)
+                            )
                     ifi += 1
         Option.none:
             pass

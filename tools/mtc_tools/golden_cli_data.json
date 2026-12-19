@@ -175,6 +175,58 @@
     {
       "path": "initdir/.keep",
       "content": ""
+    },
+    {
+      "path": "packtree/.gitignore",
+      "content": "*.log\n!important.log\n/docs/drafts/\n"
+    },
+    {
+      "path": "packtree/README.md",
+      "content": "# Demo\n\nA small project for `mtc pack`.\n\n```mt\nfunction hi() -> int:\n    return 1\n```\n"
+    },
+    {
+      "path": "packtree/src/main.mt",
+      "content": "import std.stdio as stdio\n\nfunction main() -> int:\n    stdio.print_line(\"hi\")\n    return 0\n"
+    },
+    {
+      "path": "packtree/src/debug.log",
+      "content": "boot\n"
+    },
+    {
+      "path": "packtree/src/important.log",
+      "content": "keep me\n"
+    },
+    {
+      "path": "packtree/src/.gitignore",
+      "content": "secret.mt\n"
+    },
+    {
+      "path": "packtree/src/secret.mt",
+      "content": "pass\n"
+    },
+    {
+      "path": "packtree/src/keys.mt",
+      "content": "let key = \"AKIAIOSFODNN7EXAMPLE\"\n"
+    },
+    {
+      "path": "packtree/build/out.c",
+      "content": "int main(void) { return 0; }\n"
+    },
+    {
+      "path": "packtree/docs/drafts/old.md",
+      "content": "old\n"
+    },
+    {
+      "path": "packtree/docs/guide.md",
+      "content": "# Guide\n"
+    },
+    {
+      "path": "packtree/.env",
+      "content": "TOKEN=1\n"
+    },
+    {
+      "path": "packtree/.git/HEAD",
+      "content": "ref: refs/heads/main\n"
     }
   ],
   "cases": [
@@ -3155,6 +3207,146 @@
       "argv": [
         "deps",
         "update"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-xml",
+      "argv": [
+        "pack",
+        "packtree"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-markdown",
+      "argv": [
+        "pack",
+        "packtree",
+        "--style",
+        "markdown"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-ignore-include",
+      "argv": [
+        "pack",
+        "packtree",
+        "--ignore",
+        "docs/**",
+        "--include",
+        "src/debug.log,src/secret.mt,src/keys.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-no-operand",
+      "argv": [
+        "pack"
+      ],
+      "cwd": "packtree",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-to-file-quiet",
+      "argv": [
+        "pack",
+        "packtree",
+        "-o",
+        "pack.xml",
+        "-q"
+      ],
+      "cwd": "",
+      "isolate": true,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-help",
+      "argv": [
+        "pack",
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-pack",
+      "argv": [
+        "help",
+        "pack"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-unknown-option",
+      "argv": [
+        "pack",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-missing-value",
+      "argv": [
+        "pack",
+        "-o"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-bad-style",
+      "argv": [
+        "pack",
+        "--style",
+        "yaml"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-unexpected-argument",
+      "argv": [
+        "pack",
+        "a",
+        "b"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-not-directory",
+      "argv": [
+        "pack",
+        "packtree/README.md"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "pack-missing-directory",
+      "argv": [
+        "pack",
+        "nope"
       ],
       "cwd": "",
       "isolate": false,

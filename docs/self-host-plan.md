@@ -11476,3 +11476,92 @@ tracked Ruby sources.
   lost on the current stage2 binary; the former Ruby snapshot driver run under
   the same wrapper produces the identical figure, so this is a pre-existing
   compiler-side leak signal, not a harness regression.
+
+### Session 342 — `mtc pack`: built-in project packer for AI review
+
+Added `mtc pack [PATH] [-o OUTPUT] [--style xml|markdown] [--ignore GLOBS]
+[--include GLOBS]`, the built-in equivalent of Repomix: it writes a project's
+source tree into one deterministic document (a file summary, the directory
+tree, and every text file's content verbatim) to attach to an AI assistant or
+a reviewer.
+
+- New rank-0 area `pack/`, importing only `std` and `mtc.strings`:
+  `ignore.mt` parses and matches gitignore-style rules (`!` negation, a
+  leading `/` anchoring, a trailing `/` for directories only, `**`, `?`,
+  `[...]`, backslash escapes, per-file base scoping, the last matching rule
+  wins); `guard.mt` is the secret guard (credential file names, private-key
+  blocks, and token-shaped content, through hand-written literal-prefix and
+  character-class matchers so the compiler gains no regex dependency);
+  `collect.mt` is the sorted walk (built-in defaults, `.git/info/exclude`,
+  ancestor and nested `.gitignore` files, `--ignore`, `--include`; lstat
+  classification so symlinks are never followed; text/non-text detection);
+  `output.mt` renders XML and Markdown with fence sizing and language tags.
+  `main/pack_cli.mt` parses the arguments and prints the stderr summary.
+- Compiler fix found while dogfooding: `find_struct_field_type` returned the
+  analyzer-form field type, so a struct literal holding `null` in an
+  `opaque?` field carried `Nullable(Imported)` and the backend emitted a
+  `(mt_opt_...){0}` initializer for a type it never declares.  It now returns
+  `opaqueify_type(...)` exactly as `lower_struct_decl` maps the definition,
+  which fixes both callers (aggregate literals and const evaluation).  Pinned
+  by `test/mt/nullable_opaque_field_test.mt` (2 tests) and a `c_backend_test`
+  C-shape test; the 0.38.0 seed fails the minimal repro.  `Sink.to_stdout`
+  uses `zero[Sink]` because the tree must still build with that seed.
+- Packer defects the new tests and the dogfood caught, each fixed with a
+  regression test: an entry no rule decided was dropped (zero files
+  selected); `--include` tested the wrong verdict polarity; a leading `/` was
+  dropped instead of anchoring; rule paths of top-level directories began
+  with a separator, so anchored root patterns never matched and the walk
+  descended into `third_party/` until the loop guard stopped it on a 45.7 MB
+  header; default and command-line patterns were matched against
+  work-tree-relative paths when the pack root lay below the work-tree root;
+  and the private-key scanner skipped the uppercase words it was searching
+  for, so `-----BEGIN ... PRIVATE KEY-----` was never detected.
+- Memory checks: `mtc test projects/mtc/test/pack_test.mt --sanitize` first
+  failed eight tests in LeakSanitizer — they passed the `String` of a
+  path-rendering helper to `expect_eq` as an unnamed temporary, which nothing
+  can release.  `expect_paths` / `expect_refusals` now bind and release the
+  text, and the file is 18 / 18 under AddressSanitizer, UBSan, and
+  LeakSanitizer.  `valgrind --leak-check=full` over seven `mtc pack`
+  invocations of the stage2 binary (both styles, a forced include, three
+  error paths, `--help`) reports 0 errors and no leaked block of any kind.
+- Wiring: dispatch and the bash completion list in `main.mt`; `cli_help.mt`
+  (27 command summaries, 40 usage lines, the `pack` help block);
+  `tools/gates.sh` `infer_area` (`pack/*` → `cli`); the refactor guard's
+  `LAYER_RANKS` (`pack`, rank 0) and its count constant; the golden CLI
+  `packtree` fixture with 13 `pack-*` cases; README §17, the build guide, the
+  skill file, `docs/refactoring.md`, and this record.
+- Hermeticity note: `golden_cli` materializes fixtures under
+  `tmp/golden-cli/fixtures`, inside this work tree, so an ancestor-rule
+  walker applies the repository's own `.gitignore` to a pack case.  The
+  `packtree` fixture carries a `.git/HEAD` marker, which stops the
+  work-tree search at its root.
+
+Verification: `dev_tests` 28 files / 0 failed; `bootstrap` fixed point holds;
+`test_mt` 221 / 0; `golden_cli` cases=285 golden=285 differ=0 (13 new rows;
+41 rows changed only by `pack` lines in the usage block, the help, the
+completions, and the JSON index); `golden_diag` files=468 changed=62
+unrecorded=10 differ=0; `golden_lint` files=618 changed=116 unrecorded=19
+differ=0; `golden_format` modes=3 files=838 changed=126 unrecorded=78
+differ=0.  Each digest-keyed oracle kept its row total and gained 27
+`changed` rows: the post-release path-fix commit `6a379778` touched 29
+sources and this session touched three in those corpora.  `format_lint`
+clean (952 tracked files; the seven new files pass `format --check` and
+`lint` under stage2 separately, since the gate walks `git ls-files`);
+`examples` 320/0; conformance 83/83; strict-types census 0; `strict_c`,
+`split_build` (full), `watch_smoke --soak 100`, `guard_tests` 15 / 0, and
+`refactor_guard --check --strict --ratchet` ok (baseline refreshed, see
+`docs/refactoring.md`).  After the sanitizer-driven test fix the `tests`
+area was re-run: `dev_build`, `dev_tests` 28 / 0, `refactor_guard`, and
+`format_lint` green.
+
+Dogfood: `build/stage2/mtc pack .` packs this repository to 1620 text files /
+25,654,376 bytes plus 126 non-text files, the same set in both styles, and
+the guard refuses three of the repository's own fixtures
+(`projects/mtc/test/pack_test.mt`, `tools/golden/cli.json`,
+`tools/mtc_tools/golden_cli_data.json`).  Against `git ls-files -co
+--exclude-standard` (1798 paths) the pack lists nothing git would not ship
+and omits 52 paths git ships: the 49 tracked files under
+`examples/raylib/core/`, which the unanchored `core` / `core.*` core-dump
+rules in `.gitignore` match (gitignore never applies to tracked files; a
+gitignore-driven walker applies to everything), plus the three guard
+refusals.

@@ -938,3 +938,33 @@ The check covers the hand-written sources and the generated binding modules
 `test/mt/diagnostics/` and `conformance/`, whose expected line/column data is
 position-sensitive.  The default lint set is the high-signal correctness pass;
 style and preference rules are opt-in with `mtc lint --select ...`.
+
+### Packing a project for AI review
+
+`mtc pack` writes a project tree into one document that can be attached to an
+AI web UI for review:
+
+```bash
+mtc pack . -o pack.xml                   # XML, the default
+mtc pack . --style markdown -o pack.md   # Markdown with fenced code blocks
+```
+
+The document holds a short file summary, the directory tree, and the full
+content of every text file verbatim.  A file that is not valid UTF-8 or that
+contains a NUL byte is listed in the tree without its content.  Paths are
+relative to the pack root and the output carries no timestamp, so two packs of
+the same tree are byte-identical.
+
+Selection follows git's rules.  Built-in defaults exclude `.git`,
+`node_modules`, `build/`, `dist/`, `out/`, `tmp/`, `*.log` and the like; then
+come `.git/info/exclude`, the `.gitignore` files (ancestor files apply when the
+pack root is a subdirectory, and a deeper file wins), `--ignore GLOBS`, and
+finally `--include GLOBS`.  The patterns use gitignore syntax and are relative
+to the pack root.  Symlinks are never followed.
+
+A secret guard keeps credential files (`.env`, `.env.*`, `*.pem`, `*.key`,
+`id_rsa`, ...) and text that holds a private key block or a token-shaped
+credential out of the pack, and names each on stderr.  `--include` forces a
+file back in over the ignore rules and the guard.  The summary on stderr
+(`-q` silences it) reports the file count, the byte total, and what the guard
+refused.

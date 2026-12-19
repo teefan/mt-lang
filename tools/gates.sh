@@ -98,6 +98,7 @@ infer_area() {
         projects/mtc/src/mtc/toolchain_cli.mt)    echo toolchain ;;
         projects/mtc/src/mtc/main.mt|projects/mtc/src/mtc/build*.mt|projects/mtc/src/mtc/build_cache.mt) echo cli ;;
         projects/mtc/src/mtc/main/*)              echo cli ;;
+        projects/mtc/src/mtc/pack/*)              echo cli ;;
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
         projects/mtc/test/*|test/mt/*)            echo tests ;;
         tools/golden/*|tools/mtc_tools/cmd_golden_*|tools/mtc_tools/golden_cli_*) echo oracles ;;

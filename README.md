@@ -1313,12 +1313,15 @@ Tooling and editors:
 
 ```
 mtc assets <path>             # Cook a package's build.assets into an MTAP pack
+mtc pack <path>               # Pack a project tree into one file for an AI review (--style xml|markdown, --ignore, --include)
 mtc imported-bindings --all --check # Verify imported bindings against their headers
 mtc bindgen <module> <header.h> # Generate an external binding module from a C header
 mtc snapshot <path>           # Render a highlighted HTML snapshot of a source file
 mtc lsp                       # Start the Language Server Protocol server
 mtc dap                       # Start the Debug Adapter Protocol server
 ```
+
+`mtc pack` writes a whole project tree into one document for an AI assistant or a reviewer: a file summary, the directory tree, and every text file's content verbatim, in XML (the default) or Markdown (`--style markdown`). Selection follows gitignore semantics over the built-in defaults (`.git`, `node_modules`, `build/`, `dist/`, `tmp/`, `*.log`, ...), then `.git/info/exclude`, the `.gitignore` files, `--ignore`, and `--include`; symlinks are never followed. A secret guard keeps credential files (`.env`, `*.pem`, `*.key`, `id_rsa`, ...) and private-key or token-shaped content out of the pack and names each on stderr; `--include` forces one back in.
 
 `mtc bindgen` nullable policy:
 
