@@ -3,7 +3,7 @@
 
 # lsp_conformance — drive the native LSP (`mtc lsp`) over stdio and assert
 # behavior against the LSP 3.18 specification.  This is the spec oracle, not a
-# parity recorder: every case states an explicit expectation, and a failing
+# recorded snapshot: every case states an explicit expectation, and a failing
 # case names the expectation it broke.
 #
 # The cases are the ones in docs/lsp-enhancement-plan.md §5.  The P0/P1 defects

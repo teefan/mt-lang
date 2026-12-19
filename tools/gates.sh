@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # gates.sh — pick (and optionally run) the gate set a change actually needs.
 #
-# The parity program's gates are tiered so iteration stays cheap and the
-# expensive proofs run once per commit:
+# The tiered gate program keeps iteration cheap and the expensive proofs
+# deliberate:
 #
 #   tier 1  iteration, minutes   — a dev build plus the focused sweep(s) for
 #                                  the area being changed
@@ -101,7 +101,7 @@ infer_area() {
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
         projects/mtc/test/*|test/mt/*)            echo tests ;;
         tools/golden/*|tools/lib/golden.rb)       echo oracles ;;
-        tools/cli_parity.rb|tools/diag_parity.rb|tools/lint_parity.rb|tools/format_parity.rb) echo oracles ;;
+        tools/golden_cli.rb|tools/golden_diag.rb|tools/golden_lint.rb|tools/golden_format.rb) echo oracles ;;
         tools/lib/refactor_guard.rb)               echo refactor_tools ;;
         conformance/*|tools/conformance.rb|tools/strict_types_census.rb) echo conformance ;;
         tools/split_build.rb|tools/watch_smoke.rb) echo codegen ;;
@@ -210,10 +210,10 @@ gate_cmd() {
         dev_tests)     echo "gates_dev_tests" ;;
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
         test_mt)       echo "build/stage2/mtc test test/mt -I . --jobs 4" ;;
-        golden_cli)    echo "ruby tools/cli_parity.rb --expect tools/golden/cli.json -q" ;;
-        golden_diag)   echo "ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q" ;;
-        golden_lint)   echo "ruby tools/lint_parity.rb --expect tools/golden/lint.json -q" ;;
-        golden_format) echo "ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q" ;;
+        golden_cli)    echo "ruby tools/golden_cli.rb --expect tools/golden/cli.json -q" ;;
+        golden_diag)   echo "ruby tools/golden_diag.rb check std examples --expect tools/golden/diag.json -q" ;;
+        golden_lint)   echo "ruby tools/golden_lint.rb --expect tools/golden/lint.json -q" ;;
+        golden_format) echo "ruby tools/golden_format.rb all -j 4 --expect tools/golden/format.json -q" ;;
         format_lint)   echo "tools/format_lint.sh" ;;
         strict_c)      echo "gates_strict_c" ;;
         examples)      echo "gates_examples" ;;
@@ -664,9 +664,9 @@ gates_valgrind() {
 exec valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=none --log-file=$ROOT/$log $ROOT/build/stage2/mtc "\$@"
 EOF
     chmod +x "$wrapper"
-    # The wrapper is the self *binary* (spawned with the `lsp` argument), not a
-    # server kind — passing it as `--server` would run it with no arguments.
-    ruby tools/lsp_parity.rb record --server self --self "$wrapper" --out tmp/lsp-self-vg-gates.json --stress --timeout 120 >/dev/null 2>&1
+    # The wrapper is the compiler *binary* (spawned with the `lsp` argument);
+    # passing it through `--self` drives it with the server argument.
+    ruby tools/lsp_snapshot.rb record --self "$wrapper" --out tmp/lsp-self-vg-gates.json --stress --timeout 120 >/dev/null 2>&1
     local rc=$?
     grep -A3 "ERROR SUMMARY" "$log" | tail -2
     [ $rc -eq 0 ] || return $rc

@@ -1,19 +1,18 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# lsp_parity — drive the JSON-RPC corpus through the native LSP (`mtc lsp`) and
-# record normalized responses, so a recorded baseline can be compared endpoint
-# by endpoint.  `record` also accepts a wrapper path as `--server`, which is how
-# the valgrind gate drives the same corpus under a memory checker.
+# lsp_snapshot — drive the JSON-RPC corpus through the native LSP (`mtc lsp`),
+# record normalized responses, and compare snapshots endpoint by endpoint.
+# `--self PATH` also accepts a wrapper, which is how the valgrind gate drives
+# the same corpus under a memory checker.
 #
 # Usage:
-#   ruby tools/lsp_parity.rb record --server self --out /tmp/self.json
-#   ruby tools/lsp_parity.rb compare /tmp/baseline.json /tmp/self.json [--full]
+#   ruby tools/lsp_snapshot.rb record --out /tmp/snapshot.json [--stress]
+#   ruby tools/lsp_snapshot.rb compare /tmp/baseline.json /tmp/candidate.json [--full]
 #
 # Options for `record`:
-#   --server self|PATH        server to drive (default: self)
-#   --self PATH               compiler binary (default: build/stage2/mtc)
-#   --out FILE                where the recording is written (required)
+#   --self PATH               compiler binary or wrapper (default: build/stage2/mtc)
+#   --out FILE                where the snapshot is written (required)
 #   --timeout SEC             per-request timeout (default: 20)
 #   --stress                  also run the stress sequence (rapid edits, odd
 #                             positions, malformed input) and record outcomes
@@ -612,20 +611,13 @@ class LspClient
   end
 end
 
-def spawn_server(kind, self_bin)
+def spawn_server(self_bin)
   stdin_read, stdin_write = IO.pipe
   stdout_read, stdout_write = IO.pipe
   stderr_read, stderr_write = IO.pipe
 
-  cmd = case kind
-        when "self"
-          [self_bin, "lsp"]
-        when "host"
-          abort "error: the Ruby host LSP is retired; use --server self or a wrapper path"
-        else
-          [kind]
-        end
-  pid = spawn(*cmd, chdir: ROOT, in: stdin_read, out: stdout_write, err: stderr_write, pgroup: true)
+  pid = spawn(self_bin, "lsp", chdir: ROOT, in: stdin_read, out: stdout_write,
+              err: stderr_write, pgroup: true)
   [stdin_read, stdout_write, stderr_write].each(&:close)
   [pid, stdin_write, stdout_read, stderr_read]
 end
@@ -1133,16 +1125,14 @@ end
 mode = ARGV.shift
 case mode
 when "record"
-  server = "self"
   self_bin = File.join(ROOT, "build", "stage2", "mtc")
   out_path = nil
   timeout_s = 20
   stress = false
-  workspace = File.join(ROOT, "tmp", "lsp-parity-ws")
+  workspace = File.join(ROOT, "tmp", "lsp-snapshot-ws")
   until ARGV.empty?
     a = ARGV.shift
     case a
-    when "--server" then server = ARGV.shift
     when "--self" then self_bin = ARGV.shift
     when "--out" then out_path = ARGV.shift
     when "--timeout" then timeout_s = ARGV.shift.to_i
@@ -1153,11 +1143,11 @@ when "record"
   end
   abort "record requires --out FILE" unless out_path
 
-  recording = { "server" => server, "requests" => {}, "stress" => {}, "crashed" => false, "stderr" => [] }
+  recording = { "compiler" => "self", "requests" => {}, "stress" => {}, "crashed" => false, "stderr" => [] }
   FileUtils.rm_rf(workspace)
   FileUtils.mkdir_p(workspace)
   paths = build_workspace(workspace)
-  pid, stdin, stdout, stderr_read = spawn_server(server, self_bin)
+  pid, stdin, stdout, stderr_read = spawn_server(self_bin)
   client = LspClient.new(stdin, stdout, stderr_read, timeout_s)
   begin
     recording["requests"] = run_corpus(client, workspace, paths)
@@ -1197,7 +1187,7 @@ when "compare"
   cap_diffs = cap_keys.reject { |k| cap_a[k] == cap_b[k] }
   puts "capabilities: #{cap_keys.size} keys, #{cap_diffs.size} differ"
   cap_diffs.each do |k|
-    printf("  ── %-32s host=%s\n     %-32s self=%s\n", k, JSON.dump(cap_a[k])[0, 200], "", JSON.dump(cap_b[k])[0, 200])
+    printf("  ── %-32s baseline=%s\n     %-32s candidate=%s\n", k, JSON.dump(cap_a[k])[0, 200], "", JSON.dump(cap_b[k])[0, 200])
   end
 
   legend_a = a["legend"]
@@ -1211,9 +1201,9 @@ when "compare"
 
     token_diffs << label
     if full
-      puts "  ── #{label} decoded (host #{da&.size} vs self #{db&.size} tokens)"
-      puts "     host: #{JSON.dump(da)[0, 500]}"
-      puts "     self: #{JSON.dump(db)[0, 500]}"
+      puts "  ── #{label} decoded (baseline #{da&.size} vs candidate #{db&.size} tokens)"
+      puts "     baseline: #{JSON.dump(da)[0, 500]}"
+      puts "     candidate: #{JSON.dump(db)[0, 500]}"
     end
   end
 
@@ -1236,16 +1226,16 @@ when "compare"
     diffs.each do |k|
       puts "  ── #{k}"
       if full
-        puts "     host: #{JSON.dump(left[k])[0, 900]}"
-        puts "     self: #{JSON.dump(right[k])[0, 900]}"
+        puts "     baseline: #{JSON.dump(left[k])[0, 900]}"
+        puts "     candidate: #{JSON.dump(right[k])[0, 900]}"
       else
-        puts "     host: #{JSON.dump(left[k])[0, 220]}"
-        puts "     self: #{JSON.dump(right[k])[0, 220]}"
+        puts "     baseline: #{JSON.dump(left[k])[0, 220]}"
+        puts "     candidate: #{JSON.dump(right[k])[0, 220]}"
       end
     end
   end
   puts "TOTAL differing entries: #{total_diff}"
   exit(total_diff.zero? ? 0 : 1)
 else
-  abort "usage: lsp_parity.rb record --server self|PATH --out FILE [--stress] | compare A B"
+  abort "usage: lsp_snapshot.rb record --out FILE [--self PATH] [--stress] | compare A B"
 end

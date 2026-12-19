@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-# Golden fixtures for the parity sweeps' recorded mode.
+# Golden fixtures for the replay sweeps' recorded mode.
 #
 # `--record FILE` writes the system-under-test's normalized results once.
-# `--expect FILE` replays them without consulting the Ruby host, so the gate
-# keeps working after the host is retired.  A mismatch is a behavior change
-# that must be reviewed and re-recorded, not a host disagreement.
+# `--expect FILE` replays them without consulting a reference compiler, so the
+# gate keeps working as the compiler evolves.  A mismatch is a behavior change
+# that must be reviewed and re-recorded, not an unexplained difference.
 require "fileutils"
 require "json"
 

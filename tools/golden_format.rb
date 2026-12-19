@@ -1,8 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 #
-# format_parity — replay the compiler's formatter oracle: the per-mode output
-# hash (or its error) for every `.mt` file, against a digest-keyed fixture.
+# golden_format — replay the compiler's formatter golden fixture: the per-mode
+# output hash (or its error) for every `.mt` file, against a digest-keyed fixture.
 #
 # Modes:
 #   preserve   CST reconstruct (verbatim)
@@ -10,8 +10,8 @@
 #   canonical  AST pretty printer (`safe` behaves the same)
 #
 # Usage:
-#   tools/format_parity.rb [MODE...] [TARGET...] --expect FILE [options]
-#   tools/format_parity.rb [MODE...] [TARGET...] --record FILE [options]
+#   tools/golden_format.rb [MODE...] [TARGET...] --expect FILE [options]
+#   tools/golden_format.rb [MODE...] [TARGET...] --record FILE [options]
 #
 #   MODE      preserve | tidy | canonical | all   (default: all)
 #   TARGET    files or directories                (default: repository root)
@@ -167,7 +167,7 @@ def run_self(bin, mode, file, timeout_s, mem_mb)
   full = ["timeout", timeout_s.to_s, *full]
 
   # A spawn/wait run, not Open3: Open3's reader threads trip a Ruby 4.0 VM
-  # teardown segfault on a long sweep (diag_parity/lint_parity use the same).
+  # teardown segfault on a long sweep (golden_diag/golden_lint use the same).
   out_path = File.join(Dir.tmpdir, "mtc-format-#{Process.pid}.out")
   err_path = File.join(Dir.tmpdir, "mtc-format-#{Process.pid}.err")
   FileUtils.rm_f([out_path, err_path])
@@ -214,7 +214,7 @@ golden_expected = nil
 changed_inputs = 0
 unrecorded_inputs = 0
 if expect_path
-  golden_expected = Golden.read(expect_path, "format_parity")
+  golden_expected = Golden.read(expect_path, "golden_format")
   first_mode = golden_expected["files"].values.first || {}
   selected = []
   files.each do |file|
@@ -232,7 +232,7 @@ if expect_path
 end
 
 modes.each do |mode|
-  self_dir = File.join(ROOT, "tmp", "format-parity", mode, "self")
+  self_dir = File.join(ROOT, "tmp", "golden-format", mode, "self")
   FileUtils.rm_rf(File.dirname(self_dir))
   FileUtils.mkdir_p(self_dir)
 
@@ -264,7 +264,7 @@ end
 
 if record_path
   payload = { "modes" => modes, "files" => recorded_data }
-  Golden.write(record_path, "format_parity", payload)
+  Golden.write(record_path, "golden_format", payload)
   puts "recorded #{modes.length} mode(s) over #{files.length} file(s) -> #{record_path}" unless quiet
   exit 0
 end
@@ -286,9 +286,9 @@ puts "modes=#{modes.length} files=#{files.length} changed=#{changed_inputs} " \
 diffs.first(max_diffs * 2).each { |line| puts "  #{line}" }
 
 if keep
-  puts "outputs kept under #{File.join(ROOT, 'tmp', 'format-parity')}"
+  puts "outputs kept under #{File.join(ROOT, 'tmp', 'golden-format')}"
 else
-  FileUtils.rm_rf(File.join(ROOT, "tmp", "format-parity"))
+  FileUtils.rm_rf(File.join(ROOT, "tmp", "golden-format"))
 end
 
 exit(diffs.empty? ? 0 : 1)

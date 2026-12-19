@@ -804,7 +804,7 @@ public function parse_when_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
         pstate.consume(s, tk.TokenKind.colon, c"expected ':' after when pattern")
         let body = parse_declaration_block(s)
         if not carried_set:
-            # Host parity: `binding_token ||= previous` reuses the first
+            # Archived host behavior: `binding_token ||= previous` reuses the first
             # branch's token for later branches that omit `as`.
             unsafe:
                 carried_line = read(pstate.previous_token(s)).line

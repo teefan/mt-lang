@@ -1,16 +1,16 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 #
-# cli_parity — replay the checked-in self-host CLI oracle: stdout, stderr and
+# golden_cli — replay the checked-in CLI golden fixture: stdout, stderr and
 # exit status for every case's argv in its working directory.
 #
-# The fixture in tools/golden/cli.json was recorded from the native compiler.
-# `--expect` re-runs the same cases and fails on any difference, so the CLI
-# surface is pinned without a reference implementation.
+# The fixture in tools/golden/cli.json was recorded from the compiler's
+# normalized output.  `--expect` re-runs the same cases and fails on any
+# difference.
 #
 # Usage:
-#   tools/cli_parity.rb --expect FILE [options]
-#   tools/cli_parity.rb --record FILE [options]
+#   tools/golden_cli.rb --expect FILE [options]
+#   tools/golden_cli.rb --record FILE [options]
 #
 # Options:
 #   --self PATH      compiler binary           (default: build/stage2/mtc)
@@ -80,11 +80,11 @@ if record_path && filter
 end
 
 newest_src = Dir.glob(File.join(ROOT, "projects", "mtc", "src", "**", "*.mt")).map { |f| File.mtime(f) }.max
-warn "warning: #{self_bin} is older than the newest self-host source — rebuild it for accurate parity." if newest_src && File.mtime(self_bin) < newest_src
+warn "warning: #{self_bin} is older than the newest self-host source — rebuild it for an accurate replay." if newest_src && File.mtime(self_bin) < newest_src
 
 # ── fixtures ────────────────────────────────────────────────────────────────
 
-FIXROOT = File.join(ROOT, "tmp", "cli-parity", "fixtures")
+FIXROOT = File.join(ROOT, "tmp", "golden-cli", "fixtures")
 
 FIXTURES = {
   # A normal application package (with runtime assets for bundle/archive).
@@ -335,7 +335,7 @@ end
 # writes) run host and self against the same pristine cwd: snapshot before the
 # host, restore before the self, so each implementation sees the same state.
 def snapshot_dir(path)
-  backup = Dir.mktmpdir("cli-parity-case-")
+  backup = Dir.mktmpdir("golden-cli-case-")
   FileUtils.cp_r(File.join(path, "."), backup)
   backup
 end
@@ -723,10 +723,10 @@ cases = cases.select { |c| c[:name].match?(Regexp.new(filter)) } if filter
 
 ## Spawn a case and return `[stdout, stderr, status]`.  A spawn/wait capture,
 ## not Open3: Open3's reader threads trip a Ruby 4.0 VM teardown segfault on a
-## long sweep (the same reason diag_parity/lint_parity use spawn).
+## long sweep (the same reason golden_diag/golden_lint use spawn).
 def capture_case(env, binary, argv, chdir, root)
-  out_path = File.join(root, "tmp", "cli-parity", "stdout")
-  err_path = File.join(root, "tmp", "cli-parity", "stderr")
+  out_path = File.join(root, "tmp", "golden-cli", "stdout")
+  err_path = File.join(root, "tmp", "golden-cli", "stderr")
   FileUtils.rm_f([out_path, err_path])
   pid = Process.spawn(env, binary, *argv, chdir: chdir, out: out_path, err: err_path)
   _pid, status = Process.wait2(pid)
@@ -735,12 +735,12 @@ def capture_case(env, binary, argv, chdir, root)
    status]
 end
 
-# The fixture is the compiler's own recorded behavior: the Ruby host is gone,
-# so there is no live comparison mode.
+# The fixture is the compiler's own recorded behavior: golden replay only,
+# with no live comparison mode.
 # Build cases report `[cached]` on a warm cache, so record and replay both
 # need the same cache history.  An empty per-run root makes every run cold
 # and keeps the user's real cache untouched.
-cache_root = File.join(ROOT, "tmp", "cli-parity", "cache")
+cache_root = File.join(ROOT, "tmp", "golden-cli", "cache")
 FileUtils.rm_rf(cache_root)
 FileUtils.mkdir_p(cache_root)
 
@@ -763,12 +763,12 @@ cases.each do |c|
 end
 
 if record_path
-  Golden.write(record_path, "cli_parity", actual)
+  Golden.write(record_path, "golden_cli", actual)
   puts "recorded #{actual.length} case(s) -> #{record_path}" unless quiet
   exit 0
 end
 
-expected = Golden.read(expect_path, "cli_parity")
+expected = Golden.read(expect_path, "golden_cli")
 expected = expected.select { |name, _| actual.key?(name) } if filter
 diffs = Golden.diff(expected, actual)
 puts format("cases=%d golden=%d differ=%d", actual.length, expected.length, diffs.length)

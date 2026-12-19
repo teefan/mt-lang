@@ -5,10 +5,11 @@
 ##   lex_reporting(source: str, diagnostics: ref[Vec[LexDiagnostic]]) -> Vec[Token]
 ##   lex_with_trivia(source: str, diagnostics: ref[Vec[LexDiagnostic]]) -> CstLexResult
 ##
-## Parity with the Ruby lexer (lib/milk_tea/core/lexer.rb).  Every production
-## rule, the indent dedent strategy, the line-continuation protocol, the suffix
-## set, and edge-case handling (CRLF, tabs, unclosed grouping) mirror the Ruby
-## implementation so that the token stream is byte-identical.
+## Historical behavior from the archived Ruby lexer
+## (`lib/milk_tea/core/lexer.rb` in tag `archive/host-ruby-0.4.26`).  Every
+## production rule, the indent dedent strategy, the line-continuation protocol,
+## the suffix set, and edge-case handling (CRLF, tabs, unclosed grouping) keep
+## the same token stream as that historical implementation.
 ##
 ## `lex_reporting` collects recoverable errors in `diagnostics` instead of
 ## calling `fatal`.  This allows the CLI to report all lex errors at once.

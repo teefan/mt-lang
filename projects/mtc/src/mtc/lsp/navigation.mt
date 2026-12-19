@@ -90,7 +90,8 @@ function builtin_name_at(
 ## `find_local_declaration_ast_node` walks the whole file and answers the
 ## **first** `let`/`var`/`for` declaration of that name *before* the cursor.
 ## An editor therefore jumps to an unrelated same-named local earlier in the
-## file; reproducing that artefact is what parity requires (§0k records it).
+## file; reproducing that archived-host artefact is required for compatibility
+## (§0k records it).
 ## None when the name is not a local binding, or when the file declares no such
 ## local before the cursor — the caller then falls back to the definition index,
 ## exactly as the host's pipeline does.

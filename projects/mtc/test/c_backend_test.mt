@@ -619,7 +619,7 @@ function test_stateful_event_listener_receives_state_pointer() -> void:
 @[test]
 function test_opaque_value_renders_as_pointer() -> void:
     # A re-exported opaque's C type is its backing name, forward-declared as a
-    # struct, and a value of the type is a pointer to it (host parity) that
+    # struct, and a value of the type is a pointer to it (archived host behavior) that
     # zeroes to NULL.
     let source = <<-SRC
         opaque Handle = c"HANDLE"

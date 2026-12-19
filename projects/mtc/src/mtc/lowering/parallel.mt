@@ -20,7 +20,7 @@ import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
 import mtc.strings
 
-## Host parity for the parallel constructs (`loops.rb`):
+## Archived host behavior for the parallel constructs (`loops.rb`):
 ## `@parallel_for_counter` is a single per-module counter shared by
 ## `parallel for` (`_pfor_`), `parallel:` (`_spawn_`) and `detach`
 ## (`_detach_`), incremented once per construct (not per worker).  The

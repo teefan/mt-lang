@@ -1,12 +1,13 @@
 # Self-Host LSP Architecture
 
 Status: **native server implemented — 30 capabilities.**  Host-differential
-measurement ended with the host retirement (session 143); this document's
-`lsp_parity`/`lsp_project_audit`/`lsp_recovery_probe` comparisons are historical,
-and the archived host is at tag `archive/host-ruby-0.4.26`.  The surviving
-instruments are `tools/lsp_parity.rb record --server self`, `tools/lsp_soak.rb`
-and the valgrind gate; `tools/lsp_conformance.rb` is the spec oracle.
-Last updated: session 272; feature behavior last changed in session 148,
+measurement ended with the host retirement (session 143); the archived Ruby
+host is at tag `archive/host-ruby-0.4.26`.  The surviving instruments are
+`tools/lsp_snapshot.rb record --out FILE`, `tools/lsp_soak.rb`, and the valgrind
+gate; `tools/lsp_conformance.rb` is the spec oracle.  Historical host-comparison
+tools (`lsp_project_audit`, `lsp_recovery_probe`) are provenance only; the
+snapshot recorder is now self-only.
+Last updated: session 340; feature behavior last changed in session 148,
 session 154 changed cache ownership, and session 268 completed the leak pass
 (cache eviction plus request-path cleanup).
 44 modules, ~33.6k lines, 30 capability keys.  The 3.18 conformance audit and
@@ -14,7 +15,7 @@ phase plan are in `docs/lsp-enhancement-plan.md`; use that as the work list.
 
 > **Historical note:** the host-differential harness, audit and recovery
 > probes were retired with the host (session 143).  The current authority is
-> `tools/lsp_conformance.rb`; the archived pre-compaction parity record is at
+> `tools/lsp_conformance.rb`; the archived pre-compaction comparison record is at
 > `git show d8a199c7:docs/self-host-plan.md` §0k.  The historical comparison
 > and readiness sections were removed in session 158.
 
@@ -26,7 +27,7 @@ Definition: local variables supported.
 Signature help: methods and extending-block methods resolved.
 Diagnostic positions: lexer-based token matching, buffer-overflow fix.
 LSP logging: structured stderr with version+revision announcement.
-Snapshot semantic tokens: byte-identical to Ruby on `docs/language_baseline.mt` (session 16: the callable-value record plus the nested-type and callable-field rules closed the last five positions); the audit's `semanticTokens` class is 0.
+Snapshot semantic tokens: match the archived host snapshot on `docs/language_baseline.mt` (session 16: the callable-value record plus the nested-type and callable-field rules closed the last five positions); the audit's `semanticTokens` class is 0.
 Formatting: `textDocument/formatting` + `rangeFormatting` byte-equal (mode from
 the client configuration, `tidy` by default; `rangeFormatting` formats the
 requested segment), backed by `formatter/cst.mt` + `formatter/tidy.mt`.
@@ -446,29 +447,30 @@ measurements and recovery probes were retired with the host (session 143).
 
 These rows record where the self deliberately differed from the archived Ruby
 host.  They are history, not open work: the current self-only gates are
-`tools/lsp_conformance.rb`, `tools/lsp_parity.rb record --server self`, and
-the in-language tests.  The "pinned by" column names the historical harness.
+`tools/lsp_conformance.rb`, `tools/lsp_snapshot.rb record --out`, and the
+in-language tests.  The "pinned by" column names the snapshot corpus/harness
+that records the behavior where still exercised.
 
 | # | Difference | Direction | Pinned by |
 | --- | --- | --- | --- |
-| 1 | A malformed frame answers `-32700` and the session keeps serving; the host hangs/exits | self-better | `lsp_parity --stress` (`stress/malformed-frame+parseError`), recovery probe |
+| 1 | A malformed frame answers `-32700` and the session keeps serving; the host hangs/exits | self-better | `lsp_snapshot --stress` (`stress/malformed-frame+parseError`), recovery probe |
 | 2 | Facts are computed synchronously (no lag); the host's first answer after `didOpen` can trail its content (its facts warm asynchronously) | self-better (host artifact) | `stress/unicode+semanticTokens`, the audit's first-file `documentSymbol` race |
 | 3 | Faster cold start (the workspace walk/index and first answers) | self-better | `tools/lsp_cold_start.rb` |
 | 4 | Parser recovery: the self's recovered buffer carries fewer diagnostic items than the host's and the lexer/`parse_param` recovery points differ (host-side artifacts of its rescue layout) | self-better | `stress/unterminated-source+diagnostic`, the recovery probe's cases |
 | 5 | The host's first-file `documentSymbol` after `didOpen` can carry its pre-facts tree (a race in the host's warm-up) | host artifact | `lsp_project_audit` (±drift row) |
 | 6 | `documentHighlight` `lb@704:67`: the host answers from its carried-forward warm-facts snapshot; the self resolves the label's binding in scope (byte-equal cold) | host artifact | `lsp_project_audit` |
 | 7 | `hover` on a builtin/std type (`type quat` `lb@1653:24`; `str` at `ds@140:33`, `colors.mt@12:46` once warm): the host's answer gains the cross-file `Defined at` location only once its definition index warms; the self omits builtin-type locations (an eager fix adds 153 entries — measured and rejected, session 18) | host artifact | `lsp_project_audit` (canonical) |
-| 8 | `typeDefinition` on a *directory-form* module member (`import mod_alpha` → `mod_alpha/lib.mt`): the host's `module_path_for_name` gives up (`null`); the loader-backed self answers the declaration | self-better | `lsp_parity` (`typeDefinition/imported`) |
+| 8 | `typeDefinition` on a *directory-form* module member (`import mod_alpha` → `mod_alpha/lib.mt`): the host's `module_path_for_name` gives up (`null`); the loader-backed self answers the declaration | self-better | `lsp_snapshot` (`typeDefinition/imported`) |
 | 9 | Completion `mst@224:18`: the host leaks a synthesized `ref[@_mt_N, T]` lifetime into a field detail; the self renders the declared `ref[T]` | self-better; **decision closed (session 74)**: not ported — the declared type is the better answer | `lsp_project_audit` |
 | 10 | Completion `lb@818:17`: the host's facts fail to type a `map_error` arm binding and fall back to the method table; the self answers the field | self-better | `lsp_project_audit` |
 | 11 | The reference index bounds its retained text (32 MiB): past it the oldest noted documents are evicted with their hash/stamp entries and re-read on demand, so a document re-noted after an eviction answers in a later index position than the host's whole-session order (result *sets* unaffected) | self-better (long sessions) | `lsp_index_test.mt` (the bound), the audit (small workspaces never evict) |
-| 12 | `milkTea/debugInfo`: the header, token table, AST tree, parse errors and diagnostics are byte-equal (session 33); the host's Facts and Bindings sections embed Ruby `object_id`s and binding ids allocated in the host's analysis order — not ported yet | remainder documented | `lsp_parity` (`milkTea/debugInfo`) |
-| 13 | Hover on a module-qualified variant arm (`local.Local.one`, `ast.Decl.decl_const`): the host returns null; the self resolves the arm in the imported type's module from the requesting document's loaded program | self-better (session 135) | `lsp_parity` (`hover/imported-variant-arm`) |
-| 14 | Member resolution through a call/index receiver (`read(p).get_object`, `make_sample().sum()`, `particles[0].y`): the host's chain requires an identifier immediately before the dot and returns null (or a same-named global for definitions); the self reads the analyzer's recorded receiver type | self-better (session 140) | `lsp_parity` (`hover/chained-method`), `lsp_project_audit` (`data_structures@250:17`, canonical) |
+| 12 | `milkTea/debugInfo`: the header, token table, AST tree, parse errors and diagnostics are byte-equal (session 33); the host's Facts and Bindings sections embed Ruby `object_id`s and binding ids allocated in the host's analysis order — not ported yet | remainder documented | `lsp_snapshot` (`milkTea/debugInfo`) |
+| 13 | Hover on a module-qualified variant arm (`local.Local.one`, `ast.Decl.decl_const`): the host returns null; the self resolves the arm in the imported type's module from the requesting document's loaded program | self-better (session 135) | `lsp_snapshot` (`hover/imported-variant-arm`) |
+| 14 | Member resolution through a call/index receiver (`read(p).get_object`, `make_sample().sum()`, `particles[0].y`): the host's chain requires an identifier immediately before the dot and returns null (or a same-named global for definitions); the self reads the analyzer's recorded receiver type | self-better (session 140) | `lsp_snapshot` (`hover/chained-method`), `lsp_project_audit` (`data_structures@250:17`, canonical) |
 | 15 | Completion after a non-text receiver (`read(p).`, `make().`, `arr[0].`): a trailing dot is still a parse error, but the parser keeps the receiver as an empty-name member access, the analyzer records its type at the dot, and completion answers its fields/methods; a type receiver keeps the static-member path | self-better (session 147) | `lsp_conformance` (`completion/incomplete-dot-receiver`), `completion_test.mt` |
 | 16 | Enum-member hover through a type alias (`type BodyType = c.b3BodyType`; `b3.BodyType.b3_dynamicBody`): the receiver name is not the enum, so the direct member path misses it; the self follows the alias's resolved type to the declaring module and renders the member and its owning module | self-better (session 148) | `lsp_conformance` (`hover/aliased-enum-member`), the `examples/box3d/single_box.mt:20` probe |
 | 17 | `documentSymbol` omits generic parameters from the outline tree; the host listed each type parameter as a `TypeParameter` (kind 26) child of its declaration.  The parameters remain in the declaration's `detail` (`Pair :: "[A, B]"`), which is where rust-analyzer, clangd, gopls and TypeScript put them — none of them emit type-parameter symbols | deliberate deviation (session 156) | `lsp_conformance` (`outline/generic-parameters-are-not-symbols`) |
 
 Current verification: `tools/lsp_conformance.rb` (38/38),
-`tools/lsp_parity.rb record --server self`, and the in-language LSP tests.
+`tools/lsp_snapshot.rb record --out`, and the in-language LSP tests.
 Do not restore a host to re-measure a row.

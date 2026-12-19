@@ -18,6 +18,12 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **Parity terminology retired (session 340)**: golden harnesses renamed to
+  `tools/golden_{cli,diag,lint,format}.rb`, the host-shaped `lsp_parity` tool
+  replaced by the self-only `tools/lsp_snapshot.rb`, and live docs/AGENTS/CI/
+  gates now describe golden replay, spec conformance, and build-mode
+  equivalence rather than comparison to the archived Ruby host.  Historical
+  session records remain unchanged.
 - **0.37.0 (session 339) — thread-local scratch allocator and
   `temp-string-escape` lint**: replaced the fixed 256 KiB `str + str` scratch
   buffer with the block-growing thread-local allocator exposed as
@@ -199,7 +205,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   the objects, and `--shared-runtime` optionally moves the core runtime helpers
   into one shared runtime object.  Added `projects/mtc/test/interface_test.mt`
   (roundtrip ABI/layout/body checks, digest invalidation, store I/O, standalone
-  interface check, whole-vs-independent lowering parity), extended
+  interface check, whole-vs-independent lowering equivalence), extended
   `tools/split_build.rb` with shared-runtime checks, and re-recorded CLI
   golden/help for the new flag.
 - **cc-style default object mode and library ABI (session 318)**: native

@@ -297,7 +297,7 @@ public struct Program:
     # which merges them into the declaration list it sorts and emits.
     monomorphized_structs: span[StructDecl]
     # Concrete Option/Result instances, likewise resolved by lowering but kept
-    # outside the IR's `:variants` section (host parity).
+    # outside the IR's `:variants` section (archived host behavior).
     monomorphized_variants: span[VariantDecl]
     # Field layouts of external (raw-module ABI) structs that participate in
     # aggregate equality (`joint != b2.b2_nullJointId`).  Raw modules emit only

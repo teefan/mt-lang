@@ -1,21 +1,23 @@
 # Recorded golden fixtures
 
-These files are the regression oracle for the post-retirement compiler.  Each
-harness requires `--record FILE` or `--expect FILE`; the live host branches are
-gone.
+These files are the regression oracle for the native compiler.  Golden replay
+is **regression pinning**, not a specification: correctness is defined by the
+language manual, authored `conformance/` cases, and in-language tests.  Each
+harness requires `--record FILE` or `--expect FILE`; there is no live
+reference-compiler comparison mode.
 
 ```sh
 # record (reviews are the fixture diff)
-ruby tools/cli_parity.rb --record tools/golden/cli.json
-ruby tools/diag_parity.rb check std examples --record tools/golden/diag.json
-ruby tools/lint_parity.rb --record tools/golden/lint.json
-ruby tools/format_parity.rb all -j 4 --record tools/golden/format.json
+ruby tools/golden_cli.rb --record tools/golden/cli.json
+ruby tools/golden_diag.rb check std examples --record tools/golden/diag.json
+ruby tools/golden_lint.rb --record tools/golden/lint.json
+ruby tools/golden_format.rb all -j 4 --record tools/golden/format.json
 
 # replay
-ruby tools/cli_parity.rb --expect tools/golden/cli.json -q
-ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q
-ruby tools/lint_parity.rb --expect tools/golden/lint.json -q
-ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q
+ruby tools/golden_cli.rb --expect tools/golden/cli.json -q
+ruby tools/golden_diag.rb check std examples --expect tools/golden/diag.json -q
+ruby tools/golden_lint.rb --expect tools/golden/lint.json -q
+ruby tools/golden_format.rb all -j 4 --expect tools/golden/format.json -q
 ```
 
 `tools/gates.sh --areas oracles` runs the replay set plus the syntax check.

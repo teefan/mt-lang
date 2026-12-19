@@ -3,10 +3,10 @@
 
 # refactor_guard — structural checks for the self-host compiler tree.
 #
-# The parity harnesses prove observable behavior; this tool measures what they
-# cannot see: module layering, naming, dead exports, duplication, size, and
-# marker hygiene.  It is the structural half of the refactoring safety suite
-# (see docs/refactoring.md).
+# The golden replay and conformance harnesses prove observable behavior; this
+# tool measures what they cannot see: module layering, naming, dead exports,
+# duplication, size, and marker hygiene.  It is the structural half of the
+# refactoring safety suite (see docs/refactoring.md).
 #
 # Usage:
 #   ruby tools/refactor_guard.rb                 report (exit 0)

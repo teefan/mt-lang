@@ -1142,7 +1142,7 @@ function test_lower_match_with_variant_arms() -> void:
 
 # =============================================================================
 #  atomic[T] — the builtin methods lower to GCC/Clang __atomic_* builtins with
-#  the sequential-consistency memory order (5).  (Phase A atomic parity.)
+#  the sequential-consistency memory order (5).  (Phase A atomic behavior.)
 # =============================================================================
 
 

@@ -5717,7 +5717,7 @@ public function lower_and_cache_specialization_with_sub(
                 sub,
                 body_validated,
             )
-            # Host parity: the instance's `name` is the declaration name; only
+            # Archived host behavior: the instance's `name` is the declaration name; only
             # the linkage name carries the specialization suffix.
             spec_fun.linkage_name = spec_key
 

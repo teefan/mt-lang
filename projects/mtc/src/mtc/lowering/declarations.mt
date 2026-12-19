@@ -404,7 +404,7 @@ public function lower_specialized_method(
 
     return ir.Function(
         source_module = Option[str].none,
-        # Host parity: the instance's `name` is the method name; the linkage
+        # Archived host behavior: the instance's `name` is the method name; the linkage
         # name carries the receiver and type-argument suffix.
         name = m.name,
         linkage_name = method_c,

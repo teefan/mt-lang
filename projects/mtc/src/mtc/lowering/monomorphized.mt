@@ -1280,7 +1280,7 @@ public function lower_module(
         phase += 1
 
     # Concrete generic struct instances are not part of the IR's declaration
-    # sections (host parity: its C backend collects them from the types in
+    # sections (archived host behavior: its C backend collects them from the types in
     # use).  Hand them to the driver, which exposes them to the C backend
     # through `Program.monomorphized_structs`.
     var gs_iter = ctx.caches.generic_structs.values()
@@ -1353,7 +1353,7 @@ public function lower_module(
         di += 1
 
     # Concrete Option/Result instances are kept outside the IR's `:variants`
-    # section (host parity) and handed to the driver for the C backend.
+    # section (archived host behavior) and handed to the driver for the C backend.
     var gv_iter = ctx.pending_generic_variants.iter()
     while true:
         let gv_ptr = gv_iter.next() else:

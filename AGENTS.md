@@ -142,14 +142,17 @@ byte-identity.
   against `tools/refactor_baseline.json`.  Refresh the baseline only with a reviewed
   structural change, never to silence a check.
 - **Live state**: `docs/self-host-plan.md` is the single source of truth — the session protocol,
-  the post-retirement program, the ledger, and the session records.  Sync it in the same
-  commit as the code change.  Session plans under `~/.commandcode/plans/` are transient
-  working notes, never the record.
+  the ledger, and the session records.  Sync it in the same commit as the code change.
+  Session plans under `~/.commandcode/plans/` are transient working notes, never the record.
+- **Correctness hierarchy**: the language manual, specs, and authored `conformance/` + LSP
+  conformance cases are authoritative; in-language tests pin behavior contracts; recorded
+  `tools/golden/*.json` fixtures are digest-keyed regression snapshots (re-record only for
+  reviewed behavior changes); the archived Ruby host is historical provenance, never a gate.
 - **LSP work**: read `docs/lsp-enhancement-plan.md` first — it carries the LSP 3.18
   coverage matrix, the verified defects, the phase plan and the conformance cases.  The
   host-differential harness/audit/recovery probes are retired; the surviving instruments
-  are `tools/lsp_parity.rb record --server self`, `tools/lsp_soak.rb`, and the valgrind
-  gate.  `tools/lsp_conformance.rb` is the spec oracle (38/38).
+  are `tools/lsp_snapshot.rb record --out`, `tools/lsp_soak.rb`, and the valgrind gate.
+  `tools/lsp_conformance.rb` is the spec oracle (38/38).
 
 ## C Binary Testing Safety
 

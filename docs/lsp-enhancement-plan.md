@@ -30,8 +30,8 @@ and analysis caches.  It is self-only since the host retirement (session 143):
 the archived Ruby host is at `archive/host-ruby-0.4.26` and must not be used as
 an oracle.  The existing instruments are:
 
-- `tools/lsp_parity.rb record --server self --out FILE [--stress]` /
-  `compare` — corpus recording, no host.
+- `tools/lsp_snapshot.rb record --out FILE [--stress]` / `compare` —
+  normalized self snapshot recording and comparison.
 - `tools/lsp_soak.rb --quiet` — RSS slope (session 272: steady mode **0.0
   KB/cycle LS**; full mode **55.5 KB/cycle raw / 9.6 LS** at 200 cycles; the
   request path is flat).
@@ -52,11 +52,10 @@ an oracle.  The existing instruments are:
   liveness/nullability work tables, LSP parse regions, index/map key
   replacement, response objects, and workspace cache teardown.
 
-`tools/lsp_parity.rb` remains host-parity-shaped: it sends
-`workspace/willRenameFiles` as a **notification**
-(`tools/lsp_parity.rb:1116`) and its fixtures are ASCII.  The conformance
-harness covers both blind spots; keep the parity corpus for endpoint coverage,
-not conformance.
+`tools/lsp_snapshot.rb` records normalized self snapshots for endpoint
+coverage: it sends `workspace/willRenameFiles` as a **notification** and its
+fixtures are ASCII.  The conformance harness covers both blind spots; keep the
+snapshot corpus for regression coverage, not conformance.
 
 ## 2. Spec coverage
 
@@ -297,7 +296,7 @@ helpers.  The emitter audit covered semantic tokens (one line split per pass),
 diagnostics, hover/definition, highlight, references, rename, code actions,
 linked editing, selection, document/workspace symbols, inlay hints, type and
 call hierarchy, and document links; code lens, formatting and on-type
-formatting are line-based (or echo the client's range).  ASCII endpoint parity
+formatting are line-based (or echo the client's range).  ASCII endpoint coverage
 is byte-identical: **88/88 entries, 0 differ** against the pre-change
 recording.  The conformance suite grew to 29 cases (UTF-8 negotiation,
 highlight and references were added); 13 pass.
@@ -467,7 +466,7 @@ Tier 2 (once per commit, frozen sources):
 tools/bootstrap.sh                                        # fixed point + 23/0
 build/stage2/mtc test test/mt -I .                       # 168/0
 tools/gates.sh --areas lsp --run                         # conformance, valgrind, soak
-ruby tools/lsp_parity.rb record --server self --out tmp/lsp-self.json --stress
+ruby tools/lsp_snapshot.rb record --out tmp/lsp-self.json --stress
 ruby tools/lsp_soak.rb --quiet                           # raw slope in the 70–80 band
 ```
 

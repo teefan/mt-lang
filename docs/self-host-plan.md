@@ -1,9 +1,16 @@
 # Self-Host Plan
 
-Single planning document for the Milk Tea compiler (`projects/mtc`, branch `main`).  The native self-host is the implementation; the Ruby host that
-originally implemented the language is archived at `archive/host-ruby-0.4.26`.
-In the historical records below, "parity" means byte-identical against that
-archived reference and "better" a documented deliberate extension.
+Single planning document for the Milk Tea compiler (`projects/mtc`, branch `main`).  The native self-host is the only implementation; the archived Ruby host at
+`archive/host-ruby-0.4.26` is historical provenance, never a current oracle.
+In the historical records below, "parity" refers to the completed host-era
+comparison, and "better" refers to a documented deliberate extension.
+
+**Correctness hierarchy:** the language manual and specs, plus authored
+`conformance/` and LSP conformance cases, are authoritative.  In-language tests
+pin behavior contracts.  `tools/golden/*.json` records are digest-keyed
+regression snapshots: re-record only for reviewed behavior changes.
+Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
+internal consistency invariants.  The archived Ruby host is not a gate.
 
 **Start here:** read the *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
@@ -11356,3 +11363,31 @@ changed=84 unrecorded=14 differ=0; `golden_format` modes=3 files=871
 changed=93 unrecorded=38 differ=0; `format_lint` clean (919 files: 915
 tracked during the run plus the four new `.mt` files checked explicitly);
 `strict_c` ok; refactor guard strict ratchet ok.
+
+### Session 340 — retire parity terminology and host-shaped harness naming
+
+With the self-host the only compiler, retired active "parity" language and
+host-shaped harness naming while leaving historical session records and the
+archived Ruby host tag untouched.
+
+- Renamed the golden replay harnesses from `tools/{cli,diag,lint,format}_parity.rb`
+  to `tools/golden_{cli,diag,lint,format}.rb`, updated their gate ids to
+  `golden_cli`/`golden_diag`/`golden_lint`/`golden_format`, renamed their temp
+  fixture roots, and refreshed the CLI golden rows that embed the fixture path.
+- Replaced `tools/lsp_parity.rb` with the self-only `tools/lsp_snapshot.rb`
+  (`record --out FILE` / `compare A B`), removed the `--server` host switch,
+  and updated the valgrind gate to pass its wrapper through `--self`.
+- Updated `tools/gates.sh`, CI, `tools/golden/README.md`, `AGENTS.md`, and the
+  active LSP/performance/refactoring docs to use golden replay, spec
+  conformance, and build-mode equivalence. Added the correctness hierarchy
+  (manual/spec/conformance > in-language tests > golden snapshots > archived
+  host provenance) to `docs/self-host-plan.md` and `AGENTS.md`. Reworded active
+  compiler comments from host parity to archived-host behavior; historical
+  records remain unchanged.
+
+Verification: `tools_check` ok; golden CLI 272/272 (fixture path/gate-id rows
+refreshed); `golden_diag` files=495 changed=35 unrecorded=10 differ=0;
+`golden_lint` files=645 changed=89 unrecorded=14 differ=0; `golden_format`
+modes=3 files=865 changed=99 unrecorded=38 differ=0; `lsp_snapshot` record
+(88 requests + 28 stress probes) and self-compare reported 0 differ;
+`format_lint` clean (919 files); refactor guard strict ratchet ok.

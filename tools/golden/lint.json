@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "gate": "lint_parity",
+  "gate": "golden_lint",
   "data": {
     "files": {
       "examples/async_network_lobby.mt": {

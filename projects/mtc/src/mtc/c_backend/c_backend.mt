@@ -4860,7 +4860,7 @@ public function render_zero_initializer(t: types.Type) -> str:
             return "{ 0 }"
         types.Type.ty_opaque as op:
             let op_bp = unsafe: read(op.payload)
-            # A re-exported opaque's value is a pointer (host parity:
+            # A re-exported opaque's value is a pointer (archived host behavior:
             # `ZeroInit` renders `NULL` for a non-external opaque).
             if module_is_raw(op_bp.module_name):
                 return "{ 0 }"
@@ -6107,7 +6107,7 @@ function emit_builtin_type_defs(e: ref[Emitter], program: ir.Program) -> void:
             ai += 1
         vi += 1
 
-    # Host parity: the whole vector/matrix typedef set is emitted whenever any
+    # Archived host behavior: the whole vector/matrix typedef set is emitted whenever any
     # vector-math type is used, and no blank line is emitted when none are.
     if needed.is_empty():
         return

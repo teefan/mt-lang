@@ -6,8 +6,8 @@
 # is a regression that must be reviewed and re-recorded.
 #
 # Usage:
-#   ruby tools/lint_parity.rb [TARGET...] --expect FILE [options]
-#   ruby tools/lint_parity.rb [TARGET...] --record FILE [options]
+#   ruby tools/golden_lint.rb [TARGET...] --expect FILE [options]
+#   ruby tools/golden_lint.rb [TARGET...] --record FILE [options]
 #   TARGET           files or directories       (default: std examples projects/mtc/src)
 #   --self PATH      compiler binary            (default: build/stage2/mtc)
 #   -j N             parallel workers           (default: 4, hard-capped)
@@ -75,7 +75,7 @@ golden_expected = nil
 changed_inputs = 0
 unrecorded_inputs = 0
 if options[:expect]
-  golden_expected = Golden.read(options[:expect], "lint_parity")
+  golden_expected = Golden.read(options[:expect], "golden_lint")
   selected = []
   files.each do |f|
     relative = f.delete_prefix("#{ROOT}/")
@@ -93,7 +93,7 @@ end
 
 # A spawn/wait pool, not threads: Open3's reader threads trip a Ruby 4.0 VM
 # teardown bug on long sweeps, and the harness only needs bounded parallelism.
-tmp_dir = File.join(ROOT, "tmp", "lint-parity")
+tmp_dir = File.join(ROOT, "tmp", "golden-lint")
 FileUtils.rm_rf(tmp_dir)
 FileUtils.mkdir_p(tmp_dir)
 
@@ -137,7 +137,7 @@ FileUtils.rm_rf(tmp_dir)
 
 payload = { "files" => golden.sort.to_h }
 if options[:record]
-  Golden.write(options[:record], "lint_parity", payload)
+  Golden.write(options[:record], "golden_lint", payload)
   puts "recorded #{golden.length} file(s) (#{timed_out} timed out) -> #{options[:record]}" unless options[:quiet]
   exit 0
 end

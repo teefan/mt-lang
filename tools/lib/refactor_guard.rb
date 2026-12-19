@@ -7,9 +7,9 @@ require "json"
 module MilkTea
   # Structural analysis of the self-host compiler tree for refactoring passes.
   #
-  # The parity harnesses prove observable behavior; this guard measures and
-  # ratchets the properties they cannot see: module layering, naming, dead
-  # exports, duplication, size, and marker hygiene.  Textual by design: it
+  # The golden replay and conformance harnesses prove observable behavior; this
+  # guard measures and ratchets the properties they cannot see: module layering,
+  # dead exports, duplication, size, and marker hygiene.  Textual by design: it
   # parses declarations and imports with anchored regexes over `projects/mtc`,
   # so it stays fast and independent of the compiler being refactored.
   #

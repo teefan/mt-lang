@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "gate": "format_parity",
+  "gate": "golden_format",
   "data": {
     "modes": [
       "preserve",

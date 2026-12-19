@@ -1,16 +1,16 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Diagnostic oracle: replay the compiler's per-file diagnostic verdict — exit
+# golden_diag — replay the compiler's per-file diagnostic verdict — exit
 # status, the `code: message` set, and the positions — against a digest-keyed
 # fixture.  A diagnostic change on an unchanged input is a regression that must
 # be reviewed and re-recorded.
 #
 # Usage:
-#   ruby tools/diag_parity.rb [TARGET...] --expect FILE [options]
-#   ruby tools/diag_parity.rb [TARGET...] --record FILE [options]
-#   ruby tools/diag_parity.rb parse [TARGET...]    # parse diagnostics only
-#   ruby tools/diag_parity.rb check [TARGET...]    # check diagnostics only
+#   ruby tools/golden_diag.rb [TARGET...] --expect FILE [options]
+#   ruby tools/golden_diag.rb [TARGET...] --record FILE [options]
+#   ruby tools/golden_diag.rb parse [TARGET...]    # parse diagnostics only
+#   ruby tools/golden_diag.rb check [TARGET...]    # check diagnostics only
 #   TARGET           files or directories       (default: std examples projects/mtc/src)
 #   --self PATH      compiler binary            (default: build/stage2/mtc)
 #   -j N             parallel workers           (default: 4, hard-capped)
@@ -108,7 +108,7 @@ golden_expected = nil
 changed_inputs = 0
 unrecorded_inputs = 0
 if options[:expect]
-  golden_expected = Golden.read(options[:expect], "diag_parity")
+  golden_expected = Golden.read(options[:expect], "golden_diag")
   unless golden_expected["mode"] == mode
     abort "error: fixture mode #{golden_expected['mode'].inspect} does not match #{mode.inspect}"
   end
@@ -129,7 +129,7 @@ end
 
 # A spawn/wait pool, not threads: Open3's reader threads trip a Ruby 4.0 VM
 # teardown bug on long sweeps, and the harness only needs bounded parallelism.
-tmp_dir = File.join(ROOT, "tmp", "diag-parity")
+tmp_dir = File.join(ROOT, "tmp", "golden-diag")
 FileUtils.rm_rf(tmp_dir)
 FileUtils.mkdir_p(tmp_dir)
 
@@ -169,7 +169,7 @@ FileUtils.rm_rf(tmp_dir)
 
 payload = { "mode" => mode, "files" => golden.sort.to_h }
 if options[:record]
-  Golden.write(options[:record], "diag_parity", payload)
+  Golden.write(options[:record], "golden_diag", payload)
   puts "recorded #{golden.length} file(s) -> #{options[:record]}" unless options[:quiet]
   exit 0
 end
