@@ -5,8 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.36.0 (released)*, *0.33.0 (released)*,
-*0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
+**Start here:** read the *0.37.0 (released)*, *0.36.0 (released)*,
+*0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
@@ -17,6 +17,41 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.37.0 (released) — thread-local scratch allocator and temp-string-escape lint
+
+Adds the reviewed scratch-allocator plan from the temporary-string review; the
+full implementation and verification record is in *Session 339* below.
+
+- **Runtime/std:** added `std.mem.scratch` and the block-growing thread-local
+  scratch runtime shared by `str + str` and direct statement-scoped `f"..."`
+  temporaries; state is defined once per program (root unit, shared runtime
+  object, or static single-file definitions).  `str + str` no longer has the
+  256 KiB abort; scratch grows in blocks and resets via explicit marks.
+- **Compiler:** direct statement `f"..."` temporaries use
+  `mt_format_str_make_scratch` without heap release; root `let`, assignment,
+  and returning f-strings remain heap-owned with existing escape behavior.
+- **Lint:** added `temp-string-escape` for escaping dynamic f-string and
+  concatenation views plus loop-placement hints, with binding/alias tracking,
+  inline-argument and `.len` allowances, and module initializer coverage.
+- **Tests/docs:** added scratch tests, updated string/lowering/linter tests,
+  split-build shared-runtime assertions, language docs/manual/README/site/
+  catalog, goldens, and the reviewed refactor baseline.
+
+Verification: dev build, bootstrap fixed point, compiler suite 27/0,
+`test/mt` 220/0, `split_build --quick`, cross-module scratch probe in all
+build modes, golden CLI 272/272 (20 version-bearing rows re-recorded),
+diag/lint/format differ=0, `format_lint` clean, `strict_c`, and strict
+refactor guard.
+
+Release: tag `v0.37.0`; artifact `dist/mtc-0.37.0-linux-x86_64.tar.gz`
+(13,520,868 bytes, sha256
+`455dc405cd32cdc5611d9a86ceb027661947a0f97596b485a977850d5fd287a4`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,363,864 bytes,
+sha256 `c2c9833b3b134735bb4ffac2f4e08b214db0e25fb4c9e5b7c63fdc1597cfa686`);
+deterministic packaging checksum matched; clean-path release smoke and clean
+container smokes (Ubuntu 24.04, Arch Linux) green; installed locally as
+`mtc 0.37.0`.
 
 ## 0.36.0 (released) — remove `std.engine` from `std`
 
@@ -11299,6 +11334,18 @@ without changing the manual/explicit memory model.
   duplicated lines 9155 -> 9302 / windows 1382 -> 1403; aliases gain
   `linter.temp_string_escape`; 55 long functions and 17 large files unchanged;
   7 test-only exports unchanged, with `lint_source` shifted to line 202).
+- **Release:** version **0.37.0**; bumped `cli_help.VERSION` and the help
+  banner plus version-bearing README/index/manual/LSP/Docker references,
+  re-recorded the 20 version-bearing CLI oracle cases, refreshed the bootstrap
+  seed, and built with `tools/release.sh --version 0.37.0 --refresh-seed
+  --install`.  Artifact `dist/mtc-0.37.0-linux-x86_64.tar.gz` (13,520,868
+  bytes, sha256
+  `455dc405cd32cdc5611d9a86ceb027661947a0f97596b485a977850d5fd287a4`);
+  seed `vendor/bootstrap/linux-x86_64/mtc` (8,363,864 bytes, sha256
+  `c2c9833b3b134735bb4ffac2f4e08b214db0e25fb4c9e5b7c63fdc1597cfa686`);
+  deterministic packaging checksum matched; clean-path release smoke and clean
+  container smokes (Ubuntu 24.04, Arch Linux) green; installed locally as
+  `mtc 0.37.0`; tagged **v0.37.0**.
 
 Verification: dev build clean; compiler suite 27/0; `test/mt` 220/0;
 `bootstrap.sh --fast` fixed point (`stage2.c == stage3.c`); `split_build.rb

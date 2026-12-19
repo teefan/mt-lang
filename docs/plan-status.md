@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.36.0, released** (`main`).  The newest tag is
-`v0.36.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.37.0, released** (`main`).  The newest tag is
+`v0.37.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.36.0 section is current.
+  historical; the 0.37.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -18,6 +18,26 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **0.37.0 (session 339) — thread-local scratch allocator and
+  `temp-string-escape` lint**: replaced the fixed 256 KiB `str + str` scratch
+  buffer with the block-growing thread-local allocator exposed as
+  `std.mem.scratch` (`mark`/`reset`/`release`, byte/typed allocation), routed
+  direct statement-scoped `f"..."` temporaries through it, and added the
+  `temp-string-escape` lint rule for escaping temporary views and loop
+  temporaries.  State is emitted once per program across single-file, split,
+  and `--shared-runtime` builds.  Added `test/mt/mem_scratch_test.mt`, updated
+  string/lowering/linter tests, docs/manual/README/site/catalog, touched
+  golden rows, split-build assertions, and the reviewed refactor baseline.
+  Artifact `dist/mtc-0.37.0-linux-x86_64.tar.gz` (13,520,868 bytes, sha256
+  `455dc405cd32cdc5611d9a86ceb027661947a0f97596b485a977850d5fd287a4`), seed
+  `vendor/bootstrap/linux-x86_64/mtc` (8,363,864 bytes, sha256
+  `c2c9833b3b134735bb4ffac2f4e08b214db0e25fb4c9e5b7c63fdc1597cfa686`),
+  deterministic packaging, release smoke, Ubuntu 24.04/Arch container smokes,
+  and local install green; tagged **v0.37.0**.  Verification: dev build,
+  bootstrap fixed point, compiler suite 27/0, `test/mt` 220/0,
+  `split_build --quick`, golden CLI 272/272 (20 version-bearing rows
+  re-recorded), diag/lint/format differ=0, `format_lint` clean, `strict_c`,
+  and strict refactor guard.  See Session 339 in `docs/self-host-plan.md`.
 - **Examples language-surface refresh (session 338)**: audited all 320 examples
   against the current compiler/manual.  The raylib/sdl3/box2d/box3d ports were
   already current; modernized the canonical top-level examples —
