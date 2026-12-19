@@ -23,6 +23,10 @@ runs:
       shell: bash
       run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
 
+    - name: Build native tools
+      shell: bash
+      run: tools/build_tools.sh
+
     - name: Install vendored GLFW
       shell: bash
       run: |

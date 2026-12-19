@@ -163,7 +163,7 @@ used afterwards.  The self suite (`test projects/mtc`) runs serially inside it.
    for non-fixed-point stage builds (release driver / release artifact) and
    measure fixed-point time; keep the fixed-point proof on single-TU C.
 4. **Fan out the sweeps.** `tools/format_lint.sh` runs contiguous chunks in
-   parallel with ordered output; `tools/strict_types_census.rb --jobs N` does the
+   parallel with ordered output; `tools/mtc-tools strict_types_census --jobs N` does the
    same for `check`. Wire the census `--jobs` into CI.
 5. **Release build.** Build the release stage2 with `--split --jobs` once the
    fixed-point/reproducibility check is measured; keep single-TU as the proof

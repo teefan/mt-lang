@@ -96,7 +96,7 @@ See the `mtc test --help` text for the current full option list.
 
 `conformance/` is a small, **spec-derived** suite separate from `test/mt`.
 Each case cites a manual/README section in a leading `# Spec:` line, and its
-sibling JSON expectation is checked in and reviewed; `tools/conformance.rb`
+sibling JSON expectation is checked in and reviewed; `tools/mtc-tools conformance`
 has no record or update mode.
 
 - Run cases compare exact stdout, exit status, and optional stderr substrings.
@@ -109,7 +109,7 @@ has no record or update mode.
   CI runs it after bootstrap alongside the zero-warning strict-types census.
 
 ```sh
-ruby tools/conformance.rb --self build/stage2/mtc
+tools/mtc-tools conformance --self build/stage2/mtc
 ```
 
 ## 6. Watch loop

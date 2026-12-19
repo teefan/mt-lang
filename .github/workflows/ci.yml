@@ -56,9 +56,9 @@ jobs:
       - name: In-language tests
         run: build/stage2/mtc test test/mt -I . --jobs 4
       - name: Strict assignability
-        run: ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q --jobs 4
+        run: tools/mtc-tools strict_types_census --self build/stage2/mtc --fail-on-warning -q --jobs 4
       - name: Conformance
-        run: ruby tools/conformance.rb --self build/stage2/mtc
+        run: tools/mtc-tools conformance --self build/stage2/mtc
       - name: Structural guard
         run: ruby tools/refactor_guard.rb --check --strict --ratchet -q
 
@@ -88,9 +88,9 @@ jobs:
           # 226 cases are environment-independent and are the CI oracle.
           ruby tools/golden_cli.rb --expect tools/golden/cli.json -q \
             --filter '^(?!(bindgen-(include|link|stdout)|build-wasm|toolchain-doctor)$)'
-          ruby tools/golden_diag.rb check std examples --expect tools/golden/diag.json -q
-          ruby tools/golden_lint.rb --expect tools/golden/lint.json -q
-          ruby tools/golden_format.rb all -j 4 --expect tools/golden/format.json -q
+          tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
+          tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
+          tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
       - name: LSP conformance
         run: ruby tools/lsp_conformance.rb --bin build/stage2/mtc
       - name: Imported bindings

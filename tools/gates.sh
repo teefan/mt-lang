@@ -100,11 +100,12 @@ infer_area() {
         projects/mtc/src/mtc/main/*)              echo cli ;;
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
         projects/mtc/test/*|test/mt/*)            echo tests ;;
-        tools/golden/*|tools/lib/golden.rb)       echo oracles ;;
-        tools/golden_cli.rb|tools/golden_diag.rb|tools/golden_lint.rb|tools/golden_format.rb) echo oracles ;;
+        tools/golden/*|tools/lib/golden.rb|tools/mtc_tools/cmd_golden_*) echo oracles ;;
+        tools/golden_cli.rb) echo oracles ;;
         tools/lib/refactor_guard.rb)               echo refactor_tools ;;
-        conformance/*|tools/conformance.rb|tools/strict_types_census.rb) echo conformance ;;
+        conformance/*|tools/mtc_tools/cmd_conformance.mt|tools/mtc_tools/cmd_strict_types_census.mt) echo conformance ;;
         tools/split_build.rb|tools/watch_smoke.rb) echo codegen ;;
+        tools/mtc_tools/cmd_rebind_binding.mt) echo bindings ;;
         std/*)                                    echo std ;;
         examples/*)                               echo examples ;;
         docs/*)                                   echo docs ;;
@@ -211,9 +212,9 @@ gate_cmd() {
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
         test_mt)       echo "build/stage2/mtc test test/mt -I . --jobs 4" ;;
         golden_cli)    echo "ruby tools/golden_cli.rb --expect tools/golden/cli.json -q" ;;
-        golden_diag)   echo "ruby tools/golden_diag.rb check std examples --expect tools/golden/diag.json -q" ;;
-        golden_lint)   echo "ruby tools/golden_lint.rb --expect tools/golden/lint.json -q" ;;
-        golden_format) echo "ruby tools/golden_format.rb all -j 4 --expect tools/golden/format.json -q" ;;
+        golden_diag)   echo "tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q" ;;
+        golden_lint)   echo "tools/mtc-tools golden_lint --expect tools/golden/lint.json -q" ;;
+        golden_format) echo "tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q" ;;
         format_lint)   echo "tools/format_lint.sh" ;;
         strict_c)      echo "gates_strict_c" ;;
         examples)      echo "gates_examples" ;;
@@ -231,17 +232,17 @@ gate_cmd() {
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
         soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
-        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc" ;;
+        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/mtc-tools rebind_binding stable_diffusion --check --self build/stage2/mtc" ;;
         dap)           echo "ruby tools/dap_smoke.rb && ruby tools/dap_async_probe.rb" ;;
         wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
         docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;
         refactor_guard) echo "ruby tools/refactor_guard.rb --check --strict --ratchet -q" ;;
-        strict_types)  echo "ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
-        conformance)   echo "ruby tools/conformance.rb --self build/stage2/mtc" ;;
+        strict_types)  echo "tools/mtc-tools strict_types_census --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
+        conformance)   echo "tools/mtc-tools conformance --self build/stage2/mtc" ;;
         split_build)   echo "ruby tools/split_build.rb --self build/stage2/mtc --jobs 4" ;;
         watch_smoke)   echo "ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100" ;;
         guard_tests)   echo "ruby tools/test/refactor_guard_test.rb" ;;
-        tools_check)   echo "for f in tools/*.rb tools/lib/*.rb tools/test/*.rb; do ruby -c \"\$f\" >/dev/null || exit 1; done; bash -n tools/gates.sh tools/bootstrap.sh tools/release.sh tools/release_smoke.sh tools/release_container_smoke.sh && echo 'tools syntax ok'" ;;
+        tools_check)   echo "tools/build_tools.sh && for f in tools/*.rb tools/lib/*.rb tools/test/*.rb; do ruby -c \"\$f\" >/dev/null || exit 1; done; bash -n tools/gates.sh tools/bootstrap.sh tools/build_tools.sh tools/mtc-tools tools/release.sh tools/release_smoke.sh tools/release_container_smoke.sh && echo 'tools syntax ok'" ;;
         *)             echo "true" ;;
     esac
 }

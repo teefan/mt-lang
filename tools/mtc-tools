@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# mtc-tools — build-if-needed wrapper for the native developer-tool harness.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+"$ROOT/tools/build_tools.sh" >/dev/null
+exec "$ROOT/build/tools/mtc-tools" "$@"

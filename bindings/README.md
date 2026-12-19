@@ -15,9 +15,9 @@ generated from `TracyC.h`.
 ## Rebind
 
 ```sh
-tools/rebind_binding.rb <name> --check   # diff against std/c/<name>.mt
-tools/rebind_binding.rb <name> --write   # update std/c/<name>.mt
-tools/rebind_binding.rb --all --check    # every table; tracy is skipped
+tools/mtc-tools rebind_binding <name> --check   # diff against std/c/<name>.mt
+tools/mtc-tools rebind_binding <name> --write   # update std/c/<name>.mt
+tools/mtc-tools rebind_binding --all --check    # every table; tracy is skipped
 ```
 
 The default compiler is `build/stage2/mtc`; pass `--self tmp/mtc-dev` while
@@ -76,7 +76,7 @@ the server frontend.
 - `bindings/imported/stable_diffusion.binding.json` — the wrapper policy that
   strips `sd_`/`SD_` into `std/stable_diffusion.mt`.
 - `std/c/stable_diffusion.mt` — regenerate with
-  `tools/rebind_binding.rb stable_diffusion --write`; the wrapper with
+  `tools/mtc-tools rebind_binding stable_diffusion --write`; the wrapper with
   `mtc imported-bindings stable_diffusion`.  The raw module remains the ABI.
 
 `prepare_vendored_stable_diffusion` builds the shared library with CMake +
@@ -114,7 +114,7 @@ None.
    so a source upgrade is otherwise silently ignored.
 3. Rebind the raw module(s), then the imported wrapper:
    ```sh
-   tools/rebind_binding.rb <name> --write
+   tools/mtc-tools rebind_binding <name> --write
    mtc imported-bindings <name>
    mtc imported-bindings --all --check
    ```

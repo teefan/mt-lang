@@ -15,7 +15,7 @@ reasoning behind the choices.
 | self suite | `mtc test projects/mtc -I . --jobs 4` | ~36 s (128 s at `--jobs 1`) |
 | language suite | `mtc test test/mt -I . --jobs 4` | ~11 s (25 s at `--jobs 1`) |
 | format + lint sweep | `JOBS=4 tools/format_lint.sh` | ~1.5 min (4.7 min serial) |
-| strict-types census | `ruby tools/strict_types_census.rb --self build/stage2/mtc -q --jobs 4` | ~1.5 min (4 min serial) |
+| strict-types census | `tools/mtc-tools strict_types_census --self build/stage2/mtc -q --jobs 4` | ~1.5 min (4 min serial) |
 | bootstrap | `tools/bootstrap.sh` | ~2.2 min (3 stage builds + fixed point + suite at 4 workers) |
 | release build | `tools/release.sh` | split stage1+stage2; the single-TU release path was 2.7 min for one build |
 
@@ -122,7 +122,7 @@ codes match a serial run; on failure each chunk's tail is printed.
 The strict-types census shards each target the same way:
 
 ```sh
-ruby tools/strict_types_census.rb --self build/stage2/mtc -q --jobs 4
+tools/mtc-tools strict_types_census --self build/stage2/mtc -q --jobs 4
 ```
 
 Both sweeps are dominated by `lint`/`check`, not by `format` (13.8 s for the

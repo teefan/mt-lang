@@ -9,15 +9,15 @@ reference-compiler comparison mode.
 ```sh
 # record (reviews are the fixture diff)
 ruby tools/golden_cli.rb --record tools/golden/cli.json
-ruby tools/golden_diag.rb check std examples --record tools/golden/diag.json
-ruby tools/golden_lint.rb --record tools/golden/lint.json
-ruby tools/golden_format.rb all -j 4 --record tools/golden/format.json
+tools/mtc-tools golden_diag check std examples --record tools/golden/diag.json
+tools/mtc-tools golden_lint --record tools/golden/lint.json
+tools/mtc-tools golden_format all -j 4 --record tools/golden/format.json
 
 # replay
 ruby tools/golden_cli.rb --expect tools/golden/cli.json -q
-ruby tools/golden_diag.rb check std examples --expect tools/golden/diag.json -q
-ruby tools/golden_lint.rb --expect tools/golden/lint.json -q
-ruby tools/golden_format.rb all -j 4 --expect tools/golden/format.json -q
+tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
+tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
+tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
 ```
 
 `tools/gates.sh --areas oracles` runs the replay set plus the syntax check.
