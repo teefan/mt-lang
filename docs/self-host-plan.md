@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,41 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.39.0 (released) — `mtc pack`, the built-in project packer
+
+Feature release adding the built-in Repomix-style packer; the full
+implementation and verification record is in *Session 342* below.
+
+- **`mtc pack`:** new rank-0 `pack/` area (`ignore.mt` gitignore-style rules,
+  `guard.mt` secret guard, `collect.mt` selecting walk, `output.mt` XML and
+  Markdown rendering) plus `main/pack_cli.mt`; dispatch, help, usage, and
+  completion wiring.  The document is deterministic: two packs of the same
+  tree are byte-identical.
+- **Compiler fix:** `find_struct_field_type` now returns the IR-form field
+  type, so a struct literal holding `null` in an `opaque?` field lowers to a
+  null pointer instead of an undeclared `(mt_opt_...){0}` initializer.  The
+  0.38.0 seed fails the minimal repro.
+- **Tests and oracles:** `projects/mtc/test/pack_test.mt` (18 tests, 18/18
+  under ASan/UBSan/LSan), `test/mt/nullable_opaque_field_test.mt`, a
+  `c_backend_test` C-shape test, and the hermetic `packtree` golden fixture
+  with 13 `pack-*` cases.
+
+Verification: bootstrap fixed point holds; self suite 28 files / 0 failed;
+`test_mt` 221 / 0; `golden_cli` 285/285 (13 new rows; the version rows
+re-recorded for 0.39.0); `golden_diag`/`golden_lint`/`golden_format`
+differ=0; `format_lint` clean; `examples` 320/0; conformance 83/83;
+strict-types census 0; `strict_c`, `split_build` (full),
+`watch_smoke --soak 100`, `guard_tests` 15 / 0, and `refactor_guard
+--check --strict --ratchet` ok; valgrind over seven `mtc pack` invocations:
+0 errors, 0 leaks.
+
+Release: tag `v0.39.0`; artifact `dist/mtc-0.39.0-linux-x86_64.tar.gz`
+(13,552,445 bytes, sha256
+`6cde14a3182da06204974c3b9385fb968b26f7f1a941c4758580c1aa6f67ab07`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,429,816 bytes,
+sha256 `1304942178b7491fe44a74387b85ba8cc791271e0acf0dbf0bf660ebb8f264a0`);
+clean-path release smoke green; installed locally as `mtc 0.39.0`.
 
 ## 0.38.0 (released) — native developer tools and Ruby removal
 
