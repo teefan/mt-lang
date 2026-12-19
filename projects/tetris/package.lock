@@ -1,32 +1,39 @@
-schema_version = 1
+schema_version = 2
 root_package = "tetris"
+root_package_id = "f208636f89681c0bde6ca4f518896d4245bd66f41fd4e056b4eba5a7ab77b43c"
 
 [[package]]
 name = "tetris"
 kind = "application"
 version = "0.1.0"
+instance_id = "f208636f89681c0bde6ca4f518896d4245bd66f41fd4e056b4eba5a7ab77b43c"
 source_kind = "path"
-source_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris"
-manifest_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/package.toml"
-source_root = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris"
+source_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris"
+manifest_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/package.toml"
+source_root = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/src"
 dependencies = ["tetris.pieces", "tetris.rules"]
+dependency_ids = ["bd5809e1aecd79334d9e48e19e23f8ede2ade63a91112f8b13305f2f69146d14", "8b7179fbd331aef13e73127f9b632af7bc3f2ab154efd12f4d83e0eb0a4a799f"]
 
 [[package]]
 name = "tetris.pieces"
 kind = "library"
 version = "0.1.0"
+instance_id = "bd5809e1aecd79334d9e48e19e23f8ede2ade63a91112f8b13305f2f69146d14"
 source_kind = "path"
-source_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_pieces"
-manifest_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_pieces/package.toml"
-source_root = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_pieces/src"
+source_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_pieces"
+manifest_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_pieces/package.toml"
+source_root = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_pieces/src"
 dependencies = []
+dependency_ids = []
 
 [[package]]
 name = "tetris.rules"
 kind = "library"
 version = "0.1.0"
+instance_id = "8b7179fbd331aef13e73127f9b632af7bc3f2ab154efd12f4d83e0eb0a4a799f"
 source_kind = "path"
-source_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_rules"
-manifest_path = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_rules/package.toml"
-source_root = "/home/teefan/Projects/Ruby/mt-lang/projects/tetris/packages/tetris_rules/src"
+source_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_rules"
+manifest_path = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_rules/package.toml"
+source_root = "/home/teefan/Projects/MilkTea/MTLang/projects/tetris/packages/tetris_rules/src"
 dependencies = []
+dependency_ids = []

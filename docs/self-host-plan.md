@@ -6534,7 +6534,7 @@ modelling; the optional desktop F5 click-through) are unchanged.
 ### Session kickoff prompt
 
 ```
-Continue the Milk Tea compiler work in /home/teefan/Projects/Ruby/mt-lang
+Continue the Milk Tea compiler work in /home/teefan/Projects/MilkTea/MTLang
 (branch `main`). The host-retirement program is complete (session 143):
 the native self-host is the only compiler, the Ruby host is archived at tag
 archive/host-ruby-0.4.26, and the regression surface is test/mt plus the four
