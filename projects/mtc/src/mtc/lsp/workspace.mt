@@ -25,6 +25,7 @@ import mtc.loader.path_resolver as resolver
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.types as types
 import mtc.lsp.definition_index as defidx
+import mtc.lsp.package_resolution as package_resolution
 import mtc.lsp.reference_index as refidx
 import mtc.lsp.scope as scope_mod
 import mtc.lsp.uri as uri_ops
@@ -185,6 +186,7 @@ public struct Workspace:
     reference_index: refidx.ReferenceIndex
     format_mode: string.String
     dependency_resolution_mode: string.String
+    package_roots_cache: package_resolution.PackageRootsCache
     ## The target platform the analyzer resolves platform-suffixed modules
     ## against (`foo.windows.mt`).  Defaults to linux; `milkTea.platform` sets
     ## it, and `analysis_entry_for` passes it to the loader.
@@ -284,7 +286,8 @@ extending Workspace:
             definition_index = defidx.create(),
             reference_index = refidx.create(),
             format_mode = string.String.create(),
-            dependency_resolution_mode = string.String.create(),
+            dependency_resolution_mode = string.String.from_str("auto"),
+            package_roots_cache = package_resolution.create_cache(),
             platform = resolver.Platform.linux,
             strict_current_root_diagnostics = false,
             pull_diagnostics_active = false,
@@ -337,6 +340,7 @@ extending Workspace:
         this.diagnostic_cache = DiagnosticCache(entries = map_mod.Map[string.String, DiagnosticCacheEntry].create())
         release_analysis_cache(ref_of(this.analysis_cache))
         this.analysis_cache = map_mod.Map[string.String, AnalysisCacheEntry].create()
+        package_resolution.clear_cache(ref_of(this.package_roots_cache))
         loader.release_module_cache(ref_of(this.module_cache))
         this.module_cache = loader.create_module_cache()
         release_parse_cache(ref_of(this.parse_cache))
@@ -800,7 +804,7 @@ extending Workspace:
     ## ancestor `package.toml` source root and the nearest project root (an
     ## ancestor containing `std/`).  A workspace opened at a monorepo root must
     ## still resolve a nested package's modules by their bare names.
-    public function effective_module_roots_for(path: str) -> EffectiveModuleRoots:
+    public editable function effective_module_roots_for(path: str) -> EffectiveModuleRoots:
         var owned = vec.Vec[string.String].create()
         var views = vec.Vec[str].create()
 
@@ -821,6 +825,22 @@ extending Workspace:
 
             discover_project_root(path, ref_of(owned))
 
+            match package_resolution.entry_for_path(
+                ref_of(this.package_roots_cache),
+                path,
+                this.dependency_resolution_mode.as_str(),
+            ):
+                Option.some as entry_holder:
+                    let entry = unsafe: read(entry_holder.value)
+                    var dep_index: ptr_uint = 0
+                    while dep_index < entry.roots.len():
+                        let dep_root = entry.roots.get(dep_index) else:
+                            break
+                        dep_index += 1
+                        owned.push(string.String.from_str(unsafe: read(dep_root).as_str()))
+                Option.none:
+                    pass
+
             var oi: ptr_uint = 0
             while oi < owned.len():
                 let root_ptr = owned.get(oi) else:
@@ -832,6 +852,36 @@ extending Workspace:
                 oi += 1
 
         return EffectiveModuleRoots(owned = owned, views = views)
+
+    public editable function set_dependency_resolution_mode(mode_label: str) -> void:
+        let normalized = package_resolution.normalize_mode(mode_label)
+        if this.dependency_resolution_mode.as_str().equal(normalized):
+            return
+        this.dependency_resolution_mode.clear()
+        this.dependency_resolution_mode.append(normalized)
+        package_resolution.clear_cache(ref_of(this.package_roots_cache))
+        loader.invalidate_module_cache(ref_of(this.module_cache))
+        this.diagnostic_cache_clear_all()
+        this.semantic_token_cache_remove_all()
+        this.force_reindex()
+
+    public editable function package_files_changed() -> void:
+        package_resolution.clear_cache(ref_of(this.package_roots_cache))
+        loader.invalidate_module_cache(ref_of(this.module_cache))
+        this.force_reindex()
+
+    public editable function package_resolution_error_for(path: str) -> Option[str]:
+        let entry_opt = package_resolution.entry_for_path(
+            ref_of(this.package_roots_cache),
+            path,
+            this.dependency_resolution_mode.as_str(),
+        )
+        let entry_ptr = entry_opt else:
+            return Option[str].none()
+        let entry = unsafe: read(entry_ptr)
+        if not entry.has_error or entry.error_text.len == 0:
+            return Option[str].none()
+        return Option[str].some(value = entry.error_text.as_str())
 
     ## Index the document's identifier tokens from the text the caller already
     ## has — the host's `index_identifier_tokens` reached through
@@ -924,12 +974,18 @@ extending Workspace:
     ## Build the index once, then keep the changed files current: re-indexing one
     ## file is milliseconds, while re-walking the tree is seconds.
     public editable function build_index_if_needed() -> void:
+        var dependency_mode = string.String.from_str(this.dependency_resolution_mode.as_str())
+        defer: dependency_mode.release()
         if not this.index_built:
             log.info("lsp: building workspace index")
             idx.release_index(ref_of(this.index))
             var walk_roots = this.workspace_index_roots()
             defer: release_module_roots(ref_of(walk_roots))
-            this.index = idx.build_index(ref_of(walk_roots), ref_of(this.module_roots))
+            this.index = idx.build_index_with_mode(
+                ref_of(walk_roots),
+                ref_of(this.module_roots),
+                dependency_mode.as_str(),
+            )
             this.index_built = true
             release_dirty_paths(ref_of(this.index_dirty))
             this.warm_indexed_definition_names()
@@ -947,19 +1003,21 @@ extending Workspace:
             # and parsing it.
             match document_raw_ast(this, path):
                 Option.some as ast_payload:
-                    idx.collect_file_symbols_from_ast(
+                    idx.collect_file_symbols_from_ast_with_mode(
                         path,
                         ref_of(this.index),
                         ref_of(this.module_roots),
+                        dependency_mode.as_str(),
                         ast_payload.value,
                     )
                 Option.none:
                     match this.document_source(path):
                         Option.some as content:
-                            idx.collect_file_symbols_with_source(
+                            idx.collect_file_symbols_with_source_with_mode(
                                 path,
                                 ref_of(this.index),
                                 ref_of(this.module_roots),
+                                dependency_mode.as_str(),
                                 content.value.as_str(),
                             )
                             content.value.release()
@@ -1249,6 +1307,7 @@ extending Workspace:
         release_analysis_cache(ref_of(this.analysis_cache))
         release_parse_cache(ref_of(this.parse_cache))
         loader.release_module_cache(ref_of(this.module_cache))
+        package_resolution.release_cache(ref_of(this.package_roots_cache))
         if this.index_built:
             idx.release_index(ref_of(this.index))
 

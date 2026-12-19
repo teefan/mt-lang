@@ -11600,3 +11600,31 @@ and omits 52 paths git ships: the 49 tracked files under
 rules in `.gitignore` match (gitignore never applies to tracked files; a
 gitignore-driven walker applies to everything), plus the three guard
 refusals.
+
+### Session 343 — LSP package dependency source-root resolution
+
+- Added `projects/mtc/src/mtc/lsp/package_resolution.mt`: resolves the nearest
+  package's declared dependency graph for LSP requests under
+  `dependencyResolution = auto|live|locked|frozen` (`live` resolves path
+  dependencies through live manifests; `auto` uses a current `package.lock`
+  and otherwise falls back to live; `locked` uses the lockfile when present;
+  `frozen` requires a current lockfile and reports a diagnostic when missing
+  or stale).  Cache-backed entries resolve only from the existing source
+  cache; the LSP never fetches.
+- `workspace.effective_module_roots_for` appends dependency source roots and
+  caches per package/manifest+lock stamps; `workspace_index` includes those
+  roots for per-file import/dependent resolution; config responses and
+  `workspace/didChangeConfiguration` update the mode live and invalidate
+  caches/index; watched-file registration now includes `package.toml` and
+  `package.lock`; diagnostics surface package resolution errors (lockfile
+  diagnostics for `frozen`).
+- Tests: `projects/mtc/test/module_roots_test.mt` covers effective roots,
+  workspace-index dependency imports, and frozen/locked mode transitions;
+  `tools/mtc_tools/lsp_conformance_cases.mt` adds
+  `workspace/package-dependencies` asserting zero diagnostics, definition into
+  the dependency package, and a frozen lockfile diagnostic.
+- Validation: `tmp/mtc-dev test projects/mtc/test/module_roots_test.mt` 10/10;
+  `lsp_conformance --bin tmp/mtc-dev` 40/40; live TeaEngine boba-station
+  `systems.mt` diagnostics 0 with definition resolving
+  `engine/src/teaengine/game_api.mt`; `refactor_guard --check` ok; modified
+  files `format --check` and `lint` clean.

@@ -151,6 +151,39 @@ function use_dep() -> int:
     return dep.dep_value()
 MT
 
+const PKG_DEP_LIB_MANIFEST: str = (
+    "[package]\n"
+    "name = \"demo.lib\"\n"
+    "version = \"1.0.0\"\n"
+    "kind = \"library\"\n"
+    "source_root = \"src\"\n"
+)
+
+const PKG_DEP_APP_MANIFEST: str = (
+    "[package]\n"
+    "name = \"demo.app\"\n"
+    "version = \"0.1.0\"\n"
+    "source_root = \"src\"\n"
+    "\n"
+    "[build]\n"
+    "entry = \"src/demo/app/main.mt\"\n"
+    "\n"
+    "[dependencies]\n"
+    "\"demo.lib\" = { path = \"../lib\" }\n"
+)
+
+const PKG_DEP_LIB_SOURCE: str = (
+    "public function answer() -> int:\n"
+    "    return 42\n"
+)
+
+const PKG_DEP_MAIN_SOURCE: str = (
+    "import demo.lib.math\n"
+    "\n"
+    "public function main() -> int:\n"
+    "    return math.answer()\n"
+)
+
 const SIMPLE_SOURCE: str = <<-MT
 function main() -> int:
     let value = 1
@@ -390,6 +423,24 @@ function build_watched_files_params(uri: str) -> string.String:
     sup.append_json_string(ref_of(params), uri)
     params.append(",\"type\":2}]}")
     return params
+
+
+function build_did_change_configuration_dependency_params(mode: str) -> string.String:
+    var params = string.String.create()
+    params.append("{\"settings\":{\"milkTea\":{\"lsp\":{\"dependencyResolution\":")
+    sup.append_json_string(ref_of(params), mode)
+    params.append("}}}}")
+    return params
+
+
+function json_value_to_text(value: Option[json.Value]) -> string.String:
+    var rendered = string.String.create()
+    match value:
+        Option.some as payload:
+            sup.append_json_value(ref_of(rendered), payload.value)
+        Option.none:
+            pass
+    return rendered
 
 
 function line_count(value: str) -> int:
@@ -2019,10 +2070,76 @@ function case_cancel_completed_id_reuse(ctx: ref[sup.CaseContext], client: ref[s
     params.release()
     path.release()
 
+
+function case_workspace_package_dependencies(ctx: ref[sup.CaseContext], client: ref[sup.LspClient]) -> void:
+    var lib_manifest = sup.write_fixture(ctx.root.as_str(), "lib/package.toml", PKG_DEP_LIB_MANIFEST)
+    var lib_source = sup.write_fixture(ctx.root.as_str(), "lib/src/demo/lib/math.mt", PKG_DEP_LIB_SOURCE)
+    var app_manifest = sup.write_fixture(ctx.root.as_str(), "app/package.toml", PKG_DEP_APP_MANIFEST)
+    var app_source = sup.write_fixture(ctx.root.as_str(), "app/src/demo/app/main.mt", PKG_DEP_MAIN_SOURCE)
+    var app_uri = sup.path_to_uri(app_source.as_str())
+    let capabilities = "{\"textDocument\":{\"diagnostic\":{}}}"
+    let _ = sup.lsp_initialize(client, ctx.root.as_str(), capabilities, "")
+    sup.open_document(client, app_source.as_str(), 1)
+
+    var diag_params = build_pull_diagnostic_params(app_uri.as_str())
+    let diag_response = sup.lsp_client_request(client, "textDocument/diagnostic", diag_params.as_str())
+    diag_params.release()
+    sup.ctx_eq_str(
+        ctx,
+        sup.j_str(sup.j_dig(sup.m_result(diag_response), "kind")),
+        "full",
+        "package dependency diagnostic kind",
+    )
+    let items = sup.j_arr(sup.j_dig(sup.m_result(diag_response), "items"))
+    sup.ctx_eq_int(
+        ctx,
+        Option[int].some(value = int<-sup.j_array_len_opt(items)),
+        0,
+        "package dependency diagnostics",
+    )
+
+    var definition_params = sup.position_params(app_source.as_str(), 3, 17)
+    let definition_response = sup.lsp_client_request(
+        client,
+        "textDocument/definition",
+        definition_params.as_str(),
+    )
+    definition_params.release()
+    var definition_text = json_value_to_text(sup.m_result(definition_response))
+    defer: definition_text.release()
+    let _ = sup.ctx_check(
+        ctx,
+        definition_text.as_str().contains_substring("/lib/src/demo/lib/math.mt"),
+        "definition did not resolve into the dependency package",
+    )
+
+    var config_params = build_did_change_configuration_dependency_params("frozen")
+    sup.lsp_client_notify(client, "workspace/didChangeConfiguration", config_params.as_str())
+    config_params.release()
+    var frozen_params = build_pull_diagnostic_params(app_uri.as_str())
+    let frozen_response = sup.lsp_client_request(
+        client,
+        "textDocument/diagnostic",
+        frozen_params.as_str(),
+    )
+    frozen_params.release()
+    var frozen_text = json_value_to_text(sup.j_dig(sup.m_result(frozen_response), "items"))
+    defer: frozen_text.release()
+    let _ = sup.ctx_check(
+        ctx,
+        frozen_text.as_str().contains_substring("package.lock"),
+        "frozen mode did not surface a lockfile diagnostic",
+    )
+    app_uri.release()
+    lib_manifest.release()
+    lib_source.release()
+    app_manifest.release()
+    app_source.release()
+
 # ── registry ────────────────────────────────────────────────────────────────
 
 public function case_count() -> ptr_uint:
-    return 39
+    return 40
 
 
 public function case_name_at(index: ptr_uint) -> str:
@@ -2064,7 +2181,8 @@ public function case_name_at(index: ptr_uint) -> str:
     if index == 35: return "lifecycle/post-shutdown-request"
     if index == 36: return "lifecycle/exit-without-shutdown"
     if index == 37: return "lifecycle/exit-after-shutdown"
-    return "cancel/completed-id-reuse"
+    if index == 38: return "cancel/completed-id-reuse"
+    return "workspace/package-dependencies"
 
 
 public function run_case_at(index: ptr_uint, ctx: ref[sup.CaseContext], client: ref[sup.LspClient]) -> void:
@@ -2144,5 +2262,7 @@ public function run_case_at(index: ptr_uint, ctx: ref[sup.CaseContext], client: 
         case_lifecycle_exit_without_shutdown(ctx, client)
     else if index == 37:
         case_lifecycle_exit_after_shutdown(ctx, client)
-    else:
+    else if index == 38:
         case_cancel_completed_id_reuse(ctx, client)
+    else:
+        case_workspace_package_dependencies(ctx, client)

@@ -120,7 +120,57 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
         wi += 1
 
     lint_warnings.release()
+
+    match ws.package_resolution_error_for(root_path):
+        Option.some as resolution_error:
+            let resolution_diag = package_resolution_diagnostic(resolution_error.value)
+            if not resolution_diag.is_null():
+                unsafe: read(array_ptr).push(resolution_diag)
+        Option.none:
+            pass
+
     return diag_array
+
+
+## A package dependency/lockfile resolution error at the top of the document.
+function package_resolution_diagnostic(message: str) -> json.Value:
+    let diag = json.create_object_value()
+    let diag_obj = diag.as_object() else:
+        return json.null_value()
+    let range = json.create_object_value()
+    let range_obj = range.as_object() else:
+        json.release_value(diag)
+        return json.null_value()
+    let start_pos = json.create_object_value()
+    let start_obj = start_pos.as_object() else:
+        json.release_value(range)
+        json.release_value(diag)
+        return json.null_value()
+    let end_pos = json.create_object_value()
+    let end_obj = end_pos.as_object() else:
+        json.release_value(start_pos)
+        json.release_value(range)
+        json.release_value(diag)
+        return json.null_value()
+
+    unsafe:
+        read(start_obj).set("line", json.number_value(0.0))
+        read(start_obj).set("character", json.number_value(0.0))
+        read(end_obj).set("line", json.number_value(0.0))
+        read(end_obj).set("character", json.number_value(1.0))
+        read(range_obj).set("start", start_pos)
+        read(range_obj).set("end", end_pos)
+        read(diag_obj).set("range", range)
+        read(diag_obj).set("severity", json.number_value(SEVERITY_ERROR))
+        read(diag_obj).set("source", json.string_from_str("milk-tea"))
+        read(diag_obj).set("code", json.string_from_str("package/resolution-error"))
+        read(diag_obj).set("message", json.string_from_str(message))
+        let data = json.create_object_value()
+        let data_obj = data.as_object() else:
+            return diag
+        read(data_obj).set("stage", json.string_from_str("package"))
+        read(diag_obj).set("data", data)
+    return diag
 
 
 ## Publish diagnostics for a file via an LSP notification.

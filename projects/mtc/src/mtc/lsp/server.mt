@@ -623,7 +623,7 @@ function schedule_watched_files_registration(ws: ref[workspace.Workspace]) -> vo
     ws.watched_files_registered = true
     proto.send_request(
         "client/registerCapability",
-        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"}]}}]}",
+        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"},{\"globPattern\":\"**/package.toml\"},{\"globPattern\":\"**/package.lock\"}]}}]}",
     )
 
 
@@ -676,8 +676,7 @@ function parse_and_apply_config(ws: ref[workspace.Workspace], raw: str) -> void:
         if s != null:
             let val = str.nullable_cstr_as_str(s)
             if val.is_some():
-                ws.dependency_resolution_mode.clear()
-                ws.dependency_resolution_mode.append(val.unwrap())
+                ws.set_dependency_resolution_mode(val.unwrap())
     # Item 2: platform override
     let item2 = cjson.get_array_item(result_obj, 2)
     if item2 != null:

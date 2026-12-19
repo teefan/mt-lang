@@ -16,6 +16,8 @@ import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
 import mtc.lsp.workspace as workspace
 import mtc.lsp.workspace_index as idx
+import mtc.packages.lock as package_lock
+import mtc.packages.source as pkg_source
 
 
 ## Write `content` to `dir/relative`, creating parent directories as needed.
@@ -272,3 +274,170 @@ function test_workspace_index_resolves_nested_package_imports() -> void:
         expect(false, "missing dependent")
         return
     expect(unsafe: read(only).as_str().ends_with("/demo/src/demo/main.mt"), unsafe: read(only).as_str())
+
+# =============================================================================
+#  Package dependency roots (LSP dependencyResolution)
+# =============================================================================
+
+function write_dependency_fixture(root: str) -> bool:
+    if not write_file(
+        root,
+        "lib/package.toml",
+        "[package]\nname = \"demo.lib\"\nversion = \"1.0.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    ):
+        return false
+    if not write_file(
+        root,
+        "lib/src/demo/lib/math.mt",
+        "public function answer() -> int:\n    return 42\n",
+    ):
+        return false
+    if not write_file(
+        root,
+        "app/package.toml",
+        "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/demo/app/main.mt\"\n\n[dependencies]\n\"demo.lib\" = { path = \"../lib\" }\n",
+    ):
+        return false
+    return write_file(
+        root,
+        "app/src/demo/app/main.mt",
+        "import demo.lib.math\n\npublic function main() -> int:\n    return math.answer()\n",
+    )
+
+
+function roots_contain_path(roots: ref[workspace.EffectiveModuleRoots], expected: str) -> bool:
+    var index: ptr_uint = 0
+    while index < roots.len():
+        let root_ptr = roots.get(index) else:
+            break
+        if unsafe: read(root_ptr).equal(expected):
+            return true
+        index += 1
+    return false
+
+
+@[test]
+function test_effective_roots_include_package_dependency_source_roots() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_roots_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    expect(write_dependency_fixture(root.as_str()))
+
+    var ws = workspace.Workspace.create(root.as_str())
+    defer: ws.release()
+    var app_main = path_ops.join(root.as_str(), "app/src/demo/app/main.mt")
+    defer: app_main.release()
+    var expected_lib_root = path_ops.join(root.as_str(), "lib/src")
+    defer: expected_lib_root.release()
+
+    var roots = ws.effective_module_roots_for(app_main.as_str())
+    defer: roots.release()
+    expect(
+        roots_contain_path(ref_of(roots), expected_lib_root.as_str()),
+        "effective roots omit the declared dependency package source root",
+    )
+    let resolved = resolver.resolve_module_path(
+        "demo.lib.math",
+        roots.as_span(),
+        resolver.Platform.linux,
+    )
+    match resolved:
+        Result.success as payload:
+            var resolved_path = payload.value
+            defer: resolved_path.release()
+            expect(
+                resolved_path.as_str().ends_with("/lib/src/demo/lib/math.mt"),
+                resolved_path.as_str(),
+            )
+        Result.failure:
+            expect(false, "dependency module import did not resolve")
+
+
+@[test]
+function test_workspace_index_resolves_dependency_imports() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_roots_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    expect(write_dependency_fixture(root.as_str()))
+
+    var walk_roots = vec.Vec[string.String].create()
+    defer: release_owned_paths(ref_of(walk_roots))
+    walk_roots.push(string.String.from_str(root.as_str()))
+    var module_roots = vec.Vec[string.String].create()
+    defer: release_owned_paths(ref_of(module_roots))
+    module_roots.push(string.String.from_str(root.as_str()))
+
+    var index = idx.build_index_with_mode(
+        ref_of(walk_roots),
+        ref_of(module_roots),
+        "auto",
+    )
+    defer: idx.release_index(ref_of(index))
+    var math_path = path_ops.join(root.as_str(), "lib/src/demo/lib/math.mt")
+    defer: math_path.release()
+    var deps = idx.dependents_of(ref_of(index), math_path.as_str())
+    defer: release_owned_paths(ref_of(deps))
+    expect_eq(int<-deps.len(), 1)
+    let only = deps.get(0) else:
+        expect(false, "missing dependency dependent")
+        return
+    expect(
+        unsafe: read(only).as_str().ends_with("/app/src/demo/app/main.mt"),
+        unsafe: read(only).as_str(),
+    )
+
+
+@[test]
+function test_frozen_and_locked_dependency_resolution_modes() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_roots_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    expect(write_dependency_fixture(root.as_str()))
+
+    var ws = workspace.Workspace.create(root.as_str())
+    defer: ws.release()
+    ws.set_dependency_resolution_mode("frozen")
+    var app_main = path_ops.join(root.as_str(), "app/src/demo/app/main.mt")
+    defer: app_main.release()
+    var expected_lib_root = path_ops.join(root.as_str(), "lib/src")
+    defer: expected_lib_root.release()
+    var before = ws.effective_module_roots_for(app_main.as_str())
+    defer: before.release()
+    expect(
+        not roots_contain_path(ref_of(before), expected_lib_root.as_str()),
+        "frozen mode used a missing lockfile",
+    )
+    match ws.package_resolution_error_for(app_main.as_str()):
+        Option.some as message:
+            expect(message.value.contains_substring("package.lock"), message.value)
+        Option.none:
+            expect(false, "frozen mode did not report a missing lockfile")
+
+    var app_dir = path_ops.join(root.as_str(), "app")
+    defer: app_dir.release()
+    var resolver_instance = pkg_source.create_resolver(pkg_source.ResolutionMode.materialize)
+    defer: resolver_instance.release()
+    match package_lock.write(app_dir.as_str(), ref_of(resolver_instance)):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            expect(false, "could not write package.lock fixture")
+            return
+        Result.success as payload:
+            var lock_path = payload.value
+            lock_path.release()
+    ws.package_files_changed()
+    var after = ws.effective_module_roots_for(app_main.as_str())
+    defer: after.release()
+    expect(
+        roots_contain_path(ref_of(after), expected_lib_root.as_str()),
+        "frozen mode did not load the current package.lock dependency roots",
+    )
+    expect(ws.package_resolution_error_for(app_main.as_str()).is_none(), "unexpected lock error")
+    ws.set_dependency_resolution_mode("locked")
+    var locked_roots = ws.effective_module_roots_for(app_main.as_str())
+    defer: locked_roots.release()
+    expect(
+        roots_contain_path(ref_of(locked_roots), expected_lib_root.as_str()),
+        "locked mode omitted dependency roots",
+    )

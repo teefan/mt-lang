@@ -22,12 +22,35 @@ import mtc.lsp.workspace as workspace
 
 
 ## Handle workspace/didChangeConfiguration notification.  Applies the
-## formatter mode (the only setting this server consumes) and clears all
-## cached diagnostics so subsequent pulls recompute with updated settings.
+## formatter and dependency-resolution modes and clears all cached diagnostics
+## so subsequent pulls recompute with updated settings.
 public function handle_did_change_configuration(ws: ref[workspace.Workspace], params: json.Value) -> void:
     apply_format_mode_setting(ws, params)
+    apply_dependency_resolution_setting(ws, params)
     ws.diagnostic_cache_clear_all()
     refresh.request_after_change(ws)
+
+
+## Apply `settings.milkTea.lsp.dependencyResolution` (with `milk_tea` / bare
+## `lsp` fallbacks) so the setting changes without restarting the server.
+function apply_dependency_resolution_setting(ws: ref[workspace.Workspace], params: json.Value) -> void:
+    let params_obj = params.as_object() else:
+        return
+    let settings_ptr = unsafe: read(params_obj).get("settings")
+    if settings_ptr == null:
+        return
+    let settings = unsafe: read(settings_ptr)
+
+    var mode = nested_setting_string(settings, array[str, 3]("milkTea", "lsp", "dependencyResolution").as_span())
+    if mode.is_none():
+        mode = nested_setting_string(settings, array[str, 3]("milk_tea", "lsp", "dependencyResolution").as_span())
+    if mode.is_none():
+        mode = nested_setting_string(settings, array[str, 2]("lsp", "dependencyResolution").as_span())
+    match mode:
+        Option.some as value:
+            ws.set_dependency_resolution_mode(value.value)
+        Option.none:
+            pass
 
 
 ## Apply `settings.milkTea.format.mode` (with the host's `milk_tea` / bare
@@ -490,20 +513,24 @@ function drop_renamed_document(ws: ref[workspace.Workspace], old_path: str) -> v
 public function handle_did_change_watched_files(ws: ref[workspace.Workspace], params: json.Value) -> void:
     ws.diagnostic_cache_clear_all()
     ws.semantic_token_cache_remove_all()
-    note_watched_paths(ws, params)
+    if note_watched_paths(ws, params):
+        ws.package_files_changed()
     refresh.request_after_change(ws)
 
 
-## Mark every `changes[].uri` path dirty for the workspace symbol index and
-## drop its cross-file definition/reference entries.
-function note_watched_paths(ws: ref[workspace.Workspace], params: json.Value) -> void:
+## Mark every changed `.mt` path dirty for the workspace symbol index and drop
+## its cross-file definition/reference entries.  Returns true when a
+## `package.toml` or `package.lock` changed, which invalidates dependency roots
+## and the module/analysis caches.
+function note_watched_paths(ws: ref[workspace.Workspace], params: json.Value) -> bool:
     let obj_ptr = params.as_object() else:
-        return
+        return false
     let changes_ptr = unsafe: read(obj_ptr).get("changes")
     if changes_ptr == null:
-        return
+        return false
     let changes_arr = unsafe: read(changes_ptr).as_array() else:
-        return
+        return false
+    var package_changed = false
     var i: ptr_uint = 0
     while i < unsafe: read(changes_arr).len():
         let change_ptr = unsafe: read(changes_arr).get(i)
@@ -517,10 +544,15 @@ function note_watched_paths(ws: ref[workspace.Workspace], params: json.Value) ->
                             var path = uri_ops.file_uri_to_path(uri_str.value) else:
                                 i += 1
                                 continue
-                            ws.mark_index_dirty(path.as_str())
-                            defidx.forget(ref_of(ws.definition_index), path.as_str())
-                            refidx.forget(ref_of(ws.reference_index), path.as_str())
+                            if path.as_str().ends_with(".mt"):
+                                ws.mark_index_dirty(path.as_str())
+                                defidx.forget(ref_of(ws.definition_index), path.as_str())
+                                refidx.forget(ref_of(ws.reference_index), path.as_str())
+                            else if path.as_str().ends_with("package.toml") or
+                                path.as_str().ends_with("package.lock"):
+                                package_changed = true
                             path.release()
                         Option.none:
                             pass
         i += 1
+    return package_changed

@@ -14,6 +14,7 @@ import std.log as log
 
 import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
+import mtc.lsp.package_resolution as package_resolution
 import mtc.parser.ast as ast
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
@@ -45,14 +46,30 @@ public function build_index(
     walk_roots: ref[vec.Vec[string_mod.String]],
     module_roots: ref[vec.Vec[string_mod.String]],
 ) -> Index:
+    return build_index_with_mode(walk_roots, module_roots, "")
+
+
+public function build_index_with_mode(
+    walk_roots: ref[vec.Vec[string_mod.String]],
+    module_roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+) -> Index:
     var index = Index(entries = vec.Vec[Entry].create(), files = vec.Vec[FileImports].create())
+    var package_cache = package_resolution.create_cache()
+    defer: package_resolution.release_cache(ref_of(package_cache))
 
     var ri: ptr_uint = 0
     while ri < walk_roots.len():
         let root_ptr = walk_roots.get(ri) else:
             break
         unsafe:
-            collect_directory(read(root_ptr).as_str(), ref_of(index), module_roots)
+            collect_directory(
+                read(root_ptr).as_str(),
+                ref_of(index),
+                module_roots,
+                dependency_mode,
+                ref_of(package_cache),
+            )
         ri += 1
 
     return index
@@ -144,7 +161,13 @@ function release_file_imports(imports: ref[vec.Vec[string_mod.String]]) -> void:
     imports.release()
 
 
-function collect_directory(dir: str, index: ref[Index], roots: ref[vec.Vec[string_mod.String]]) -> void:
+function collect_directory(
+    dir: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    package_cache: ref[package_resolution.PackageRootsCache],
+) -> void:
     match fs_mod.list_entries(dir):
         Result.failure as failure_payload:
             var err = failure_payload.error
@@ -164,10 +187,22 @@ function collect_directory(dir: str, index: ref[Index], roots: ref[vec.Vec[strin
                         if not skip_entry(name):
                             var child = path_ops.join(dir, name)
                             if fs_mod.is_directory(child.as_str()):
-                                collect_directory(child.as_str(), index, roots)
+                                collect_directory(
+                                    child.as_str(),
+                                    index,
+                                    roots,
+                                    dependency_mode,
+                                    package_cache,
+                                )
                                 child.release()
                             else if name.ends_with(".mt"):
-                                collect_file_symbols(child.as_str(), index, roots)
+                                collect_file_symbols_cached(
+                                    child.as_str(),
+                                    index,
+                                    roots,
+                                    dependency_mode,
+                                    package_cache,
+                                )
                                 child.release()
                             else:
                                 child.release()
@@ -208,8 +243,21 @@ public function remove_file(index: ref[Index], path: str) -> void:
     index.files = kept_files
 
 
-function collect_file_symbols(path: str, index: ref[Index], roots: ref[vec.Vec[string_mod.String]]) -> void:
-    collect_file_symbols_with_source(path, index, roots, "")
+function collect_file_symbols_cached(
+    path: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    package_cache: ref[package_resolution.PackageRootsCache],
+) -> void:
+    collect_file_symbols_with_source_cached(
+        path,
+        index,
+        roots,
+        dependency_mode,
+        package_cache,
+        "",
+    )
 
 
 ## Index one file, optionally from an in-memory buffer (`source_override`) rather
@@ -218,6 +266,45 @@ public function collect_file_symbols_with_source(
     path: str,
     index: ref[Index],
     roots: ref[vec.Vec[string_mod.String]],
+    source_override: str,
+) -> void:
+    var package_cache = package_resolution.create_cache()
+    defer: package_resolution.release_cache(ref_of(package_cache))
+    collect_file_symbols_with_source_cached(
+        path,
+        index,
+        roots,
+        "",
+        ref_of(package_cache),
+        source_override,
+    )
+
+
+public function collect_file_symbols_with_source_with_mode(
+    path: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    source_override: str,
+) -> void:
+    var package_cache = package_resolution.create_cache()
+    defer: package_resolution.release_cache(ref_of(package_cache))
+    collect_file_symbols_with_source_cached(
+        path,
+        index,
+        roots,
+        dependency_mode,
+        ref_of(package_cache),
+        source_override,
+    )
+
+
+function collect_file_symbols_with_source_cached(
+    path: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    package_cache: ref[package_resolution.PackageRootsCache],
     source_override: str,
 ) -> void:
     match fs_mod.canonicalize(path):
@@ -241,7 +328,14 @@ public function collect_file_symbols_with_source(
             let previous = heap.begin_region(ptr_of(region))
             let ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
             heap.end_region(previous)
-            collect_file_symbols_from_ast(canonical.value.as_str(), index, roots, ast_file)
+            collect_file_symbols_from_ast_cached(
+                canonical.value.as_str(),
+                index,
+                roots,
+                dependency_mode,
+                package_cache,
+                ast_file,
+            )
             region.release_all()
             canonical.value.release()
         Result.failure as failure_payload:
@@ -257,21 +351,91 @@ public function collect_file_symbols_from_ast(
     roots: ref[vec.Vec[string_mod.String]],
     ast_file: ast.SourceFile,
 ) -> void:
-    # A file inside a nested package must resolve its own modules by bare name
-    # even when the workspace root is a monorepo root (the host resolves each
-    # file's imports through `ModuleRoots.roots_for_path(path)`).
+    var package_cache = package_resolution.create_cache()
+    defer: package_resolution.release_cache(ref_of(package_cache))
+    collect_file_symbols_from_ast_cached(
+        canonical_path,
+        index,
+        roots,
+        "",
+        ref_of(package_cache),
+        ast_file,
+    )
+
+
+public function collect_file_symbols_from_ast_with_mode(
+    canonical_path: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    ast_file: ast.SourceFile,
+) -> void:
+    var package_cache = package_resolution.create_cache()
+    defer: package_resolution.release_cache(ref_of(package_cache))
+    collect_file_symbols_from_ast_cached(
+        canonical_path,
+        index,
+        roots,
+        dependency_mode,
+        ref_of(package_cache),
+        ast_file,
+    )
+
+
+function collect_file_symbols_from_ast_cached(
+    canonical_path: str,
+    index: ref[Index],
+    roots: ref[vec.Vec[string_mod.String]],
+    dependency_mode: str,
+    package_cache: ref[package_resolution.PackageRootsCache],
+    ast_file: ast.SourceFile,
+) -> void:
+    # A file inside a nested package must resolve its own modules and declared
+    # package dependencies by bare name even when the workspace root is a
+    # monorepo root.
+    var extra_roots = vec.Vec[string_mod.String].create()
+    defer:
+        var extra_index: ptr_uint = 0
+        while extra_index < extra_roots.len():
+            let extra_ptr = extra_roots.get(extra_index) else:
+                break
+            unsafe: read(extra_ptr).release()
+            extra_index += 1
+        extra_roots.release()
     match package_manifest.package_source_root_for_path(canonical_path):
         Option.some as source_root:
-            index.files.push(FileImports(
-                path = string_mod.String.from_str(canonical_path),
-                imports = collect_resolved_imports(ast_file, roots, source_root.value.as_str()),
-            ))
-            source_root.value.release()
+            extra_roots.push(source_root.value)
         Option.none:
-            index.files.push(FileImports(
-                path = string_mod.String.from_str(canonical_path),
-                imports = collect_resolved_imports(ast_file, roots, ""),
-            ))
+            pass
+    match package_resolution.entry_for_path(
+        package_cache,
+        canonical_path,
+        dependency_mode,
+    ):
+        Option.some as entry_holder:
+            let entry = unsafe: read(entry_holder.value)
+            var dep_index: ptr_uint = 0
+            while dep_index < entry.roots.len():
+                let dep_root = entry.roots.get(dep_index) else:
+                    break
+                dep_index += 1
+                extra_roots.push(
+                    string_mod.String.from_str(unsafe: read(dep_root).as_str())
+                )
+        Option.none:
+            pass
+    var extra_views = vec.Vec[str].create()
+    defer: extra_views.release()
+    var view_index: ptr_uint = 0
+    while view_index < extra_roots.len():
+        let extra_root = extra_roots.get(view_index) else:
+            break
+        view_index += 1
+        extra_views.push(unsafe: read(extra_root).as_str())
+    index.files.push(FileImports(
+        path = string_mod.String.from_str(canonical_path),
+        imports = collect_resolved_imports(ast_file, roots, extra_views.as_span()),
+    ))
 
     var di: ptr_uint = 0
     while di < ast_file.declarations.len:
@@ -312,11 +476,12 @@ public function collect_file_symbols_from_ast(
 
 ## Resolve each import of `ast_file` to the file it names, so the reference
 ## walk can find a declaration's dependents without re-parsing every file.
-## `extra_root` is the file's enclosing package source root, when it has one.
+## `extra_roots` holds the file's enclosing package source root and dependency
+## package source roots.
 function collect_resolved_imports(
     ast_file: ast.SourceFile,
     roots: ref[vec.Vec[string_mod.String]],
-    extra_root: str,
+    extra_roots: span[str],
 ) -> vec.Vec[string_mod.String]:
     var resolved_paths = vec.Vec[string_mod.String].create()
     var root_views = vec.Vec[str].create()
@@ -327,8 +492,12 @@ function collect_resolved_imports(
             break
         root_views.push(unsafe: read(root_ptr).as_str())
         ri += 1
-    if extra_root.len > 0:
-        root_views.push(extra_root)
+    var ei: ptr_uint = 0
+    while ei < extra_roots.len:
+        let extra_root = unsafe: read(extra_roots.data + ei)
+        if extra_root.len > 0:
+            root_views.push(extra_root)
+        ei += 1
     let roots_span = root_views.as_span()
     var i: ptr_uint = 0
     while i < ast_file.imports.len:

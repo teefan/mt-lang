@@ -9,10 +9,13 @@ its map keys.  Session 158 replayed the conformance gate at 38/38.  Session
 268 completed the memory pass: steady-state requests are leak-free, the
 stress corpus retains only 3,072 bytes of one-shot linter/render temporaries,
 and `valgrind_lsp` now enforces a 16 KiB definite-leak budget alongside zero
-memory errors.  Sessions 269–272 changed semantics/lowering only; LSP
-conformance remains 38/38.
+memory errors.  Sessions 269–272 changed semantics/lowering only.
+Session 343 added package dependency source-root resolution for the LSP
+(`milkTea.lsp.dependencyResolution = auto|live|locked|frozen`), cache-backed
+lookup without fetching, config/watcher invalidation, and lockfile diagnostics.
+Conformance is 40/40.
 Baseline: **LSP 3.18.0** (2026-06-04); 3.19 is upcoming.
-Implementation: `projects/mtc/src/mtc/lsp` — 44 `.mt` files, ~35.6k lines,
+Implementation: `projects/mtc/src/mtc/lsp` — 45 `.mt` files, ~36.0k lines,
 entry point `mtc lsp` (`projects/mtc/src/mtc/lsp/server.mt`).
 Audit method: 3.18 meta-model diff, targeted code review, and live probes
 against the then-current `build/stage2/mtc` (0.4.26, release) on 2026-11-21.
@@ -41,10 +44,11 @@ an oracle.  The existing instruments are:
 - `projects/mtc/test/{completion,cursor,lsp_index,lsp_utils}_test.mt` — unit
   coverage for helpers, not protocol conformance.
 - `tools/mtc-tools lsp_conformance` — the spec oracle (phases 0–5, the session-147
-  completion extension, the session-148 aliased hover and the session-156
-  outline case): 38 cases from §5 with explicit assertions, a standalone stdio
-  client, `--bin`, `--only`, `--timeout` and `--json`.  It is the
-  `lsp_conformance` hard tier-2 gate and is **green 38/38** (session 158).
+  completion extension, the session-148 aliased hover, the session-156
+  outline case and the session-343 package-dependency case): 40 cases from §5
+  with explicit assertions, a standalone stdio client, `--bin`, `--only`,
+  `--timeout` and `--json`.  It is the `lsp_conformance` hard tier-2 gate and
+  is **green 40/40**.
   `--bin` accepts a wrapper, so the same cases can be driven under valgrind;
   the existing `valgrind_lsp` corpus drive remains the memory instrument
   because cold valgrind server startups are not a better use of tier-2 time.
@@ -428,6 +432,7 @@ split into per-boundary cases).  Add new cases here first, then to the harness:
 | publish | `publishDiagnostics.version` matches the document version |
 | completion after a non-text receiver | a trailing dot after a call (`make().`), an index (`arr[0].`) and a plain value (`p.`) offers the receiver's fields; a type receiver (`P.`) keeps its static member |
 | aliased enum-member hover | an enum member behind a module-qualified type alias (`a.ColorAlias.red`) renders the underlying declaration and its owning module |
+| package dependencies | a declared path dependency import resolves for diagnostics and go-to-definition; switching to `frozen` without a current `package.lock` surfaces a lockfile diagnostic |
 
 **Session 147 — non-text receiver completion.**  A trailing dot is still a
 parse error, but the parser now recovers with an empty-name `MemberAccess` that
@@ -471,7 +476,7 @@ tools/mtc-tools lsp_soak --quiet                           # raw slope in the 70
 ```
 
 `lsp_conformance` is in the `lsp` area and `tools_check` covers its syntax.
-The suite is **38/38** and the gate is green.  Run only
+The suite is **40/40** and the gate is green.  Run only
 the class being fixed (`--only utf16`, `--only lifecycle`, …) while iterating,
 then the whole suite once per phase.  The 3.18 additions and the editor
 features with no matching language construct remain intentionally
