@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,28 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.39.1 (released) — LSP package dependency source-root resolution
+
+Patch release fixing editor resolution of declared package dependencies.
+
+- **LSP:** `lsp/package_resolution.mt` resolves the nearest package's declared
+  dependency graph under `milkTea.lsp.dependencyResolution = auto|live|locked|frozen`,
+  appends dependency source roots to effective module roots and workspace-index
+  imports, caches by manifest/lock stamps, invalidates on config and
+  `package.toml`/`package.lock` watcher changes, and reports frozen lockfile
+  diagnostics.  See *Session 343* below for the implementation and verification
+  record.
+- **Tests:** `module_roots_test` dependency roots/index/mode tests and
+  `lsp_conformance` `workspace/package-dependencies` (40/40).
+
+Release: tag `v0.39.1`; artifact `dist/mtc-0.39.1-linux-x86_64.tar.gz`
+(13,560,110 bytes, sha256
+`83200adc9db68dab23fa10af0a3100ec12d7d5f362ca065365ce6962cbe4a195`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,444,688 bytes,
+sha256 `e9c7acd56294d4e3190d5c441298d4faa5814f75f2de5b0221f1cc31111b7403`);
+golden_cli 285/285 (20 version-bearing rows re-recorded for 0.39.1);
+clean-path release smoke green; installed locally as `mtc 0.39.1`.
 
 ## 0.39.0 (released) — `mtc pack`, the built-in project packer
 
