@@ -106,13 +106,17 @@ byte-identity.
   For attribution use `valgrind --tool=massif` plain, which tracks the live
   heap; `--pages-as-heap=yes` counts reserved pages and over-reports badly.
   A `main.mt` run is ~100 s instrumented — background it.
+- **Developer tools**: the native harness sources live in `tools/mtc_tools/`;
+  `tools/build_tools.sh` builds `build/tools/mtc-tools` with the verified
+  stage0 seed and `tools/mtc-tools <command>` invokes it.  Ruby is not a build
+  or gate dependency.
 - **Gates are tiered — iterate cheap, prove once.**  `tools/gates.sh` picks the
   set from `git diff --name-only` (or `--areas`), prints it, and `--run` executes
   it in order (each gate logs to `tmp/gates/<id>.log`; hard gates stop the run,
   meters continue).
   - **Tier 1 — per edit / per workstream (minutes)**: the seed dev build above,
     `tmp/mtc-dev test projects/mtc -I . --timeout 120`, and
-    `ruby tools/refactor_guard.rb --check` when the shape changes.  Measure only
+    `tools/mtc-tools refactor_guard --check` when the shape changes.  Measure only
     the class you touched: `tools/gates.sh --only golden_diag --run`, or one
     file's recorded row.
   - **Tier 2 — once per commit, on frozen sources, backgrounded**:
@@ -137,7 +141,7 @@ byte-identity.
 - **Refactoring the self-host**: behavior and structure are guarded separately.
   Run `tools/gates.sh --areas refactor --run` (dev build, dev tests, structural guard,
   `test/mt`, `golden_cli`) and read `docs/refactoring.md`.
-  `ruby tools/refactor_guard.rb --check` is the fast invariant check (layering, naming,
+  `tools/mtc-tools refactor_guard --check` is the fast invariant check (layering, naming,
   markers); `--check --strict --ratchet` adds new dead exports and code/duplication growth
   against `tools/refactor_baseline.json`.  Refresh the baseline only with a reviewed
   structural change, never to silence a check.
@@ -151,8 +155,8 @@ byte-identity.
 - **LSP work**: read `docs/lsp-enhancement-plan.md` first — it carries the LSP 3.18
   coverage matrix, the verified defects, the phase plan and the conformance cases.  The
   host-differential harness/audit/recovery probes are retired; the surviving instruments
-  are `tools/lsp_snapshot.rb record --out`, `tools/lsp_soak.rb`, and the valgrind gate.
-  `tools/lsp_conformance.rb` is the spec oracle (38/38).
+  are `tools/mtc-tools lsp_snapshot record --out`, `tools/mtc-tools lsp_soak`, and the valgrind gate.
+  `tools/mtc-tools lsp_conformance` is the spec oracle.
 
 ## C Binary Testing Safety
 

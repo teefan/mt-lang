@@ -152,7 +152,7 @@ used afterwards.  The self suite (`test projects/mtc`) runs serially inside it.
 1. **Fix `--split` with header-implementation bindings.** Pass
    `*_IMPLEMENTATION` defines to exactly one translation unit (the always-
    present data unit) and keep include/configuration defines on all units.
-   Add a raygui example to `tools/split_build.rb`.
+   Add a raygui example to `tools/mtc_tools/cmd_split_build.mt`.
 2. **Real `mtc test --jobs N`.** Re-exec contiguous file shards as isolated
    worker processes; workers mirror the directory loop, the parent owns
    discovery/output order/summary. Preserve TAP/JUnit, filters, compile-fail

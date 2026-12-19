@@ -1,0 +1,3164 @@
+{
+  "fixtures": [
+    {
+      "path": "pkg/package.toml",
+      "content": "[package]\nname = \"pkg\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"assets\"]\n"
+    },
+    {
+      "path": "pkg/src/main.mt",
+      "content": "import std.stdio as stdio\n\npublic function add(a: int, b: int) -> int:\n    return a + b\n\nfunction main() -> int:\n    stdio.print_line(f\"#{add(2, 3)}\")\n    return 0\n"
+    },
+    {
+      "path": "pkg/src/unit.mt",
+      "content": "@[test]\nfunction test_pkg_unit() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "pkg/assets/hello.txt",
+      "content": "hello\n"
+    },
+    {
+      "path": "pkg/src/platform_info.linux.mt",
+      "content": "public const PLATFORM: str = \"linux\"\n"
+    },
+    {
+      "path": "pkg/src/platform_info.windows.mt",
+      "content": "public const PLATFORM: str = \"windows\"\n"
+    },
+    {
+      "path": "broken/package.toml",
+      "content": "[package]\nname = \"broken\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/nope.mt\"\n"
+    },
+    {
+      "path": "broken/src/main.mt",
+      "content": "function main() -> int:\n    return 0\n"
+    },
+    {
+      "path": "pkgtests/package.toml",
+      "content": "[package]\nname = \"pkgtests\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n"
+    },
+    {
+      "path": "pkgtests/src/calc.mt",
+      "content": "public function triple(x: int) -> int:\n    return x * 3\n"
+    },
+    {
+      "path": "pkgtests/tests/nested_test.mt",
+      "content": "import calc\n\n@[test]\nfunction test_nested_uses_package_source() -> void:\n    expect_eq(calc.triple(4), 12)\n"
+    },
+    {
+      "path": "libpkg/package.toml",
+      "content": "[package]\nname = \"libpkg\"\nkind = \"library\"\nsource_root = \"src\"\n"
+    },
+    {
+      "path": "libpkg/src/helper.mt",
+      "content": "public function twice(x: int) -> int:\n    return x * 2\n"
+    },
+    {
+      "path": "standalone/clean.mt",
+      "content": "function helper(x: int) -> int:\n    return x + 1\n\n\nfunction main() -> int:\n    print(helper(41))\n    return 0\n"
+    },
+    {
+      "path": "standalone/warns.mt",
+      "content": "function main() -> int:\n    let unused = 5\n    var counter = 0\n    counter = 1\n    print(counter)\n    return 0\n"
+    },
+    {
+      "path": "standalone/lints.mt",
+      "content": "function main() -> int:\n    var x = 1\n    x = x\n    return 0\n"
+    },
+    {
+      "path": "standalone/syntax_error.mt",
+      "content": "function main() -> int:\n    let x = (\n    return 0\n"
+    },
+    {
+      "path": "standalone/unicode.mt",
+      "content": "## Café — a documented helper.\nfunction main() -> int:\n    return 0\n"
+    },
+    {
+      "path": "standalone/sema_error.mt",
+      "content": "function main() -> int:\n    let x: int = \"not an int\"\n    print(x)\n    return 0\n"
+    },
+    {
+      "path": "standalone/no_main.mt",
+      "content": "public function lib_fn(x: int) -> int:\n    return x\n"
+    },
+    {
+      "path": "standalone/external_bindings.mt",
+      "content": "external function puts(s: cstr) -> int\n\npublic function say(message: str) -> void:\n    puts(message as cstr)\n"
+    },
+    {
+      "path": "standalone/uses_import.mt",
+      "content": "import std.vec as vec\n\nfunction main() -> int:\n    var items = vec.Vec[int].create()\n    items.push(7)\n    let total = items.get(0) else:\n        return 1\n    print(total)\n    items.release()\n    return 0\n"
+    },
+    {
+      "path": "multi/a.mt",
+      "content": "public function a() -> int:\n    return 1\n"
+    },
+    {
+      "path": "multi/b.mt",
+      "content": "public function b() -> int:\n    return 2\n"
+    },
+    {
+      "path": "multi/empty/.keep",
+      "content": ""
+    },
+    {
+      "path": "multidup/main.mt",
+      "content": "import broken\n\npublic function main() -> int:\n    return broken.f()\n"
+    },
+    {
+      "path": "multidup/broken.mt",
+      "content": "public function f() -> int:\n    return \"bad\"\n"
+    },
+    {
+      "path": "testtree/pass.mt",
+      "content": "@[test]\nfunction test_add() -> void:\n    expect_eq(1 + 1, 2)\n\n@[test]\nfunction test_bool() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "testtree/fail.mt",
+      "content": "@[test]\nfunction test_alpha() -> void:\n    expect(false, \"alpha <failed> & bad\")\n\n@[test]\nfunction test_beta() -> void:\n    expect_eq(1, 2)\n"
+    },
+    {
+      "path": "testtree/compile_fail.mt",
+      "content": "# expect-error: return type mismatch\nfunction bad_return() -> int:\n    return \"not an int\"\n"
+    },
+    {
+      "path": "testtree/death.mt",
+      "content": "@[test]\n@[expect_fatal]\nfunction test_aborts() -> void:\n    fatal(\"boom\")\n\n@[test]\n@[expect_fatal]\nfunction test_returns() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "testtree/main_error.mt",
+      "content": "@[test]\nfunction test_ok() -> void:\n    expect(true)\n\nfunction main() -> int:\n    return 0\n"
+    },
+    {
+      "path": "testtree/param_error.mt",
+      "content": "@[test]\nfunction test_param(x: int) -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "testtree/sema_error.mt",
+      "content": "@[test]\nfunction test_sema() -> void:\n    let x: int = \"not an int\"\n    expect(x == 0)\n"
+    },
+    {
+      "path": "testtree/helper.mt",
+      "content": "public function helper() -> int:\n    return 1\n"
+    },
+    {
+      "path": "parseerr/good.mt",
+      "content": "@[test]\nfunction test_ok() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "parseerr/bad.mt",
+      "content": "function broken(x: int) -> int:\n    match x:\n        1:\n    return 0\n"
+    },
+    {
+      "path": "testjobs/alpha.mt",
+      "content": "@[test]\nfunction test_alpha() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "testjobs/beta.mt",
+      "content": "@[test]\nfunction test_beta() -> void:\n    expect(false, \"beta\")\n"
+    },
+    {
+      "path": "testslow/slow.mt",
+      "content": "import std.thread as thread\n\n@[test]\nfunction test_slow() -> void:\n    thread.sleep_ms(1500)\n    expect(true)\n"
+    },
+    {
+      "path": "badlex/ok.mt",
+      "content": "@[test]\nfunction test_ok() -> void:\n    expect(true)\n"
+    },
+    {
+      "path": "badlex/broken.mt",
+      "content": "function broken( -> int:\n    return 0\n"
+    },
+    {
+      "path": "bindgen/probe.h",
+      "content": "#ifndef PROBE_H\n#define PROBE_H\n#define PROBE_VERSION 7\ntypedef struct ProbePoint { int x; int y; } ProbePoint;\ntypedef enum { PROBE_A = 0, PROBE_B = 1 } ProbeKind;\nint probe_add(int a, int b);\nunsigned long probe_count(const char *name);\nvoid probe_reset(void);\n#endif\n"
+    },
+    {
+      "path": "initdir/.keep",
+      "content": ""
+    }
+  ],
+  "cases": [
+    {
+      "name": "version",
+      "argv": [
+        "version"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "version-long",
+      "argv": [
+        "--version"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "version-short",
+      "argv": [
+        "-V"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "no-args",
+      "argv": [],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help",
+      "argv": [
+        "help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-long",
+      "argv": [
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-short",
+      "argv": [
+        "-h"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic",
+      "argv": [
+        "help",
+        "build"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-unknown-topic",
+      "argv": [
+        "help",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-watch",
+      "argv": [
+        "help",
+        "watch"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-docs",
+      "argv": [
+        "help",
+        "docs"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-std",
+      "argv": [
+        "help",
+        "std"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-examples",
+      "argv": [
+        "help",
+        "examples"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-json",
+      "argv": [
+        "help",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-json-topic",
+      "argv": [
+        "help",
+        "build",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-json-flag-first",
+      "argv": [
+        "help",
+        "--json",
+        "docs"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-json-unknown",
+      "argv": [
+        "help",
+        "bogus",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-unknown-option",
+      "argv": [
+        "help",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "watch-help",
+      "argv": [
+        "watch",
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "watch-missing-source",
+      "argv": [
+        "watch"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "unknown-command",
+      "argv": [
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-color-invalid",
+      "argv": [
+        "--color",
+        "rainbow",
+        "version"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "include-path-toolchain",
+      "argv": [
+        "-I",
+        ".",
+        "toolchain",
+        "doctor"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "include-path-missing-value",
+      "argv": [
+        "-I"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex",
+      "argv": [
+        "lex",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-missing-file",
+      "argv": [
+        "lex",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-directory",
+      "argv": [
+        "lex",
+        "standalone"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse",
+      "argv": [
+        "parse",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-no-path",
+      "argv": [
+        "parse"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-syntax-error",
+      "argv": [
+        "parse",
+        "standalone/syntax_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-multiple",
+      "argv": [
+        "parse",
+        "multi/a.mt",
+        "multi/b.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-directory",
+      "argv": [
+        "parse",
+        "multi"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower",
+      "argv": [
+        "lower",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-verify-ir",
+      "argv": [
+        "lower",
+        "--verify-ir",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c",
+      "argv": [
+        "emit-c",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-external",
+      "argv": [
+        "emit-c",
+        "standalone/external_bindings.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-multiple",
+      "argv": [
+        "emit-c",
+        "multi/a.mt",
+        "multi/b.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-directory",
+      "argv": [
+        "emit-c",
+        "multi",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-directory",
+      "argv": [
+        "lower",
+        "multi"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-clean",
+      "argv": [
+        "check",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-sema-error",
+      "argv": [
+        "check",
+        "standalone/sema_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-werror",
+      "argv": [
+        "check",
+        "-Werror",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-platform",
+      "argv": [
+        "check",
+        "--platform",
+        "wasm",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-root",
+      "argv": [
+        "check",
+        "--root",
+        "$FIXROOT",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-clean",
+      "argv": [
+        "check",
+        "--format",
+        "json",
+        "standalone/unicode.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-lint",
+      "argv": [
+        "check",
+        "--format",
+        "json",
+        "standalone/lints.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-werror",
+      "argv": [
+        "check",
+        "--format",
+        "json",
+        "-Werror",
+        "standalone/lints.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-sema-error",
+      "argv": [
+        "check",
+        "--format",
+        "json",
+        "standalone/sema_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-missing",
+      "argv": [
+        "check",
+        "--format",
+        "json",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-json-equals",
+      "argv": [
+        "check",
+        "--format=json",
+        "standalone/unicode.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-format-invalid",
+      "argv": [
+        "check",
+        "--format",
+        "bogus",
+        "standalone/unicode.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-format-missing",
+      "argv": [
+        "check",
+        "standalone/unicode.mt",
+        "--format"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-warns",
+      "argv": [
+        "lint",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-clean",
+      "argv": [
+        "lint",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-select",
+      "argv": [
+        "lint",
+        "--select",
+        "unused-local",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-timings",
+      "argv": [
+        "lint",
+        "--timings",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-init",
+      "argv": [
+        "lint",
+        "--init"
+      ],
+      "cwd": "initdir",
+      "isolate": true,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-unknown-flag",
+      "argv": [
+        "lint",
+        "--bogus",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-check",
+      "argv": [
+        "format",
+        "--check",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-conflict",
+      "argv": [
+        "format",
+        "--check",
+        "--write",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-preserve",
+      "argv": [
+        "format",
+        "--preserve",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-tidy",
+      "argv": [
+        "format",
+        "--tidy",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-max-line-length",
+      "argv": [
+        "format",
+        "--max-line-length",
+        "20",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-directory-check",
+      "argv": [
+        "format",
+        "--check",
+        "multi"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-multiple",
+      "argv": [
+        "format",
+        "--check",
+        "multi/a.mt",
+        "multi/b.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-multiple-no-check",
+      "argv": [
+        "format",
+        "multi/a.mt",
+        "multi/b.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-directory-no-check",
+      "argv": [
+        "format",
+        "multi"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-parse-error",
+      "argv": [
+        "format",
+        "standalone/syntax_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "format-unicode",
+      "argv": [
+        "format",
+        "--canonical",
+        "standalone/unicode.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug-missing-file",
+      "argv": [
+        "debug",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug",
+      "argv": [
+        "debug",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-package",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-package-bundle",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--bundle",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-package-archive",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--archive",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-bundle-non-package",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT",
+        "--bundle"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-package-clean",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--clean"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-package-from-root",
+      "argv": [
+        "build",
+        "."
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-no-operand-package",
+      "argv": [
+        "build"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-no-operand-no-package",
+      "argv": [
+        "build"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-standalone",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-no-main",
+      "argv": [
+        "build",
+        "standalone/no_main.mt",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-no-package-toml",
+      "argv": [
+        "build",
+        "standalone",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-broken-entry",
+      "argv": [
+        "build",
+        "broken",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-library",
+      "argv": [
+        "build",
+        "libpkg",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-with-import",
+      "argv": [
+        "build",
+        "standalone/uses_import.mt",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-unknown-option",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-missing-value",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--cc"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-kind-bogus",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--kind",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-locked",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--locked",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-frozen",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--frozen",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-wasm",
+      "argv": [
+        "build",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--platform",
+        "wasm",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-package",
+      "argv": [
+        "run",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-standalone",
+      "argv": [
+        "run",
+        "standalone/clean.mt",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-output-bare-name",
+      "argv": [
+        "run",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "-o",
+        "bare_run_probe",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": true,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-no-operand-no-package",
+      "argv": [
+        "run"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-no-operand-package",
+      "argv": [
+        "run",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-no-operand-bare-package",
+      "argv": [
+        "run"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-module-missing",
+      "argv": [
+        "run-module",
+        "nope.module",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-bundle",
+      "argv": [
+        "run",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--bundle",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-archive",
+      "argv": [
+        "run",
+        "pkg",
+        "-I",
+        "$FIXROOT",
+        "--archive",
+        "--no-cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "new-missing-name",
+      "argv": [
+        "new"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "new-existing-dir",
+      "argv": [
+        "new",
+        "pkg"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "completions-bogus",
+      "argv": [
+        "completions",
+        "powershell"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-missing-operand",
+      "argv": [
+        "test"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-pass",
+      "argv": [
+        "test",
+        "testtree/pass.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-fail",
+      "argv": [
+        "test",
+        "testtree/fail.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-fail-tap",
+      "argv": [
+        "test",
+        "testtree/fail.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-fail-junit",
+      "argv": [
+        "test",
+        "testtree/fail.mt",
+        "--format",
+        "junit"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-compile-fail-file",
+      "argv": [
+        "test",
+        "testtree/compile_fail.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-compile-fail-tap",
+      "argv": [
+        "test",
+        "testtree/compile_fail.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-name-filter",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "-n",
+        "test_add"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-file-name-filter-none",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "-n",
+        "zzz"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-no-tests-file",
+      "argv": [
+        "test",
+        "testtree/helper.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-two-operands",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "testtree/helper.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dashdash",
+      "argv": [
+        "test",
+        "--",
+        "testtree/pass.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-main-error-human",
+      "argv": [
+        "test",
+        "testtree/main_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-main-error-tap",
+      "argv": [
+        "test",
+        "testtree/main_error.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-param-error-tap",
+      "argv": [
+        "test",
+        "testtree/param_error.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-sema-error-human",
+      "argv": [
+        "test",
+        "testtree/sema_error.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-sema-error-tap",
+      "argv": [
+        "test",
+        "testtree/sema_error.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-death-human",
+      "argv": [
+        "test",
+        "testtree/death.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-death-tap",
+      "argv": [
+        "test",
+        "testtree/death.mt",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-death-junit",
+      "argv": [
+        "test",
+        "testtree/death.mt",
+        "--format",
+        "junit"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-human",
+      "argv": [
+        "test",
+        "testtree"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-tap",
+      "argv": [
+        "test",
+        "testtree",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-junit",
+      "argv": [
+        "test",
+        "testtree",
+        "--format",
+        "junit"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-name-filter",
+      "argv": [
+        "test",
+        "testtree",
+        "-n",
+        "test_add"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-name-filter-none",
+      "argv": [
+        "test",
+        "testtree",
+        "-n",
+        "zzz"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-filter-compile-fail",
+      "argv": [
+        "test",
+        "testtree",
+        "-n",
+        "compile_fail"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-lex-error-dir",
+      "argv": [
+        "test",
+        "badlex"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-lex-error-dir-tap",
+      "argv": [
+        "test",
+        "badlex",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-parse-error-dir",
+      "argv": [
+        "test",
+        "parseerr"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-parse-error-dir-tap",
+      "argv": [
+        "test",
+        "parseerr",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-jobs-two",
+      "argv": [
+        "test",
+        "testjobs",
+        "--jobs",
+        "2"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-jobs-two-tap",
+      "argv": [
+        "test",
+        "testjobs",
+        "--jobs",
+        "2",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-jobs-two-junit",
+      "argv": [
+        "test",
+        "testjobs",
+        "--jobs",
+        "2",
+        "--format",
+        "junit"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-jobs",
+      "argv": [
+        "test",
+        "testtree",
+        "--jobs",
+        "3"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-jobs-tap",
+      "argv": [
+        "test",
+        "testtree",
+        "--jobs",
+        "3",
+        "--format",
+        "tap"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-dir-jobs-junit",
+      "argv": [
+        "test",
+        "testtree",
+        "--jobs",
+        "3",
+        "--format",
+        "junit"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-timeout",
+      "argv": [
+        "test",
+        "testslow",
+        "--timeout",
+        "1"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-mem-cap",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "-n",
+        "test_add",
+        "--mem",
+        "1"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-sanitize",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "-n",
+        "test_add",
+        "--sanitize"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-timeout-zero",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "--timeout",
+        "0"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-mem-zero",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "--mem",
+        "0"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-jobs-zero",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "--jobs",
+        "0"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-name-missing-value",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "-n"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-format-invalid",
+      "argv": [
+        "test",
+        "testtree/pass.mt",
+        "--format",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-flag-precedence",
+      "argv": [
+        "test",
+        "--bogus",
+        "--timeout",
+        "0",
+        "testtree/pass.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-frozen-non-package",
+      "argv": [
+        "test",
+        "--frozen",
+        "testtree/pass.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-frozen-package",
+      "argv": [
+        "test",
+        "--frozen"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-locked-package",
+      "argv": [
+        "test",
+        "--locked"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-package-no-operand",
+      "argv": [
+        "test"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-tests-dir-package",
+      "argv": [
+        "test",
+        "tests"
+      ],
+      "cwd": "pkgtests",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-list",
+      "argv": [
+        "std",
+        "list"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-search-wrapped",
+      "argv": [
+        "std",
+        "search",
+        "init_window"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-doc-private-symbol",
+      "argv": [
+        "std",
+        "doc",
+        "base64",
+        "lookup"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-doc-struct-fields",
+      "argv": [
+        "std",
+        "doc",
+        "process",
+        "ExitStatus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-show-missing",
+      "argv": [
+        "std",
+        "show",
+        "no.such.module"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-unknown-sub",
+      "argv": [
+        "std",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "cache-status",
+      "argv": [
+        "cache",
+        "status"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "toolchain-no-sub",
+      "argv": [
+        "toolchain"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "toolchain-doctor",
+      "argv": [
+        "toolchain",
+        "doctor"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": true
+    },
+    {
+      "name": "deps-no-sub",
+      "argv": [
+        "deps"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-unknown-sub",
+      "argv": [
+        "deps",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-tree",
+      "argv": [
+        "deps",
+        "tree"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-lock-check",
+      "argv": [
+        "deps",
+        "lock",
+        "--check"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-fetch",
+      "argv": [
+        "deps",
+        "fetch"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "snapshot-no-arg",
+      "argv": [
+        "snapshot"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-color-missing",
+      "argv": [
+        "--color"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-color-before-command",
+      "argv": [
+        "--color",
+        "version"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-include-long-missing",
+      "argv": [
+        "--include-path"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-include-before-global",
+      "argv": [
+        "-I",
+        "-q",
+        "lex",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "global-include-long-before-global",
+      "argv": [
+        "--include-path",
+        "-q",
+        "lex",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-sexpr",
+      "argv": [
+        "lex",
+        "standalone/clean.mt",
+        "--sexpr"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-two-operands",
+      "argv": [
+        "lex",
+        "standalone/clean.mt",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-option-as-path",
+      "argv": [
+        "lex",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lex-dashdash",
+      "argv": [
+        "lex",
+        "--",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-locked",
+      "argv": [
+        "parse",
+        "standalone/clean.mt",
+        "--locked"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-frozen-file",
+      "argv": [
+        "parse",
+        "standalone/clean.mt",
+        "--frozen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-werror",
+      "argv": [
+        "parse",
+        "-Werror",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-unexpected-flag",
+      "argv": [
+        "parse",
+        "--bogus",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-missing-file",
+      "argv": [
+        "parse",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "parse-root-flag",
+      "argv": [
+        "parse",
+        "--root",
+        ".",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-locked",
+      "argv": [
+        "lower",
+        "standalone/clean.mt",
+        "--locked"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-frozen-file",
+      "argv": [
+        "lower",
+        "standalone/clean.mt",
+        "--frozen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-werror",
+      "argv": [
+        "lower",
+        "-Werror",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-multiple",
+      "argv": [
+        "lower",
+        "multi/a.mt",
+        "multi/b.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-unexpected-flag",
+      "argv": [
+        "lower",
+        "--bogus",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-missing-file",
+      "argv": [
+        "lower",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-empty-dir",
+      "argv": [
+        "lower",
+        "multi/empty"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-locked",
+      "argv": [
+        "emit-c",
+        "standalone/clean.mt",
+        "--locked"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-frozen-file",
+      "argv": [
+        "emit-c",
+        "standalone/clean.mt",
+        "--frozen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-werror",
+      "argv": [
+        "emit-c",
+        "-Werror",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-missing-file",
+      "argv": [
+        "emit-c",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-frozen-file",
+      "argv": [
+        "check",
+        "standalone/clean.mt",
+        "--frozen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-frozen-package",
+      "argv": [
+        "check",
+        "--frozen"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-locked-package",
+      "argv": [
+        "check",
+        "--locked"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-empty-dir",
+      "argv": [
+        "check",
+        "multi/empty"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-multi-dedup",
+      "argv": [
+        "check",
+        "multidup"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-multi-dedup-json",
+      "argv": [
+        "check",
+        "multidup",
+        "--format",
+        "json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-missing-file",
+      "argv": [
+        "check",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-frozen-file",
+      "argv": [
+        "lint",
+        "standalone/clean.mt",
+        "--frozen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-frozen-package",
+      "argv": [
+        "lint",
+        "--frozen"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-locked-package",
+      "argv": [
+        "lint",
+        "--locked"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-empty-dir",
+      "argv": [
+        "lint",
+        "multi/empty"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-missing-file",
+      "argv": [
+        "lint",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug-werror",
+      "argv": [
+        "debug",
+        "-Werror",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug-extra-operand",
+      "argv": [
+        "debug",
+        "standalone/clean.mt",
+        "standalone/warns.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug-empty-dir",
+      "argv": [
+        "debug",
+        "multi/empty"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "debug-dashdash",
+      "argv": [
+        "debug",
+        "--",
+        "standalone/clean.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-profile-missing",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--profile"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-output-missing",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "-o"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-keep-c-missing",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--keep-c"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-platform-missing",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--platform"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-profile-invalid",
+      "argv": [
+        "build",
+        "standalone/clean.mt",
+        "--profile",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-clean-no-package",
+      "argv": [
+        "build",
+        "--clean"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-profile-missing",
+      "argv": [
+        "run",
+        "standalone/clean.mt",
+        "--profile"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-profile-invalid",
+      "argv": [
+        "run",
+        "standalone/clean.mt",
+        "--profile",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-missing-file",
+      "argv": [
+        "run",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-module-no-name",
+      "argv": [
+        "run-module"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-module-not-found",
+      "argv": [
+        "run-module",
+        "nope.module"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-module-unknown-option",
+      "argv": [
+        "run-module",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-module-dashdash",
+      "argv": [
+        "run-module",
+        "--",
+        "nope.module"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "completions-bash",
+      "argv": [
+        "completions",
+        "bash"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "completions-zsh",
+      "argv": [
+        "completions",
+        "zsh"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "completions-fish",
+      "argv": [
+        "completions",
+        "fish"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-list-json",
+      "argv": [
+        "std",
+        "list",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-show-arena",
+      "argv": [
+        "std",
+        "show",
+        "mem.arena"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-list-unknown-option",
+      "argv": [
+        "std",
+        "list",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-no-sub",
+      "argv": [
+        "std"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-doc-no-module",
+      "argv": [
+        "std",
+        "doc"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-doc-unknown-option",
+      "argv": [
+        "std",
+        "doc",
+        "vec",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-search-missing-query",
+      "argv": [
+        "std",
+        "search"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "std-search-unknown-option",
+      "argv": [
+        "std",
+        "search",
+        "push",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "docs-mode-conflict",
+      "argv": [
+        "docs",
+        "--list",
+        "--print",
+        "match"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "docs-print-unknown",
+      "argv": [
+        "docs",
+        "--print",
+        "no-such-topic"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "docs-json-without-list",
+      "argv": [
+        "docs",
+        "--print",
+        "match",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "docs-search-missing-query",
+      "argv": [
+        "docs",
+        "--search"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "docs-search-mode-conflict",
+      "argv": [
+        "docs",
+        "--search",
+        "atomic",
+        "--all"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "examples-no-sub",
+      "argv": [
+        "examples"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "examples-unknown-sub",
+      "argv": [
+        "examples",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "examples-show-unknown",
+      "argv": [
+        "examples",
+        "show",
+        "no-such-section"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "snapshot-theme-missing",
+      "argv": [
+        "snapshot",
+        "standalone/clean.mt",
+        "--theme",
+        "nope.json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "snapshot-missing-input",
+      "argv": [
+        "snapshot",
+        "standalone/nope.mt"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "snapshot-theme-no-value",
+      "argv": [
+        "snapshot",
+        "standalone/clean.mt",
+        "--theme"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "snapshot-output-no-value",
+      "argv": [
+        "snapshot",
+        "standalone/clean.mt",
+        "-o"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "cache-no-sub",
+      "argv": [
+        "cache"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "cache-unknown-sub",
+      "argv": [
+        "cache",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "cache-status-extra",
+      "argv": [
+        "cache",
+        "status",
+        "extra"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lsp-invalid-log-level",
+      "argv": [
+        "lsp",
+        "--log-level",
+        "bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lsp-missing-log-level",
+      "argv": [
+        "lsp",
+        "--log-level"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lsp-unknown-option",
+      "argv": [
+        "lsp",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lsp-unexpected-arg",
+      "argv": [
+        "lsp",
+        "extra"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lsp-equals-invalid",
+      "argv": [
+        "lsp",
+        "--log-level=bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "dap-adapter-not-found",
+      "argv": [
+        "dap",
+        "--adapter-path",
+        "nope.rb"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "dap-adapter-no-value",
+      "argv": [
+        "dap",
+        "--adapter-path"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "dap-unknown-option",
+      "argv": [
+        "dap",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "dap-unexpected-arg",
+      "argv": [
+        "dap",
+        "extra"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-stdout",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-link",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h",
+        "--link",
+        "probe"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-include",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h",
+        "--include",
+        "stdio.h"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-missing-args",
+      "argv": [
+        "bindgen"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-missing-header",
+      "argv": [
+        "bindgen",
+        "probe"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-unknown-option",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-output-missing-value",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h",
+        "-o"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "bindgen-clang-missing",
+      "argv": [
+        "bindgen",
+        "probe",
+        "bindgen/probe.h",
+        "--clang",
+        "/nonexistent/clang"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-add-missing-path",
+      "argv": [
+        "deps",
+        "add"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-add-missing-name",
+      "argv": [
+        "deps",
+        "add"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-remove-missing-name",
+      "argv": [
+        "deps",
+        "remove"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-remove-extra",
+      "argv": [
+        "deps",
+        "remove",
+        "foo",
+        "extra"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-fetch-unknown-option",
+      "argv": [
+        "deps",
+        "fetch",
+        "--bogus"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-update-missing-path",
+      "argv": [
+        "deps",
+        "update"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    }
+  ]
+}

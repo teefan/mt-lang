@@ -11391,3 +11391,38 @@ refreshed); `golden_diag` files=495 changed=35 unrecorded=10 differ=0;
 modes=3 files=865 changed=99 unrecorded=38 differ=0; `lsp_snapshot` record
 (88 requests + 28 stress probes) and self-compare reported 0 differ;
 `format_lint` clean (919 files); refactor guard strict ratchet ok.
+
+### Session 341 — native developer tools and Ruby removal
+
+Completed the native Milk Tea port of the developer harness and removed all
+tracked Ruby sources.
+
+- Added native commands under `tools/mtc_tools/` for `golden_cli`,
+  `golden_format`/`golden_lint`/`golden_diag`, `conformance`,
+  `strict_types_census`, `rebind_binding`, `refactor_guard`,
+  `guard_tests`, `lsp_conformance`, `lsp_snapshot`, `lsp_soak`, `dap_smoke`,
+  `dap_async_probe`, `split_build`, `watch_smoke`, `docs_smoke`, and
+  `wasm_smoke`; all are compiled with the stage0 seed by
+  `tools/build_tools.sh` and dispatched through `tools/mtc-tools`.
+- Switched `tools/gates.sh`, CI, the setup action, and active tool docs to the
+  native commands; removed Ruby from the CI package install and tools syntax
+  check.
+- Deleted every tracked `.rb` file (`git ls-files '*.rb'` is empty), including
+  the former golden/guard/LSP/DAP/smoke harnesses and the unused
+  `nullable_policy_from_raw.rb`; removed the Ruby-only helper directories.
+  The archived host tag remains historical provenance only.
+- Native verification (also with a failing `ruby` PATH shim):
+  `golden_cli` 272/272; `golden_diag` files=495 changed=35 unrecorded=10
+  differ=0; `golden_lint` files=645 changed=89 unrecorded=14 differ=0;
+  `golden_format` modes=3 files=865 changed=99 differ=0; conformance 83/83;
+  strict-types census 0; `refactor_guard --check --strict --ratchet` ok;
+  `guard_tests` 15 runs / 0 failures; `lsp_conformance` 39/39;
+  `lsp_snapshot` record 88 requests + 28 stress probes and self-compare 0
+  differing entries; `lsp_soak` 200 cycles; `dap_smoke` all checks ok;
+  `dap_async_probe` ok; `split_build` full ok; `watch_smoke --soak 100` ok;
+  `docs_smoke` and `wasm_smoke` ok; imported bindings 29/29 and rebind OK;
+  native tool sources format/lint clean.
+- Note: the valgrind LSP meter reports 0 errors but 617,132 bytes definitely
+  lost on the current stage2 binary; the former Ruby snapshot driver run under
+  the same wrapper produces the identical figure, so this is a pre-existing
+  compiler-side leak signal, not a harness regression.

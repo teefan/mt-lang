@@ -60,7 +60,7 @@ jobs:
       - name: Conformance
         run: tools/mtc-tools conformance --self build/stage2/mtc
       - name: Structural guard
-        run: ruby tools/refactor_guard.rb --check --strict --ratchet -q
+        run: tools/mtc-tools refactor_guard --check --strict --ratchet -q
 
   builds:
     name: Split build, oracles, LSP
@@ -77,26 +77,26 @@ jobs:
       - name: Make stage2 executable
         run: chmod +x build/stage2/mtc
       - name: Split build
-        run: ruby tools/split_build.rb --self build/stage2/mtc --jobs 4
+        run: tools/mtc-tools split_build --self build/stage2/mtc --jobs 4
       - name: Watch smoke
-        run: ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100
+        run: tools/mtc-tools watch_smoke --self build/stage2/mtc --soak 100
       - name: Recorded oracles
         run: |
           # Five CLI cases are host-toolchain artifacts: bindgen output is
           # recorded with clang 23 (the runner has 18), build-wasm needs emcc,
           # and toolchain-doctor reports host-only curl/enet headers.  The other
           # 226 cases are environment-independent and are the CI oracle.
-          ruby tools/golden_cli.rb --expect tools/golden/cli.json -q \
+          tools/mtc-tools golden_cli --expect tools/golden/cli.json -q \
             --filter '^(?!(bindgen-(include|link|stdout)|build-wasm|toolchain-doctor)$)'
           tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
           tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
           tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
       - name: LSP conformance
-        run: ruby tools/lsp_conformance.rb --bin build/stage2/mtc
+        run: tools/mtc-tools lsp_conformance --bin build/stage2/mtc
       - name: Imported bindings
         run: build/stage2/mtc imported-bindings --all --check
       - name: Docs smoke
-        run: ruby tools/docs_smoke.rb --self build/stage2/mtc
+        run: tools/mtc-tools docs_smoke --self build/stage2/mtc
 
   examples:
     name: Examples and area smokes

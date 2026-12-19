@@ -2,7 +2,7 @@
 
 Status: **complete; self-only smoke green.**  The process backend and the
 lldb-dap bridge (the VS Code extension's default) are implemented and audited
-per request.  `tools/dap_smoke.rb` answers every probe and drives a real
+per request.  `tools/mtc-tools dap_smoke` answers every probe and drives a real
 `/usr/bin/lldb-dap` through breakpoint → frame/locals → evaluate; the
 `dap_async_probe` proves the VS Code launch ordering.  The debug-map frame name
 maps on cached builds (a cache-hit host build would skip its map).  The
@@ -252,8 +252,8 @@ extension's default `lldb-dap` needs no configuration.
 
 ## 10. DAP gap audit (2026-09-27; all rows landed)
 
-`tools/dap_smoke.rb` drives the native adapter through one session; run it
-after any DAP change (`ruby tools/dap_smoke.rb [--self-bin PATH] [--json OUT]`).
+`tools/mtc-tools dap_smoke` drives the native adapter through one session; run it
+after any DAP change (`tools/mtc-tools dap_smoke [--self-bin PATH] [--json OUT]`).
 
 Identical for the process backend (measured): `initialize` (same capability
 set), `launch(binary)`, `threads`, `stackTrace` (1 frame), `scopes` (1),
@@ -293,17 +293,17 @@ Remaining gaps, in the order they affect the VS Code experience:
 | # | Gap | Evidence / approach |
 | --- | --- | --- |
 | 1 | **`launch` on a `.mt` source does not build it** — **landed** (session 34, 2026-10-04) | `utilities.resolve_launch_program` now compiles a `.mt` source with the running compiler (`/proc/self/exe build <abs.mt> -o <tmp>/<stem> --profile debug --no-debug-guards`, the host's `debug: true, debug_guards: false`), in a fresh `milk-tea-dap-*` temp directory remembered by the session and removed on terminate/disconnect; a failed build moves the error into the launch error response (and removes the temp dir). The binary cache carries the sidecar (`build_cache.store`/`materialize` copy `<binary>.mtdbg.json` as `debug-map.json`), so a `[cached]` build still gets its map — the host skips the map on program-cache hits. Also fixed while here: the `process` event's `name` was never appended (empty). `dap_smoke`'s `launch(.mt)` rows are now equal on both servers |
-| 2 | **No lldb-dap backend** (the extension's default) — **landed** (session 34, 2026-10-04) | `lldb_backend.mt` spawns the adapter and tracks pending requests (adapter seq → client seq, 30 s deadlines (including initialize and launch); the reverse table 15 s), and `lldb_policy.mt` drives the handshake — the client initialize response is deferred until the adapter's, capabilities are merged (static set + adapter's, `supportsSetVariable` follows setExpression, `exceptionBreakpointFilters` overridden when non-empty), the adapter's `initialized` is suppressed, launch/attach forward (client-only keys stripped, `program` replaced, `stopOnEntry` forced for launch), `configurationDone` syncs the stored breakpoints first and is forwarded as soon as launch is sent (lldb-dap may wait for it before answering launch), terminate falls back to disconnect, and unknown commands forward. `tools/dap_smoke.rb` drives both servers against an embedded fake adapter (`runInTerminal` reverse request included) and every row matches |
+| 2 | **No lldb-dap backend** (the extension's default) — **landed** (session 34, 2026-10-04) | `lldb_backend.mt` spawns the adapter and tracks pending requests (adapter seq → client seq, 30 s deadlines (including initialize and launch); the reverse table 15 s), and `lldb_policy.mt` drives the handshake — the client initialize response is deferred until the adapter's, capabilities are merged (static set + adapter's, `supportsSetVariable` follows setExpression, `exceptionBreakpointFilters` overridden when non-empty), the adapter's `initialized` is suppressed, launch/attach forward (client-only keys stripped, `program` replaced, `stopOnEntry` forced for launch), `configurationDone` syncs the stored breakpoints first and is forwarded as soon as launch is sent (lldb-dap may wait for it before answering launch), terminate falls back to disconnect, and unknown commands forward. `tools/mtc-tools dap_smoke` drives both servers against an embedded fake adapter (`runInTerminal` reverse request included) and every row matches |
 | 3 | **No debug map** — **landed** (session 34, 2026-10-04) | `projects/mtc/src/mtc/debug_map.mt` ports the host's writer/loader (`version / functions[] (name, cName, params, locals, sourcePath, line) / binaryPath / programSourcePath`, paths relative to the sidecar; `line: 0` is treated as synthetic and omitted like the host), `build.mt` writes `<output>.mtdbg.json` on the success branch, and `debug_map_test.mt` locks the model + round trip. The sidecar is semantically equal to the host's on the smoke fixture. The bridge loads it at launch (or via the `modules` fallback) and rewrites stackTrace frame names + the frame map, scope variables references, Locals variable names (`__mt_*` dropped) and evaluate/setVariable/setExpression/dataBreakpointInfo expressions through the host's token scanner |
 | 4 | **Pause diagnostics / `modules`-driven map loading** — **landed** (session 34, 2026-10-04) | On a pause-requested stop the bridge issues the 8-level `stackTrace` and emits the host's console `output` summary (informative-frame selection and frame formatting ported from `pause_diagnostics.rb`); the SIGSTOP-exception stop is rewritten to `reason: "pause"`. The `modules` fallback loads a sidecar from the adapter's module list when a stackTrace arrives without one |
 | 5 | **Real lldb-dap end-to-end / VS Code** — **landed** (session 34, 2026-10-04; F5 ordering fixed session 71, 2026-11-13) | the smoke's real section builds the `.mt` source with each server (so each side's own map is exercised) and drives breakpoint → `stopped(breakpoint)` → `stackTrace` (`frame0 name` = `add`, source `main.mt`) → scopes/variables (`a,b,total`) → evaluate → next → continue → `exited`/`terminated`. Every row matches except `lldb-real frame0 name` (self `add`, host `main_add` — the host's program-cache hit skips its map; documented self-better difference). Session 71 removed the `configurationDone` deferral on the launch response: an async-order probe (launch, then `configurationDone` without waiting, matching VS Code) gets launch success → entry stop → breakpoint stop → frame `main` → locals `x=3` → evaluate `3` from the real `lldb-dap`. A desktop F5 click-through is an optional manual smoke, not a known gap |
 
-Verification: `ruby tools/dap_smoke.rb [--self-bin PATH]` must answer every
+Verification: `tools/mtc-tools dap_smoke [--self-bin PATH]` must answer every
 probe and complete the real lldb-dap session, and a real VS Code session
 (`bindings/vscode`, `backend: lldb-dap`) must stop on a breakpoint and show
 locals — the same end-to-end check `docs/lsp-design.md` requires for
 user-visible LSP changes.  The session-71 async-order probe
-(`ruby tools/dap_async_probe.rb`) is the automated stand-in for the F5
+(`tools/mtc-tools dap_async_probe`) is the automated stand-in for the F5
 click-through.  The extension's descriptor factory now emits
 `mtc dap --backend=… [--adapter-path=…] …extraArgs` (the old `unshift` put the
 flag before the subcommand and both CLIs rejected it).

@@ -114,7 +114,7 @@ tools/mtc-tools conformance --self build/stage2/mtc
 
 ## 6. Watch loop
 
-`tools/watch_smoke.rb` starts `mtc watch` over a three-module project and checks
+`tools/mtc-tools watch_smoke` starts `mtc watch` over a three-module project and checks
 the leaf, core, and no-op save paths. It asserts that the ModuleCache counters
 advance for real edits, stay fixed for a no-op save, that the split build
 recompiles one object for a leaf/core edit and zero for a no-op, and that a
@@ -123,7 +123,7 @@ parse/analysis in-process and forks the lowering/C/link child, so per-build IR
 memory is released by process exit.
 
 ```sh
-ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100
+tools/mtc-tools watch_smoke --self build/stage2/mtc --soak 100
 ```
 
 ## 7. IR verification

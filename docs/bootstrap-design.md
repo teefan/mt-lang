@@ -318,7 +318,7 @@ $XDG_CACHE_HOME/milk_tea/mtc-cache/   ← .mt → C → binary cache (normal bui
 - [x] `--profile debug|release`, `--split`, `--jobs`, `$MTC_BUILD_DIR`
       (a stage build is one whole-program `mtc build`, so there is no `-j`:
       the flag existed, was capped and warned about, and was never passed to a
-      build command.  Per-file fan-out lives in `tools/lib/jobs.rb`.)
+      build command.  The shared job ceiling lives in `tools/mtc_tools/common.mt`.)
 - [x] version is the authored `cli_help.VERSION` constant (the old git-revision
       stamp produced an ignored generated file and was removed)
 - [x] `build/stage2/mtc test projects/mtc` self-test step

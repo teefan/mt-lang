@@ -3,8 +3,8 @@
 Status: **native server implemented — 30 capabilities.**  Host-differential
 measurement ended with the host retirement (session 143); the archived Ruby
 host is at tag `archive/host-ruby-0.4.26`.  The surviving instruments are
-`tools/lsp_snapshot.rb record --out FILE`, `tools/lsp_soak.rb`, and the valgrind
-gate; `tools/lsp_conformance.rb` is the spec oracle.  Historical host-comparison
+`tools/mtc-tools lsp_snapshot record --out FILE`, `tools/mtc-tools lsp_soak`, and the valgrind
+gate; `tools/mtc-tools lsp_conformance` is the spec oracle.  Historical host-comparison
 tools (`lsp_project_audit`, `lsp_recovery_probe`) are provenance only; the
 snapshot recorder is now self-only.
 Last updated: session 340; feature behavior last changed in session 148,
@@ -15,11 +15,11 @@ phase plan are in `docs/lsp-enhancement-plan.md`; use that as the work list.
 
 > **Historical note:** the host-differential harness, audit and recovery
 > probes were retired with the host (session 143).  The current authority is
-> `tools/lsp_conformance.rb`; the archived pre-compaction comparison record is at
+> `tools/mtc-tools lsp_conformance`; the archived pre-compaction comparison record is at
 > `git show d8a199c7:docs/self-host-plan.md` §0k.  The historical comparison
 > and readiness sections were removed in session 158.
 
-Current feature coverage is pinned by `tools/lsp_conformance.rb` (38/38) and the
+Current feature coverage is pinned by `tools/mtc-tools lsp_conformance` (38/38) and the
 project ledger; the host-audit hover and document-highlight measurements were
 removed with the host comparison (session 158).
 References: cross-file via workspace index.
@@ -438,7 +438,7 @@ fixed the same day.
 
 ## 8. Current status
 
-The native server is self-only.  `tools/lsp_conformance.rb` (38/38) is the
+The native server is self-only.  `tools/mtc-tools lsp_conformance` (38/38) is the
 spec authority; the architecture, capability set and deliberately skipped
 editor features are in `docs/lsp-enhancement-plan.md`.  Historical host
 measurements and recovery probes were retired with the host (session 143).
@@ -447,7 +447,7 @@ measurements and recovery probes were retired with the host (session 143).
 
 These rows record where the self deliberately differed from the archived Ruby
 host.  They are history, not open work: the current self-only gates are
-`tools/lsp_conformance.rb`, `tools/lsp_snapshot.rb record --out`, and the
+`tools/mtc-tools lsp_conformance`, `tools/mtc-tools lsp_snapshot record --out`, and the
 in-language tests.  The "pinned by" column names the snapshot corpus/harness
 that records the behavior where still exercised.
 
@@ -455,7 +455,7 @@ that records the behavior where still exercised.
 | --- | --- | --- | --- |
 | 1 | A malformed frame answers `-32700` and the session keeps serving; the host hangs/exits | self-better | `lsp_snapshot --stress` (`stress/malformed-frame+parseError`), recovery probe |
 | 2 | Facts are computed synchronously (no lag); the host's first answer after `didOpen` can trail its content (its facts warm asynchronously) | self-better (host artifact) | `stress/unicode+semanticTokens`, the audit's first-file `documentSymbol` race |
-| 3 | Faster cold start (the workspace walk/index and first answers) | self-better | `tools/lsp_cold_start.rb` |
+| 3 | Faster cold start (the workspace walk/index and first answers) | self-better | `tools/mtc-tools lsp_soak` |
 | 4 | Parser recovery: the self's recovered buffer carries fewer diagnostic items than the host's and the lexer/`parse_param` recovery points differ (host-side artifacts of its rescue layout) | self-better | `stress/unterminated-source+diagnostic`, the recovery probe's cases |
 | 5 | The host's first-file `documentSymbol` after `didOpen` can carry its pre-facts tree (a race in the host's warm-up) | host artifact | `lsp_project_audit` (±drift row) |
 | 6 | `documentHighlight` `lb@704:67`: the host answers from its carried-forward warm-facts snapshot; the self resolves the label's binding in scope (byte-equal cold) | host artifact | `lsp_project_audit` |
@@ -471,6 +471,6 @@ that records the behavior where still exercised.
 | 16 | Enum-member hover through a type alias (`type BodyType = c.b3BodyType`; `b3.BodyType.b3_dynamicBody`): the receiver name is not the enum, so the direct member path misses it; the self follows the alias's resolved type to the declaring module and renders the member and its owning module | self-better (session 148) | `lsp_conformance` (`hover/aliased-enum-member`), the `examples/box3d/single_box.mt:20` probe |
 | 17 | `documentSymbol` omits generic parameters from the outline tree; the host listed each type parameter as a `TypeParameter` (kind 26) child of its declaration.  The parameters remain in the declaration's `detail` (`Pair :: "[A, B]"`), which is where rust-analyzer, clangd, gopls and TypeScript put them — none of them emit type-parameter symbols | deliberate deviation (session 156) | `lsp_conformance` (`outline/generic-parameters-are-not-symbols`) |
 
-Current verification: `tools/lsp_conformance.rb` (38/38),
-`tools/lsp_snapshot.rb record --out`, and the in-language LSP tests.
+Current verification: `tools/mtc-tools lsp_conformance` (38/38),
+`tools/mtc-tools lsp_snapshot record --out`, and the in-language LSP tests.
 Do not restore a host to re-measure a row.

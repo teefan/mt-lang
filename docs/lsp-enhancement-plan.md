@@ -21,7 +21,7 @@ The current release is 0.37.0; the conformance harness is the authority.
 This is the plan of record for LSP work.  `docs/self-host-plan.md` remains the
 project ledger; this document carries the LSP-specific state, findings and
 phase gates.  The audit was targeted, not a line-by-line review of all 33.6k
-lines: **the conformance harness (`tools/lsp_conformance.rb`) is the authority.**
+lines: **the conformance harness (`tools/mtc-tools lsp_conformance`) is the authority.**
 
 ## 1. Current state
 
@@ -30,9 +30,9 @@ and analysis caches.  It is self-only since the host retirement (session 143):
 the archived Ruby host is at `archive/host-ruby-0.4.26` and must not be used as
 an oracle.  The existing instruments are:
 
-- `tools/lsp_snapshot.rb record --out FILE [--stress]` / `compare` —
+- `tools/mtc-tools lsp_snapshot record --out FILE [--stress]` / `compare` —
   normalized self snapshot recording and comparison.
-- `tools/lsp_soak.rb --quiet` — RSS slope (session 272: steady mode **0.0
+- `tools/mtc-tools lsp_soak --quiet` — RSS slope (session 272: steady mode **0.0
   KB/cycle LS**; full mode **55.5 KB/cycle raw / 9.6 LS** at 200 cycles; the
   request path is flat).
 - `tools/gates.sh --areas lsp --only valgrind_lsp,soak --run` — valgrind
@@ -40,7 +40,7 @@ an oracle.  The existing instruments are:
   session 268) and soak.
 - `projects/mtc/test/{completion,cursor,lsp_index,lsp_utils}_test.mt` — unit
   coverage for helpers, not protocol conformance.
-- `tools/lsp_conformance.rb` — the spec oracle (phases 0–5, the session-147
+- `tools/mtc-tools lsp_conformance` — the spec oracle (phases 0–5, the session-147
   completion extension, the session-148 aliased hover and the session-156
   outline case): 38 cases from §5 with explicit assertions, a standalone stdio
   client, `--bin`, `--only`, `--timeout` and `--json`.  It is the
@@ -52,7 +52,7 @@ an oracle.  The existing instruments are:
   liveness/nullability work tables, LSP parse regions, index/map key
   replacement, response objects, and workspace cache teardown.
 
-`tools/lsp_snapshot.rb` records normalized self snapshots for endpoint
+`tools/mtc-tools lsp_snapshot` records normalized self snapshots for endpoint
 coverage: it sends `workspace/willRenameFiles` as a **notification** and its
 fixtures are ASCII.  The conformance harness covers both blind spots; keep the
 snapshot corpus for regression coverage, not conformance.
@@ -248,7 +248,7 @@ every phase.
 
 ### Phase 0 — conformance harness (1 session) — **DONE (session 145)**
 
-Create `tools/lsp_conformance.rb`: spawn `mtc lsp` over stdio, initialize, run
+Create `tools/mtc-tools lsp_conformance`: spawn `mtc lsp` over stdio, initialize, run
 cases with **explicit assertions**, print a per-case pass/fail summary, exit 1
 on failure, support `--json OUT` and `--bin PATH`.  No host.  Seed it with the
 cases in §5.  Wire it into `tools/gates.sh` as a hard tier-2 gate
@@ -406,7 +406,7 @@ feature or concrete use case).  The conformance suite is **36/36**.
 
 ## 5. Conformance cases
 
-Implemented in `tools/lsp_conformance.rb` (the UTF-16 and completion rows are
+Implemented in `tools/mtc-tools lsp_conformance` (the UTF-16 and completion rows are
 split into per-boundary cases).  Add new cases here first, then to the harness:
 
 | Case | Assertion |
@@ -457,7 +457,7 @@ Tier 1 (per edit):
 ```sh
 "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
 tmp/mtc-dev test projects/mtc -I . --timeout 120        # 23/0
-ruby tools/lsp_conformance.rb --bin tmp/mtc-dev
+tools/mtc-tools lsp_conformance --bin tmp/mtc-dev
 ```
 
 Tier 2 (once per commit, frozen sources):
@@ -466,8 +466,8 @@ Tier 2 (once per commit, frozen sources):
 tools/bootstrap.sh                                        # fixed point + 23/0
 build/stage2/mtc test test/mt -I .                       # 168/0
 tools/gates.sh --areas lsp --run                         # conformance, valgrind, soak
-ruby tools/lsp_snapshot.rb record --out tmp/lsp-self.json --stress
-ruby tools/lsp_soak.rb --quiet                           # raw slope in the 70–80 band
+tools/mtc-tools lsp_snapshot record --out tmp/lsp-self.json --stress
+tools/mtc-tools lsp_soak --quiet                           # raw slope in the 70–80 band
 ```
 
 `lsp_conformance` is in the `lsp` area and `tools_check` covers its syntax.

@@ -100,12 +100,16 @@ infer_area() {
         projects/mtc/src/mtc/main/*)              echo cli ;;
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
         projects/mtc/test/*|test/mt/*)            echo tests ;;
-        tools/golden/*|tools/lib/golden.rb|tools/mtc_tools/cmd_golden_*) echo oracles ;;
-        tools/golden_cli.rb) echo oracles ;;
-        tools/lib/refactor_guard.rb)               echo refactor_tools ;;
+        tools/golden/*|tools/mtc_tools/cmd_golden_*|tools/mtc_tools/golden_cli_*) echo oracles ;;
+        tools/mtc_tools/refactor_guard.mt|tools/mtc_tools/cmd_refactor_guard.mt|tools/mtc_tools/cmd_guard_tests.mt) echo refactor_tools ;;
         conformance/*|tools/mtc_tools/cmd_conformance.mt|tools/mtc_tools/cmd_strict_types_census.mt) echo conformance ;;
-        tools/split_build.rb|tools/watch_smoke.rb) echo codegen ;;
+        tools/mtc_tools/cmd_split_build.mt|tools/mtc_tools/cmd_watch_smoke.mt|tools/mtc_tools/split_build_*.mt|tools/mtc_tools/watch_smoke_*.mt) echo codegen ;;
         tools/mtc_tools/cmd_rebind_binding.mt) echo bindings ;;
+        tools/mtc_tools/cmd_lsp_*.mt|tools/mtc_tools/lsp_*.mt|tools/mtc_tools/jsonrpc.mt) echo lsp ;;
+        tools/mtc_tools/cmd_dap_*.mt|tools/mtc_tools/dap_*.mt) echo dap ;;
+        tools/mtc_tools/cmd_wasm_smoke.mt) echo wasm ;;
+        tools/mtc_tools/smoke_http_*.mt) echo wasm; echo docs_cli ;;
+        tools/mtc_tools/cmd_docs_smoke.mt) echo docs_cli ;;
         std/*)                                    echo std ;;
         examples/*)                               echo examples ;;
         docs/*)                                   echo docs ;;
@@ -114,7 +118,7 @@ infer_area() {
         ## nobody classified, which the area check now rejects.
         *.md|LICENSE|AUTHORS|.gitattributes|.gitignore) echo docs ;;
         vendor/bootstrap/*)                       echo bootstrap ;;
-        tools/refactor_guard.rb|tools/refactor_baseline.json|tools/test/refactor_guard_test.rb) echo refactor_tools ;;
+        tools/refactor_baseline.json) echo refactor_tools ;;
         config/upstream_versions.yml)              echo bindings; echo examples ;;
         .github/workflows/*|.github/actions/*)      echo tools ;;
         tools/*)                                  echo tools ;;
@@ -200,7 +204,7 @@ gate_label() {
         soak)           echo "long-session soak meter (~25 s): RSS slope for mixed requests" ;;
         bindings)       echo "imported-bindings --all --check (30/30)" ;;
         dap)            echo "DAP smoke + async launch-order probe (lldb-dap required)" ;;
-        tools_check)    echo "Ruby/bash syntax check for the tools/ harnesses" ;;
+        tools_check)    echo "native tool build + shell syntax check" ;;
         *)              echo "$1" ;;
     esac
 }
@@ -211,7 +215,7 @@ gate_cmd() {
         dev_tests)     echo "gates_dev_tests" ;;
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
         test_mt)       echo "build/stage2/mtc test test/mt -I . --jobs 4" ;;
-        golden_cli)    echo "ruby tools/golden_cli.rb --expect tools/golden/cli.json -q" ;;
+        golden_cli)    echo "tools/mtc-tools golden_cli --expect tools/golden/cli.json -q" ;;
         golden_diag)   echo "tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q" ;;
         golden_lint)   echo "tools/mtc-tools golden_lint --expect tools/golden/lint.json -q" ;;
         golden_format) echo "tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q" ;;
@@ -228,21 +232,21 @@ gate_cmd() {
         hot_reload_smoke) echo "gates_hot_reload_smoke" ;;
         audio_bank_smoke) echo "gates_audio_bank_smoke" ;;
         ecs_audio_assets_smoke) echo "gates_ecs_audio_assets_smoke" ;;
-        lsp_conformance) echo "ruby tools/lsp_conformance.rb --bin build/stage2/mtc" ;;
+        lsp_conformance) echo "tools/mtc-tools lsp_conformance --bin build/stage2/mtc" ;;
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
-        soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
+        soak)          echo "tools/mtc-tools lsp_soak --quiet" ;;
         bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/mtc-tools rebind_binding stable_diffusion --check --self build/stage2/mtc" ;;
-        dap)           echo "ruby tools/dap_smoke.rb && ruby tools/dap_async_probe.rb" ;;
-        wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
-        docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;
-        refactor_guard) echo "ruby tools/refactor_guard.rb --check --strict --ratchet -q" ;;
+        dap)           echo "tools/mtc-tools dap_smoke && tools/mtc-tools dap_async_probe" ;;
+        wasm_smoke)    echo "tools/mtc-tools wasm_smoke --self build/stage2/mtc" ;;
+        docs_smoke)    echo "tools/mtc-tools docs_smoke --self build/stage2/mtc" ;;
+        refactor_guard) echo "tools/mtc-tools refactor_guard --check --strict --ratchet -q" ;;
         strict_types)  echo "tools/mtc-tools strict_types_census --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
         conformance)   echo "tools/mtc-tools conformance --self build/stage2/mtc" ;;
-        split_build)   echo "ruby tools/split_build.rb --self build/stage2/mtc --jobs 4" ;;
-        watch_smoke)   echo "ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100" ;;
-        guard_tests)   echo "ruby tools/test/refactor_guard_test.rb" ;;
-        tools_check)   echo "tools/build_tools.sh && for f in tools/*.rb tools/lib/*.rb tools/test/*.rb; do ruby -c \"\$f\" >/dev/null || exit 1; done; bash -n tools/gates.sh tools/bootstrap.sh tools/build_tools.sh tools/mtc-tools tools/release.sh tools/release_smoke.sh tools/release_container_smoke.sh && echo 'tools syntax ok'" ;;
+        split_build)   echo "tools/mtc-tools split_build --self build/stage2/mtc --jobs 4" ;;
+        watch_smoke)   echo "tools/mtc-tools watch_smoke --self build/stage2/mtc --soak 100" ;;
+        guard_tests)   echo "tools/mtc-tools guard_tests" ;;
+        tools_check)   echo "tools/build_tools.sh && bash -n tools/gates.sh tools/bootstrap.sh tools/build_tools.sh tools/mtc-tools tools/format_lint.sh tools/release.sh tools/release_smoke.sh tools/release_container_smoke.sh && echo 'tools syntax ok'" ;;
         *)             echo "true" ;;
     esac
 }
@@ -667,7 +671,7 @@ EOF
     chmod +x "$wrapper"
     # The wrapper is the compiler *binary* (spawned with the `lsp` argument);
     # passing it through `--self` drives it with the server argument.
-    ruby tools/lsp_snapshot.rb record --self "$wrapper" --out tmp/lsp-self-vg-gates.json --stress --timeout 120 >/dev/null 2>&1
+    tools/mtc-tools lsp_snapshot record --self "$wrapper" --out tmp/lsp-self-vg-gates.json --stress --timeout 120 >/dev/null 2>&1
     local rc=$?
     grep -A3 "ERROR SUMMARY" "$log" | tail -2
     [ $rc -eq 0 ] || return $rc

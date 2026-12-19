@@ -18,9 +18,14 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **Native developer tools; Ruby removed (session 341)**: all remaining
+  harnesses (golden CLI, structural guard + tests, LSP/DAP drivers, split/watch/
+  docs/wasm smokes) are native `tools/mtc-tools` commands built from the
+  verified stage0 seed; every tracked `.rb` file and the Ruby CI package
+  install were removed.  The archived Ruby host tag is provenance only.
 - **Parity terminology retired (session 340)**: golden harnesses renamed to
-  `tools/golden_{cli,diag,lint,format}.rb`, the host-shaped `lsp_parity` tool
-  replaced by the self-only `tools/lsp_snapshot.rb`, and live docs/AGENTS/CI/
+  `tools/mtc-tools golden_{cli,diag,lint,format}`, the host-shaped `lsp_parity` tool
+  replaced by the self-only `tools/mtc-tools lsp_snapshot`, and live docs/AGENTS/CI/
   gates now describe golden replay, spec conformance, and build-mode
   equivalence rather than comparison to the archived Ruby host.  Historical
   session records remain unchanged.
@@ -159,8 +164,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   unit-source markers for modules with no translation unit (preludes), and
   added a full-source retry when an interface-loaded module newly produces a
   unit, so cache-enabled builds now reuse `.mti` frontend surfaces and skip
-  lowering for unchanged modules as intended.  Extended `tools/split_build.rb`
-  and `tools/watch_smoke.rb` to assert plan lines and cache transitions; updated
+  lowering for unchanged modules as intended.  Extended `tools/mtc-tools split_build`
+  and `tools/mtc-tools watch_smoke` to assert plan lines and cache transitions; updated
   help/usage, golden CLI, README, build guide, and performance notes.
 - **cc-style incremental frontend/unit caches and shared helpers (session 320)**:
   added `.mti`-backed fresh-process frontend loading: on cache-enabled builds
@@ -185,7 +190,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   arguments) and treats opaque declarations as pointer-sized fields.  Added
   loader/unit-cache/metadata tests to
   `projects/mtc/test/interface_test.mt`, extended
-  `tools/split_build.rb` shared-runtime coverage for extended helper families,
+  `tools/mtc-tools split_build` shared-runtime coverage for extended helper families,
   and made `compiler_identity` process-memoized so watch rebuilds stay flat.
   Fresh builds also fall back cleanly to full loading when a cached interface
   has no persisted unit source.
@@ -206,7 +211,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   into one shared runtime object.  Added `projects/mtc/test/interface_test.mt`
   (roundtrip ABI/layout/body checks, digest invalidation, store I/O, standalone
   interface check, whole-vs-independent lowering equivalence), extended
-  `tools/split_build.rb` with shared-runtime checks, and re-recorded CLI
+  `tools/mtc-tools split_build` with shared-runtime checks, and re-recorded CLI
   golden/help for the new flag.
 - **cc-style default object mode and library ABI (session 318)**: native
   `build`/`run`/`watch` now default to module-object compilation (`--split`);

@@ -11,7 +11,7 @@ The suite has two layers:
 1. **Behavior lock** — the recorded oracles plus the in-language suites.  The
    `golden_cli`/`golden_diag`/`golden_lint`/`golden_format` replays and
    `test/mt` are hard: a diff stops the run.
-2. **Structure ratchet** — `tools/refactor_guard.rb` measures layering, naming,
+2. **Structure ratchet** — `tools/mtc-tools refactor_guard` measures layering, naming,
    dead exports, duplication, size, markers, and test-tree counts, with a
    committed baseline and growth checks.
 
@@ -31,18 +31,18 @@ Source-area diffs now automatically include `dev_tests` and `refactor_guard`.
 
 ## 2. The structural guard
 
-`tools/refactor_guard.rb` (implementation:
-`tools/lib/refactor_guard.rb`) is textual and fast (~2 s), so it is safe to run
-on every edit.  The implementation uses only the Ruby standard library and does
-not load the compiler, so it survives the Ruby host's retirement.
+`tools/mtc-tools refactor_guard` (implementation:
+`tools/mtc_tools/refactor_guard.mt`) is textual and fast, so it is safe to run
+on every edit.  The implementation is a native Milk Tea tool built by the
+stage0 seed and does not load the compiler under test.
 
 ```sh
-ruby tools/refactor_guard.rb                  # human report
-ruby tools/refactor_guard.rb --check          # hard invariants (gate)
-ruby tools/refactor_guard.rb --check --strict # + new dead exports
-ruby tools/refactor_guard.rb --check --strict --ratchet  # + growth checks
-ruby tools/refactor_guard.rb --write-baseline # refresh the committed baseline
-ruby tools/refactor_guard.rb --json FILE      # full machine-readable report
+tools/mtc-tools refactor_guard                  # human report
+tools/mtc-tools refactor_guard --check          # hard invariants (gate)
+tools/mtc-tools refactor_guard --check --strict # + new dead exports
+tools/mtc-tools refactor_guard --check --strict --ratchet  # + growth checks
+tools/mtc-tools refactor_guard --write-baseline # refresh the committed baseline
+tools/mtc-tools refactor_guard --json FILE      # full machine-readable report
 ```
 
 ### Layering
@@ -166,7 +166,7 @@ affected the local loop only.
    ```sh
    "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev   # ~25 s
    tmp/mtc-dev test projects/mtc -I . --timeout 120                        # 24 files
-   ruby tools/refactor_guard.rb --check
+   tools/mtc-tools refactor_guard --check
    ```
    Then the recorded golden for the class you touched
    (`tools/gates.sh --areas oracles --run`). Count the test files, not just
@@ -174,9 +174,9 @@ affected the local loop only.
 
 3. **Measure before and after.**
    ```sh
-   ruby tools/refactor_guard.rb --json tmp/refactor-before.json
+   tools/mtc-tools refactor_guard --json tmp/refactor-before.json
    # ... refactor ...
-   ruby tools/refactor_guard.rb --json tmp/refactor-after.json
+   tools/mtc-tools refactor_guard --json tmp/refactor-after.json
    ```
    Compare code lines, long-function count, file-size count, and
    `duplicated_lines`. A refactor should not grow any of them.

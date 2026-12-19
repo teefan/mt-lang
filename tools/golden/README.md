@@ -8,13 +8,13 @@ reference-compiler comparison mode.
 
 ```sh
 # record (reviews are the fixture diff)
-ruby tools/golden_cli.rb --record tools/golden/cli.json
+tools/mtc-tools golden_cli --record tools/golden/cli.json
 tools/mtc-tools golden_diag check std examples --record tools/golden/diag.json
 tools/mtc-tools golden_lint --record tools/golden/lint.json
 tools/mtc-tools golden_format all -j 4 --record tools/golden/format.json
 
 # replay
-ruby tools/golden_cli.rb --expect tools/golden/cli.json -q
+tools/mtc-tools golden_cli --expect tools/golden/cli.json -q
 tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
 tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
 tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
