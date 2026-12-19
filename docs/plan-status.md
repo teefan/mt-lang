@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.37.0, released** (`main`).  The newest tag is
-`v0.37.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.38.0, released** (`main`).  The newest tag is
+`v0.38.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.37.0 section is current.
+  historical; the 0.38.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -18,6 +18,16 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **0.38.0 (session 341) — native developer tools and Ruby removal**: all
+  remaining harnesses (golden CLI, structural guard + tests, LSP/DAP drivers,
+  split/watch/docs/wasm smokes) are native `tools/mtc-tools` commands built
+  from the verified stage0 seed; every tracked `.rb` file and the Ruby CI
+  package install were removed.  The archived Ruby host tag is provenance
+  only.  Artifact `dist/mtc-0.38.0-linux-x86_64.tar.gz` (13,526,396 bytes,
+  sha256 `e742a1380ec18b9060b3f7d747eecad77dea39febca24b82e80a2f4c118c1e18`), seed `vendor/bootstrap/linux-x86_64/mtc`
+  (8,363,864 bytes, sha256 `a5f7de19081a7f36a9ade67ea3da2ca0146ffef62258eb00181b1c0a5ea0b9ac`); deterministic packaging, release
+  smoke, Ubuntu 24.04/Arch container smokes, and local install are green;
+  tagged **v0.38.0**.  See Session 341 in `docs/self-host-plan.md`.
 - **Native developer tools; Ruby removed (session 341)**: all remaining
   harnesses (golden CLI, structural guard + tests, LSP/DAP drivers, split/watch/
   docs/wasm smokes) are native `tools/mtc-tools` commands built from the

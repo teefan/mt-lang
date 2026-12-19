@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,44 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.38.0 (released) — native developer tools and Ruby removal
+
+Completed the native Milk Tea port of the developer harness and removed all
+tracked Ruby sources; the full implementation and verification record is in
+*Session 341* below.
+
+- **Native tools:** added `tools/mtc-tools` commands built by the stage0 seed
+  via `tools/build_tools.sh` for golden CLI/diag/lint/format, conformance,
+  strict-types census, rebind binding, structural guard and guard tests,
+  LSP conformance/snapshot/soak, DAP smoke/async probe, split-build, watch
+  smoke, docs smoke, and wasm smoke.
+- **Cleanup:** switched gates, CI, setup dependencies, and active docs to the
+  native commands; removed Ruby from CI installs and tools syntax checks; and
+  deleted every tracked `.rb` file (including helper libraries and the unused
+  `nullable_policy_from_raw` utility).  The archived Ruby host tag remains
+  historical provenance only.
+
+Verification: `tools_check`; `format_lint` clean (952 files); `guard_tests`
+15 runs / 0 failures; `refactor_guard --check --strict --ratchet` ok;
+`golden_cli` 272/272; `golden_diag` files=495 changed=35 unrecorded=10
+differ=0; `golden_lint` files=645 changed=89 unrecorded=14 differ=0;
+`golden_format` modes=3 files=865 changed=99 unrecorded=71 differ=0;
+conformance 83/83; strict-types census 0; `lsp_conformance` 39/39;
+`lsp_snapshot` 88 requests + 28 stress probes and compare 0 differ;
+`lsp_soak` 200 cycles; `dap_smoke` and `dap_async_probe` ok; `split_build`
+full ok; `watch_smoke --soak 100` ok; `docs_smoke` and `wasm_smoke` ok;
+imported bindings 29/29 and rebind OK; all checks also pass with a failing
+`ruby` PATH shim.
+
+Release: tag `v0.38.0`; artifact `dist/mtc-0.38.0-linux-x86_64.tar.gz`
+(13,526,396 bytes, sha256
+`e742a1380ec18b9060b3f7d747eecad77dea39febca24b82e80a2f4c118c1e18`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,363,864 bytes,
+sha256 `a5f7de19081a7f36a9ade67ea3da2ca0146ffef62258eb00181b1c0a5ea0b9ac`);
+deterministic packaging checksum matched; clean-path release smoke and clean
+container smokes (Ubuntu 24.04, Arch Linux) green; installed locally as
+`mtc 0.38.0`.
 
 ## 0.37.0 (released) — thread-local scratch allocator and temp-string-escape lint
 
@@ -11422,6 +11460,18 @@ tracked Ruby sources.
   `dap_async_probe` ok; `split_build` full ok; `watch_smoke --soak 100` ok;
   `docs_smoke` and `wasm_smoke` ok; imported bindings 29/29 and rebind OK;
   native tool sources format/lint clean.
+- **Release:** version **0.38.0**; bumped `cli_help.VERSION` and the help
+  banner plus version-bearing README/index/manual/LSP/Docker references,
+  re-recorded the 20 version-bearing CLI oracle rows, refreshed the bootstrap
+  seed, and built with `tools/release.sh --version 0.38.0 --refresh-seed
+  --install`.  Artifact `dist/mtc-0.38.0-linux-x86_64.tar.gz` (13,526,396
+  bytes, sha256
+  `e742a1380ec18b9060b3f7d747eecad77dea39febca24b82e80a2f4c118c1e18`);
+  seed `vendor/bootstrap/linux-x86_64/mtc` (8,363,864 bytes, sha256
+  `a5f7de19081a7f36a9ade67ea3da2ca0146ffef62258eb00181b1c0a5ea0b9ac`);
+  deterministic packaging checksum matched; clean-path release smoke and clean
+  container smokes (Ubuntu 24.04, Arch Linux) green; installed locally as
+  `mtc 0.38.0`; tagged **v0.38.0**.
 - Note: the valgrind LSP meter reports 0 errors but 617,132 bytes definitely
   lost on the current stage2 binary; the former Ruby snapshot driver run under
   the same wrapper produces the identical figure, so this is a pre-existing
