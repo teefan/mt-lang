@@ -324,27 +324,40 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                     return format.format_string_static_literal(fs.parts)
                 if ctx.hoist.mode == lowering.HoistMode.hm_off:
                     var fmt_setup = vec.Vec[ir.Stmt].create()
-                    let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(fmt_setup))
+                    let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(fmt_setup), false)
                     return lowering.alloc_expr(ir.Expr.expr_stmt_expr(
                         setup = fmt_setup.as_span(),
                         result = fmt_result,
                         ty = types.Type.ty_str,
                     ))
-                let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(ctx.hoist.stmts))
-                # The result temp owns its buffer and outlives the statement
-                # (the host's `register_prepared_temp!(…, cstr_backed: true)`),
-                # so a `str as cstr` boundary may pass its `data` directly.
+                # A direct statement temporary (nested in an expression or a
+                # discarded expression statement) lives in the thread scratch:
+                # no heap allocation or statement release. A root value bound to
+                # a local, assigned, or returned transfers ownership and stays
+                # heap-backed.
+                let use_scratch = (
+                    ctx.hoist.root_ep != ep
+                    or ctx.hoist.mode == lowering.HoistMode.hm_discard
+                )
+                let fmt_result = format.build_format_string_dynamic(
+                    ctx, fs.parts, ref_of(ctx.hoist.stmts), use_scratch
+                )
+                # The result temp owns its buffer (heap-owned for a root value,
+                # scratch-backed for a statement temporary) and outlives the
+                # statement, so a `str as cstr` boundary may pass its `data`
+                # directly.
                 unsafe:
                     match read(fmt_result):
                         ir.Expr.expr_name as nm:
                             ctx.format_state.cstr_backed.set(nm.name, true)
                         _:
                             pass
-                # Register the release here in every window; a return whose type
-                # owns the buffer drops it (`filter_return_format_cleanups`), and
-                # an assignment/local-target arm drops it through
-                # `drop_format_release_cleanups`.
-                ctx.hoist.cleanups.push(format.format_str_release_stmt(fmt_result))
+                # A heap-owned result transfers ownership to a return whose type
+                # owns the buffer (`filter_return_format_cleanups`), or to a
+                # local/assignment target (`drop_format_release_cleanups`);
+                # otherwise its release runs after the statement.
+                if not use_scratch:
+                    ctx.hoist.cleanups.push(format.format_str_release_stmt(fmt_result))
                 return fmt_result
             ast.Expr.expr_detach as dt:
                 return parallel_mod.lower_detach_expr(ctx, dt.expression, ep)

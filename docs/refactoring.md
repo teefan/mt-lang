@@ -483,3 +483,12 @@ and retained correctness fixes (cross-module default-enum lowering in
 and the `cgltf` implementation flag).  The baseline was refreshed:
 `total_code` 166981 -> 166692 and `test_mt` 223 (down from 241 in the
 engine-period baseline); no layering, naming, marker, or dead-export changes.
+
+Session 339 added `linter/temp_string_escape.mt` for the
+`temp-string-escape` rule and registered the `linter.temp_string_escape`
+alias.  The rule shares a `push_binding` helper and local/assignment walkers
+to stay below the 200-line function threshold.  The baseline was refreshed:
+`total_code` 166692 -> 167593, `duplicated_lines` 9155 -> 9302 (windows 1382
+-> 1403), `functions_over_limit` 55 and `files_over_limit` 17 unchanged, and
+dead exports unchanged at 0 unused / 7 test-only (`lint_source` shifted to
+line 202).  No layering, naming, vocabulary, or marker violations.

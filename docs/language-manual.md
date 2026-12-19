@@ -1186,7 +1186,7 @@ let (a, b) = (
 11. `+`, `-`
 12. `*`, `/`, `%`
 
-The `+` operator also concatenates two `str` operands into a per-thread scratch buffer, producing a borrowed `str` (no heap allocation) whose validity is bounded by the 256 KiB scratch buffer budget (§8); exhausting the budget aborts rather than reusing earlier results. It does not concatenate `cstr` or mixed `str`/`cstr` operands.
+The `+` operator also concatenates two `str` operands through a per-thread growable scratch allocator, producing a borrowed `str` whose validity ends at the matching `std.mem.scratch.reset(mark)` (§8). Scratch storage grows in blocks with no fixed byte cap and is shared across modules; it does not concatenate `cstr` or mixed `str`/`cstr` operands.
 
 ### 5.4 Assignment operators
 
@@ -1538,6 +1538,17 @@ Format strings have type `str` and are valid anywhere a `str` value is accepted.
 
 A direct `let text = f"..."` local owns a temporary heap buffer exposed as a borrowed `str` view. The compiler releases that buffer at scope exit when it can prove the view stays local; if the view is returned, stored in a field/global/container, passed to a non-builtin call, captured by a proc, or used in an async body, the buffer is conservatively retained so the view cannot dangle. Use `std.fmt.format(f"...")` when you need an owning `string.String` with explicit lifetime control.
 
+A direct statement temporary that is not stored — for example an argument `sink(f"value=#{n}")` — is allocated in the per-thread scratch arena instead of the heap and needs no release. `str + str` and these temporary f-strings share the block-growing thread-local allocator exposed by `std.mem.scratch`:
+
+```mt
+import std.mem.scratch as scratch
+
+let frame = scratch.mark()
+defer: scratch.reset(frame)
+```
+
+Scratch views in any module on the same thread remain valid until the matching `reset`. Frame loops should mark before the frame and reset after it; for persistent or bounded-copy text use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`. The `temp-string-escape` lint rule warns when an f-string or concatenation view escapes through storage, a return, a proc capture, or a loop.
+
 The following standard library functions receive special lowering for format strings — they build the formatted output directly without an intermediate allocation:
 
 - `std.fmt.format` — returns `string.String`
@@ -1733,6 +1744,7 @@ The auto-fix column corresponds to `mtc lint --fix`. `unused-import` is intentio
 | `self-assignment` | warning | — | Variable is assigned to itself |
 | `self-comparison` | warning | — | Value is compared to itself, making the condition constant |
 | `shadow` | warning | — | Local binding shadows an outer binding with the same name |
+| `temp-string-escape` | warning/hint | — | A dynamic `f"..."` or `str + str` temporary view escapes through storage/a return/a proc capture (warning), or is allocated inside a loop (hint) |
 | `trailing-list-comma` | hint | yes | Trailing comma in call argument list is redundant |
 | `unreachable-code` | warning | — | Code after a guaranteed terminator cannot execute |
 | `unused-import` | warning | — | Import alias is never referenced |

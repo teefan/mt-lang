@@ -11251,3 +11251,61 @@ unrecorded=38 differ=0; refactor guard strict ratchet; box2d/sdcpp/gen_editor/
 tetris/packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets
 smokes green; `async_stress_test` 32/32 (the host-only `async_network_lobby`
 UDP broadcast caveat remains).
+
+### Session 339 — resettable thread-local scratch allocator for temporary strings
+
+Addressed the review's two temporary-string hazards — the 256 KiB fixed
+`str + str` scratch abort and direct `f"..."` temporary heap/malloc churn —
+without changing the manual/explicit memory model.
+
+- **Scratch runtime:** added `std/c/scratch_support.h`, `std/c/scratch.mt`,
+  and `std/mem/scratch.mt` (`Mark`, `mark`, `reset`, `release`,
+  `alloc_bytes`, `must_alloc_bytes`, `alloc[T]`, `must_alloc[T]`).  The C
+  backend emits a block-growing thread-local bump allocator (`64 KiB` first
+  block, alignment-aware, reusing blocks on reset, no fixed byte cap) with
+  `mt_scratch_alloc`, `mt_scratch_mark_state`, `mt_scratch_reset`, and
+  `mt_scratch_release_all`.  State is defined once per program: root unit in
+  split non-shared builds, `runtime.c` in `--shared-runtime`, and static
+  definitions in single-file builds via `MT_SCRATCH_LINKAGE`; module units
+  reference the single definition so scratch positions are shared across
+  translation units.  `mt_str_concat` now allocates from this allocator and
+  traps only on size overflow/OOM (the old 256 KiB abort is gone).
+- **Format temporaries:** `build_format_string_dynamic` gained a scratch
+  mode using `mt_format_str_make_scratch`.  Direct statement temporaries
+  (nested expressions and discarded expression statements) are scratch-backed
+  with no heap release; root `let`/assignment/return f-strings stay heap-owned
+  and preserve the existing local defer/return-transfer escape behavior.
+- **Lint guardrail:** added `linter/temp_string_escape.mt` and the
+  `temp-string-escape` rule (`warning` for escaping dynamic `f"..."`/`str + str`
+  views through call arguments, returns, fields/containers/named
+  fields/globals, and proc/parallel captures; `hint` for temporary strings in
+  loops).  It tracks lexical bindings and follows aliases, treats `.len`
+  reads and inline non-storing call arguments as safe, and runs per body plus
+  module-level const/var initializers.  The rule is in `known_rule_codes`
+  and the docs tables, and remains opt-in in the repository `.mt-lint.yml`
+  (outside a configured repo it runs by default).  Binding setup and the
+  local/assignment walkers are shared helpers so no new function crosses the
+  long-function limit.
+- **Tests/docs/oracles:** added `test/mt/mem_scratch_test.mt` (mark/reset
+  reuse, multi-block growth, typed/invalid requests, cross-unit
+  scratch/concat state), updated `test/mt/string_test.mt` for >300 KiB
+  concatenation, updated the lowering tests for scratch-backed direct
+  temporaries, and added five linter tests.  `tools/split_build.rb` now
+  checks the shared-runtime scratch definitions/prototypes.  Updated
+  `docs/language-design.md`, `docs/language-manual.md`, `docs/index.html`,
+  and `README.md`; added `mem.scratch` to `std_catalog.mt` and refreshed the
+  CLI `std-list`/`std-list-json`, diagnostic/lint/format rows for touched
+  files, and `tools/refactor_baseline.json` (`total_code` 166692 -> 167593;
+  duplicated lines 9155 -> 9302 / windows 1382 -> 1403; aliases gain
+  `linter.temp_string_escape`; 55 long functions and 17 large files unchanged;
+  7 test-only exports unchanged, with `lint_source` shifted to line 202).
+
+Verification: dev build clean; compiler suite 27/0; `test/mt` 220/0;
+`bootstrap.sh --fast` fixed point (`stage2.c == stage3.c`); `split_build.rb
+--quick` ok; cross-module scratch address-reuse probe passes in split,
+shared-runtime, and single-file builds; golden CLI 272/272; `golden_diag`
+files=495 changed=35 unrecorded=10 differ=0; `golden_lint` files=650
+changed=84 unrecorded=14 differ=0; `golden_format` modes=3 files=871
+changed=93 unrecorded=38 differ=0; `format_lint` clean (919 files: 915
+tracked during the run plus the four new `.mt` files checked explicitly);
+`strict_c` ok; refactor guard strict ratchet ok.

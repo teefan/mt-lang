@@ -1896,3 +1896,112 @@ function test_dynamic_format_string_ignores_user_methods() -> void:
             return lg.print_format(dynamic_msg) - 9
     SRC
     expect_none(source, "dynamic-format-string")
+
+
+@[test]
+function test_temp_string_escape_flags_escaping_locals() -> void:
+    let source = <<-SRC
+        function consume(text: str) -> void:
+            return
+
+        function demo(value: int) -> void:
+            let msg = f"value=#{value}"
+            consume(msg)
+            let joined = "a" + "b"
+            consume(joined)
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 2)
+    expect(
+        message_of(ref_of(warns), "temp-string-escape").contains_substring("may escape through a call argument"),
+        "reason for local escape",
+    )
+
+
+@[test]
+function test_temp_string_escape_allows_inline_and_length_uses() -> void:
+    let source = <<-SRC
+        function consume(text: str) -> void:
+            return
+
+        function demo(value: int) -> void:
+            consume(f"inline=#{value}")
+            let msg = f"safe=#{value}"
+            consume(msg.len)
+            expect_eq(int<-msg.len, 1)
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 0)
+
+
+@[test]
+function test_temp_string_escape_flags_returns_and_field_stores() -> void:
+    let source = <<-SRC
+        struct Holder:
+            name: str
+
+        function ret_concat() -> str:
+            return "a" + "b"
+
+        function ret_fstring(x: int) -> str:
+            return f"x=#{x}"
+
+        function assign(x: int) -> void:
+            var h = Holder(name = "")
+            h.name = f"#{x}"
+            h.name = "a" + "b"
+
+        function named(x: int) -> void:
+            let h = Holder(name = f"#{x}")
+            let _ = h
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 5)
+
+
+@[test]
+function test_temp_string_escape_flags_proc_capture_and_loop() -> void:
+    let source = <<-SRC
+        function consume(text: str) -> void:
+            return
+
+        function capture(x: int) -> void:
+            let msg = f"#{x}"
+            let p = proc() -> ptr_uint:
+                return msg.len
+            let _ = p
+
+        function loop() -> void:
+            var i = 0
+            while i < 10:
+                consume(f"loop=#{i}")
+                i += 1
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 2)
+    var messages_ok = false
+    var i: ptr_uint = 0
+    while i < warns.len():
+        let wp = warns.get(i) else:
+            break
+        unsafe:
+            let w = read(wp)
+            if w.code.equal("temp-string-escape") and w.message.contains_substring("allocated in a loop"):
+                expect_eq(w.severity, "hint")
+                messages_ok = true
+        i += 1
+    expect(messages_ok, "loop temporary hint")
+
+
+@[test]
+function test_temp_string_escape_flags_global_initializer() -> void:
+    let source = <<-SRC
+        var global_msg: str = "a" + "b"
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 1)

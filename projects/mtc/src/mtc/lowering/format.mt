@@ -494,6 +494,7 @@ public function build_format_string_dynamic(
     ctx: ref[lowering.LoweringContext],
     parts: span[ast.FormatStringPart],
     output: ref[vec.Vec[ir.Stmt]],
+    use_scratch: bool,
 ) -> ptr[ir.Expr]:
     let str_ty = types.Type.ty_str
     let ptr_uint_ty = types.primitive("ptr_uint")
@@ -636,12 +637,13 @@ public function build_format_string_dynamic(
             ty = ptr_uint_ty,
             pointer = Option[bool].some(value = false),
         ))))
+    let make_callee = if use_scratch: "mt_format_str_make_scratch" else: "mt_format_str_make"
     output.push(ir.Stmt.stmt_local(
         name = result_c,
         linkage_name = result_c,
         ty = str_ty,
         value = lowering.alloc_expr(ir.Expr.expr_call(
-            callee = "mt_format_str_make",
+            callee = make_callee,
             arguments = make_args.as_span(),
             ty = str_ty,
         )),

@@ -951,7 +951,7 @@ Core modules in `std/`:
 - `std.math` — `sqrt`, `sin`, `cos`, `abs`, `pow`, etc. via C math
 - `std.encoding` — UTF-8 validation (`is_valid_utf8`, `utf8_codepoint_count`, `decode_utf8_codepoint`, `utf8_overlong_check`)
 - `std.string.String` — growable owned UTF-8 text
-- `std.mem.heap`, `std.mem.arena`, `std.mem.pool`, `std.mem.stack`, `std.mem.tracking`, `std.mem.endian` — allocators and memory utilities
+- `std.mem.heap`, `std.mem.arena`, `std.mem.scratch`, `std.mem.pool`, `std.mem.stack`, `std.mem.tracking`, `std.mem.endian` — allocators and memory utilities
 - `std.async` — task runtime (`sleep`, `work`, `completed`, `result`, `wait`, `run`, plus explicit-runtime variants `wait_on`, `work_on`, `sleep_on`, `run_on`, `pump`, `with_runtime`)
 - `std.option.Option[T]` — optional value with `is_some`, `is_none`, `unwrap`, `expect`, `unwrap_or`, `unwrap_or_else` (auto-imported via prelude)
 - `std.result.Result[T, E]` — fallible computation with `is_success`, `is_failure`, `unwrap`, `unwrap_error`, `unwrap_or`, `unwrap_or_else`, `ok`, `error`, `map_error` (auto-imported via prelude)
@@ -980,7 +980,7 @@ See module source for full method surface. Iterator forms:
 
 Text categories:
 
-- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values into a per-thread scratch buffer (no heap allocation), returning a borrowed `str`; the result stays valid while cumulative concatenations on that thread remain within the 256 KiB scratch buffer budget. Exhausting the budget aborts instead of reusing earlier results. For loops or repeated concatenation, prefer `string.String` for amortized building.
+- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values through the per-thread growable scratch allocator shared with `std.mem.scratch`, returning a borrowed `str` valid until the matching `reset`. Frame loops should mark/reset once per frame; for persistent or amortized text, prefer `string.String` or `str_buffer[N]`.
 - `cstr` -> C ABI string
 - `str_buffer[N]` -> fixed-capacity mutable UTF-8 text buffer
 
@@ -1190,7 +1190,7 @@ Current compiler rejects:
 ### Operator and expression restrictions
 
 - `+` concatenates `str`; `cstr` and mixed `str`/`cstr` concatenation are not supported
-- `str` concatenation uses a 256 KiB per-thread scratch buffer; exhausting it aborts. Use `std.string.String` for loops or repeated building.
+- `str` concatenation uses the per-thread growable scratch allocator (`std.mem.scratch`): no fixed byte cap, and results stay valid until `reset`. Mark/reset per frame in loops; use `std.string.String` for persistent or repeated building.
 - `==`/`!=` on structs and variants requires all fields equality-comparable; use `equal[T]` otherwise
 - range expressions are restricted to `for`-loop iterables, range index reads (`a[start..stop]`), and range-index assignment targets
 - `str` is an immutable borrowed view: index and range-index results cannot be assigned through

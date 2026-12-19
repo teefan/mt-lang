@@ -38,7 +38,7 @@ If code allocates, takes an address, dereferences a raw pointer, performs an FFI
 
 FFI visibility belongs at the declaration site. Raw `external` files expose exact ABI types. Imported foreign declarations may project those raw types into ordinary Milk Tea types, but the projection rule, temporary-storage rule, and ownership rule must be declared there instead of repeated at every call site.
 
-The same rule applies to text construction. Plain string literals are borrowed `str` values. A dynamic format string `f"..."` builds into a heap-backed temporary that the compiler releases after the surrounding statement; returning it (or storing it in a `str` local) transfers ownership of that buffer to the caller. The `+` operator on `str` concatenates into a per-thread scratch buffer without allocating — the result is a borrowed `str` valid until that buffer's 256 KiB budget is exhausted. Exhaustion aborts rather than silently reusing earlier results. For loops or amortized building, and whenever ownership should stay explicit and controllable, `string.String` and `str_buffer[N]` remain the explicit surfaces with visible cost; `std.fmt.format(f"...")` is the explicit owned-text path returning a `string.String`.
+The same rule applies to text construction. Plain string literals are borrowed `str` values. A root `let text = f"..."` local owns a heap buffer that the compiler releases at scope exit when escape analysis proves the view stays local; returning it (or storing it in a `str` local) transfers ownership of that buffer to the caller, while views that may escape are conservatively retained. A direct statement temporary such as an argument `sink(f"...#{x}")` is scratch-backed and needs no heap release. The `+` operator on `str` concatenates through the same per-thread, block-growing scratch allocator exposed by `std.mem.scratch`; the result is a borrowed `str` valid until the matching `reset`, with no fixed byte cap. Frame loops mark before the frame and reset after it. For loops or amortized building, and whenever ownership should stay explicit and controllable, `string.String`, `str_buffer[N]`, and `std.fmt.format(f"...")` (returning a `string.String`) remain the explicit owned-text surfaces; the `temp-string-escape` lint rule warns when a temporary string view escapes through storage, a return, a proc capture, or a loop.
 
 ### 2. C is the ABI ground truth
 
@@ -772,7 +772,7 @@ Built-in operators should match familiar C behavior where possible:
 
 No user-defined operator overloading.
 
-The `+` operator also concatenates two `str` values into a per-thread scratch buffer, returning a borrowed `str`; `cstr` values are not concatenable. This is the one operator exception to the arithmetic rules, and it is described in the text-construction rule under Design rules §1.
+The `+` operator also concatenates two `str` values through the per-thread growable scratch allocator, returning a borrowed `str`; `cstr` values are not concatenable. This is the one operator exception to the arithmetic rules, and it is described in the text-construction rule under Design rules §1.
 
 Built-in vector, matrix, and quaternion types support component-wise arithmetic with the standard operators:
 
@@ -909,6 +909,7 @@ Recommended standard memory surfaces:
 
 - `std.mem.heap` for general allocation and the raw `*_bytes` boundary
 - `std.mem.arena` for frame, level, and scratch lifetimes
+- `std.mem.scratch` for the thread-local growable mark/reset scratch shared with temporary strings
 - `std.mem.pool` for fixed-size object pools
 - `std.mem.stack` for explicit temporary allocators
 

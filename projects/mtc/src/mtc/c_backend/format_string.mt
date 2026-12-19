@@ -12,6 +12,14 @@ public function emit_format_string_core(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_helper_line(e, "  return (mt_str){ .data = data, .len = len };")
     c_backend.emit_helper_line(e, "}")
     c_backend.emit_helper_line(e, "")
+    c_backend.emit_helper_line(e, "static mt_str mt_format_str_make_scratch(uintptr_t len) {")
+    c_backend.emit_helper_line(e, "  if (len > UINTPTR_MAX - 1) mt_fatal(\"format string size overflow\");")
+    c_backend.emit_helper_line(e, "  char* data = (char*)mt_scratch_alloc(len + 1, 1);")
+    c_backend.emit_helper_line(e, "  if (data == NULL) mt_fatal(\"format string allocation failed\");")
+    c_backend.emit_helper_line(e, "  data[len] = '\\0';")
+    c_backend.emit_helper_line(e, "  return (mt_str){ .data = data, .len = len };")
+    c_backend.emit_helper_line(e, "}")
+    c_backend.emit_helper_line(e, "")
     c_backend.emit_helper_line(e, "static void mt_format_str_release(mt_str value) {")
     c_backend.emit_helper_line(e, "  free(value.data);")
     c_backend.emit_helper_line(e, "}")
@@ -355,8 +363,9 @@ public function emit_format_string_append_helpers(e: ref[c_backend.Emitter]) -> 
 ## Prototypes for module units in `--shared-runtime` mode; the definitions live
 ## once in the shared runtime object emitted by `emit_shared_runtime_definitions`.
 public function emit_format_string_prototypes(e: ref[c_backend.Emitter]) -> void:
-    let names: array[str, 39] = array[str, 39](
+    let names: array[str, 40] = array[str, 40](
         "mt_str mt_format_str_make(uintptr_t len);",
+        "mt_str mt_format_str_make_scratch(uintptr_t len);",
         "void mt_format_str_release(mt_str value);",
         "void mt_format_check_capacity(mt_str target, uintptr_t offset, uintptr_t len);",
         "uintptr_t mt_format_append_bytes(mt_str target, uintptr_t offset, const char* data, uintptr_t len);",
@@ -397,7 +406,7 @@ public function emit_format_string_prototypes(e: ref[c_backend.Emitter]) -> void
         "uintptr_t mt_format_append_double_precision(mt_str target, uintptr_t offset, double value, int32_t precision);",
     )
     var i: ptr_uint = 0
-    while i < 39:
+    while i < 40:
         c_backend.emit_line(e, names[i])
         i += 1
     c_backend.emit_line(e, "")

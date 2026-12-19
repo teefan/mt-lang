@@ -1316,11 +1316,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/build_cache.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "digest": "bc42e661a470b95879c9fc08698de0ae22a2c5a48bfbd999a5aa0ceb8aabcbca",
+        "digest": "9c7abc59b96cc2a6aa02d47015f4fa211bb7925c94038e19b13efd4a9d3a9fd3",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/c_backend.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "digest": "57a72e7fa4b12d69f097075ba12113b965be0904a2b3b94223624d775b335afd",
+        "digest": "5b837d9a646f065f1e4c27de06fa4d4538fe5052835fe1dbc0d28cebe6cdeb49",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/driver.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
@@ -1332,7 +1332,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/expression.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/format_string.mt": {
-        "digest": "65b6b7da9799e97684e8acea42f389d1a003aa0c37e1693e390fb32a1ecd1fd4",
+        "digest": "f24c29a41eab538fd780cea31026f50802523672be1870aab5edec3cd5a59ce9",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/format_string.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/index_helpers.mt": {
@@ -1500,7 +1500,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/fix_engine.mt\n"
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
-        "digest": "a6abf234f4b654158e733bda8f4349504467e36d7d823fcaf4248ce9d840f4e0",
+        "digest": "439b89272cef5bb5a2c58b2a88d69f86eb44419a5b098caf9685af8d33101a26",
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/linter.mt\n"
       },
       "projects/mtc/src/mtc/linter/nullcheck.mt": {
@@ -1604,7 +1604,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/events.mt\n"
       },
       "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "digest": "7ce3f807b9b7d331fe9ae58c9be30c8f126d8e48e3ceff7d1f9b3fca29ea426c",
+        "digest": "17de0a610ad11ee2f6a66be8bf8ff02240807709873d0d23d8dbc4776cf49395",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/expressions.mt\n"
       },
       "projects/mtc/src/mtc/lowering/foreign.mt": {
@@ -1612,7 +1612,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/foreign.mt\n"
       },
       "projects/mtc/src/mtc/lowering/format.mt": {
-        "digest": "0c38d20b3ea598795737a1d03d77016939374fc4a326545ddab3f530cb27e9b8",
+        "digest": "e3836a82df66cf268e8ac0da69230ecdc508773199ccbdff7833a500b0a91bac",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/format.mt\n"
       },
       "projects/mtc/src/mtc/lowering/format_escape.mt": {
@@ -2064,7 +2064,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/sexpr.mt\n"
       },
       "projects/mtc/src/mtc/std_catalog.mt": {
-        "digest": "7d4af5bbbe1d2e611f3493b7209ce285b42d90a4f8565c785eacf0ef4587b359",
+        "digest": "5da6ef4b9754d0fd3736cdf3fd3ea7908251cda74c8c367c07cc40a81a4d6ebe",
         "output": "clean <ROOT>/projects/mtc/src/mtc/std_catalog.mt\n"
       },
       "projects/mtc/src/mtc/strings.mt": {
@@ -2926,6 +2926,18 @@
       "std/zstd.mt": {
         "digest": "74e43d067a70b21e6ed158998c2874d87435801dff7d17d856b47264e74d3bf9",
         "output": "clean <ROOT>/std/zstd.mt\n"
+      },
+      "projects/mtc/src/mtc/linter/temp_string_escape.mt": {
+        "digest": "d0fd7e2ad3f818852e38181faa3af0c0d4abc69fd93b2468b91f2b7c2ee342ae",
+        "output": "clean <ROOT>/projects/mtc/src/mtc/linter/temp_string_escape.mt\n"
+      },
+      "std/c/scratch.mt": {
+        "digest": "aaf4f2787f96bd953256cfd5b4b04b86f5a0a3647562eaa9b59ae3ef0069de0d",
+        "output": "clean <ROOT>/std/c/scratch.mt\n"
+      },
+      "std/mem/scratch.mt": {
+        "digest": "ae00ee2b6e73d9f9a2a32e6143121686b850c16fe917d19c94413db45ac888b2",
+        "output": "clean <ROOT>/std/mem/scratch.mt\n"
       }
     }
   }

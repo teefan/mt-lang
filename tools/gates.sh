@@ -172,7 +172,7 @@ gate_label() {
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
-        format_lint)    echo "repository format + default-lint hygiene (915 files)" ;;
+        format_lint)    echo "repository format + default-lint hygiene (919 files)" ;;
         strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;

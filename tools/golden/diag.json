@@ -2643,6 +2643,16 @@
         "digest": "74e43d067a70b21e6ed158998c2874d87435801dff7d17d856b47264e74d3bf9",
         "rc": 0,
         "diags": []
+      },
+      "std/c/scratch.mt": {
+        "digest": "aaf4f2787f96bd953256cfd5b4b04b86f5a0a3647562eaa9b59ae3ef0069de0d",
+        "rc": 0,
+        "diags": []
+      },
+      "std/mem/scratch.mt": {
+        "digest": "ae00ee2b6e73d9f9a2a32e6143121686b850c16fe917d19c94413db45ac888b2",
+        "rc": 0,
+        "diags": []
       }
     }
   }

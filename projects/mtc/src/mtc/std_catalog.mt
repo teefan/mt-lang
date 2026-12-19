@@ -266,6 +266,10 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Memory",
         description = "Safe pointer load/store wrappers around raw memory access.",
     ))
+    if name == "mem.scratch": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Memory",
+        description = "Thread-local growable mark/reset scratch allocator shared with the runtime.",
+    ))
     if name == "mem.stack": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Memory",
         description = "Stack allocator with mark/release layered on the arena.",

@@ -60,6 +60,7 @@ import mtc.linter.nullcheck as nullcheck
 import mtc.linter.own_ptr as own_ptr
 import mtc.linter.constprop as constprop
 import mtc.linter.redundant_cast as redundant_cast
+import mtc.linter.temp_string_escape as temp_string_escape
 import mtc.profile as profile_mod
 
 
@@ -104,6 +105,7 @@ public function known_rule_codes() -> vec.Vec[str]:
     codes.push("self-assignment")
     codes.push("self-comparison")
     codes.push("shadow")
+    codes.push("temp-string-escape")
     codes.push("trailing-list-comma")
     codes.push("unreachable-code")
     codes.push("unused-import")
@@ -1915,6 +1917,11 @@ function lint_body_rules(
     let graph_started = lint_profile_mark()
     flow_builder.build_graph_into(ref_of(flow_cfg), ref_of(graph), params, b)
     lint_profile_done("flow.graph", graph_started)
+    let temp_string_started = lint_profile_mark()
+    var temp_string_diags = temp_string_escape.check_function(params, body, lint_analysis)
+    defer: temp_string_diags.release()
+    emit_temp_string_diags(temp_string_diags, path, warnings)
+    lint_profile_done("rule.temp_string_escape", temp_string_started)
     # The per-body flow rules are full-tier only (the host's `full_tier?`).
     if lint_full_tier:
         let dead_started = lint_profile_mark()
@@ -1947,6 +1954,42 @@ function lint_body_rules(
     prefer_else_walk_body(body, true, path, warnings)
     prefer_else_walk_body(body, false, path, warnings)
     lint_profile_done("rule.prefer_let_else", prefer_started)
+
+
+function emit_temp_string_diags(
+    diags: vec.Vec[temp_string_escape.Diag],
+    path: str,
+    warnings: ref[vec.Vec[Warning]],
+) -> void:
+    var i: ptr_uint = 0
+    while i < diags.len():
+        let dp = diags.get(i) else:
+            break
+        unsafe:
+            let d = read(dp)
+            push_warning_at(
+                warnings,
+                path,
+                d.line,
+                d.column,
+                d.length,
+                "temp-string-escape",
+                d.message,
+                d.severity,
+            )
+        i += 1
+
+
+function lint_temp_string_global(
+    value: ptr[ast.Expr]?,
+    line: ptr_uint,
+    column: ptr_uint,
+    path: str,
+    warnings: ref[vec.Vec[Warning]],
+) -> void:
+    var diags = temp_string_escape.check_global_initializer(value, line, column, lint_analysis)
+    defer: diags.release()
+    emit_temp_string_diags(diags, path, warnings)
 
 
 ## Hand the linter's recorded mutating (`out`/`inout`) argument sites to the
@@ -2172,8 +2215,10 @@ function visit_decl(decl: ptr[ast.Decl], path: str, warnings: ref[vec.Vec[Warnin
                     j += 1
             ast.Decl.decl_const as c:
                 visit_expr_opt(c.value, path, warnings)
+                lint_temp_string_global(c.value, c.line, c.column, path, warnings)
             ast.Decl.decl_var as v:
                 visit_expr_opt(v.value, path, warnings)
+                lint_temp_string_global(v.value, v.line, v.column, path, warnings)
             ast.Decl.decl_static_assert as sa:
                 visit_expr(sa.condition, path, warnings)
                 visit_expr_opt(sa.message, path, warnings)

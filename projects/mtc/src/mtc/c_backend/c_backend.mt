@@ -109,6 +109,11 @@ public struct Emitter:
     # When emitting that shared runtime unit, definitions carry external
     # linkage instead of `static`.
     extern_helpers: bool
+    # Emit the thread-local scratch allocator definitions in this translation
+    # unit (single-file builds, split root unit, or the shared runtime).
+    scratch_runtime: bool
+    # Emit scratch allocator prototypes for helpers defined in another unit.
+    scratch_prototypes: bool
 
 ## One module-owned translation unit in a multi-unit render.  `source` is a
 ## complete C translation unit; `is_root` marks the package's root module (the
@@ -382,6 +387,10 @@ public function emit_preamble(
 
     # Emit the include set deduplicated (mirrors Ruby's `headers.uniq`).
     # `<stddef.h>` (offsetof) follows `<string.h>` to match Ruby's ordering.
+    if e.scratch_runtime and not e.unit_mode and not e.extern_helpers:
+        emit_line(e, "#ifndef MT_SCRATCH_LINKAGE")
+        emit_line(e, "#define MT_SCRATCH_LINKAGE static")
+        emit_line(e, "#endif")
     let use_offsetof = functions_use_offsetof(funcs) or constants_use_offsetof(program.constants)
     var seen_headers = map_mod.Map[str, bool].create()
     var i: ptr_uint = 0
@@ -403,6 +412,7 @@ public function emit_preamble(
     if (
         fatal_needs_libc or use_entry_argv or uses_format_helpers(program)
         or uses_foreign_cstr_helper(funcs) or uses_async_memory_helpers(program)
+        or e.scratch_runtime
     ) and not seen_headers.contains("<stdlib.h>"):
         seen_headers.set("<stdlib.h>", true)
         emit_line(e, "#include <stdlib.h>")
@@ -489,9 +499,191 @@ public function emit_preamble(
         emit_line(e, "")
 
 
+public function uses_scratch_runtime(program: ir.Program) -> bool:
+    var names = vec.Vec[str].create()
+    defer: names.release()
+    names.push("mt_str_concat")
+    names.push("mt_format_str_make_scratch")
+    names.push("mt_scratch_alloc")
+    names.push("mt_scratch_mark_state")
+    names.push("mt_scratch_reset")
+    names.push("mt_scratch_release_all")
+    var i: ptr_uint = 0
+    while i < program.functions.len:
+        unsafe:
+            let f = read(program.functions.data + i)
+            var ni: ptr_uint = 0
+            while ni < names.len:
+                let name_ptr = names.get(ni) else:
+                    break
+                if body_calls(f.body, read(name_ptr)):
+                    return true
+                ni += 1
+        i += 1
+    return uses_format_helpers(program)
+
+
+public function emit_scratch_runtime_prototypes(e: ref[Emitter]) -> void:
+    emit_line(e, "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment);")
+    emit_line(e, "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset);")
+    emit_line(e, "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset);")
+    emit_line(e, "void mt_scratch_release_all(void);")
+    emit_line(e, "")
+
+
+public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
+    let storage = if e.unit_mode or e.extern_helpers: "" else: "static "
+    emit_line(e, "#if defined(_MSC_VER)")
+    emit_line(e, "#define MT_SCRATCH_THREAD_LOCAL __declspec(thread)")
+    emit_line(e, "#else")
+    emit_line(e, "#define MT_SCRATCH_THREAD_LOCAL _Thread_local")
+    emit_line(e, "#endif")
+    emit_line(e, "#define MT_SCRATCH_DEFAULT_BLOCK_SIZE ((uintptr_t)64 * 1024)")
+    emit_line(e, "typedef struct mt_scratch_block {")
+    emit_line(e, "  void* raw;")
+    emit_line(e, "  uint8_t* data;")
+    emit_line(e, "  uintptr_t capacity;")
+    emit_line(e, "} mt_scratch_block;")
+    emit_line(e, "typedef struct mt_scratch_state {")
+    emit_line(e, "  mt_scratch_block* blocks;")
+    emit_line(e, "  uintptr_t block_count;")
+    emit_line(e, "  uintptr_t block_capacity;")
+    emit_line(e, "  uintptr_t active_block;")
+    emit_line(e, "  uintptr_t active_used;")
+    emit_line(e, "} mt_scratch_state;")
+    emit_line(e, "static MT_SCRATCH_THREAD_LOCAL mt_scratch_state mt_scratch_tls = { NULL, 0, 0, 0, 0 };")
+    emit_line(e, "")
+    emit_line(e, "static uintptr_t mt_scratch_align_up(uintptr_t value, uintptr_t alignment) {")
+    emit_line(e, "  return (value + alignment - 1) & ~(alignment - 1);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, "static mt_scratch_block* mt_scratch_new_block(uintptr_t min_capacity, uintptr_t alignment) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(
+        e,
+        "  uintptr_t capacity = min_capacity > MT_SCRATCH_DEFAULT_BLOCK_SIZE ? min_capacity : MT_SCRATCH_DEFAULT_BLOCK_SIZE;",
+    )
+    emit_line(e, "  if (capacity > UINTPTR_MAX - alignment) return NULL;")
+    emit_line(e, "  void* raw = malloc((size_t)(capacity + alignment));")
+    emit_line(e, "  if (raw == NULL) return NULL;")
+    emit_line(e, "  uintptr_t raw_addr = (uintptr_t)raw;")
+    emit_line(e, "  if (raw_addr > UINTPTR_MAX - (alignment - 1)) { free(raw); return NULL; }")
+    emit_line(e, "  uintptr_t base_addr = mt_scratch_align_up(raw_addr, alignment);")
+    emit_line(e, "  if (state->block_count == state->block_capacity) {")
+    emit_line(e, "    uintptr_t new_capacity = state->block_capacity == 0 ? 8 : state->block_capacity * 2;")
+    emit_line(e, "    if (new_capacity > UINTPTR_MAX / sizeof(mt_scratch_block)) { free(raw); return NULL; }")
+    emit_line(
+        e,
+        "    mt_scratch_block* grown = (mt_scratch_block*)realloc(state->blocks, (size_t)(new_capacity * sizeof(mt_scratch_block)));",
+    )
+    emit_line(e, "    if (grown == NULL) { free(raw); return NULL; }")
+    emit_line(e, "    state->blocks = grown;")
+    emit_line(e, "    state->block_capacity = new_capacity;")
+    emit_line(e, "  }")
+    emit_line(e, "  mt_scratch_block* block = &state->blocks[state->block_count];")
+    emit_line(e, "  block->raw = raw;")
+    emit_line(e, "  block->data = (uint8_t*)base_addr;")
+    emit_line(e, "  block->capacity = capacity;")
+    emit_line(e, "  state->block_count += 1;")
+    emit_line(e, "  return block;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {")
+    emit_line(e, "  if (alignment == 0 || (alignment & (alignment - 1)) != 0) return NULL;")
+    emit_line(e, "  if (alignment < sizeof(void*)) alignment = sizeof(void*);")
+    emit_line(e, "  if (size == 0) size = 1;")
+    emit_line(e, "  if (size > UINTPTR_MAX - alignment) return NULL;")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  if (state->block_count == 0) {")
+    emit_line(e, "    mt_scratch_block* block = mt_scratch_new_block(size, alignment);")
+    emit_line(e, "    if (block == NULL) return NULL;")
+    emit_line(e, "    state->active_block = 0;")
+    emit_line(e, "    state->active_used = size;")
+    emit_line(e, "    return (void*)block->data;")
+    emit_line(e, "  }")
+    emit_line(e, "  mt_scratch_block* active = &state->blocks[state->active_block];")
+    emit_line(e, "  uintptr_t base = (uintptr_t)active->data;")
+    emit_line(e, "  uintptr_t raw = base + state->active_used;")
+    emit_line(e, "  if (raw >= base && raw <= UINTPTR_MAX - (alignment - 1)) {")
+    emit_line(e, "    uintptr_t aligned = (raw + alignment - 1) & ~(alignment - 1);")
+    emit_line(e, "    uintptr_t offset = aligned - base;")
+    emit_line(e, "    if (offset <= active->capacity && size <= active->capacity - offset) {")
+    emit_line(e, "      state->active_used = offset + size;")
+    emit_line(e, "      return (void*)aligned;")
+    emit_line(e, "    }")
+    emit_line(e, "  }")
+    emit_line(e, "  uintptr_t next = state->active_block + 1;")
+    emit_line(e, "  while (next < state->block_count) {")
+    emit_line(e, "    mt_scratch_block* candidate = &state->blocks[next];")
+    emit_line(e, "    uintptr_t candidate_base = (uintptr_t)candidate->data;")
+    emit_line(e, "    if (candidate_base <= UINTPTR_MAX - (alignment - 1)) {")
+    emit_line(e, "      uintptr_t aligned = (candidate_base + alignment - 1) & ~(alignment - 1);")
+    emit_line(e, "      uintptr_t offset = aligned - candidate_base;")
+    emit_line(e, "      if (offset <= candidate->capacity && size <= candidate->capacity - offset) {")
+    emit_line(e, "        state->active_block = next;")
+    emit_line(e, "        state->active_used = offset + size;")
+    emit_line(e, "        return (void*)aligned;")
+    emit_line(e, "      }")
+    emit_line(e, "    }")
+    emit_line(e, "    next++;")
+    emit_line(e, "  }")
+    emit_line(e, "  mt_scratch_block* block = mt_scratch_new_block(size, alignment);")
+    emit_line(e, "  if (block == NULL) return NULL;")
+    emit_line(e, "  state->active_block = state->block_count - 1;")
+    emit_line(e, "  state->active_used = size;")
+    emit_line(e, "  return (void*)block->data;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  if (state->block_count == 0) {")
+    emit_line(e, "    if (block_index != NULL) *block_index = UINTPTR_MAX;")
+    emit_line(e, "    if (offset != NULL) *offset = 0;")
+    emit_line(e, "    return;")
+    emit_line(e, "  }")
+    emit_line(e, "  if (block_index != NULL) *block_index = state->active_block;")
+    emit_line(e, "  if (offset != NULL) *offset = state->active_used;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  if (block_index == UINTPTR_MAX) {")
+    emit_line(e, "    state->active_block = 0;")
+    emit_line(e, "    state->active_used = 0;")
+    emit_line(e, "    return;")
+    emit_line(e, "  }")
+    emit_line(e, "  if (block_index >= state->block_count) mt_fatal(\"scratch reset mark is stale\");")
+    emit_line(
+        e, "  if (offset > state->blocks[block_index].capacity) mt_fatal(\"scratch reset mark is out of range\");"
+    )
+    emit_line(e, "  state->active_block = block_index;")
+    emit_line(e, "  state->active_used = offset;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_scratch_release_all(void) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  uintptr_t i = 0;")
+    emit_line(e, "  while (i < state->block_count) {")
+    emit_line(e, "    free(state->blocks[i].raw);")
+    emit_line(e, "    i++;")
+    emit_line(e, "  }")
+    emit_line(e, "  free(state->blocks);")
+    emit_line(e, "  state->blocks = NULL;")
+    emit_line(e, "  state->block_count = 0;")
+    emit_line(e, "  state->block_capacity = 0;")
+    emit_line(e, "  state->active_block = 0;")
+    emit_line(e, "  state->active_used = 0;")
+    emit_line(e, "}")
+    emit_line(e, "")
+
+
 ## Emit the runtime helper set (format, parallel, async memory, builtin, and
 ## foreign-cstr helpers) required by the program.
 public function emit_runtime_helpers(e: ref[Emitter], program: ir.Program, funcs: span[ir.Function]) -> void:
+    if e.scratch_runtime:
+        emit_scratch_runtime_definitions(e)
+    else if e.scratch_prototypes:
+        emit_scratch_runtime_prototypes(e)
     if e.shared_runtime_helpers:
         if uses_format_helpers(program):
             format_string.emit_format_string_prototypes(e)
@@ -697,25 +889,15 @@ function helper_storage(e: ref[Emitter]) -> str:
 
 
 public function emit_str_concat_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "#define MT_STR_CONCAT_BUF_SIZE (256 * 1024)")
-    emit_line(e, "")
-    emit_line(e, "static _Thread_local char mt_str_concat_buf[MT_STR_CONCAT_BUF_SIZE];")
-    emit_line(e, "static _Thread_local uintptr_t mt_str_concat_offset = 0;")
-    emit_line(e, "")
     emit_line(e, strings.join_two(helper_storage(ref_of(e)), "mt_str mt_str_concat(mt_str a, mt_str b) {"))
-    emit_line(
-        e,
-        "  if (b.len > MT_STR_CONCAT_BUF_SIZE || a.len > MT_STR_CONCAT_BUF_SIZE - b.len) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");",
-    )
+    emit_line(e, "  if (a.len > UINTPTR_MAX - b.len) mt_fatal(\"str concatenation size overflow\");")
     emit_line(e, "  uintptr_t total = a.len + b.len;")
-    emit_line(
-        e,
-        "  if (mt_str_concat_offset > MT_STR_CONCAT_BUF_SIZE - total) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");",
-    )
-    emit_line(e, "  char* buf = mt_str_concat_buf + mt_str_concat_offset;")
+    emit_line(e, "  if (total == UINTPTR_MAX) mt_fatal(\"str concatenation size overflow\");")
+    emit_line(e, "  char* buf = (char*)mt_scratch_alloc(total + 1, 1);")
+    emit_line(e, "  if (buf == NULL) mt_fatal(\"str concatenation out of memory\");")
     emit_line(e, "  if (a.len > 0) memcpy(buf, a.data, a.len);")
     emit_line(e, "  if (b.len > 0) memcpy(buf + a.len, b.data, b.len);")
-    emit_line(e, "  mt_str_concat_offset += total;")
+    emit_line(e, "  buf[total] = '\\0';")
     emit_line(e, "  return (mt_str){ .data = buf, .len = total };")
     emit_line(e, "}")
     emit_line(e, "")
@@ -828,6 +1010,7 @@ public function emit_shared_runtime_definitions(
     emit_line(e, "")
     emit_fatal_str_helper(e, program.panic_handler)
     emit_line(e, "")
+    emit_scratch_runtime_definitions(e)
     emit_str_index_helper(e)
     emit_line(e, "")
     emit_str_concat_helper(e)
@@ -5681,6 +5864,7 @@ public function uses_format_helpers(program: ir.Program) -> bool:
     defer: names.release()
     names.push("mt_format_append_bytes")
     names.push("mt_format_str_make")
+    names.push("mt_format_str_make_scratch")
     names.push("mt_format_str_release")
     names.push("mt_format_cstr_len")
     names.push("mt_format_append_str")

@@ -1323,7 +1323,7 @@ let d: dyn[Drawable] = adapt[Drawable](ref_of(entity))</code></pre>
       <tr><td><code>ptr_int</code> <code>ptr_uint</code></td><td>Pointer-sized integers</td></tr>
       <tr><td><code>float</code> <code>double</code></td><td>Floating-point</td></tr>
       <tr><td><code>void</code></td><td>No value</td></tr>
-      <tr><td><code>str</code></td><td>UTF-8 string view (borrowed). <code>s[i]</code> reads the byte at <code>i</code> as <code>ubyte</code> (bounds-checked); <code>s[start..stop]</code> returns a borrowed view using byte offsets and traps off UTF-8 boundaries. The <code>+</code> operator concatenates two <code>str</code> values into a per-thread scratch buffer (no allocation); the result is valid while the scratch budget lasts.</td></tr>
+      <tr><td><code>str</code></td><td>UTF-8 string view (borrowed). <code>s[i]</code> reads the byte at <code>i</code> as <code>ubyte</code> (bounds-checked); <code>s[start..stop]</code> returns a borrowed view using byte offsets and traps off UTF-8 boundaries. The <code>+</code> operator concatenates two <code>str</code> values through the per-thread growable scratch allocator shared with <code>std.mem.scratch</code>; the result is valid until the matching <code>reset</code>.</td></tr>
       <tr><td><code>cstr</code></td><td>NUL-terminated C string</td></tr>
       <tr><td><code>vec2</code> <code>vec3</code> <code>vec4</code></td><td>Float vectors with <code>.x .y .z .w</code></td></tr>
       <tr><td><code>ivec2</code> <code>ivec3</code> <code>ivec4</code></td><td>Integer vectors</td></tr>
@@ -1390,6 +1390,7 @@ let handle = null[ptr[char]]</code></pre>
       <tr><th>Module</th><th>Use Case</th></tr>
       <tr><td><code>std.mem.heap</code></td><td>General-purpose allocation</td></tr>
       <tr><td><code>std.mem.arena</code></td><td>Frame, level, and scratch lifetimes (bulk free)</td></tr>
+      <tr><td><code>std.mem.scratch</code></td><td>Thread-local growable mark/reset scratch shared with temporary strings</td></tr>
       <tr><td><code>std.mem.pool</code></td><td>Fixed-size object pools</td></tr>
       <tr><td><code>std.mem.stack</code></td><td>Explicit temporary allocators</td></tr>
       <tr><td><code>std.mem.tracking</code></td><td>Debug allocator: leak, bad-free, and double-free detection</td></tr>
@@ -2308,6 +2309,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>std.hash</code></td><td>Canonical <code>hash</code>/<code>equal</code>/<code>order</code> for primitives and structs</td></tr>
       <tr><td><code>std.mem.heap</code></td><td>General heap allocator</td></tr>
       <tr><td><code>std.mem.arena</code></td><td>Frame/level/scratch arena allocator</td></tr>
+      <tr><td><code>std.mem.scratch</code></td><td>Thread-local growable mark/reset scratch allocator</td></tr>
       <tr><td><code>std.mem.pool</code></td><td>Fixed-size object pool</td></tr>
       <tr><td><code>std.mem.stack</code></td><td>Explicit temporary allocator</td></tr>
       <tr><td><code>std.async</code></td><td>Async runtime: <code>sleep</code>, <code>work</code>, <code>completed</code>, <code>result</code>, <code>wait</code>, <code>run</code>, plus explicit-runtime variants (<code>wait_on</code>, <code>work_on</code>, <code>with_runtime</code>)</td></tr>
@@ -2512,6 +2514,7 @@ ignore:
       <tr><td><code>self-assignment</code></td><td>warning</td><td>&mdash;</td><td>Variable is assigned to itself</td></tr>
       <tr><td><code>self-comparison</code></td><td>warning</td><td>&mdash;</td><td>Value is compared to itself, making the condition constant</td></tr>
       <tr><td><code>shadow</code></td><td>warning</td><td>&mdash;</td><td>Local binding shadows an outer binding with the same name</td></tr>
+      <tr><td><code>temp-string-escape</code></td><td>warning/hint</td><td>&mdash;</td><td>Dynamic <code>f"..."</code> or <code>str + str</code> temporary view escapes through storage/return/proc capture, or is allocated inside a loop</td></tr>
       <tr><td><code>trailing-list-comma</code></td><td>hint</td><td>yes</td><td>Trailing comma in call argument list is redundant</td></tr>
       <tr><td><code>unreachable-code</code></td><td>warning</td><td>&mdash;</td><td>Code after a guaranteed terminator cannot execute</td></tr>
       <tr><td><code>unused-import</code></td><td>warning</td><td>&mdash;</td><td>Import alias is never referenced (intentionally not auto-fixable: removals can drop extension methods or canonical hooks)</td></tr>

@@ -518,11 +518,16 @@ def shared_runtime_case(failures, bin)
     unless runtime_text.include?("mt_str mt_format_str_make(uintptr_t len) {") &&
            runtime_text.include?("mt_str mt_str_slice(mt_str text, uintptr_t start, uintptr_t stop) {") &&
            runtime_text.include?("bool mt_str_equal(mt_str left, mt_str right) {") &&
-           runtime_text.include?("void* mt_async_alloc(uintptr_t size) {")
+           runtime_text.include?("void* mt_async_alloc(uintptr_t size) {") &&
+           runtime_text.include?("void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {") &&
+           runtime_text.include?("mt_str mt_format_str_make_scratch(uintptr_t len) {")
       report_failure(failures, "shared-runtime-extended-helpers", "runtime.c lacks extended shared helper definitions")
     end
     if runtime_text.include?("static mt_str mt_format_str_make(")
       report_failure(failures, "shared-runtime-format-static", "format helper still static in runtime.c")
+    end
+    if unit_text.include?("void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {")
+      report_failure(failures, "shared-runtime-scratch-duplicate", "module unit defines the scratch allocator")
     end
   end
   Dir.mktmpdir("mtc-split-shared-format-") do |dir|
@@ -550,10 +555,12 @@ def shared_runtime_case(failures, bin)
     runtime_text = File.read(runtime_c)
     unit_text = File.read(unit_c)
     unless unit_text.include?("mt_str mt_format_str_make(uintptr_t len);") &&
+           unit_text.include?("void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment);") &&
            !unit_text.include?("mt_str mt_format_str_make(uintptr_t len) {")
       report_failure(failures, "shared-runtime-format-prototype", "module unit lacks shared format helper prototype")
     end
-    unless runtime_text.include?("mt_str mt_format_str_make(uintptr_t len) {")
+    unless runtime_text.include?("mt_str mt_format_str_make(uintptr_t len) {") &&
+           runtime_text.include?("void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {")
       report_failure(failures, "shared-runtime-format-def", "runtime.c missing non-static format helper definition")
     end
   end

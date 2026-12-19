@@ -2393,14 +2393,13 @@ function test_array_storing_receiver_is_borrowed() -> void:
 
 @[test]
 function test_dynamic_format_string_hoists_with_the_destination_name() -> void:
-    ## A dynamic format string's build hoists into the statement stream (the
-    ## host's `prepare_expression_with_cleanups`; the parts' temps first, then
-    ## the capacity, the result and the write offset), its result is named after
-    ## the most recent local declaration (`__fmt_<name>`, `_cap`/`_off`
-    ## companions, a `_2` suffix for a destination's repeats), a part whose type
-    ## already matches its append argument carries no cast, and the result is
-    ## released after the statement (session 44, item 3w).  The fixture's whole
-    ## dump is byte-identical to the host's.
+    ## A direct format-string temporary hoists into the statement stream (the
+    ## parts' temps first, the capacity, the scratch-backed result and the
+    ## write offset), its result is named after the most recent local
+    ## declaration (`__fmt_<name>`, `_cap`/`_off` companions, a `_2` suffix for
+    ## a destination's repeats), a part whose type already matches its append
+    ## argument carries no cast, and no heap release is emitted for the
+    ## statement-scoped scratch temporary.
     let source = <<-SRC
         function consume(text: str) -> void:
             return
@@ -2417,7 +2416,8 @@ function test_dynamic_format_string_hoists_with_the_destination_name() -> void:
     expect(text.contains_substring("(IR::LocalDecl :name \"__mt_fmt_part_1\" :linkage_name \"__mt_fmt_part_1\" :type (Types::Primitive :name \"int\") :value (IR::Name :name \"index\" :type (Types::Primitive :name \"int\") :pointer false)"))
     expect(text.contains_substring("(IR::LocalDecl :name \"__fmt_index_cap\" :linkage_name \"__fmt_index_cap\" :type (Types::Primitive :name \"ptr_uint\") :value (IR::IntegerLiteral :value 4 :type (Types::Primitive :name \"ptr_uint\"))"))
     expect(text.contains_substring("(IR::LocalDecl :name \"__fmt_index_2_cap\""))
-    expect(text.contains_substring("(IR::ExpressionStmt :expression (IR::Call :callee \"mt_format_str_release\" :arguments ((IR::Name :name \"__fmt_index\" :type (Types::StringView) :pointer false)) :type (Types::Primitive :name \"void\")) :line nil :path nil)"))
+    expect(text.contains_substring(":callee \"mt_format_str_make_scratch\""))
+    expect(not text.contains_substring("mt_format_str_release"))
     expect(not text.contains_substring(":value (IR::Cast :target_type (Types::Primitive :name \"int\") :expression (IR::Name :name \"index\""))
 
 
@@ -4896,41 +4896,40 @@ function test_explicit_format_sink_static_format() -> void:
 
 @[test]
 function test_format_release_is_deferred_out_of_a_local_declaration() -> void:
-    ## A dynamic format string's release is a *prepared* cleanup on a local
-    ## declaration: the host records it in `local_defers`, so it runs at scope
-    ## exit (or before a return) after later locals and their return temp — not
-    ## immediately after the declaration (session 45 batch 10).
+    ## A dynamic format string stored in a local owns a heap buffer: its
+    ## release is a *prepared* cleanup recorded in `local_defers`, so it runs
+    ## at scope exit (or before a return) after later locals and their return
+    ## temp — not immediately after the declaration.
     let source = <<-SRC
         import std.string as string
 
         function main(value: int) -> int:
             var output = string.String.from_str("x")
             defer: output.release()
-            let count = f"v=#{value}".len
+            let text = f"v=#{value}"
             let marker = 1
-            return int<-count + marker
+            return marker
     SRC
     var module_root = test_module_root()
     defer: module_root.release()
     var text = lower_source_roots(source, module_root.as_str())
     defer: text.release()
     let ir = text.as_str()
-    let count_pos = test_source_position(ir, "let count: ptr_uint = __fmt_count.len")
+    let text_pos = test_source_position(ir, "let text: str = __fmt_text")
     let marker_pos = test_source_position(ir, "let marker: int = 1")
-    let release_pos = test_source_position(ir, "mt_format_str_release(__fmt_count)")
+    let release_pos = test_source_position(ir, "mt_format_str_release(__fmt_text)")
     let output_release_pos = test_source_position(ir, "std_string_String_release(&output)")
-    expect(count_pos < marker_pos)
+    expect(text_pos < marker_pos)
     expect(marker_pos < release_pos)
     expect(release_pos < output_release_pos)
 
 
 @[test]
 function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
-    ## A `return f"...".len` has a non-owning return type: the format release
-    ## stays, the value is stored in `__mt_return_value_N` before it, and the
-    ## temp is returned.  A `return f"..."` from a `-> str` function transfers
-    ## the buffer to the caller, so its release is dropped (the host's
-    ## `lower_return_stmt` ownership rule).
+    ## A direct format temporary nested in a `return` expression (`f"...".len`)
+    ## is scratch-backed and needs no heap release.  A root `return f"..."` from
+    ## a `-> str` function transfers the heap-owned buffer to the caller, so its
+    ## release is dropped (the host's `lower_return_stmt` ownership rule).
     let source = <<-SRC
         function taken(value: int) -> ptr_uint:
             return f"v=#{value}".len
@@ -4949,11 +4948,10 @@ function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
     let main_start = test_source_position(ir, "fn main as")
     let taken = ir.slice(taken_start, passed_start - taken_start)
     let passed = ir.slice(passed_start, main_start - passed_start)
-    let temp_pos = test_source_position(taken, "let __mt_return_value_")
-    let release_pos = test_source_position(taken, "mt_format_str_release(__mt_fmt_str_")
-    let return_pos = test_source_position(taken, "return __mt_return_value_")
-    expect(temp_pos < release_pos)
-    expect(release_pos < return_pos)
+    expect(taken.contains_substring("mt_format_str_make_scratch"))
+    expect(not taken.contains_substring("mt_format_str_release"))
+    expect(passed.contains_substring("mt_format_str_make("))
+    expect(not passed.contains_substring("mt_format_str_make_scratch"))
     expect(not passed.contains_substring("mt_format_str_release"))
     expect(passed.contains_substring("return __mt_fmt_str_"))
 
