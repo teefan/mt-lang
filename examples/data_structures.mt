@@ -36,10 +36,14 @@ function vec_demo() -> int:
     v.push(10)
     v.push(20)
     v.push(30)
-    let elem = v.get(1)
-    let _elem = elem
+    let elem = v.at(1) else:
+        v.release()
+        return 0
+    let ok = elem == 20
     v.release()
-    return 1
+    if ok:
+        return 1
+    return 0
 
 # ---------------------------------------------------------------------------
 # 2  Deque[T] — double-ended ring buffer
@@ -392,9 +396,9 @@ function iter_demo() -> int:
     let vec_it = v.as_iter()
     let filtered = iter.iter_filter(vec_it, is_even)
     let mapped = iter.iter_map(filtered, triple)
-    let result = iter.collect_vec(mapped)
+    var result = iter.collect_vec(mapped)
     let len = result.len()
-    let _result = result
+    result.release()
     v.release()
     return int<-len
 
@@ -427,5 +431,6 @@ function main() -> int:
     total += sparse_set_demo()
     total += lru_cache_demo()
     total += iter_demo()
+    expect(total > 0, "collection demos should report results")
     let _total = total
     return 0

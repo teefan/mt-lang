@@ -1,16 +1,15 @@
-# examples/nullable_and_variant_regression.mt
+# examples/nullable_and_variant_test.mt
 #
-# Comprehensive regression suite covering all compiler fixes related to
-# nullable types, self-referencing variants, let/var-else, and C keyword
-# sanitization (Bugs 1–11 in docs/selfhost-plan.md).
+# Regression suite covering nullable types, self-referencing variants,
+# let/var-else guards, nullable variant fields, and C keyword sanitization.
 
 import std.string as string
 
 # ============================================================
-# Section 1 — Self-referencing variants (Bugs 1, 2, 4)
+# Section 1 — Self-referencing variants
 #   - construct trees and trees-of-trees
-#   - match on self-ref arms (Bug 7: else: wildcard)
-#   - C keyword arm name sanitization (Bug 11)
+#   - match on self-ref arms with a wildcard fallback
+#   - C keyword arm name sanitization
 # ============================================================
 
 
@@ -32,19 +31,6 @@ variant Forest:
     node(tree: Tree, left: Forest, right: Forest)
 
 
-function build_ast() -> Expr:
-    let a = Expr.integer_literal(value = 1)
-    let b = Expr.integer_literal(value = 2)
-    return Expr.binary_op(operator = "+", left = a, right = b)
-
-
-function build_tree() -> Forest:
-    let left = Forest.empty
-    let right = Forest.empty
-    let t = Tree(label = string.String.from_str("root"), count = 0)
-    return Forest.node(tree = t, left = left, right = right)
-
-
 function eval_expr(expr: Expr) -> int:
     match expr:
         Expr.integer_literal as lit:
@@ -59,7 +45,7 @@ function eval_expr(expr: Expr) -> int:
             return s.byte_size
         Expr.switch as sw:
             return sw.val
-        else:
+        _:
             return 0
 
 
@@ -75,7 +61,7 @@ function forest_depth(f: Forest) -> int:
             return rd + 1
 
 # ============================================================
-# Section 2 — Nullable struct fields (Bugs 5, 6, 10)
+# Section 2 — Nullable struct fields
 #   - assign value to var x: T? = null
 #   - construct struct with nullable fields from locals
 #   - construct struct with nullable fields from rvalue (func call)
@@ -102,17 +88,17 @@ function make_version() -> int:
 
 
 function exercise_nullable_struct_fields() -> int:
-    # Bug 5: assign non-null to var T? = null
+    # assign non-null to var T? = null
     var port: int?= null
     port = 8080
 
-    # Bug 10: nullable struct field from rvalue (func call)
+    # nullable struct field from rvalue (func call)
     var cfg1 = Config(
         port = make_port(),
         label = null,
         meta = Meta(version = make_version(), debug = true))
 
-    # Bug 6: nullable struct field from addressable local
+    # nullable struct field from addressable local
     let version_local = 5
     let meta2 = Meta(version = version_local, debug = false)
     var cfg2 = Config(port = port, label = string.String.from_str("hello"), meta = meta2)
@@ -120,7 +106,7 @@ function exercise_nullable_struct_fields() -> int:
     return 0
 
 # ============================================================
-# Section 3 — let-else and var-else with nullable primitives (Bug 8)
+# Section 3 — let-else and var-else with nullable primitives
 #   - int?, str?, bool? unwrapping via let-else
 #   - passing unwrapped values to functions (not pointers)
 # ============================================================
@@ -155,7 +141,7 @@ function exercise_let_else_primitive() -> int:
     return a_result
 
 # ============================================================
-# Section 4 — let-else and var-else with nullable structs (Bug 8)
+# Section 4 — let-else and var-else with nullable structs
 #   - struct? unwrapping produces value, not pointer
 # ============================================================
 
@@ -210,7 +196,7 @@ function exercise_chained_let_else() -> int:
     return x_val + y_val
 
 # ============================================================
-# Section 6 — Nullable assignment to variant field (Bug 6)
+# Section 6 — Nullable assignment to variant field
 #   - Variant constructor with nullable fields
 #   - Already-nullable pass-through (no double wrapping)
 # ============================================================
@@ -264,12 +250,13 @@ function main() -> int:
     if eval_expr(ast) != 3:
         failures = failures + 1
 
-    let t = Tree(label = string.String.from_str("root"), count = 0)
     let left_f = Forest.empty
     let right_f = Forest.empty
+    var t = Tree(label = string.String.from_str("root"), count = 0)
     let forest = Forest.node(tree = t, left = left_f, right = right_f)
     if forest_depth(forest) != 1:
         failures = failures + 1
+    t.label.release()
 
     # Section 2
     exercise_nullable_struct_fields()

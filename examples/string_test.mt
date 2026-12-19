@@ -1,18 +1,17 @@
 # examples/string_test.mt
 #
-# Comprehensive string API regression test covering:
-#   - str comparison, slicing, searching
-#   - string.String builder (create, append, assign, format)
+# String API regression test covering the current surface:
+#   - str comparison, slicing, searching, trimming
+#   - string.String builder operations and format sinks
+#   - std.fmt direct formatting and f-strings
 #   - cstr interop and conversion
-#   - nullable string types with let-else
-#   - edge cases and language awkwardness
+#   - nullable strings with let-else guards
 #
-# Issues surfaced are documented at the end of this file.
+# Each check returns a boolean; main counts failures and returns the count.
 
-import std.string as string
-import std.str as str
 import std.fmt as fmt
-import std.vec as vec
+import std.str as str
+import std.string as string
 
 # ============================================================
 # Section 1 — str literals and comparison
@@ -37,7 +36,7 @@ function test_str_contains() -> bool:
 
 function test_str_slice() -> bool:
     let s = "hello world"
-    let sub = s.slice(0, 5)  ## "hello"
+    let sub = s.slice(0, 5)
     return sub.equal("hello")
 
 
@@ -51,27 +50,30 @@ function test_str_find() -> bool:
     let hello = "hello"
     let found = hello.find_byte("h".byte_at(0))
     match found:
-        Option[ptr_uint].some:
-            return true
-        else:
+        Option[ptr_uint].some as idx:
+            return idx.value == 0
+        Option[ptr_uint].none:
             return false
 
 # ============================================================
-# Section 2 — string.String builder (create, append, assign)
+# Section 2 — string.String builder
 # ============================================================
 
 function test_string_create_empty() -> bool:
-    let s = string.String.create()
+    var s = string.String.create()
+    defer: s.release()
     return s.is_empty()
 
 
 function test_string_from_str() -> bool:
-    let s = string.String.from_str("hello")
+    var s = string.String.from_str("hello")
+    defer: s.release()
     return s.as_str().equal("hello")
 
 
 function test_string_append_and_clear() -> bool:
     var s = string.String.create()
+    defer: s.release()
     s.append("hello")
     s.append(" ")
     s.append("world")
@@ -83,37 +85,43 @@ function test_string_append_and_clear() -> bool:
 
 function test_string_assign() -> bool:
     var s = string.String.create()
+    defer: s.release()
     s.assign("hello")
     return s.as_str().equal("hello")
 
 
 function test_string_starts_ends() -> bool:
-    let s = string.String.from_str("hello world")
+    var s = string.String.from_str("hello world")
+    defer: s.release()
     return s.starts_with("hello") and s.ends_with("world")
 
 
 function test_string_len_capacity() -> bool:
     var s = string.String.with_capacity(128)
+    defer: s.release()
     s.append("hello")
     return s.len() == 5 and s.capacity() >= 5
 
 # ============================================================
-# Section 3 — std.fmt format operations
+# Section 3 — std.fmt and direct format sinks
 # ============================================================
 
 function test_fmt_format_str() -> bool:
-    let s = fmt.format("hello")
+    var s = fmt.format(f"hello")
+    defer: s.release()
     return s.as_str().equal("hello")
 
 
 function test_fmt_append_int() -> bool:
     var s = string.String.create()
+    defer: s.release()
     fmt.append_int(ref_of(s), 42)
     return s.as_str().equal("42")
 
 
 function test_fmt_append_bool() -> bool:
     var s = string.String.create()
+    defer: s.release()
     fmt.append_int(ref_of(s), 123)
     fmt.append_str(ref_of(s), " ")
     fmt.append_bool(ref_of(s), true)
@@ -122,11 +130,37 @@ function test_fmt_append_bool() -> bool:
 
 function test_fmt_append_multiple() -> bool:
     var s = string.String.create()
+    defer: s.release()
     fmt.append_str(ref_of(s), "count=")
     fmt.append_int(ref_of(s), 5)
     fmt.append_str(ref_of(s), " ok=")
     fmt.append_bool(ref_of(s), true)
     return s.as_str().equal("count=5 ok=true")
+
+
+function test_fmt_direct_sinks() -> bool:
+    let value: uint = 26
+    var s = string.String.create()
+    defer: s.release()
+    fmt.assign_format(ref_of(s), f"hex=#{value:x}")
+    fmt.append_format(ref_of(s), f" bin=#{value:b}")
+    s.append_format(f" oct=#{value:o}")
+    s.assign_format(f"upper=#{value:X}")
+    if s.as_str() != "upper=1A":
+        return false
+
+    var buffer: str_buffer[64]
+    buffer.assign_format(f"#{value:x}")
+    buffer.append_format(f" {{braces}} #{value:b}")
+    if buffer.as_str() != "1a {{braces}} 11010":
+        return false
+    return true
+
+
+function test_format_literal_braces() -> bool:
+    let value = 7
+    let text = f"literal { braces } and value=#{value}"
+    return text.equal("literal { braces } and value=7")
 
 # ============================================================
 # Section 4 — cstr interop
@@ -134,9 +168,8 @@ function test_fmt_append_multiple() -> bool:
 
 function test_cstr_basic() -> bool:
     let c = c"hello"
-    # cstr can compare against itself.
-    # lint: ignore(self-comparison)
-    return c == c
+    let same = c
+    return c == same
 
 
 function test_cstr_as_str() -> bool:
@@ -156,134 +189,81 @@ function test_cstr_len() -> bool:
 function test_nullable_string_assignment() -> bool:
     var opt: string.String?= null
     opt = string.String.from_str("hello")
-    let val = opt else:
+    var val = opt else:
         return false
-    return val.as_str().equal("hello")
+    let ok = val.as_str().equal("hello")
+    val.release()
+    opt = null
+    return ok and opt == null
 
 
 function test_nullable_string_passed_to_function() -> bool:
-    let opt: string.String?= string.String.from_str("world")
-    let val = opt else:
+    var opt: string.String?= string.String.from_str("world")
+    var val = opt else:
         return false
-    return consume_string(val)
+    let ok = consume_string(val)
+    val.release()
+    opt = null
+    return ok and opt == null
 
 
 function consume_string(s: string.String) -> bool:
     return s.as_str().equal("world")
 
 # ============================================================
-# Audit Notes (verified against compiler, June 2026)
-#
-# Milk Tea has four string types, each with a distinct role per lang-design.md §6:
-#
-#   str              — borrowed text view (zero-cost, no allocation)
-#   cstr             — raw C ABI type (FFI boundary)
-#   str_buffer[N]    — stack-allocated fixed-capacity mutable buffer
-#   string.String    — heap-allocated growable owned text
-#
-# None are redundant. They solve four different memory-ownership stories.
-#
-# Real usability findings from this audit:
-#
-#   A. str methods like .equal(), .starts_with(), .ends_with() etc.
-#      are defined via 'extending str' in std/str.mt and require
-#      'import std.str' to use. Without the import, only built-in
-#      fields (.len, .data) and operators (==, !=) work on str.
-#      Status: by design — Milk Tea requires explicit imports.
-#
-#   B. string.String methods .starts_with(), .ends_with(),
-#      .find_substring(), .contains_substring() wrap the underlying
-#      .as_str() call. Each call re-validates UTF-8. This is correct
-#      but worth noting for hot loops.
-#      Status: acceptable — UTF-8 safety trumps micro-optimization.
-#
-#   C. std/str.mt now also provides .split(sep) and .replace(old, new)
-#      on string.String, filling an important gap.
-#      Status: fixed.
-#
-#   D. string.String.equals(other) was added for direct instance
-#      comparison (previously only .as_str().equal() was available).
-#      Status: fixed.
-#
-#   E. cstr supports == and != operators. cstr? supports == null
-#      for nullable checks.
-#      Status: works correctly (the earlier test used invalid syntax).
+# Section 6 — String helpers and Option guards
 # ============================================================
 
-# ISSUE 1 (RESOLVED): Format strings (`f"... #{expr} ..."`) ARE supported
-# at the compiler level (§8) and produce a `str` result. The `append_format`
-# and `assign_format` in stdlib are fallback stubs that copy raw text
-# (for when format strings are passed as parameters). Using an `f"..."`
-# literal directly works fine:
-function test_format_string_compiler_support() -> bool:
-    let s = string.String.from_str(f"hello")
-    return s.as_str().equal("hello")
-
-
-# ISSUE 2 (FIXED): `String.split(sep)` and `String.replace(old, new)` were
-# missing. They are now implemented in `std/string.mt`:
 function test_string_split() -> bool:
-    let s = string.String.from_str("a,b,c")
-    let parts = s.split(",")
+    var s = string.String.from_str("a,b,c")
+    defer: s.release()
+    var parts = s.split(",")
+    defer: parts.release()
     return parts.len() == 3
 
 
 function test_string_replace() -> bool:
-    let s = string.String.from_str("hello world")
-    let result = s.replace("world", "there")
+    var s = string.String.from_str("hello world")
+    defer: s.release()
+    var result = s.replace("world", "there")
+    defer: result.release()
     return result.as_str().equal("hello there")
 
 
-# ISSUE 3 (NOT A BUG): `str` is a borrowed string view — this is by design.
-# The language has no lifetime tracking; callers must ensure the underlying
-# buffer (String, cstr, array) outlives the str. Not fixable at stdlib level.
 function test_str_lifetime_safe_in_scope() -> bool:
-    let s = string.String.from_str("hello")
+    var s = string.String.from_str("hello")
+    defer: s.release()
     let borrowed = s.as_str()
     return borrowed.equal("hello")
-    ## s still in scope here — safe
 
-# ISSUE 4 (FIXED): `String.equals(other)` is now available. Previously
-# the only option was the static `String.equal(left, right: const_ptr)`.
+
 function test_string_equal() -> bool:
-    let a = string.String.from_str("one")
-    let b = string.String.from_str("one")
+    var a = string.String.from_str("one")
+    defer: a.release()
+    var b = string.String.from_str("one")
+    defer: b.release()
     return a.equal(b)
 
 
-# ISSUE 5 (NOT A BUG): Empty `String.as_str()` returns a valid empty `str`
-# with data=null, len=0. The implementation correctly panics only when
-# len > 0 but data is null.
 function test_empty_string_as_str_valid() -> bool:
-    let s = string.String.create()
+    var s = string.String.create()
+    defer: s.release()
     return s.as_str().equal("")
 
 
-# ISSUE 6 (RESOLVED): `Option[T]` unwrapping uses `let-else` (idomatic
-# `.unwrap()` equivalent) — §3.2. The `let x = opt else: ...` pattern
-# already extracts `some.value` transparently.
-function test_option_let_else() -> bool:
-    let s = string.String.from_str("hello")
+function test_option_methods() -> bool:
+    var s = string.String.from_str("hello")
+    defer: s.release()
     let found = s.find_substring("ell")
     let idx = found else:
         return false
-    return idx == 1  ## idx is ptr_uint, extracted from some.value
-
-
-# ISSUE 6b (NOT FIXABLE): `Option[T]` is a built-in variant and cannot be
-# extended from stdlib. No `.is_some()` / `.is_none()` can be added without
-# compiler changes. Checking existence requires `match`:
-function test_option_exists_needs_match() -> bool:
-    let s = string.String.from_str("hello")
-    let found = s.find_substring("xyz")
-    match found:
-        Option[ptr_uint].some:
-            return false  ## unreachable — "xyz" not found
-        else:
-            return true  ## else = not found
+    if idx != 1:
+        return false
+    let missing = s.find_substring("xyz")
+    return missing.is_none() and not missing.is_some()
 
 # ============================================================
-# main — run all sections and surface results
+# main — run all sections and return the failure count
 # ============================================================
 
 function main() -> int:
@@ -317,7 +297,7 @@ function main() -> int:
     if not test_string_len_capacity():
         failures = failures + 1
 
-    ## Section 3 — fmt format
+    ## Section 3 — fmt format and sinks
     if not test_fmt_format_str():
         failures = failures + 1
     if not test_fmt_append_int():
@@ -325,6 +305,10 @@ function main() -> int:
     if not test_fmt_append_bool():
         failures = failures + 1
     if not test_fmt_append_multiple():
+        failures = failures + 1
+    if not test_fmt_direct_sinks():
+        failures = failures + 1
+    if not test_format_literal_braces():
         failures = failures + 1
 
     ## Section 4 — cstr interop
@@ -341,9 +325,7 @@ function main() -> int:
     if not test_nullable_string_passed_to_function():
         failures = failures + 1
 
-    ## Section 6 — edge cases / issues
-    if not test_format_string_compiler_support():
-        failures = failures + 1
+    ## Section 6 — helpers and Option
     if not test_string_split():
         failures = failures + 1
     if not test_string_replace():
@@ -354,9 +336,7 @@ function main() -> int:
         failures = failures + 1
     if not test_empty_string_as_str_valid():
         failures = failures + 1
-    if not test_option_let_else():
-        failures = failures + 1
-    if not test_option_exists_needs_match():
+    if not test_option_methods():
         failures = failures + 1
 
     return failures

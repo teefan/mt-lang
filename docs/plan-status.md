@@ -18,6 +18,29 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **Examples language-surface refresh (session 338)**: audited all 320 examples
+  against the current compiler/manual.  The raylib/sdl3/box2d/box3d ports were
+  already current; modernized the canonical top-level examples —
+  `language_baseline.mt` (fixed stale prose and duplicate §29/§30 markers,
+  wired every demo into `main`, added const storage/`const_span`, low-level &
+  data attributes, `external var`, `asm`/volatile/`assert`/`expect`/
+  `move_value`, generic methods/constraints/visibility/const methods, format
+  hooks & direct sinks, `Task[void]`/`event.wait`/stateful subscribe, extended
+  atomic/SIMD operators, named-constant match, `try` statements/nested try,
+  named tuples/enumerate/parenthesized literals, transparent destructuring,
+  and the explicit `own[T]` lifecycle), `memory_stress_test.mt`,
+  `string_test.mt`, `option_and_result_surface.mt`, `reflection_advanced.mt`,
+  `integration_test.mt`, `nullable_and_variant_test.mt`, `comptime.mt`,
+  `nested_struct_stress_test.mt`, `async_stress_test.mt`, and
+  `data_structures.mt`.  Updated stale gate labels/comments, the Neovim hover
+  line pin, and README drift (enumerate-for, `move_value`,
+  `ser.serializable`).  Verification: examples 320/0; all modified examples
+  build and run exit 0; format_lint clean (915 files); strict-types 0;
+  `test/mt` 219/0; docs smoke; golden CLI 272/272 and diag/lint/format
+  differ=0; refactor guard; box2d/sdcpp/gen_editor/tetris/packed_assets/
+  hot_reload/audio_bank/assets_cook/ecs_audio_assets smokes green;
+  `async_stress_test` 32/32 (the host-only `async_network_lobby` UDP broadcast
+  caveat remains).
 - **0.36.0 (session 337) — remove `std.engine` from `std`**: deleted the
   23-module engine tree, its 18 tests, audio fixtures, 13 examples,
   `docs/engine.md`, and the engine-only `std.shadercross`

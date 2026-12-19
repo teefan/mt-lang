@@ -2,8 +2,8 @@
 ##
 ## Exercises the compile-time (comptime) surface: const functions, const
 ## methods, block-bodied consts with loops (break/continue), expression
-## folding (string concat, chars, matches, indexing, members, casts),
-## const-block assignment/destructuring/guards, and the when / inline /
+## folding (string concat, chars, match expressions, indexing, members, casts),
+## const-block assignment/destructuring/guards, and the when / inline for /
 ## reflection / emit / type-returning surface.
 ##
 ## Every folded constant is asserted in main() so the file is runnable:
@@ -83,7 +83,7 @@ const SUM_SKIP_FOLDED -> int:
     return total  # -> 12 (0+1+2+4+5)
 
 # =============================================================================
-# 4  expression folding: concat, chars, matches, indexing, members, casts
+# 4  expression folding: concat, chars, match expressions, indexing, members, casts
 # =============================================================================
 
 const CONCAT_FOLDED: str = "hello" + " " + "world"  # -> "hello world"
@@ -174,7 +174,7 @@ const DISCARD_FOLDED -> int:
     return 55  # -> 55
 
 # =============================================================================
-# 6  when / inline / reflection / emit / type-returning
+# 6  when / inline for / reflection / emit / type-returning
 # =============================================================================
 
 
@@ -283,9 +283,10 @@ function main() -> int:
     if GUARD_RESULT_FOLDED != 44: return exit_code(26)
     if GUARD_NULLABLE_FOLDED != 42: return exit_code(27)
     if DISCARD_FOLDED != 55: return exit_code(28)
-    # when / inline / reflection / emit / type-returning
+    # when / inline for / reflection / emit / type-returning
     if backend_label() != "native": return exit_code(29)
     if maybe_debug_gate() != 0: return exit_code(30)
     if not all_fields_float(): return exit_code(31)
+    emit_helpers()
     if emitted_value() != 7: return exit_code(32)
     return exit_code(0)

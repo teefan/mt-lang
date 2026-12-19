@@ -11198,3 +11198,56 @@ deterministic packaging, and Ubuntu 24.04/Arch container smokes green;
 installed locally as `mtc 0.36.0`.  `async_smoke`: `async_stress_test.mt`
 passes; `examples/async_network_lobby.mt` fails on this host because nftables
 drops UDP broadcast (pre-existing and untouched by this change).
+
+### Session 338 — refresh examples to the current language surface
+
+Audited all 320 examples against the current language manual/README and the
+changes since `0.30.1`; the raylib/sdl3/box2d/box3d port families were already
+current and required no edits.
+
+- **`examples/language_baseline.mt`:** fixed stale prose (`try` propagation,
+  `ok()/error()`, `map_error`), canonical `null [T]` spacing after formatting,
+  duplicate §29/§30 section markers, and wired every demo into `main`
+  (including previously uncalled guard/foreign/endian/bytes/move helpers).
+  Added post-0.29.8 coverage: const storage and `const_span[T]`, low-level and
+  data attributes (`@[section]`, `@[align]`, `@[used]`, `@[export]`,
+  `@[link_name]`, `@[naked]`, `@[panic_handler]`; `@[interrupt]` documented as
+  requiring `-mgeneral-regs-only`), `external var`, inline `asm`/ASM heredoc,
+  `volatile_read`/`volatile_write`, `assert`/`expect`/`expect_eq`/`expect_ne`,
+  `move_value`, generic methods, constrained generic struct/interfaces,
+  visibility, `const`/`static const` methods, format hooks/direct sinks and
+  literal braces, stateful events and `event.wait`, `Task[void]` direct
+  wait/run, extended atomic and SIMD operators, named-constant match, `try`
+  statements/nested try, named tuples/enumerate/parenthesized literals,
+  transparent single-struct destructuring, and the explicit `own[T]` lifecycle.
+- **Top-level examples:** rewrote `memory_stress_test.mt` onto current
+  `try`/`null [T]`/own lifecycle/`release_and_null`/`const_span`/`get`/`bytes_of`
+  idioms with every scenario invoked and asserted; refreshed `string_test.mt`
+  (stale June-2026 audit notes, Option extension test, direct format sinks,
+  owned-string releases, `_` wildcard), `option_and_result_surface.mt`
+  (canonical `try`, current Result/Option helpers and full coverage),
+  `reflection_advanced.mt` (canonical `std.hash` hooks, attribute reflection,
+  fixed weak tests), `integration_test.mt` (stale comments, `count_bosses`,
+  const_span/visibility/attribute/generic-method coverage),
+  `nullable_and_variant_test.mt` (header/prose, `_` wildcard, safe inline
+  variant construction), `comptime.mt` (current wording),
+  `nested_struct_stress_test.mt` (real nested event exercise),
+  `async_stress_test.mt` (current nested try, public task API, `Task[void]`
+  direct wait/run), and `data_structures.mt` (owned `at()` result, successful
+  collection result release, demo-result check).  Clarified "engine" wording in
+  `generative_editor_probe.mt` (vendored stable-diffusion.cpp library).
+- **Tooling/docs:** updated stale labels/comments in `tools/gates.sh`
+  (examples 320, format_lint 915, stable-diffusion wording, packed-assets
+  comment), moved the Neovim hover line pin to the new `maybe_debug_draw`
+  line, and fixed README drift (enumerate-for loop form, `move_value`, and
+  `@[ser.serializable]`).
+
+Verification: every modified standalone example builds and runs exit 0;
+examples sweep 320/0; format_lint clean (915 files); strict-types census 0;
+`test/mt` 219/0; docs smoke; golden CLI 272/272; golden_diag files=493
+changed=35 unrecorded=10 differ=0; golden_lint files=641 changed=90
+unrecorded=14 differ=0; golden_format modes=3 files=860 changed=100
+unrecorded=38 differ=0; refactor guard strict ratchet; box2d/sdcpp/gen_editor/
+tetris/packed_assets/hot_reload/audio_bank/assets_cook/ecs_audio_assets
+smokes green; `async_stress_test` 32/32 (the host-only `async_network_lobby`
+UDP broadcast caveat remains).

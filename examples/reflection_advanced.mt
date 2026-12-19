@@ -1,19 +1,24 @@
 ## Milk Tea Advanced Compile-Time & Reflection Baseline
 ##
-## Exercises new compile-time features: when, expression-based
-## size_of/offset_of/align_of, fields_of, generic struct hashing,
-## and serialize pack/unpack. Each section returns a unique exit code.
+## Exercises the current compile-time and reflection surface: when, size_of/
+## offset_of/align_of, fields_of, attributes_of/attribute_of, generic struct
+## hashing via std.hash, field.type dispatch, and serialize pack/unpack. Each
+## section returns a unique exit code.
 
 import std.binary as bin
 import std.bytes as bytes
 import std.serialize as ser
-import std.hash
+import std.hash as hash_ops
 import std.fmt as fmt
 import std.string as string
 
 # ---------------------------------------------------------------------------
 # 1  Consts
 # ---------------------------------------------------------------------------
+
+attribute [struct] reflect_tag(tag: str)
+attribute [field] reflect_field(tag: str)
+attribute [callable] reflect_callable(tag: str)
 
 const DEBUG_ON: bool = true
 const DEBUG_OFF: bool = false
@@ -23,11 +28,17 @@ const SELECTOR: int = 2
 # 2  Structs
 # ---------------------------------------------------------------------------
 
+@[reflect_tag("vec3")]
 @[ser.serializable]
 struct Vec3:
+    @[reflect_field("x")]
     x: float
     y: float
     z: float
+
+static_assert (has_attribute (Vec3, reflect_tag), "struct attribute missing")
+
+const FIELD_TAG: str = attribute_arg [str](attribute_of (field_of (Vec3, x), reflect_field), tag)
 
 @[packed]
 @[ser.serializable]
@@ -140,6 +151,8 @@ function test_sizeof_generic[T]() -> int:
 
 function test_sizeof_nullable() -> int:
     let s = size_of (ptr[void]?)
+    if s != size_of (ptr[void]):
+        return 202
     return 0
 
 # ---------------------------------------------------------------------------
@@ -195,53 +208,32 @@ function first_field_name[T]() -> str:
 # 7  Generic struct hash/equal/order (same-module inline helpers)
 # ---------------------------------------------------------------------------
 
-function hash_vec3(value: const_ptr[Vec3]) -> uint:
-    var h: uint = 0x811C9DC5
-    let prime: uint = 0x01000193
-    inline for field in fields_of (Vec3):
-        let offset = offset_of (Vec3, field)
-        let field_size = size_of (field.type)
-        let data_ptr = unsafe: ptr[ubyte]<-value + offset
-        var b: ptr_uint = 0
-        while b < field_size:
-            h = (h ^ uint<-unsafe: read(data_ptr + b)) * prime
-            b += 1
-    return h
+extending Vec3:
+    static function hash(value: const_ptr[Vec3]) -> uint:
+        return hash_ops.hash_struct[Vec3](value)
 
+    static function equal(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> bool:
+        return hash_ops.equal_struct[Vec3](a, b)
 
-function equal_vec3(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> bool:
-    inline for field in fields_of (Vec3):
-        let offset = offset_of (Vec3, field)
-        let field_size = size_of (field.type)
-        let pa = unsafe: ptr[ubyte]<-a + offset
-        let pb = unsafe: ptr[ubyte]<-b + offset
-        var i: ptr_uint = 0
-        while i < field_size:
-            if unsafe: read(pa + i) != read(pb + i):
-                return false
-            i += 1
-    return true
+    static function order(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> int:
+        return hash_ops.order_struct[Vec3](a, b)
 
 
 function test_hash_equal() -> int:
     let a = Vec3(x = 1.0, y = 2.0, z = 3.0)
     let b = Vec3(x = 1.0, y = 2.0, z = 3.0)
     let c = Vec3(x = 3.0, y = 4.0, z = 5.0)
-    if not equal_vec3(const_ptr_of(a), const_ptr_of(b)):
+    if not equal[Vec3](a, b):
         return 401
-    if equal_vec3(const_ptr_of(a), const_ptr_of(c)):
+    if equal[Vec3](a, c):
         return 402
+    if hash[Vec3](a) != hash[Vec3](b):
+        return 403
+    if order[Vec3](a, b) != 0:
+        return 404
+    if order[Vec3](a, c) >= 0:
+        return 405
     return 0
-
-
-function test_order_vec() -> int:
-    var a = Vec3(x = 1.0, y = 0.0, z = 0.0)
-    var b = Vec3(x = 2.0, y = 0.0, z = 0.0)
-    let pa = unsafe: ptr[ubyte]<-ptr_of(a)
-    let pb = unsafe: ptr[ubyte]<-ptr_of(b)
-    if unsafe: read(pa + 0) >= unsafe: read(pb + 0):
-        return 0
-    return 403
 
 # ---------------------------------------------------------------------------
 # 8  serialize — pack / unpack
@@ -366,19 +358,6 @@ function reflect_constrained[T implements Measurable](value: ref[T]) -> int:
     return count
 
 
-function pick_int[N: int]() -> type:
-    when N <= 1:
-        true:
-            return ubyte
-    when N <= 2:
-        true:
-            return ushort
-    when N <= 4:
-        true:
-            return uint
-    return ulong
-
-
 function test_nullable_ptr() -> int:
     let e = Entity(pos = Vec3(x = 0.0, y = 0.0, z = 0.0), health = 0u, speed = 0.0, alive = 0b)
     var ptr: const_ptr[Entity]?= const_ptr_of(e)
@@ -403,8 +382,12 @@ function first_field_offset[T]() -> ptr_uint:
 # 12  const function — compile-time-evaluable functions
 # ---------------------------------------------------------------------------
 
+
+@[reflect_callable("square")]
 const function square(x: int) -> int:
     return x * x
+
+static_assert (has_attribute (square, reflect_callable), "callable attribute missing")
 
 
 const function cube(x: int) -> int:
@@ -516,6 +499,25 @@ function test_format_value() -> int:
     return 0
 
 # ---------------------------------------------------------------------------
+# 14b  Attribute reflection and filtered attributes_of
+# ---------------------------------------------------------------------------
+
+function test_attribute_reflection() -> int:
+    var decl_attrs: int = 0
+    inline for attr in attributes_of (Vec3):
+        decl_attrs += 1
+    var tagged: int = 0
+    inline for attr in attributes_of (Vec3, reflect_tag):
+        tagged += 1
+    if decl_attrs < 2:
+        return 950
+    if tagged != 1:
+        return 951
+    if FIELD_TAG != "x":
+        return 952
+    return 0
+
+# ---------------------------------------------------------------------------
 # 15  MAIN
 # ---------------------------------------------------------------------------
 
@@ -544,9 +546,14 @@ function main() -> int:
     code = test_sizeof_ptr_void()
     if code != 0:
         return code
-    code = test_sizeof_nullable()  # lint: ignore(dead-assignment)
+    code = test_sizeof_nullable()
+    if code != 0:
+        return code
     let _ = test_sizeof_field_type[Vec3]()
     let _ = test_sizeof_generic[uint]()
+    code = test_alignof_literal()
+    if code != 0:
+        return code
 
     code = test_offsetof_literal()
     if code != 0:
@@ -561,9 +568,6 @@ function main() -> int:
     let nm = first_field_name[Vec3]()
 
     code = test_hash_equal()
-    if code != 0:
-        return code
-    code = test_order_vec()
     if code != 0:
         return code
 
@@ -608,6 +612,9 @@ function main() -> int:
     if code != 0:
         return code
     code = test_format_value()
+    if code != 0:
+        return code
+    code = test_attribute_reflection()
     if code != 0:
         return code
 

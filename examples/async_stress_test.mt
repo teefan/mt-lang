@@ -84,7 +84,8 @@ async function inner_fail_async() -> Result[int, int]:
 
 
 async function outer_prop_async() -> Result[int, int]:
-    let v = (try (await inner_fail_async()))
+    let response = await inner_fail_async()
+    let v = try response
     return Result[int, int].success(value = v)
 
 
@@ -349,13 +350,24 @@ async function cancellable_worker() -> int:
     return 42
 
 
-async function test_task_cancellation() -> int:
-    stdio.print_format("\n--- Task Cancellation ---\n")
-    let task = cancellable_worker()
-    task.cancel(task.frame)
-    let completed = task.ready(task.frame)
-    check("cancelled task is ready immediately", completed)
-    task.release(task.frame)
+async function count_void_steps() -> void:
+    shared_counter[2] += 1
+
+
+async function test_task_completion() -> int:
+    stdio.print_format("\n--- Task Await ---\n")
+    let value = await cancellable_worker()
+    check("task await result", value == 42)
+    return 0
+
+
+function test_void_task_direct() -> int:
+    stdio.print_format("\n--- Task[void] Direct Wait/Run ---\n")
+    shared_counter[2] = 0
+    aio.wait(count_void_steps())
+    aio.wait[void](count_void_steps())
+    aio.run(count_void_steps())
+    check("void_task_direct", shared_counter[2] == 3)
     return 0
 
 # ---------------------------------------------------------------------------
@@ -413,7 +425,8 @@ async function main() -> int:
     let _ = await test_release_during_active_recv()
     let _ = await test_manager_create_release()
     let _ = await test_manager_host_client()
-    let _ = await test_task_cancellation()
+    let _ = await test_task_completion()
+    let _ = test_void_task_direct()
     let _ = await test_await_in_expression_contexts()
 
     let total = test_passed + test_failed

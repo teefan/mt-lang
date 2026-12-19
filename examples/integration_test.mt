@@ -1,10 +1,8 @@
 ## Comprehensive integration test for generic interfaces, extending blocks,
-## lifetime-annotated refs, and struct pattern matching.
+## lifetime-annotated refs, const storage, visibility, and pattern matching.
 ##
-## This module exercises cross-cutting combinations of recently-built features
-## to verify they compose correctly in real-world-like patterns.
-
-# module demo.integration
+## Exercises cross-cutting combinations of current language features to verify
+## they compose correctly in real-world-like patterns.
 
 # ============================================================================
 # 1  Generic Interfaces — declaration, implementation, constraint-based generics
@@ -98,6 +96,9 @@ extending Counter:
     editable function set_to[T](source: T) -> void:
         this.value = int<-source
 
+    const function doubled() -> int:
+        return this.value * 2
+
 
 # --- generic method usage
 function counter_demo() -> int:
@@ -105,7 +106,9 @@ function counter_demo() -> int:
     c.increment()
     c.increment()
     c.add(5)
-    return c.read()
+    c.set_to[int](9)
+    c.add(1)
+    return c.doubled() + c.read()
 
 # ============================================================================
 # 3  Lifetime-annotated refs — non-owning structs, composition, params
@@ -147,8 +150,9 @@ function lifetime_compose_demo() -> bool:
     var storage: array[ubyte, 64]
     var sp = span[ubyte](data = ptr_of(storage[0]), len = 64)
     var view = SliceView(data = ref_of(sp), offset = 0, length = 32)
+    advance_slice(ref_of(view), 1)
     let b = slice_first_byte(ref_of(view))
-    return b == 0
+    return b == 0 and view.offset == 1
 
 # ============================================================================
 # 4  Struct Pattern Matching — guards, bindings, equality, mixed as-bindings
@@ -192,7 +196,6 @@ function handle_entity(entity: Entity) -> int:
         _:
             return -1
 
-# --- struct pattern with multiple bindings and guards (exercised but not called from main)
 
 # --- struct pattern with equality guards
 function count_bosses(entities: array[Entity, 4]) -> int:
@@ -213,7 +216,7 @@ variant Event:
     idle(ms: int)
 
 
-# handle_event exercised in main via side effects only (format strings can't escape as str)
+# Variant payload patterns with equality guards, as-bindings, and wildcard fallback.
 function handle_event(ev: Event) -> int:
     match ev:
         Event.click(x, y):
@@ -268,6 +271,53 @@ function identity_of[T implements Identifiable](item: ref[T]) -> str:
     return item.id()
 
 # ============================================================================
+# 5b  Const storage, visibility, generic methods, and attributes
+# ============================================================================
+
+attribute [struct] integration_tag(tag: str)
+
+@[integration_tag("measurable")]
+struct TaggedMeasurable implements Measurable:
+    value: int
+
+
+extending TaggedMeasurable:
+    function measure() -> float:
+        return this.value
+
+static_assert (has_attribute (TaggedMeasurable, integration_tag), "integration_tag missing")
+
+const INTEGRATION_VALUES: array[int, 4] = (1, 2, 3, 4)
+
+
+function const_span_demo() -> int:
+    let view = INTEGRATION_VALUES.as_span()
+    let tail = view[1..3]
+    var total: int = 0
+    for index, value in view:
+        total += int<-index * value
+    for value in tail:
+        total += value
+    return total
+
+public struct SecretBox:
+    private hidden: int
+    value: int
+
+
+extending SecretBox:
+    public function reveal() -> int:
+        return this.hidden + this.value
+
+    function module_only() -> int:
+        return this.hidden
+
+
+function visibility_demo() -> int:
+    let box = SecretBox(hidden = 3, value = 4)
+    return box.reveal() + box.module_only()
+
+# ============================================================================
 # 6  dyn[InterfaceName] — runtime interface values
 # ============================================================================
 
@@ -317,6 +367,13 @@ function main() -> int:
     # struct pattern matching
     let player_entity = Entity.player(hp = 100, armor = 20, active = true)
     total += handle_entity(player_entity)
+    let entities: array[Entity, 4] = (
+        Entity.enemy(hp = 10, kind = 1, boss = true),
+        Entity.enemy(hp = 10, kind = 1, boss = false),
+        Entity.player(hp = 100, armor = 20, active = true),
+        Entity.nothing,
+    )
+    total += count_bosses(entities) * 10
 
     # mixed as-binding + struct patterns in match
     let click_event = Event.click(x = 10, y = 20)
@@ -336,6 +393,13 @@ function main() -> int:
     let _id_str = id_str
 
     total += int<-dyn_adapt_demo()
+
+    # current cross-cutting surface
+    total += const_span_demo()
+    total += visibility_demo()
+    var tagged = TaggedMeasurable(value = 7)
+    total += int<-adapt[Measurable](ref_of(tagged)).measure()
+    let _tagged = tagged
 
     let _total = total
     return 0

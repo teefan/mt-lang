@@ -1,19 +1,21 @@
 ## Milk Tea Language Baseline
 ##
-## This file exercises the complete language surface documented in
-## README.md and docs/language-manual.md.  It is structured as a single
-## ordinary module that parses, type-checks, lowers to C, builds, and runs
-## without errors.
+## Exercises the current language surface documented in README.md and
+## docs/language-manual.md.  It is structured as a single ordinary module that
+## parses, type-checks, lowers to C, builds, and runs without errors.
 ##
-## Option[T] and Result[T, E] are auto-imported via prelude —
-## no explicit import needed.
+## `mtc examples list/show` slices this file by the `# ===` section markers,
+## so keep section IDs stable.  Option[T] and Result[T, E] are auto-imported
+## via prelude — no explicit import needed.
 
 # =============================================================================
 # 1  Module imports & prelude types
 # =============================================================================
 
 import std.async as aio
+import std.fmt as fmt
 import std.hash
+import std.string as string
 import std.linear_algebra
 import std.mem.endian as endian
 import std.mem.heap as heap
@@ -194,6 +196,17 @@ variant MultiField:
     tagged(tag: int, pos_x: float, pos_y: float, title: str)
     empty
 
+
+# Single-struct payload arm for transparent destructuring
+struct MatchPos:
+    x: int
+    y: int
+
+
+variant Located:
+    positioned(loc: MatchPos)
+    nowhere
+
 # =============================================================================
 # 4  Interfaces, methods, implements
 # =============================================================================
@@ -262,6 +275,65 @@ function apply_converter[T implements Converter[int, int]](c: ref[T], v: int) ->
     return c.convert(v)
 
 # =============================================================================
+# 4b  Generic methods, constraints, visibility, and const methods
+# =============================================================================
+
+public struct NamedBox[T implements Named]:
+    item: T
+
+
+extending NamedBox[T]:
+    function label() -> str:
+        return this.item.name()
+
+    function wrap[U](other: U) -> Pair[T, U]:
+        return Pair[T, U](first = this.item, second = other)
+
+interface NamedHolder[T implements Named]:
+    function held() -> T
+
+
+struct NpcHolder implements NamedHolder[NPC]:
+    item: NPC
+
+
+extending NpcHolder:
+    function held() -> NPC:
+        return this.item
+
+public struct VisibleBox:
+    private secret: int
+    value: int
+
+
+extending VisibleBox:
+    public function reveal() -> int:
+        return this.secret + this.value
+
+    function module_only() -> int:
+        return this.secret
+
+    static const function make(value: int) -> VisibleBox:
+        return VisibleBox(secret = 1, value = value)
+
+const CONST_BOX: VisibleBox = VisibleBox.make(5)
+
+
+function generic_visibility_demo() -> int:
+    let box = NamedBox[NPC](item = NPC.default())
+    let labeled = box.label()
+    let wrapped = box.wrap[int](7)
+    let holder = NpcHolder(item = NPC.default())
+    let kept = holder.held()
+    let visible = CONST_BOX
+    let shown = visible.reveal()
+    let hidden = visible.module_only()
+    let _ = kept
+    if labeled != "npc":
+        return 0
+    return wrapped.first.hp + wrapped.second + shown + hidden
+
+# =============================================================================
 # 5  Custom attributes and compile-time reflection
 # =============================================================================
 
@@ -319,6 +391,8 @@ const RENAME_ARG: str = attribute_arg [str](
 function attributes_demo() -> int:
     var count: int = 0
     inline for attr in attributes_of (field_of (Labeled, value)):
+        count += 1
+    inline for attr in attributes_of (field_of (Labeled, value), rename):
         count += 1
     return count
 
@@ -416,9 +490,14 @@ function read_into[T](source: T, target: ref[T]) -> void:
 external function atoi(input: cstr) -> int
 
 
-# out, in, inout param modes via foreign projection
-external function c_write_int_ptr(ptr: ptr[int], value: int) -> void
-foreign function wrap_write(out result: int, value: int) -> void = c_write_int_ptr
+# foreign parameter modes (in/out/inout/consuming) and str boundary projection
+external function mt_memcmp(left: const_ptr[void], right: const_ptr[void], count: ptr_uint) -> int = c"memcmp"
+external function time(timer: ptr[long]) -> long
+external function free(ptr: ptr[void]) -> void
+foreign function scalar_compare(in left: uint, in right: uint, count: ptr_uint) -> int = mt_memcmp
+foreign function read_time(out result: long) -> long = time
+foreign function touch_time(inout timer: long) -> long = time
+foreign function release_consuming(consuming p: ptr[void]) -> void = free
 foreign function parse_int_foreign(input: str as cstr) -> int = atoi
 
 
@@ -427,12 +506,123 @@ function foreign_demo() -> int:
 
 
 function foreign_modes_demo() -> int:
-    var buf: int = 0
-    wrap_write(buf, 99)
-    return buf
+    let cmp = scalar_compare(uint<-0x01020304, uint<-0x01020304, 4)
+    var out_time: long = 0
+    let got = read_time(out_time)
+    var inout_time: long = 0
+    let got2 = touch_time(inout_time)
+    release_consuming(zero[ptr[void]])
+    var ok: int = 0
+    if cmp == 0:
+        ok += 1
+    if got > 0 and out_time == got:
+        ok += 1
+    if got2 > 0 and inout_time == got2:
+        ok += 1
+    return ok
 
 # =============================================================================
-# 8  Statements: locals, guards, ? propagation, control flow
+# 7b  Low-level attributes, external symbols, asm, volatile, assertions, move_value
+# =============================================================================
+
+
+@[used]
+function kept_helper() -> int:
+    return 11
+
+
+@[export]
+function exported_helper() -> int:
+    return 12
+
+
+@[link_name("mt_baseline_linked")]
+function linked_helper() -> int:
+    return 13
+
+
+@[section(".text.mt_baseline")]
+@[align(16)]
+function placed_helper() -> int:
+    return 14
+
+
+@[naked]
+function naked_stub() -> void:
+    unsafe: asm("ret")
+
+
+@[panic_handler]
+function baseline_panic(message: str) -> void:
+    let _ = message.len
+
+# @[interrupt] handlers additionally require a target build with
+# -mgeneral-regs-only on x86_64 (see the language manual and compiler tests).
+
+@[section(".bss.mt_baseline")]
+@[align(32)]
+@[link_name("mt_baseline_buffer")]
+var baseline_buffer: array[ubyte, 16]
+
+@[used]
+@[section(".rodata.mt_baseline")]
+const BASELINE_MARKER: uint = 0x1234
+
+@[export]
+var baseline_exported_data: ulong = 3
+
+
+# C global / linker-symbol declarations; intentionally unreferenced here so the
+# hosted example links without needing a C-side provider.
+external var baseline_external_word: int
+
+
+external var baseline_external_alias: uint = c"mt_baseline_linker_symbol"
+
+
+function low_level_attribute_demo() -> int:
+    return (
+        kept_helper() + exported_helper() + linked_helper() + placed_helper()
+        + int<-BASELINE_MARKER
+    )
+
+
+function inline_asm_demo() -> int:
+    unsafe: asm("nop")
+    unsafe: asm(<<-ASM
+        nop
+    ASM
+    )
+    naked_stub()
+    return 1
+
+
+function volatile_demo() -> uint:
+    var value: uint = 0
+    let p = ptr_of(value)
+    unsafe: volatile_write(p, 0x1234ABCD)
+    let loaded = unsafe: volatile_read(p)
+    return loaded + value
+
+
+function assertion_demo() -> int:
+    let value: int = 2
+    assert(value == 2, "runtime assert")
+    expect(value + 1 == 3, "runtime expect")
+    expect_eq(value * 2, 4, "runtime expect_eq")
+    expect_ne(value, 5, "runtime expect_ne")
+    return value
+
+
+function move_value_demo() -> int:
+    var source: int = 7
+    var slot: int = 0
+    let slot_ref = ref_of(slot)
+    read(slot_ref) = move_value(source)
+    return read(slot_ref)
+
+# =============================================================================
+# 8  Statements: locals, guards, try propagation, control flow
 # =============================================================================
 
 # --- custom iterable with iter() protocol ---
@@ -570,6 +760,16 @@ function statements_demo() -> int:
     for left, right in a, b:
         result += left + right
 
+    # --- enumerate-for over arrays/spans
+    let numbered: array[int, 3] = (10, 20, 30)
+    for index, value in numbered:
+        result += int<-index + value
+
+    # --- parenthesized span/array literals under expected type
+    let span_literal: span[int] = (4, 5, 6)
+    for value in span_literal:
+        result += value
+
     var positions: array[int, 4] = array[int, 4](0, 1, 2, 3)
     parallel for i in 0..4:
         positions[i] += 1
@@ -658,6 +858,14 @@ function statements_demo() -> int:
             if title == "test":
                 result += 1
         MultiField.empty:
+            result += 0
+
+    # --- transparent destructuring of a single struct payload
+    let located = Located.positioned(loc = MatchPos(x = 4, y = 5))
+    match located:
+        Located.positioned(x, y):
+            result += x + y
+        Located.nowhere:
             result += 0
 
     # --- integer match
@@ -794,7 +1002,8 @@ enum GuardError: ubyte
 
 function guard_demo() -> Result[int, GuardError]:
     # --- let ... else: over nullable
-    let known_ptr: ptr[int]?= null [ptr[int]]
+    var known_value: int = 3
+    let known_ptr: ptr[int]?= ptr_of(known_value)
     let safe = known_ptr else:
         return Result[int, GuardError].failure(error = GuardError.missing)
 
@@ -816,8 +1025,8 @@ function guard_demo() -> Result[int, GuardError]:
     let _ = Result[int, GuardError].success(value = 1) else:
         return Result[int, GuardError].failure(error = GuardError.missing)
 
-    # --- ? propagation on Result
-    let parsed = (try Result[int, GuardError].success(value = 5))
+    # --- try propagation on Result
+    let parsed = try Result[int, GuardError].success(value = 5)
     let v = parsed
     return Result[int, GuardError].success(value = v + safe.load_at(0))
 
@@ -859,7 +1068,7 @@ function result_methods_demo() -> int:
     total += err_val.unwrap_error()
     total += err_val.unwrap_or(99)
 
-    # --- ok() / err() — conversion to Option
+    # --- ok() / error() — conversion to Option
     let opt_ok = ok_val.ok()
     match opt_ok:
         Option.some as s:
@@ -874,7 +1083,7 @@ function result_methods_demo() -> int:
         Option.none:
             total += 0
 
-    # --- map_err — cross-module error wrapping
+    # --- map_error — cross-module error wrapping
     let mapped: Result[int, str] = err_val.map_error(proc(error: int) -> str: "bad")
     match mapped:
         Result.failure as f:
@@ -883,7 +1092,7 @@ function result_methods_demo() -> int:
         Result.success:
             total += 0
 
-    # --- ? propagation with Option
+    # --- try propagation with Option
     let propagated = propagate_option(Option[int].some(value = 5))
     match propagated:
         Option.some as s:
@@ -895,8 +1104,56 @@ function result_methods_demo() -> int:
 
 
 function propagate_option(opt: Option[int]) -> Option[int]:
-    let value = (try opt)
+    let value = try opt
     return Option[int].some(value = value * 2)
+
+# =============================================================================
+# 8d  try expression statements and named-constant match patterns
+# =============================================================================
+
+const MATCH_ONE: ubyte = 1
+const MATCH_TWO: ubyte = 2
+
+
+function match_named_constant(value: ubyte) -> int:
+    match value:
+        MATCH_ONE:
+            return 10
+        MATCH_TWO:
+            return 20
+        _:
+            return 0
+
+
+function named_constant_match_demo() -> int:
+    return match_named_constant(MATCH_TWO)
+
+
+function void_result() -> Result[void, int]:
+    return Result[void, int].success()
+
+
+function void_try_result() -> Result[int, int]:
+    try void_result()
+    return Result[int, int].success(value = 7)
+
+
+function try_statement_demo() -> int:
+    let value = void_try_result() else as error:
+        return error
+    return value
+
+
+function nested_try_result(input: Result[int, int]) -> Result[int, int]:
+    if (try input) > 0:
+        return Result[int, int].success(value = 1)
+    return Result[int, int].failure(error = 2)
+
+
+function nested_try_demo() -> int:
+    let ok = nested_try_result(Result[int, int].success(value = 1)) else as error:
+        return 0
+    return ok
 
 # =============================================================================
 # 9  Expressions and operators
@@ -1330,6 +1587,34 @@ function event_payload_demo() -> int:
     updated.unsubscribe(h)
     return 1
 
+
+struct EventCounter:
+    count: int
+
+
+function on_state_ready(state: ptr[EventCounter]) -> void:
+    unsafe:
+        state.count += 1
+
+
+async function wait_ready_demo() -> int:
+    let waited = ready.wait()
+    ready.emit ()
+    match await waited:
+        Result.success:
+            return 1
+        Result.failure:
+            return 0
+
+
+function stateful_event_demo() -> int:
+    var counter = EventCounter(count = 0)
+    let subscription = ready.subscribe(ptr_of(counter), on_state_ready) else:
+        return 0
+    ready.emit ()
+    let removed = ready.unsubscribe(subscription)
+    return counter.count + int<-removed
+
 # =============================================================================
 # 14  Format strings
 # =============================================================================
@@ -1380,6 +1665,52 @@ function str_concat_demo() -> str:
     return hello
 
 # =============================================================================
+# 14b  Format hooks, direct sinks, and literal braces
+# =============================================================================
+
+
+struct FormatCoord:
+    x: int
+    y: int
+
+
+extending FormatCoord:
+    function format_len() -> ptr_uint:
+        return f"(#{this.x}, #{this.y})".len
+
+    function append_format(output: ref[string.String]) -> void:
+        fmt.append_format(output, f"(#{this.x}, #{this.y})")
+
+
+function format_hooks_demo() -> int:
+    let coord = FormatCoord(x = 2, y = 3)
+    let text = f"coord=#{coord}"
+    if text != "coord=(2, 3)":
+        return 0
+
+    let braces = f"literal {{ }} braces #{coord}"
+    if braces != "literal { } braces (2, 3)":
+        return 0
+
+    var builder = string.String.create()
+    defer: builder.release()
+    builder.append_format(f"[#{coord}]")
+    fmt.assign_format(ref_of(builder), f"#{coord}!")
+    if builder.as_str() != "(2, 3)!":
+        return 0
+
+    var buffer: str_buffer[32]
+    buffer.assign_format(f"<#{coord}>")
+    if buffer.as_str() != "<(2, 3)>":
+        return 0
+
+    var formatted = fmt.format(f"p=#{coord}")
+    defer: formatted.release()
+    if formatted.as_str() != "p=(2, 3)":
+        return 0
+    return 1
+
+# =============================================================================
 # 15  Generics — struct & variant
 # =============================================================================
 
@@ -1418,6 +1749,20 @@ async function async_demo() -> int:
         global_counter += i
 
     return v + w + i
+
+var async_void_count: int = 0
+
+
+async function async_void_child() -> void:
+    let _ = await aio.sleep(1z)
+    async_void_count += 1
+
+
+function async_void_demo() -> int:
+    aio.wait(async_void_child())
+    aio.wait[void](async_void_child())
+    aio.run(async_void_child())
+    return async_void_count
 
 # =============================================================================
 # 17  Static interface dispatch
@@ -1486,6 +1831,43 @@ function nullability_demo() -> int:
         return 0
 
     return 1
+
+# =============================================================================
+# 20b  Const storage and const_span[T]
+# =============================================================================
+
+const CONST_VALUES: array[int, 4] = (10, 20, 30, 40)
+
+
+function sum_const_span(values: const_span[int]) -> int:
+    var total: int = 0
+    for value in values:
+        total += value
+    return total
+
+
+function const_span_demo() -> int:
+    let view = CONST_VALUES.as_span()
+    let tail = view[1..3]
+    let explicit = const_span[int](data = const_ptr_of(CONST_VALUES[0]), len = 4)
+    var total: int = 0
+    total += sum_const_span(CONST_VALUES)
+    total += sum_const_span(view)
+    total += sum_const_span(tail)
+    total += sum_const_span(explicit)
+
+    var mutable_values: array[int, 3] = (1, 2, 3)
+    let widened = mutable_values.as_span()
+    total += sum_const_span(widened)
+
+    let item = get(view, 2) else:
+        return -1
+    unsafe:
+        total += read(item)
+
+    for index, value in view:
+        total += int<-index * value
+    return total
 
 # =============================================================================
 # 21  Compile-time evaluation
@@ -1852,6 +2234,24 @@ function simd_demo_baseline() -> int:
 
     return total
 
+
+function simd_integer_ops_demo() -> int:
+    let a = simd[int, 4](10, 20, 30, 40)
+    let b = simd[int, 4](3, 4, 5, 6)
+    let rem = a % b
+    let and_val = a & b
+    let or_val = a | b
+    let xor_val = a ^ b
+    let not_val = ~a
+    let shl = a << 2
+    let shr = b >> 1
+    var acc = simd[int, 4](0, 0, 0, 0)
+    acc += rem
+    acc &= a
+    acc |= or_val
+    acc ^= xor_val
+    return acc[0] + shl[0] + shr[0] + not_val[0] + and_val[0]
+
 # =============================================================================
 # 27  emit — compile-time code generation
 # =============================================================================
@@ -1888,29 +2288,35 @@ function lifetime_demo() -> void:
     buffer_advance(ref_of(buf))
 
 # =============================================================================
-# 28  own[T] — owning heap pointer with auto-deref
+# 28  own[T] — explicit ownership lifecycle
 # =============================================================================
 
-# --- own[T] struct field, nullable, heap alloc, member access
+function make_owned_int(value: int) -> own[int]:
+    let owner = heap.must_alloc[int](1)
+    read(owner) = value
+    return owner
 
-function create_owned() -> own[int]:
-    let p = zero[own[int]]
-    return p
 
+function own_lifecycle_demo() -> int:
+    let source = make_owned_int(4)
+    let destination = source
+    let value = read(destination)
+    heap.release(destination)
 
-function use_owned(p: own[int]) -> int:
-    return read(p) + 1
+    var nullable: own[int]?= heap.must_alloc[int](1)
+    if nullable != null:
+        heap.release(nullable)
+        nullable = null
+    let cleared = nullable == null
 
-# --- own[int]? — nullable owning pointer
-
-function nullable_owned_demo() -> int:
-    var p: own[int]?= null
-    if p == null:
-        return 0
-    return 1
+    let owner = make_owned_int(11)
+    let raw = heap.own_to_ptr(owner)
+    let raw_value = unsafe: read(ptr[int]<-raw)
+    heap.release(unsafe: ptr[int]<-raw)
+    return value + raw_value + int<-cleared
 
 # =============================================================================
-## 29  struct.with() partial field update
+# 29  struct.with() partial field update
 # =============================================================================
 
 function with_demo() -> Vec2:
@@ -1918,7 +2324,7 @@ function with_demo() -> Vec2:
     return v.with(x = 10.0)
 
 # =============================================================================
-## 29  Named arguments
+# 30  Named arguments
 # =============================================================================
 
 function configure(host: str, port: int, debug: bool) -> void:
@@ -2104,10 +2510,13 @@ function nested_struct_demo() -> float:
 
 function atomic_demo() -> int:
     var counter: atomic[int]
-    counter.store(0)
-    let prev = counter.add(1)
-    let value = counter.load()
-    return prev + value
+    counter.store(10)
+    let prev_add = counter.add(5)
+    let prev_sub = counter.sub(3)
+    let prev_exchange = counter.exchange(20)
+    var expected: int = 20
+    let ok = counter.compare_exchange(ref_of(expected), 25)
+    return prev_add + prev_sub + prev_exchange + int<-ok + counter.load()
 
 # =============================================================================
 # 35  Endian & move_bytes helpers
@@ -2128,9 +2537,10 @@ function move_bytes_demo() -> void:
     heap.move_bytes(ptr_of(buf[2]), ptr_of(buf[0]), 2)
 
 
-function bytes_of_demo() -> span[ubyte]:
+function bytes_of_demo() -> ubyte:
     var p = Vec2(x = 1.0, y = 2.0)
-    return heap.bytes_of[Vec2](ref_of(p))
+    let bytes_view = heap.bytes_of[Vec2](ref_of(p))
+    return unsafe: read(bytes_view.data)
 
 # =============================================================================
 # 36  std.mem.ptr — safe pointer load/store
@@ -2155,8 +2565,7 @@ function ptr_load_store_demo() -> int:
 # 37  Ref receivers and array-valued struct fields
 # =============================================================================
 
-# Regression coverage for 0.29.6 array-field copies and 0.29.8 builtin methods
-# through ref/own receivers.
+# Array-field copies and builtin methods through ref/own receivers.
 
 
 struct ArrayFieldHolder:
@@ -2222,13 +2631,20 @@ function ref_receiver_demo() -> int:
 function main() -> int:
     var total: int = 0
 
+    void_returning()
+    simple_noop()
     total += statements_demo()
     total += expressions_demo(3, 2)
     total += builtins_demo()
     total += generics_demo()
+    let _generated_default = make_default[NPC]()
+    let _first = first_pair[int](Pair[int, int](first = 4, second = 5))
+    var into_slot: int = 0
+    read_into[int](6, ref_of(into_slot))
     total += option_methods_demo()
     total += result_methods_demo()
     total += comptime_demo()
+    generate_helpers()
     total += emit_demo()
     total += const_func_demo()
     total += proc_demo()
@@ -2301,6 +2717,41 @@ function main() -> int:
     total += ptr_load_store_demo()
     total += array_field_copy_demo()
     total += ref_receiver_demo()
+
+    # Newer surface: attributes, external symbols, asm/volatile, assertions
+    total += low_level_attribute_demo()
+    total += inline_asm_demo()
+    total += int<-volatile_demo()
+    total += assertion_demo()
+    total += move_value_demo()
+    total += generic_visibility_demo()
+
+    # Guards, foreign modes, and previously unexercised demos
+    let guarded = guard_demo() else as error:
+        return 1
+    total += guarded
+    total += foreign_modes_demo()
+    total += int<-endian_demo()
+    move_bytes_demo()
+    total += int<-bytes_of_demo()
+
+    # Formatting hooks and direct sinks
+    total += format_hooks_demo()
+
+    # Events and async additions
+    total += stateful_event_demo()
+    total += aio.wait(wait_ready_demo())
+    total += async_void_demo()
+
+    # Const storage / const_span, modern ownership, try statements, matches
+    total += const_span_demo()
+    total += own_lifecycle_demo()
+    total += named_constant_match_demo()
+    total += try_statement_demo()
+    total += nested_try_demo()
+
+    # Additional SIMD and atomic operators
+    total += simd_integer_ops_demo()
 
     let _total = total
     return 0

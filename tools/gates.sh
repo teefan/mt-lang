@@ -172,7 +172,7 @@ gate_label() {
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
-        format_lint)    echo "repository format + default-lint hygiene (878 files)" ;;
+        format_lint)    echo "repository format + default-lint hygiene (915 files)" ;;
         strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
@@ -182,7 +182,7 @@ gate_label() {
         split_build)   echo "multi-TU split build + split-compiler suites" ;;
         watch_smoke)   echo "watch loop: leaf rebuild + object reuse + no-growth soak" ;;
         guard_tests)    echo "refactor guard unit tests" ;;
-        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (319)" ;;
+        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (320)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
         sdcpp_smoke)    echo "stable-diffusion.cpp headless binding smoke (build + run)" ;;
         gen_editor_smoke) echo "generative-image editor surface probe (build + run, no weights)" ;;
@@ -429,17 +429,18 @@ gates_box2d_smoke() {
 }
 
 # Headless stable-diffusion.cpp binding smoke: the first run also builds the
-# vendored engine (CUDA on a GPU host, CPU in CI), so allow the cold build.
+# vendored stable-diffusion.cpp library (CUDA on a GPU host, CPU in CI), so
+# allow the cold build.
 gates_sdcpp_smoke() {
     local bin="tmp/sdcpp-smoke"
     timeout 1200 build/stage2/mtc build examples/stable_diffusion_smoke.mt -I . -o "$bin" || return 1
     timeout 60 bash -c "ulimit -v 20000000; ./$bin"
 }
 
-# Downstream editor API probe: loads the real engine, creates synthetic image
-# tensors, applies every typed load/generation option, and expects the engine's
-# missing-model error.  A parsing, key-mapping, lifetime, or link regression
-# fails here before the separate ImageTea repository sees it.
+# Downstream editor API probe: loads the vendored stable-diffusion.cpp library,
+# creates synthetic image tensors, applies every typed load/generation option,
+# and expects the model-load error.  A parsing, key-mapping, lifetime, or link
+# regression fails here before the separate ImageTea repository sees it.
 gates_gen_editor_smoke() {
     local bin="tmp/gen-editor-smoke"
     timeout 1200 build/stage2/mtc build examples/generative_editor_probe.mt -I . -o "$bin" || return 1
@@ -509,11 +510,8 @@ gates_tetris_smoke() {
     echo "tetris smoke: ok (5 frames)"
 }
 
-# The bounce game is the 2D-framework acceptance test: it uses no framework
-# modules, so it proves the primitives (`entity`, `component_table`, `ecs`) are
-# enough to write a playable game.  Two runs: a short one that proves it starts
-# and draws, and a long one that proves the simulation actually advances (the
-# game returns 1 if no brick was reached after 1800 fixed steps).
+# Packed-asset smoke: builds and runs the packed font + shader probe under
+# Xvfb to verify the MTAP reader and asset decoding paths end to end.
 gates_packed_assets_smoke() {
     local bin="$ROOT/tmp/packed-assets-smoke"
     local build_log="$ROOT/tmp/packed-assets-build.log"
@@ -656,7 +654,7 @@ gates_neovim() {
     local target="${NEOVIM_TARGET:-$ROOT/examples/language_baseline.mt}"
     if [ ! -f "$script" ]; then echo "skipped: no tmp/nvim_hover_smoke.lua (session-local)"; return 0; fi
     if [ ! -f "$target" ]; then echo "skipped: no $target (set NEOVIM_TARGET)"; return 0; fi
-    nvim --headless -u NONE -l "$script" build/stage2/mtc "$target" "${NEOVIM_LINE:-1586}" "${NEOVIM_COL:-15}"
+    nvim --headless -u NONE -l "$script" build/stage2/mtc "$target" "${NEOVIM_LINE:-1968}" "${NEOVIM_COL:-15}"
 }
 
 gates_valgrind() {

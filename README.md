@@ -621,6 +621,7 @@ Loop forms:
 
 - `for i in 0..count:` for exclusive integer ranges
 - `for item in items:` for arrays, spans, and custom iterables
+- `for index, value in values:` for enumerate access over arrays, spans, and `const_span` (the index is `ptr_uint`)
 - Custom iterable protocol: `items.iter()` must take no arguments, be a non-editable method, and return the iterator value.
 - Iterator forms: either `next() ->` nullable pointer-like item, or `next() -> bool` together with `current() -> T`.
 - `for left, right in xs, ys:` for lockstep array/span iteration (arrays and spans only)
@@ -892,6 +893,7 @@ Special recognized callables:
 - `volatile_write(p, value)` — volatile write of `value` through a non-null `ptr[T]` (requires `unsafe`)
 - `asm(code)` — emit a GCC/Clang `__asm__ volatile ("..." ::: "memory")` statement (requires `unsafe`; `code` must be a string literal or `<<-ASM ... ASM` heredoc)
 - `ptr_of(x)`
+- `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit, target-first conversion; `as` is reserved for match bindings and foreign boundaries
 - `reinterpret[T](value)`
 - `zero[T]`
@@ -956,7 +958,7 @@ Core modules in `std/`:
 
 **Collections**: `std.vec.Vec[T]`, `std.deque.Deque[T]`, `std.map.Map[K,V]`, `std.set.Set[T]`, `std.ordered_map.OrderedMap[K,V]`, `std.ordered_set.OrderedSet[T]`, `std.binary_heap.BinaryHeap[T]`, `std.priority_queue.PriorityQueue[T]`, `std.linked_map.LinkedMap[K,V]`, `std.linked_set.LinkedSet[T]`, `std.counter.Counter[T]`, `std.multiset.MultiSet[T]`, `std.queue.Queue[T]`, `std.stack.Stack[T]`, `std.bitset.Bitset`, `std.spatial.SpatialGrid[T]`, `std.ring_buffer.RingBuffer[T]`, `std.sparse_set.SparseSet[T]`, `std.lru_cache.LruCache[K,V]`
 
-**Serialization**: `std.json`, `std.toml`, `std.uri`, `std.serialize` (raw POD structs opt in with `@[serializable]`)
+**Serialization**: `std.json`, `std.toml`, `std.uri`, `std.serialize` (raw POD structs opt in with `@[ser.serializable]` after `import std.serialize as ser`)
 
 **System**: `std.time`, `std.fs`, `std.path`, `std.process`, `std.cli`, `std.stdio`, `std.terminal`
 

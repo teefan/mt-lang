@@ -132,11 +132,25 @@ struct EventContainer:
 
     public event updated[4](EventPayload)
 
+var nested_event_total: int = 0
+
+
+function on_event_update(payload: EventContainer.EventPayload) -> void:
+    nested_event_total += payload.code
+
 
 function event_nested_demo() -> int:
-    var ec: EventContainer
-    ec.name = "test"
-    return 1
+    var ec = EventContainer(name = "test")
+    let subscription = ec.updated.subscribe(on_event_update) else:
+        return 0
+    var payload: EventContainer.EventPayload
+    payload.code = 7
+    payload.message = "ok"
+    ec.updated.emit (payload)
+    let removed = ec.updated.unsubscribe(subscription)
+    if nested_event_total == 7 and removed:
+        return 1
+    return 0
 
 # ---------------------------------------------------------------------------
 # 7  Struct with ONLY nested structs (no direct fields)
@@ -201,7 +215,7 @@ function param_nested_demo() -> float:
     return edge.start + edge.end
 
 # ---------------------------------------------------------------------------
-# 10  Mixed inline with block-bodied const containing nested struct
+# 10  Struct with a nested struct type and value field
 # ---------------------------------------------------------------------------
 
 
@@ -214,10 +228,14 @@ struct MixContainer:
 
 
 function mixed_inline_demo() -> float:
-    var mc: MixContainer
-    mc.label = "mix"
+    var mc = MixContainer(label = "mix")
+    var stats: MixContainer.Stats
+    stats.min_val = 1.0
+    stats.max_val = 5.0
     mc.label = "updated"
-    return 1.0
+    if stats.max_val > stats.min_val:
+        return 1.0
+    return 0.0
 
 # ---------------------------------------------------------------------------
 # 11  Extending a nested struct via its qualified name

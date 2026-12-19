@@ -2,8 +2,8 @@
 ##
 ## This is the compiler-repo contract test for the typed generative-image API.
 ## It creates synthetic images, applies every load/generation option, and runs
-## against the real vendored engine with no model weights.  The expected result
-## is the engine's model-load error, not a crash, an UNKNOWN_KEY error, or an
+## against the real vendored stable-diffusion.cpp library with no model weights.
+## The expected result is the model-load error, not a crash, an UNKNOWN_KEY error, or an
 ## unexpected success.
 
 import std.bytes as bytes
@@ -249,7 +249,7 @@ function main() -> int:
                         Result.success:
                             pass
                     io.print_format(
-                        f"generative editor probe: ok (expected engine error #{code})\n"
+                        f"generative editor probe: ok (expected model error #{code})\n"
                     )
                     return 0
                 Result.success as batch:

@@ -89,16 +89,16 @@ function let_else_nullable(nv: int?) -> int:
     return val
 
 # =========================================================================
-# ? propagation
+# try propagation
 # =========================================================================
 
 function propagate_option(opt: Option[int]) -> Option[int]:
-    let value = (try opt)
+    let value = try opt
     return Option[int].some(value = value * 2)
 
 
 function propagate_result(res: Result[int, int]) -> Result[int, int]:
-    let value = (try res)
+    let value = try res
     return Result[int, int].success(value = value + 1)
 
 
@@ -108,7 +108,7 @@ function propagate_chained(
 ) -> Result[int, int]:
     let v = first else:
         return Result[int, int].failure(error = -1)
-    let w = (try second)
+    let w = try second
     return Result[int, int].success(value = v + w)
 
 # =========================================================================
@@ -141,6 +141,59 @@ function result_unwrap_error_demo(res: Result[int, int]) -> int:
 
 function result_expect_demo(res: Result[int, int]) -> int:
     return res.expect("result must be success")
+
+# =========================================================================
+# Result conversions, expect, unwrap_or_else, and Result[void] try
+# =========================================================================
+
+function propagate_void_result(input: Result[void, int]) -> Result[int, int]:
+    try input
+    return Result[int, int].success(value = 1)
+
+
+function result_helpers_demo() -> int:
+    var failures: int = 0
+
+    if expect_demo(Option[int].some(value = 7)) != 7:
+        failures += 1
+    if result_expect_demo(Result[int, int].success(value = 5)) != 5:
+        failures += 1
+    if Result[int, int].failure(error = 3).unwrap_or_else(proc(error: int) -> int: error + 4) != 7:
+        failures += 1
+
+    match Result[int, str].success(value = 9).ok():
+        Option.some as s:
+            if s.value != 9:
+                failures += 1
+        Option.none:
+            failures += 1
+
+    match Result[int, str].failure(error = "bad").error():
+        Option.some as e:
+            if e.value != "bad":
+                failures += 1
+        Option.none:
+            failures += 1
+
+    let mapped = Result[int, str].failure(error = "bad").map_error(
+        proc(e: str) -> str: "wrapped " + e,
+    )
+    match mapped:
+        Result.failure as f:
+            if f.error != "wrapped bad":
+                failures += 1
+        Result.success:
+            failures += 1
+
+    if propagate_void_result(Result[void, int].success()).is_failure():
+        failures += 1
+    match propagate_void_result(Result[void, int].failure(error = 12)):
+        Result.failure as f:
+            if f.error != 12:
+                failures += 1
+        Result.success:
+            failures += 1
+    return failures
 
 # =========================================================================
 # main — exercises all sections
@@ -218,8 +271,22 @@ function main() -> int:
     if result_unwrap_error_demo(Result[int, int].failure(error = 13)) != 13:
         failures = failures + 1
 
-    # ? propagation — value verified via let-else
+    # Construction helpers
+    if construct_option().unwrap() != 42:
+        failures = failures + 1
+    if construct_result().unwrap() != 42:
+        failures = failures + 1
+
+    # try propagation — value verified via let-else
     failures = failures + check_option(propagate_option(Option[int].some(value = 10)), 20, -99)
     failures = failures + check_result(propagate_result(Result[int, int].success(value = 5)), 6)
+    failures = failures + check_result(
+        propagate_chained(Option[int].some(value = 2), Result[int, int].success(value = 3)),
+        5,
+    )
+    if not propagate_chained(Option[int].none, Result[int, int].success(value = 3)).is_failure():
+        failures = failures + 1
+
+    failures = failures + result_helpers_demo()
 
     return failures
