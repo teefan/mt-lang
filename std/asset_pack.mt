@@ -159,6 +159,9 @@ extending Reader:
         this.closed = true
         this.entry_count = 0
 
+    public editable function release() -> void:
+        this.close()
+
     public function read_bytes(logical_path: str) -> Result[bytes.Bytes, Error]:
         if this.closed or this.file == null:
             return Result[bytes.Bytes, Error].failure(error = Error.closed)

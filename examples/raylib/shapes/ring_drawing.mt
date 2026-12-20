@@ -1,4 +1,5 @@
 import std.math as math
+import std.mem.scratch as scratch
 import std.raygui as gui
 import std.raylib as rl
 import std.str as text
@@ -10,6 +11,7 @@ const SCREEN_HEIGHT: int = 450
 function main() -> int:
     rl.init_window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - ring drawing")
     defer: rl.close_window()
+    defer: scratch.release()
 
     let center = rl.Vector2(x = rl.get_screen_width() - 300 / 2.0, y = rl.get_screen_height() / 2.0)
     var inner_radius: float = 80.0
@@ -24,6 +26,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let frame_scratch = scratch.mark()
+        defer: scratch.reset(frame_scratch)
         rl.begin_drawing()
         rl.clear_background(rl.RAYWHITE)
 

@@ -253,7 +253,7 @@ let Vec2(x, y) = get_position()
 let (_, _, title) = triple   # _ discard may repeat
 ```
 
-Tuple destructuring binds each element by position. Struct destructuring binds each field by name against the source struct's declared field order.
+Tuple destructuring binds each element by position. Struct destructuring binds each field by name against the source struct's declared field order. Destructured `let` bindings are immutable like plain `let` bindings; use `var (a, b) = ...` when the bound elements must be reassigned or passed to editable methods. Calling an editable method requires a mutable (`var`) receiver.
 
 `try` Result/Option propagation:
 
@@ -1536,9 +1536,23 @@ In the VS Code extension, specific heredoc tags opt into embedded highlighting w
 
 Format strings have type `str` and are valid anywhere a `str` value is accepted. Interpolated expressions must be one of: `str`, `cstr`, `bool`, a numeric primitive, an integer-backed enum or flags type, or a type implementing both `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`. A precision specifier `:.N` is allowed on `float` and `double` interpolations. Integer-base specifiers `:x` / `:X` (hex), `:o` / `:O` (octal), and `:b` / `:B` (binary) are allowed on integer primitives and integer-backed enum/flags interpolations.
 
-A direct `let text = f"..."` local owns a temporary heap buffer exposed as a borrowed `str` view. The compiler releases that buffer at scope exit when it can prove the view stays local; if the view is returned, stored in a field/global/container, passed to a non-builtin call, captured by a proc, or used in an async body, the buffer is conservatively retained so the view cannot dangle. Use `std.fmt.format(f"...")` when you need an owning `string.String` with explicit lifetime control.
+| Form | Storage | Owner | Lifetime / Invalidation | Copy / Transfer | Cleanup |
+|---|---|---|---|---|---|
+| `"..."`, `<<-TAG` | Static `.rodata` (NUL-terminated) | Program | Process lifetime | Copy view (`{ data, len }`) | None |
+| `str` | Borrowed `{ data, len }` view | Referent owner | Valid until referent is released/reset/mutated | Copy view only | None |
+| `cstr` (`c"..."`, `c<<-TAG`) | Static `.rodata` or borrowed `const char*` | Referent owner | Valid until referent is released/reset | Copy pointer | None |
+| `str_buffer[N]` | Inline value `char[N + 1]` + `len` + `dirty` | Enclosing scope/struct | Scope/struct lifetime; `.as_str()`/`.as_cstr()` invalidated by mutation | Value copy | None |
+| `std.string.String` | Heap buffer (`owns_storage`) | Owner binding/struct | Until `.release()`; views invalidated by mutation/release | Explicit move or clone | `defer: s.release()` |
+| `f"..."` as direct argument / `hm_off` (`if`/tuple/`and`/`or`) | Thread-local scratch (`std.mem.scratch`) | Thread scratch arena | Until matching `scratch.reset(mark)` or `scratch.release()` | Borrowed `str` view (NUL-terminated) | `scratch.reset(mark)` |
+| `let s = f"..."` (non-escaping sync) | Heap (`mt_format_str_make`) | Compiler scope defer | Enclosing block exit | Borrowed `str` view (NUL-terminated) | Automatic `mt_format_str_release` |
+| `let s = f"..."` (escaping or CPS async) | Heap (`mt_format_str_make`) | Conservatively retained | Process lifetime (no automatic free; avoid in loops) | Borrowed `str` view (NUL-terminated) | None (use `std.fmt.format` or `String` for owned text) |
+| `str + str` | Thread-local scratch (`mt_str_concat`) | Thread scratch arena | Until matching `scratch.reset(mark)` or `scratch.release()` | Borrowed `str` view (NUL-terminated) | `scratch.reset(mark)` |
+| `std.fmt.format(f"...")` | Heap (`std.string.String`, direct sink) | Caller | Until `.release()` | Owning value (0 scratch allocs) | `defer: s.release()` |
+| `str as cstr` foreign call | Zero-copy if `cstr_backed` (literals, `f"..."`, `str + str`); else temp `malloc` | Compiler call boundary | Duration of foreign call | Temporary copy if non-NUL-terminated | Automatic `mt_free_foreign_cstr_temp` |
 
-A direct statement temporary that is not stored — for example an argument `sink(f"value=#{n}")` — is allocated in the per-thread scratch arena instead of the heap and needs no release. `str + str` and these temporary f-strings share the block-growing thread-local allocator exposed by `std.mem.scratch`:
+Introducing a `let` local changes cost and validity for dynamic `f"..."`: `sink(f"#{x}")` uses thread-local scratch (reclaimed at `scratch.reset(mark)`), whereas `let t = f"#{x}"; sink(t)` uses a heap `mt_format_str_make` buffer (automatically freed at scope exit if non-escaping, or conservatively retained if passed to a non-builtin call, returned, captured, or used in an async body).
+
+A direct statement temporary that is not stored — for example an argument `sink(f"value=#{n}")` — is allocated in the per-thread scratch arena instead of the heap and needs no release. `str + str`, lazy `if`/tuple/`and`/`or` dynamic f-strings, and these temporary f-strings share the block-growing thread-local allocator exposed by `std.mem.scratch`:
 
 ```mt
 import std.mem.scratch as scratch
@@ -1547,14 +1561,16 @@ let frame = scratch.mark()
 defer: scratch.reset(frame)
 ```
 
-Scratch views in any module on the same thread remain valid until the matching `reset`. Frame loops should mark before the frame and reset after it; for persistent or bounded-copy text use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`. The `temp-string-escape` lint rule warns when an f-string or concatenation view escapes through storage, a return, a proc capture, or a loop.
+`scratch.used_bytes()` reports live bytes allocated in the current thread's arena and `scratch.reserved_bytes()` reports total retained backing capacity (blocks are reused across `reset` calls until `scratch.release()`). Scratch views in any module on the same thread remain valid until the matching `reset`. Frame loops should mark before the frame and reset after it; for persistent or bounded-copy text use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`. The `temp-string-escape` lint rule warns when an f-string or concatenation view escapes through storage, a return, a proc capture, a derived slice, or a loop without a `scratch.reset`.
 
-The following standard library functions receive special lowering for format strings — they build the formatted output directly without an intermediate allocation:
+The following standard library functions receive special lowering for format strings — they build the formatted output directly without a scratch intermediate buffer:
 
-- `std.fmt.format` — returns `string.String`
+- `std.fmt.format` — returns an owned `string.String` directly (0 scratch bytes)
 - `std.fmt.append_format` / `std.fmt.assign_format` — write directly into an existing `string.String` sink
 - `std.string.String.append_format` / `std.string.String.assign_format` — same direct-sink lowering on the builder methods
 - `str_buffer[N].append_format` / `str_buffer[N].assign_format` — same direct-sink lowering on fixed-capacity string buffers
+
+Note: direct sinks copy interpolated `str` parts temporarily for self-alias safety and are currently disabled inside CPS `async` bodies.
 
 `String.append_format` and `String.assign_format` seed `std.fmt` automatically;
 an explicit `import std.fmt` is only needed for direct `fmt.*` calls.

@@ -289,13 +289,56 @@ function lower_scalar_pattern_value(
 ## Lower an integer match containing range patterns to an if / else-if chain.
 ## A range arm becomes `scrutinee >= start and scrutinee <= stop`; other arms
 ## compare with `==`.  A `_` arm becomes the final else block.
-function lower_scalar_range_match(
+## Materialize a non-trivial scrutinee into a temp so multi-arm comparisons
+## (string, scalar range, tuple) evaluate side effects exactly once.
+function ensure_scrutinee_temp(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
+    scrutinee_ty: types.Type,
+) -> ptr[ir.Expr]:
+    if ir_expr_is_name(scrutinee_expr) or lowering.duplicable_foreign_value(scrutinee_expr):
+        return scrutinee_expr
+    let temp = lowering.fresh_c_temp_name(ctx, "match_value")
+    output.push(ir.Stmt.stmt_local(
+        name = temp,
+        linkage_name = temp,
+        ty = scrutinee_ty,
+        value = scrutinee_expr,
+        line = 0,
+        source_path = "",
+    ))
+    return lowering.alloc_expr(ir.Expr.expr_name(
+        name = temp,
+        ty = scrutinee_ty,
+        pointer = Option[bool].some(value = false),
+    ))
+
+
+## Lower one match-expression arm's value inside an isolated hoist window so
+## `try` propagation and temps in untaken arms never execute before the switch.
+function lower_match_arm_value_isolated(
+    ctx: ref[lowering.LoweringContext],
+    body: ref[vec.Vec[ir.Stmt]],
+    result_ref: ptr[ir.Expr],
+    arm_value: ptr[ast.Expr],
+) -> void:
+    let saved = lowering.begin_stmt_setup(ctx, lowering.HoistMode.hm_value)
+    let lowered_val = lowering.lower_expr(ctx, arm_value)
+    let collected = lowering.collect_stmt_setup(ctx, saved)
+    lowering.append_span_stmts(body, collected.stmts.as_span())
+    body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = lowered_val))
+    lowering.append_span_stmts(body, collected.cleanups.as_span())
+
+
+function lower_scalar_range_match(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    raw_scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchArm],
 ) -> void:
-    let scrutinee_ty = lowering.ir_expr_type(scrutinee_expr)
+    let scrutinee_ty = lowering.ir_expr_type(raw_scrutinee_expr)
+    let scrutinee_expr = ensure_scrutinee_temp(ctx, output, raw_scrutinee_expr, scrutinee_ty)
     # The host's match-to-if chains always carry an else body; the innermost
     # `if` falls back to an empty one when there is no wildcard arm.
     var else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
@@ -373,9 +416,12 @@ function lower_scalar_range_match(
 function lower_string_match(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    scrutinee_expr: ptr[ir.Expr],
+    raw_scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchArm],
 ) -> void:
+    let scrutinee_expr = ensure_scrutinee_temp(
+        ctx, output, raw_scrutinee_expr, lowering.ir_expr_type(raw_scrutinee_expr)
+    )
     # Collect literal arms and the optional default (wildcard) body.
     var default_body = span[ir.Stmt]()
     var lit_bodies = vec.Vec[span[ir.Stmt]].create()
@@ -570,10 +616,14 @@ public function lower_match_expr_to_ref(
         lower_tuple_match_expr(ctx, output, scrutinee_expr, scrutinee_ty, arms, result_ref)
     else if lowering.is_integer_scrutinee(scrutinee_ty) and arms_expr_have_range_pattern(arms):
         lower_scalar_range_match_expr(ctx, output, scrutinee_expr, arms, result_ref)
-    else if type_name.is_some() and ctx.variants.contains(type_name.unwrap()):
+    else if type_name.is_some() and ctx.variants.contains(variant_registry_key(ctx, type_name.unwrap(), scrutinee_ty)):
         lower_variant_match_expr(ctx, output, scrutinee_expr, type_name.unwrap(), scrutinee_ty, arms, result_ref)
     else:
-        lower_enum_match_expr(ctx, output, scrutinee_expr, type_name, arms, result_ref)
+        let gen_var = generic_variant_name(scrutinee_ty)
+        if gen_var.is_some() and variant_match_allowed(ctx, gen_var.unwrap()):
+            lower_variant_match_expr(ctx, output, scrutinee_expr, gen_var.unwrap(), scrutinee_ty, arms, result_ref)
+        else:
+            lower_enum_match_expr(ctx, output, scrutinee_expr, type_name, arms, result_ref)
 
 
 ## Lower a match expression over a `str` scrutinee: emit an if / else-if chain
@@ -583,14 +633,17 @@ public function lower_match_expr_to_ref(
 function lower_str_match_expr(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    scrutinee_expr: ptr[ir.Expr],
+    raw_scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchExprArm],
     result_ref: ptr[ir.Expr],
 ) -> void:
+    let scrutinee_expr = ensure_scrutinee_temp(
+        ctx, output, raw_scrutinee_expr, lowering.ir_expr_type(raw_scrutinee_expr)
+    )
     var has_default = false
-    var default_val: ptr[ir.Expr]?= null
+    var default_val_ast: ptr[ast.Expr]?= null
     var pattern_lits = vec.Vec[ptr[ir.Expr]].create()
-    var result_vals = vec.Vec[ptr[ir.Expr]].create()
+    var result_val_asts = vec.Vec[ptr[ast.Expr]].create()
     var ai: ptr_uint = 0
     while ai < arms.len:
         var arm: ast.MatchExprArm
@@ -598,26 +651,19 @@ function lower_str_match_expr(
             arm = read(arms.data + ai)
         if arm.pattern == null:
             has_default = true
-            default_val = lowering.lower_expr(ctx, arm.value)
+            default_val_ast = arm.value
         else:
             unsafe:
                 pattern_lits.push(lowering.lower_expr(ctx, ptr[ast.Expr]<-arm.pattern))
-            result_vals.push(lowering.lower_expr(ctx, arm.value))
+            result_val_asts.push(arm.value)
         ai += 1
 
-    # Emit a proper else-if chain: `if (p0) r=v0; else if (p1) r=v1; ... else
-    # r=default;`.  Building it as independent if-thens (with only the final arm
-    # carrying the default as its else) is WRONG — the last arm's `else` would
-    # clobber an earlier arm's assignment.  Mirrors Ruby's string-match lowering,
-    # which nests each subsequent arm inside the prior arm's else branch.
-    # Construct from the tail backwards so each arm's else_body is the already-
-    # built remainder of the chain.
     var chain = vec.Vec[ir.Stmt].create()
     if has_default:
-        let dv = default_val else:
+        let dv = default_val_ast else:
             lowering.fail_lowering_cstr(ctx, c"lowering: str match expr default value")
             return
-        chain.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = dv))
+        lower_match_arm_value_isolated(ctx, ref_of(chain), result_ref, dv)
 
     var back = pattern_lits.len
     while back > 0:
@@ -625,7 +671,7 @@ function lower_str_match_expr(
         let pat_ptr = pattern_lits.get(back) else:
             lowering.fail_lowering_cstr(ctx, c"lowering: str match expr pattern")
             return
-        let val_ptr = result_vals.get(back) else:
+        let val_ptr = result_val_asts.get(back) else:
             lowering.fail_lowering_cstr(ctx, c"lowering: str match expr value")
             return
         let condition = lowering.alloc_expr(ir.Expr.expr_binary(
@@ -635,7 +681,7 @@ function lower_str_match_expr(
             ty = ctx.bool_ty,
         ))
         var then_body = vec.Vec[ir.Stmt].create()
-        then_body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = unsafe: read(val_ptr)))
+        lower_match_arm_value_isolated(ctx, ref_of(then_body), result_ref, unsafe: read(val_ptr))
         let else_body = Option[span[ir.Stmt]].some(value = chain.as_span())
         var next_chain = vec.Vec[ir.Stmt].create()
         next_chain.push(ir.Stmt.stmt_if(condition = condition, then_body = then_body.as_span(), else_body = else_body))
@@ -651,11 +697,12 @@ function lower_str_match_expr(
 function lower_tuple_match_expr(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    scrutinee_expr: ptr[ir.Expr],
+    raw_scrutinee_expr: ptr[ir.Expr],
     scrutinee_ty: types.Type,
     arms: span[ast.MatchExprArm],
     result_ref: ptr[ir.Expr],
 ) -> void:
+    let scrutinee_expr = ensure_scrutinee_temp(ctx, output, raw_scrutinee_expr, scrutinee_ty)
     # The wildcard arm (built first, as the host does) is the chain's else body.
     var else_body = vec.Vec[ir.Stmt].create()
     var ai: ptr_uint = 0
@@ -664,8 +711,7 @@ function lower_tuple_match_expr(
         unsafe:
             arm = read(arms.data + ai)
         if arm.pattern == null:
-            let value = lowering.lower_expr(ctx, arm.value)
-            else_body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            lower_match_arm_value_isolated(ctx, ref_of(else_body), result_ref, arm.value)
         ai += 1
 
     # Construct from the tail backwards so each arm's else body is the
@@ -679,11 +725,7 @@ function lower_tuple_match_expr(
         let pattern = arm.pattern
         if pattern != null:
             var then_body = vec.Vec[ir.Stmt].create()
-            then_body.push(ir.Stmt.stmt_assignment(
-                target = result_ref,
-                operator = "=",
-                value = lowering.lower_expr(ctx, arm.value),
-            ))
+            lower_match_arm_value_isolated(ctx, ref_of(then_body), result_ref, arm.value)
             let cond = tuple_pattern_condition(ctx, scrutinee_expr, scrutinee_ty, unsafe: read(pattern))
             var chain = vec.Vec[ir.Stmt].create()
             chain.push(ir.Stmt.stmt_if(
@@ -701,10 +743,11 @@ function lower_tuple_match_expr(
 function lower_tuple_match_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    scrutinee_expr: ptr[ir.Expr],
+    raw_scrutinee_expr: ptr[ir.Expr],
     scrutinee_ty: types.Type,
     arms: span[ast.MatchArm],
 ) -> void:
+    let scrutinee_expr = ensure_scrutinee_temp(ctx, output, raw_scrutinee_expr, scrutinee_ty)
     # The host's match-to-if chains always carry an else body; the innermost
     # `if` falls back to an empty one when there is no wildcard arm.
     var else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
@@ -839,11 +882,12 @@ function arms_expr_have_range_pattern(arms: span[ast.MatchExprArm]) -> bool:
 function lower_scalar_range_match_expr(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    scrutinee_expr: ptr[ir.Expr],
+    raw_scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchExprArm],
     result_ref: ptr[ir.Expr],
 ) -> void:
-    let scrutinee_ty = lowering.ir_expr_type(scrutinee_expr)
+    let scrutinee_ty = lowering.ir_expr_type(raw_scrutinee_expr)
+    let scrutinee_expr = ensure_scrutinee_temp(ctx, output, raw_scrutinee_expr, scrutinee_ty)
     var else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
     var wi: ptr_uint = 0
     while wi < arms.len:
@@ -852,8 +896,7 @@ function lower_scalar_range_match_expr(
             warm = read(arms.data + wi)
         if warm.pattern == null:
             var body = vec.Vec[ir.Stmt].create()
-            let value = lowering.lower_expr(ctx, warm.value)
-            body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            lower_match_arm_value_isolated(ctx, ref_of(body), result_ref, warm.value)
             else_body = Option[span[ir.Stmt]].some(value = body.as_span())
         wi += 1
 
@@ -866,8 +909,7 @@ function lower_scalar_range_match_expr(
         let pattern = arm.pattern
         if pattern != null:
             var body = vec.Vec[ir.Stmt].create()
-            let value = lowering.lower_expr(ctx, arm.value)
-            body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            lower_match_arm_value_isolated(ctx, ref_of(body), result_ref, arm.value)
             var cond: ptr[ir.Expr]
             unsafe:
                 match read(pattern):
@@ -934,9 +976,8 @@ function lower_enum_match_expr(
         var arm: ast.MatchExprArm
         unsafe:
             arm = read(arms.data + i)
-        let lowered_val = lowering.lower_expr(ctx, arm.value)
         var body = vec.Vec[ir.Stmt].create()
-        body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = lowered_val))
+        lower_match_arm_value_isolated(ctx, ref_of(body), result_ref, arm.value)
         let pattern = arm.pattern
         if pattern == null:
             cases.push(ir.SwitchCase(is_default = true, value = null, body = body.as_span()))
@@ -999,6 +1040,7 @@ function lower_variant_match_expr(
         unsafe:
             arm = read(arms.data + i)
         var body = vec.Vec[ir.Stmt].create()
+        let saved_arm_locals = ctx.locals.len()
         let pattern = arm.pattern
         if pattern != null:
             match arm.binding_name:
@@ -1025,9 +1067,6 @@ function lower_variant_match_expr(
                         ty = binding_ty,
                     ))
                     let bc = utils.c_local_name(bn.value)
-                    # The host's plain match-expression lowering (expressions.rb:
-                    # 1166-1173) always declares the binding as a C local — its
-                    # async path has no frame spill here.
                     body.push(ir.Stmt.stmt_local(
                         name = bn.value,
                         linkage_name = bc,
@@ -1044,8 +1083,8 @@ function lower_variant_match_expr(
                     ))
                 Option.none:
                     pass
-        let lowered_val = lowering.lower_expr(ctx, arm.value)
-        body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = lowered_val))
+        lower_match_arm_value_isolated(ctx, ref_of(body), result_ref, arm.value)
+        lowering.restore_locals(ctx, saved_arm_locals)
 
         if pattern == null:
             cases.push(ir.SwitchCase(is_default = true, value = null, body = body.as_span()))
@@ -1419,6 +1458,7 @@ function lower_variant_match_switch(
                 lowering.fail_lowering_cstr(ctx, c"lowering: unsupported variant match pattern")
                 return
             var stmts = vec.Vec[ir.Stmt].create()
+            let saved_sw_locals = ctx.locals.len()
             var reg_field = ""
             var reg_field_ty = ctx.void_ty
             match arm.binding_name:
@@ -1472,6 +1512,7 @@ function lower_variant_match_switch(
                 Option.none:
                     pass
             let body = lower_switch_arm_body(ctx, arm.body)
+            lowering.restore_locals(ctx, saved_sw_locals)
             var bi: ptr_uint = 0
             while bi < body.len:
                 unsafe:
@@ -2324,7 +2365,7 @@ public function variant_declared_identity(ty: types.Type, fallback_module: str) 
 ## same variant name (`mtc.ir.Expr` and `mtc.parser.ast.Expr`); the scrutinee
 ## type's own module selects the right entry, and the bare name stays the
 ## fallback (prelude variants and single-module programs).
-function variant_registry_key(ctx: ref[lowering.LoweringContext], variant_name: str, ty: types.Type) -> str:
+public function variant_registry_key(ctx: ref[lowering.LoweringContext], variant_name: str, ty: types.Type) -> str:
     var base = variant_name
     let bn = variant_base_name(variant_name)
     if bn.is_some():
@@ -2517,49 +2558,22 @@ public function is_recursive_variant_field(recv_ty: types.Type, field_ty: types.
             recv_c = unsafe: read(rap.payload).c_name
         _:
             return false
-    var field_c: str
-    match field_ty:
-        types.Type.ty_named as nt:
-            let nt_np = unsafe: read(nt.payload)
-            field_c = naming.qualified_c_name("", nt_np.name)
-        types.Type.ty_imported as fi:
-            let fi_bp = unsafe: read(fi.payload)
-            field_c = naming.qualified_c_name(fi_bp.module_name, fi_bp.name)
-        _:
-            return false
-    # The arm payload C name is "<variant_c>_<arm>" (e.g.
-    # "examples_Expr_binary_op").  If the field type's C name is a prefix
-    # (e.g. "examples_Expr"), the field references the enclosing variant.
-    if recv_c.len > field_c.len and recv_c.starts_with(field_c):
+    let field_c = naming.type_c_key(field_ty)
+    if field_c.len == 0:
+        return false
+    let field_prefix = strings.join_two(field_c, "_")
+    if recv_c.len > field_prefix.len and recv_c.starts_with(field_prefix):
         return true
-    # Also check bare names.
-    match field_ty:
-        types.Type.ty_named as nt2:
-            let nt2_np = unsafe: read(nt2.payload)
-            if recv_c.starts_with(nt2_np.name):
-                return true
-        types.Type.ty_imported as fi2:
-            let fi2_bp = unsafe: read(fi2.payload)
-            if recv_c.starts_with(fi2_bp.name):
-                return true
-        _:
-            pass
     return false
 
 
 ## Like is_recursive_variant_field but using a pre-computed arm payload C name.
 public function is_recursive_variant_field_c(payload_c: str, field_ty: types.Type) -> bool:
-    var field_c: str
-    match field_ty:
-        types.Type.ty_named as nt:
-            let nt_np = unsafe: read(nt.payload)
-            field_c = naming.qualified_c_name("", nt_np.name)
-        types.Type.ty_imported as fi:
-            let fi_bp = unsafe: read(fi.payload)
-            field_c = naming.qualified_c_name(fi_bp.module_name, fi_bp.name)
-        _:
-            return false
-    return payload_c.len > field_c.len and payload_c.starts_with(field_c)
+    let field_c = naming.type_c_key(field_ty)
+    if field_c.len == 0:
+        return false
+    let field_prefix = strings.join_two(field_c, "_")
+    return payload_c.len > field_prefix.len and payload_c.starts_with(field_prefix)
 
 
 ## C-type name of a variant type.
@@ -2733,7 +2747,7 @@ public function generic_variant_name(t: types.Type) -> Option[str]:
             return Option[str].none
 
 
-function variant_match_allowed(ctx: ref[lowering.LoweringContext], name: str) -> bool:
+public function variant_match_allowed(ctx: ref[lowering.LoweringContext], name: str) -> bool:
     if ctx.variants.contains(name):
         return true
     match prelude_variant_base(name):

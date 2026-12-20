@@ -53,16 +53,20 @@ const INTERFACE_SOURCE_MARK: str = "--source--"
 public struct InterfaceDependency:
     module_name: string.String
     digest: string.String
+    source_hash: string.String
 
 
 extending InterfaceDependency:
     public editable function release() -> void:
         this.module_name.release()
         this.digest.release()
+        this.source_hash.release()
 
 ## The parsed form of one `.mti` file.  `metadata` retains every non-header
 ## `abi=`/`layout=`/`field=` line for diagnostics/tests.
 public struct ParsedInterface:
+    compiler_identity: string.String
+    platform: string.String
     module_name: string.String
     path: string.String
     source_hash: string.String
@@ -74,6 +78,8 @@ public struct ParsedInterface:
 
 
 public function release_parsed_interface(iface: ref[ParsedInterface]) -> void:
+    iface.compiler_identity.release()
+    iface.platform.release()
     iface.module_name.release()
     iface.path.release()
     iface.source_hash.release()
@@ -757,7 +763,8 @@ function layout_of_type(
         types.Type.ty_function as f:
             let fp = unsafe: read(f.payload)
             if fp.is_proc:
-                return AbiLayout(size = 16, align = 8, known = true)
+                # `{ env, invoke, release, retain }` = 4 pointer fields on 64-bit
+                return AbiLayout(size = 32, align = 8, known = true)
             return AbiLayout(size = 8, align = 8, known = true)
         types.Type.ty_nullable as nl:
             let base = unsafe: read(nl.base)
@@ -1717,6 +1724,8 @@ public function serialize_interface(
     source_hash: str,
     dependencies: span[InterfaceDependency],
     analyses: span[analyzer.Analysis],
+    compiler_identity: str,
+    platform: str,
 ) -> string.String:
     var source = interface_source(analysis.source_file)
     var abi_meta = string.String.create()
@@ -1731,6 +1740,16 @@ public function serialize_interface(
 
     var buf = string.String.create()
     buf.append(INTERFACE_MAGIC)
+    buf.push_byte('\n')
+    buf.append("compiler=")
+    var compiler_enc = encode_header_value(compiler_identity)
+    buf.append(compiler_enc.as_str())
+    compiler_enc.release()
+    buf.push_byte('\n')
+    buf.append("platform=")
+    var platform_enc = encode_header_value(platform)
+    buf.append(platform_enc.as_str())
+    platform_enc.release()
     buf.push_byte('\n')
     buf.append("module=")
     var module_enc = encode_header_value(analysis.module_name)
@@ -1760,6 +1779,8 @@ public function serialize_interface(
         name_enc.release()
         buf.push_byte(' ')
         buf.append(dep.digest.as_str())
+        buf.push_byte(' ')
+        buf.append(dep.source_hash.as_str())
         buf.push_byte('\n')
         di += 1
     buf.append(abi_meta.as_str())
@@ -1798,6 +1819,8 @@ public function parse_interface(text: str) -> Option[ParsedInterface]:
     let first = unsafe: read(lines.data + 0)
     if first != INTERFACE_MAGIC:
         return Option[ParsedInterface].none
+    var compiler_identity = string.String.from_str("")
+    var platform = string.String.from_str("")
     var module_name = string.String.from_str("")
     var path = string.String.from_str("")
     var source_hash = string.String.from_str("")
@@ -1814,7 +1837,13 @@ public function parse_interface(text: str) -> Option[ParsedInterface]:
             Option.some as eq:
                 let key = line.slice(0, eq.value)
                 let value = line.slice(eq.value + 1, line.len - eq.value - 1)
-                if key == "module":
+                if key == "compiler":
+                    compiler_identity.release()
+                    compiler_identity = decode_header_value(value)
+                else if key == "platform":
+                    platform.release()
+                    platform = decode_header_value(value)
+                else if key == "module":
                     module_name.release()
                     module_name = decode_header_value(value)
                 else if key == "path":
@@ -1833,11 +1862,22 @@ public function parse_interface(text: str) -> Option[ParsedInterface]:
                     match sp:
                         Option.some as sp_pos:
                             let dep_name = decode_header_value(value.slice(0, sp_pos.value))
-                            let dep_digest = string.String.from_str(
-                                value.slice(sp_pos.value + 1, value.len - sp_pos.value - 1)
-                            )
+                            let rest = value.slice(sp_pos.value + 1, value.len - sp_pos.value - 1)
+                            var dep_digest: string.String
+                            var dep_source_hash: string.String
+                            match rest.find_substring(" "):
+                                Option.some as hash_pos:
+                                    dep_digest = string.String.from_str(rest.slice(0, hash_pos.value))
+                                    dep_source_hash = string.String.from_str(
+                                        rest.slice(hash_pos.value + 1, rest.len - hash_pos.value - 1)
+                                    )
+                                Option.none:
+                                    dep_digest = string.String.from_str(rest)
+                                    dep_source_hash = string.String.from_str("")
                             dependencies.push(InterfaceDependency(
-                                module_name = dep_name, digest = dep_digest,
+                                module_name = dep_name,
+                                digest = dep_digest,
+                                source_hash = dep_source_hash,
                             ))
                         Option.none:
                             pass
@@ -1850,6 +1890,8 @@ public function parse_interface(text: str) -> Option[ParsedInterface]:
                 pass
         li += 1
     if module_name.len == 0 or digest.len == 0:
+        compiler_identity.release()
+        platform.release()
         module_name.release()
         path.release()
         source_hash.release()
@@ -1859,6 +1901,8 @@ public function parse_interface(text: str) -> Option[ParsedInterface]:
         return Option[ParsedInterface].none
     let source = string.String.from_str(text.slice(source_start, text.len - source_start))
     return Option[ParsedInterface].some(value = ParsedInterface(
+        compiler_identity = compiler_identity,
+        platform = platform,
         module_name = module_name,
         path = path,
         source_hash = source_hash,

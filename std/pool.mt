@@ -7,13 +7,13 @@
 ##   var p = pool.Pool[Bullet].create(64)
 ##   let id = p.acquire() else: /* pool exhausted */
 ##   let bullet = p.get(id)   # ptr to object
-##   p.release(id)
+##   p.release_object(id)
 
 import std.vec as vec
 import std.mem.heap as heap
 
 public struct Pool[T]:
-    objects: ptr[T]
+    objects: ptr[T]?
     free_stack: vec.Vec[ptr_uint]
     capacity: ptr_uint
 
@@ -44,8 +44,10 @@ extending Pool[T]:
     public function get(index: ptr_uint) -> ptr[T]?:
         if index >= this.capacity:
             return null
+        let objects = this.objects else:
+            return null
         unsafe:
-            return this.objects + index
+            return objects + index
 
     public editable function release_object(index: ptr_uint) -> void:
         if index >= this.capacity:
@@ -71,3 +73,5 @@ extending Pool[T]:
     public editable function release() -> void:
         this.free_stack.release()
         heap.release(this.objects)
+        this.objects = null
+        this.capacity = 0

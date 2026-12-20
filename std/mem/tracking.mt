@@ -2,7 +2,6 @@ import std.mem.heap as heap
 import std.vec as vec
 import std.string as string
 import std.terminal as terminal
-import std.fmt as fmt
 
 public struct Tracker:
     entries: vec.Vec[Entry]
@@ -46,7 +45,7 @@ extending Tracker:
         defer: sb.release()
 
         sb.append("[tracking] ")
-        sb.append(fmt.format(f"#{this.entries.len()} leaked allocation(s):\n").as_str())
+        sb.append_format(f"#{this.entries.len()} leaked allocation(s):\n")
 
         var i: ptr_uint = 0
         while i < this.entries.len():
@@ -56,10 +55,10 @@ extending Tracker:
             sb.append("  ")
             sb.append(entry.tag)
             sb.append(": ")
-            sb.append(fmt.format(f"#{entry.size} bytes\n").as_str())
+            sb.append_format(f"#{entry.size} bytes\n")
             i += 1
 
-        sb.append(fmt.format(f"total: #{this.total_bytes()} bytes in #{this.entries.len()} allocation(s)\n").as_str())
+        sb.append_format(f"total: #{this.total_bytes()} bytes in #{this.entries.len()} allocation(s)\n")
 
         let _ = terminal.write_stderr(sb.as_str())
         terminal.flush_stderr()

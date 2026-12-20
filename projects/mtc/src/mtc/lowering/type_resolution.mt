@@ -25,15 +25,17 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
             let fun = resolve_function_type_ref(ctx, tp)
             if t.is_proc:
                 let _registered = lowering.proc_ensure_struct_decl(ctx, naming.proc_type_c_name(fun), fun)
-                return fun
             if t.nullable:
                 return types.Type.ty_nullable(base = types.alloc_type(fun))
             return fun
         if t.is_dyn:
-            return types.dyn_type(
+            let dyn_ty = types.dyn_type(
                 iface = naming.dyn_iface_declared_name(unsafe: analyzer.qname_to_str(t.dyn_interface)),
                 args = lowering.dyn_type_args(ctx, t.dyn_interface),
             )
+            if t.nullable:
+                return types.Type.ty_nullable(base = types.alloc_type(dyn_ty))
+            return dyn_ty
         if t.is_tuple:
             var elems = vec.Vec[types.Type].create()
             var i: ptr_uint = 0

@@ -87,6 +87,76 @@ public function lower_task_constructor(
     return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = task_ty, fields = fields.as_span()))
 
 
+function push_multi_for_binding_locals(
+    ctx: ref[lowering.LoweringContext],
+    bindings: span[ast.ForBinding],
+    elem_types: vec.Vec[types.Type],
+) -> void:
+    var lbi: ptr_uint = 0
+    while lbi < bindings.len:
+        var bname_reg: str
+        unsafe:
+            bname_reg = read(bindings.data + lbi).name
+        let elem_ptr_reg = elem_types.get(lbi) else:
+            fatal(c"lower_multi_for: missing elem type")
+        ctx.locals.push(lowering.LocalBinding(
+            name = bname_reg,
+            c_name = utils.c_local_name(bname_reg),
+            ty = unsafe: read(elem_ptr_reg),
+            pointer = Option[bool].some(value = false),
+        ))
+        lbi += 1
+
+
+function append_multi_for_loop_bindings(
+    ctx: ref[lowering.LoweringContext],
+    bindings: span[ast.ForBinding],
+    elem_types: vec.Vec[types.Type],
+    items_names: vec.Vec[str],
+    iterable_types: vec.Vec[types.Type],
+    index_ref: ptr[ir.Expr],
+    loop_body: ref[vec.Vec[ir.Stmt]],
+) -> void:
+    var bi: ptr_uint = 0
+    while bi < bindings.len:
+        var bname: str
+        unsafe:
+            bname = read(bindings.data + bi).name
+        let binding_c = utils.c_local_name(bname)
+        let elem_ptr = elem_types.get(bi) else:
+            fatal(c"lower_multi_for: missing elem type")
+        let elem_ty = unsafe: read(elem_ptr)
+        let items_name_ptr = items_names.get(bi) else:
+            fatal(c"lower_multi_for: missing items name")
+        let items_name = unsafe: read(items_name_ptr)
+        let iterable_ty_ptr = iterable_types.get(bi) else:
+            fatal(c"lower_multi_for: missing iterable type")
+        let iterable_ty = unsafe: read(iterable_ty_ptr)
+        let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
+            name = items_name,
+            ty = iterable_ty,
+            pointer = Option[bool].some(value = false),
+        ))
+        var item_val: ptr[ir.Expr]
+        if lowering.is_array_type(iterable_ty):
+            item_val = lowering.alloc_expr(ir.Expr.expr_index(receiver = items_ref, index = index_ref, ty = elem_ty))
+        else:
+            var ptr_args = vec.Vec[types.Type].create()
+            ptr_args.push(elem_ty)
+            let data_ty = types.generic_type(name = "ptr", args = ptr_args.as_span())
+            let data_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = items_ref, member = "data", ty = data_ty))
+            item_val = lowering.alloc_expr(ir.Expr.expr_index(receiver = data_ref, index = index_ref, ty = elem_ty))
+        read(loop_body).push(ir.Stmt.stmt_local(
+            name = bname,
+            linkage_name = binding_c,
+            ty = elem_ty,
+            value = item_val,
+            line = 0,
+            source_path = "",
+        ))
+        bi += 1
+
+
 public function lower_multi_for(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -130,9 +200,12 @@ public function lower_multi_for(
     ctx.loop_continue_native = true
     ctx.loop_break_native = true
 
+    let saved_multi_locals = ctx.locals.len()
+    push_multi_for_binding_locals(ctx, bindings, elem_types)
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
     let body_span = lowering.lower_block(ctx, body_ptr)
+    lowering.restore_locals(ctx, saved_multi_locals)
     let index_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_c,
         ty = ptr_uint_ty,
@@ -140,44 +213,9 @@ public function lower_multi_for(
     ))
 
     var loop_body = vec.Vec[ir.Stmt].create()
-    bi = 0
-    while bi < len:
-        var bname: str
-        unsafe:
-            bname = read(bindings.data + bi).name
-        let binding_c = utils.c_local_name(bname)
-        let elem_ptr = elem_types.get(bi) else:
-            fatal(c"lower_multi_for: missing elem type")
-        let elem_ty = unsafe: read(elem_ptr)
-        let items_name_ptr = items_names.get(bi) else:
-            fatal(c"lower_multi_for: missing items name")
-        let items_name = unsafe: read(items_name_ptr)
-        let iterable_ty_ptr = iterable_types.get(bi) else:
-            fatal(c"lower_multi_for: missing iterable type")
-        let iterable_ty = unsafe: read(iterable_ty_ptr)
-        let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
-            name = items_name,
-            ty = iterable_ty,
-            pointer = Option[bool].some(value = false),
-        ))
-        var item_val: ptr[ir.Expr]
-        if lowering.is_array_type(iterable_ty):
-            item_val = lowering.alloc_expr(ir.Expr.expr_index(receiver = items_ref, index = index_ref, ty = elem_ty))
-        else:
-            var ptr_args = vec.Vec[types.Type].create()
-            ptr_args.push(elem_ty)
-            let data_ty = types.generic_type(name = "ptr", args = ptr_args.as_span())
-            let data_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = items_ref, member = "data", ty = data_ty))
-            item_val = lowering.alloc_expr(ir.Expr.expr_index(receiver = data_ref, index = index_ref, ty = elem_ty))
-        loop_body.push(ir.Stmt.stmt_local(
-            name = bname,
-            linkage_name = binding_c,
-            ty = elem_ty,
-            value = item_val,
-            line = 0,
-            source_path = "",
-        ))
-        bi += 1
+    append_multi_for_loop_bindings(
+        ctx, bindings, elem_types, items_names, iterable_types, index_ref, ref_of(loop_body)
+    )
     var si: ptr_uint = 0
     while si < body_span.len:
         unsafe:

@@ -47,7 +47,7 @@ mtc test PATH            # run @[test] functions in one file
 mtc test DIR             # recursively run every test file under a directory
 ```
 
-`mtc test` builds one runner binary per test file and runs each test in its own process, so an aborting assertion is isolated to its own test and cannot suppress the results of its siblings. Passing tests print `ok   - name`; failures print `FAIL - name: message`. The run is sandboxed with a wall-clock timeout (default 30s) and an address-space memory cap (default 1024 MB).
+`mtc test` builds one runner binary per test file and runs each test in its own process, so an aborting assertion is isolated to its own test and cannot suppress the results of its siblings. Passing tests print `ok   - name`; failures print `FAIL - name: message`. The run is sandboxed with a wall-clock timeout (default 30s) and an address-space memory cap (default 1024 MB); the cap is applied with `prlimit --as=...` directly to the runner (no `bash -c 'ulimit -v ...'` wrapper), so a large inherited environment cannot make the wrapper fail before the runner starts.
 
 Options:
 

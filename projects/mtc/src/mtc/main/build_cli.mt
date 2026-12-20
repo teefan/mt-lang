@@ -81,6 +81,7 @@ struct UnitCachePlan:
     enabled: bool
     missing_interface_unit: bool
     force_parallel_runtime: bool
+    force_scratch_runtime: bool
     override_modules: vec.Vec[string.String]
     override_sources: vec.Vec[string.String]
     cached_metadata: vec.Vec[string.String]
@@ -131,6 +132,7 @@ function empty_unit_cache_plan() -> UnitCachePlan:
         enabled = false,
         missing_interface_unit = false,
         force_parallel_runtime = false,
+        force_scratch_runtime = false,
         override_modules = vec.Vec[string.String].create(),
         override_sources = vec.Vec[string.String].create(),
         cached_metadata = vec.Vec[string.String].create(),
@@ -156,7 +158,7 @@ function unit_cache_base_key(
     module_cache: ptr[loader.ModuleCache]?,
 ) -> string.String:
     var base = string.String.create()
-    base.append("mtc-unit-source-v1\n")
+    base.append("mtc-unit-source-v2\n")
     var exe_id = build_cache.compiler_identity()
     base.append("compiler:")
     base.append(exe_id.as_str())
@@ -164,6 +166,8 @@ function unit_cache_base_key(
     exe_id.release()
     base.append("profile:")
     base.append(options.profile_name)
+    base.append("\nsanitize:")
+    base.append(if options.sanitize: "1" else: "0")
     base.append("\nguards:")
     base.append(if build_effective_guards(options): "1" else: "0")
     base.append("\nexport_public:")
@@ -266,6 +270,8 @@ function compute_unit_cache_plan(
                     else:
                         if cached.metadata.as_str().contains_substring("parallel=1\n"):
                             plan.force_parallel_runtime = true
+                        if cached.metadata.as_str().contains_substring("scratch=1\n"):
+                            plan.force_scratch_runtime = true
                         plan.override_modules.push(string.String.from_str(loaded.module_name.as_str()))
                         plan.override_sources.push(cached.source)
                         plan.cached_metadata.push(cached.metadata)
@@ -285,6 +291,7 @@ function unit_cache_config_for(plan: ref[UnitCachePlan]) -> build_driver.UnitCac
     return build_driver.UnitCacheConfig(
         retain_all_functions = false,
         force_parallel_runtime = read(plan).force_parallel_runtime,
+        force_scratch_runtime = read(plan).force_scratch_runtime,
         override_modules = read(plan).override_modules.as_span(),
         override_sources = read(plan).override_sources.as_span(),
         cached_metadata = read(plan).cached_metadata.as_span(),
@@ -302,6 +309,7 @@ function unit_cache_config_regenerate(plan: ref[UnitCachePlan]) -> build_driver.
     return build_driver.UnitCacheConfig(
         retain_all_functions = false,
         force_parallel_runtime = read(plan).force_parallel_runtime,
+        force_scratch_runtime = read(plan).force_scratch_runtime,
         override_modules = span[string.String](),
         override_sources = span[string.String](),
         cached_metadata = span[string.String](),
@@ -849,7 +857,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     var cache_key = string.String.create()
     defer: cache_key.release()
     if cache_enabled:
-        var computed_key = compute_build_cache_key(ref_of(program), options)
+        var computed_key = compute_build_cache_key(ref_of(program), options, roots.as_span())
         defer: computed_key.release()
         cache_key.append(computed_key.as_str())
         match try_cached_build(
@@ -935,12 +943,14 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
         if run.options.use_cache:
             if run.skip_lowering_modules.len > 0:
                 lowering_outcome = driver_mod.lower_checked_with_interfaces_persist_skip(
-                    program, run.skip_lowering_modules
+                    program, run.skip_lowering_modules, run.options.platform
                 )
             else:
-                lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
+                lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(
+                    program, run.options.platform
+                )
         else:
-            lowering_outcome = driver_mod.lower_checked_with_interfaces(program)
+            lowering_outcome = driver_mod.lower_checked_with_interfaces(program, run.options.platform)
     else:
         lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:
@@ -1716,17 +1726,24 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
     return 0
 
 
-## Compute the binary-cache key, applying the manifest/CLI guard default.
-function compute_build_cache_key(program: ref[loader.Program], options: BuildOptions) -> string.String:
+## Compute the binary-cache key, applying the manifest/CLI guard default and
+## hashing local C headers the generated program includes.
+function compute_build_cache_key(
+    program: ref[loader.Program],
+    options: BuildOptions,
+    roots: span[str],
+) -> string.String:
     var build_guards = options.profile_name == "debug"
     match options.debug_guards:
         Option.some as override:
             build_guards = override.value
         Option.none:
             pass
+    var header_fp = build_driver.program_header_fingerprint(read(program), roots)
+    defer: header_fp.release()
     return build_cache.compute_key(
         program, options.c_compiler, main.platform_label(options.platform), options.profile_name, options.sanitize,
-        build_guards,
+        build_guards, header_fp.as_str(),
     )
 
 
@@ -2061,7 +2078,7 @@ public function run_command(args: span[str]) -> int:
     var cache_key = string.String.create()
     defer: cache_key.release()
     if run_cache_enabled:
-        var computed_key = compute_build_cache_key(ref_of(program), options)
+        var computed_key = compute_build_cache_key(ref_of(program), options, roots.as_span())
         defer: computed_key.release()
         cache_key.append(computed_key.as_str())
         match try_cached_run(
@@ -2075,9 +2092,9 @@ public function run_command(args: span[str]) -> int:
     var lowering_outcome: lowering.LoweringOutcome
     if options.split:
         if options.use_cache:
-            lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
+            lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program, options.platform)
         else:
-            lowering_outcome = driver_mod.lower_checked_with_interfaces(program)
+            lowering_outcome = driver_mod.lower_checked_with_interfaces(program, options.platform)
     else:
         lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:

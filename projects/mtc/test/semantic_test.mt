@@ -95,6 +95,28 @@ function has_diagnostic_containing(source: str, needle: str) -> bool:
     return found
 
 
+function expect_diagnostic_position(source: str, needle: str, line: ptr_uint, column: ptr_uint) -> void:
+    var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: pdiags.release()
+    let file = parser.parse_source(source, ref_of(pdiags))
+    expect_eq(int<-pdiags.len(), 0, "position fixture should parse cleanly")
+    var analysis = analyzer.check_source_file(file)
+    defer: analysis.diagnostics.release()
+    var found = false
+    var i: ptr_uint = 0
+    while i < analysis.diagnostics.len():
+        let d = analysis.diagnostics.get(i) else:
+            break
+        let diag = unsafe: read(d)
+        if diag.message.contains_substring(needle):
+            expect_eq(int<-diag.line, int<-line, "diagnostic line")
+            expect_eq(int<-diag.column, int<-column, "diagnostic column")
+            found = true
+            break
+        i += 1
+    expect(found, "expected diagnostic containing the requested text")
+
+
 @[test]
 function test_valid_function_is_clean() -> void:
     let source = <<-SRC
@@ -1144,9 +1166,9 @@ function test_variant_match_exhaustive_is_clean() -> void:
 
 
 @[test]
-function test_variant_match_with_payload_pattern_is_permissive() -> void:
-    # Payload destructuring patterns are not classified, so exhaustiveness is
-    # skipped (permissive) rather than risk a false positive.
+function test_variant_match_with_payload_pattern_requires_exhaustiveness() -> void:
+    # Payload destructuring patterns are classified as their variant arm, so
+    # missing cases are reported consistently with the manual.
     let source = <<-SRC
         variant Tok:
             ident(name: str)
@@ -1156,7 +1178,19 @@ function test_variant_match_with_payload_pattern_is_permissive() -> void:
                 Tok.ident(name):
                     return 1
     SRC
-    expect_clean(source)
+    expect_flagged(source)
+    let complete = <<-SRC
+        variant Tok:
+            ident(name: str)
+            eof
+        function f(t: Tok) -> int:
+            match t:
+                Tok.ident(name):
+                    return 1
+                Tok.eof:
+                    return 0
+    SRC
+    expect_clean(complete)
 
 
 @[test]
@@ -4577,3 +4611,103 @@ function test_inline_asm_validation_diagnostics() -> void:
             return 0
     SRC
     expect(has_diagnostic_containing(literal_required, "asm expects a string literal argument"))
+
+
+@[test]
+function test_diagnostic_messages_name_receivers_and_signatures() -> void:
+    let editable_source = <<-SRC
+        struct Counter:
+            value: int
+        extending Counter:
+            editable function bump() -> void:
+                this.value += 1
+        function f() -> void:
+            let c = Counter(value = 0)
+            c.bump()
+    SRC
+    expect(has_diagnostic_containing(
+        editable_source,
+        "cannot call editable method bump on immutable c; declare it with var to make it mutable",
+    ))
+
+    let mismatch = <<-SRC
+        interface I:
+            function f(x: int) -> int
+        struct S implements I:
+            y: int
+        extending S:
+            function f(x: int) -> bool:
+                return true
+    SRC
+    expect(has_diagnostic_containing(
+        mismatch,
+        "S.f does not match interface I: expected function f(x: int) -> int, found function f(x: int) -> bool",
+    ))
+
+    let compound = <<-SRC
+        function f() -> int:
+            var x = 1
+            x += "a"
+            return x
+    SRC
+    expect(has_diagnostic_containing(
+        compound,
+        "compound assignment '+=' is not supported for int and str",
+    ))
+
+
+@[test]
+function test_diagnostic_positions_use_source_expressions() -> void:
+    let extern_ref = <<-SRC
+        external function takes_ref(x: ref[int]) -> void
+    SRC
+    expect_diagnostic_position(
+        extern_ref,
+        "external function takes_ref cannot take ref parameter x",
+        1,
+        32,
+    )
+
+    let ref_index = <<-SRC
+        function fill(values: ref[array[int, 4]]) -> void:
+            values[0] = 7
+    SRC
+    expect_diagnostic_position(
+        ref_index,
+        "ref cannot be indexed directly; use read(ref)[index]",
+        2,
+        5,
+    )
+
+    let pointer_index = <<-SRC
+        function f(p: ptr[int]) -> int:
+            let x = p[0]
+            return x
+    SRC
+    expect_diagnostic_position(pointer_index, "pointer indexing requires unsafe", 2, 13)
+
+    let pointer_arithmetic = <<-SRC
+        function f(p: ptr[int]) -> ptr[int]:
+            return p + 1
+    SRC
+    expect_diagnostic_position(pointer_arithmetic, "pointer arithmetic requires unsafe", 2, 12)
+
+    let await_outside = <<-SRC
+        function g() -> int:
+            return 1
+        function f() -> int:
+            let x = await g()
+            return x
+    SRC
+    expect_diagnostic_position(await_outside, "await is only allowed inside async functions", 4, 19)
+
+    let null_compare = <<-SRC
+        function f(x: int) -> bool:
+            return x == null
+    SRC
+    expect_diagnostic_position(
+        null_compare,
+        "cannot compare a non-nullable value with null",
+        2,
+        12,
+    )

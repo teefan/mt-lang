@@ -98,6 +98,28 @@ jobs:
       - name: Docs smoke
         run: tools/mtc-tools docs_smoke --self build/stage2/mtc
 
+  wasm:
+    name: WASM build and smoke
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: myMindStorm/setup-emsdk@v14
+        with:
+          version: '4.0.16'
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage2
+          path: build/stage2
+      - name: Make stage2 executable
+        run: chmod +x build/stage2/mtc
+      - name: WASM smoke
+        run: tools/mtc-tools wasm_smoke --self build/stage2/mtc
+      - name: WASM build smoke
+        run: build/stage2/mtc build examples/string_test.mt --platform wasm -I . -o tmp/string-test-wasm.html
+
   examples:
     name: Examples and area smokes
     needs: bootstrap

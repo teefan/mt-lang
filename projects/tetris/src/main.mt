@@ -1,6 +1,7 @@
 import platform_info as platform_info
 import std.env as env
 import std.libc as libc
+import std.mem.scratch as scratch
 import std.raylib as rl
 import std.raylib.audio as rl_audio
 import std.raylib.packed_assets as rl_assets
@@ -583,6 +584,7 @@ function main() -> int:
 
     rl.init_window(window_width, window_height, "Milk Tea Tetris")
     defer: rl.close_window()
+    defer: scratch.release()
     rl.set_exit_key(rl.KeyboardKey.KEY_NULL)
     rl.set_target_fps(60)
 
@@ -600,6 +602,8 @@ function main() -> int:
     var showing_pause = false
 
     while not rl.window_should_close():
+        let frame_scratch = scratch.mark()
+        defer: scratch.reset(frame_scratch)
         if showing_title:
             run_screen_frame(title, assets.tiles, ref_of(assets.sounds))
             if title.start_requested:

@@ -3739,10 +3739,12 @@ function cache_command(args: span[str]) -> int:
             return 0
         let st = build_cache.status()
         stdio.print_format(
-            c"cache  %zu programs, %zu binaries, %zu objects  (",
+            c"cache  %zu programs, %zu binaries, %zu objects, %zu unit-sources, %zu interfaces  (",
             st.programs,
             st.binaries,
             st.objects,
+            st.unit_sources,
+            st.interfaces,
         )
         print_human_size(st.total_bytes)
         stdio.print_format(c")\n  root  %.*s\n", int<-root_text.len, root_text.data)

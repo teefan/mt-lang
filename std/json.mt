@@ -181,17 +181,20 @@ function convert_raw_array(item: ptr[cjson.JSON]) -> Result[Value, Error]:
     let count = cjson.get_array_size(item)
     if count < 0:
         read(array_ptr).release()
+        heap.release(array_ptr)
         return Result[Value, Error].failure(error = error_message("json array size failed"))
 
     var index: int = 0
     while index < count:
         let child = cjson.get_array_item(item, index) else:
             read(array_ptr).release()
+            heap.release(array_ptr)
             return Result[Value, Error].failure(error = error_message("json array item missing"))
 
         match convert_raw_value(child):
             Result.failure as payload:
                 read(array_ptr).release()
+                heap.release(array_ptr)
                 return Result[Value, Error].failure(error = payload.error)
             Result.success as payload:
                 read(array_ptr).values.push(payload.value)
@@ -210,11 +213,13 @@ function convert_raw_object(item: ptr[cjson.JSON]) -> Result[Value, Error]:
         let current = child
         let key_ptr = unsafe: ptr[char]?<-read(current).string else:
             read(object_ptr).release()
+            heap.release(object_ptr)
             return Result[Value, Error].failure(error = error_message("json object key missing"))
 
         match convert_raw_value(current):
             Result.failure as payload:
                 read(object_ptr).release()
+                heap.release(object_ptr)
                 return Result[Value, Error].failure(error = payload.error)
             Result.success as payload:
                 read(object_ptr).entries.push(Entry(
@@ -408,6 +413,10 @@ extending Error:
 
 
 extending Value:
+    public editable function release() -> void:
+        let value = unsafe: read(ptr_of(this))
+        release_value(value)
+
     public function is_null() -> bool:
         return this.kind == ValueKind.null_
 

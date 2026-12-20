@@ -74,11 +74,16 @@ public function lower_return_stmt(
                             lowering.flush_all_defers(ctx, output)
                             async_cps.async_complete_statements(ctx, output, ret_ty, Option[ptr[ir.Expr]].none)
                             return
-                        # Hoist any embedded awaits in the return value first.
+                        # Hoist any embedded awaits in the return value first,
+                        # then open a hoist window so rewritten short-circuit
+                        # `and`/`or` setups emit into `output` before completion.
                         var rvh = rv
                         if ctx.async_cps_active and async_mod.expr_has_await(rv):
                             rvh = async_cps.async_hoist_awaits(ctx, output, rv)
+                        let r_saved = lowering.begin_stmt_setup(ctx, lowering.HoistMode.hm_value)
                         let lowered = lowering.lower_expr(ctx, rvh)
+                        let r_collected = lowering.collect_stmt_setup(ctx, r_saved)
+                        lowering.append_span_stmts(output, r_collected.stmts.as_span())
                         # The host stores the result before the cleanups only for
                         # a non-literal value when cleanups exist
                         # (`async_lowering.rb:1105`); a literal can be stored by
@@ -89,9 +94,11 @@ public function lower_return_stmt(
                                 operator = "=",
                                 value = lowered,
                             ))
+                            lowering.append_cleanup_stmts(output, r_collected.cleanups)
                             lowering.flush_all_defers(ctx, output)
                             async_cps.async_complete_statements(ctx, output, ret_ty, Option[ptr[ir.Expr]].none)
                         else:
+                            lowering.append_cleanup_stmts(output, r_collected.cleanups)
                             lowering.flush_all_defers(ctx, output)
                             async_cps.async_complete_statements(
                                 ctx,
@@ -127,7 +134,6 @@ public function lower_return_stmt(
                         match read(rval):
                             ast.Expr.expr_unary_op as un:
                                 if un.operator == "?":
-                                    lowering.flush_all_defers(ctx, output)
                                     lower_propagate_return(ctx, output, un.operand, r.line, ctx.analysis.source_path)
                                     return
                             _:
@@ -211,9 +217,22 @@ public function lower_return_stmt(
                 # A bare `null` return takes the function's return type (the
                 # analyzer may record only `void` for it).
                 let ret_null = lowering.null_literal_to_context_type(value, ret_ty0, ret_flt)
+                # Wrap a non-nullable value when returning a value-nullable `T?`.
+                var ret_nullable = ret_null
+                if (
+                    types.is_nullable_type(ret_ty0)
+                    and not lowering.is_nullable_pointer_like(ret_ty0)
+                    and not types.is_nullable_type(lowering.ir_expr_type(ret_nullable))
+                ):
+                    unsafe:
+                        match read(ret_nullable):
+                            ir.Expr.expr_null_literal:
+                                ret_nullable = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ret_ty0))
+                            _:
+                                ret_nullable = lowering.nullable_some_literal(ret_ty0, ret_nullable)
                 # A conditional return value takes the return type on both
                 # branches (`return if b: 1 else: 0` in a `long` function).
-                let ret_cond = lowering.conditional_value_to_context_type(ctx, value, ret_ty0, ret_null)
+                let ret_cond = lowering.conditional_value_to_context_type(ctx, value, ret_ty0, ret_nullable)
                 # The host's return-site contextual conversion: a folded numeric
                 # constant that fits, and int→float for a float/double return.
                 let ret_typed = lowering.contextual_numeric_cast(
@@ -368,6 +387,7 @@ public function lower_propagate_return(
 
     let kind = lowering.guard_storage_kind(ctx, storage_ty)
     if kind != "option" and kind != "result" and kind != "nullable":
+        lowering.flush_all_defers(ctx, output)
         output.push(ir.Stmt.stmt_return(value = storage_ref, line = 0, source_path = source_path))
         return
 
@@ -453,9 +473,27 @@ public function lower_propagate_return(
         else_body = Option[span[ir.Stmt]].none,
     ))
 
-    # On success, return the unwrapped value.
+    # On success, materialize the unwrapped value before running active defers
+    # so cleanup cannot invalidate a value derived from a deferred resource.
     let success_ty = lowering.guard_success_type(ctx, kind, storage_ty)
-    let success_val = lowering.guard_success_projection(ctx, kind, storage_ty, storage_ref, success_ty)
+    var success_val = lowering.guard_success_projection(ctx, kind, storage_ty, storage_ref, success_ty)
+    if lowering.has_pending_defers(ctx) and not types.is_void(success_ty):
+        let stemp = lowering.fresh_c_temp_name(ctx, "return_value")
+        let sc = utils.c_local_name(stemp)
+        output.push(ir.Stmt.stmt_local(
+            name = stemp,
+            linkage_name = sc,
+            ty = success_ty,
+            value = success_val,
+            line = 0,
+            source_path = "",
+        ))
+        success_val = lowering.alloc_expr(ir.Expr.expr_name(
+            name = sc,
+            ty = success_ty,
+            pointer = Option[bool].some(value = false),
+        ))
+    lowering.flush_all_defers(ctx, output)
     output.push(ir.Stmt.stmt_return(value = success_val, line = line, source_path = source_path))
 
 
@@ -1419,15 +1457,12 @@ public function lower_defer_stmt(
                         line = 0, source_path = "",
                     ))
                 if d.body != null:
-                    # The host's `lower_defer_cleanup_body` is `lower_block` — a
-                    # *flat* statement list — so a braced body splices its
-                    # statements into the cleanup span instead of wrapping them
-                    # in an `IR::BlockStmt` (`examples/box3d/common.mt`'s `run`
-                    # replays `UnloadModel`, `b3DestroyWorld`, `CloseWindow` as
-                    # siblings).
                     let defer_body = lowering.lower_block(ctx, ptr[ast.Stmt]<-d.body)
                     lowering.append_span_stmts(ref_of(cleanup), defer_body)
-                lowering.record_defer(ctx, cleanup.as_span())
+                if d.body != null and ctx.async_cps_active and async_mod.body_has_await(ptr[ast.Stmt]<-d.body):
+                    lowering.record_defer_with_async_body(ctx, cleanup.as_span(), ptr[ast.Stmt]<-d.body)
+                else:
+                    lowering.record_defer(ctx, cleanup.as_span())
             _:
                 pass
 
@@ -1714,11 +1749,23 @@ public function lower_guard_local(
     let kind = lowering.guard_storage_kind(ctx, storage_ty)
 
     # else body: for a Result `else as error:` guard, register the failure error
-    # binding so the else body can reference it.
+    # binding so the else body can reference it, and restore `ctx.locals` after
+    # lowering the else body so the binding never leaks past the guard.
     var else_stmts = vec.Vec[ir.Stmt].create()
+    let saved_else_locals = ctx.locals.len()
     if kind == "result" and else_binding.is_some():
-        lowering.register_result_failure_binding(ctx, storage_c, storage_ty, else_binding.unwrap())
+        let err_storage_c = if ctx.async_cps_active:
+            strings.join_two(
+                "__mt_frame->",
+                if name == "_": strings.join_two("local_discard_", lowering.pw1_str(line)) else: strings.join_two(
+                    "local_", name
+                ),
+            )
+        else:
+            storage_c
+        lowering.register_result_failure_binding(ctx, err_storage_c, storage_ty, else_binding.unwrap())
     lowering.append_span_stmts(ref_of(else_stmts), lowering.lower_block(ctx, else_body))
+    lowering.restore_locals(ctx, saved_else_locals)
     let else_ir = else_stmts.as_span()
 
     # `if (<failure condition>) { <else body> }`

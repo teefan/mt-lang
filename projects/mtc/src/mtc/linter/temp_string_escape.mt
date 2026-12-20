@@ -307,9 +307,88 @@ function temp_kind_of_value(c: ref[Checker], ep: ptr[ast.Expr]) -> int:
                 let bp = c.bindings.get(idx) else:
                     return TEMP_NONE
                 return read(bp).kind
+            ast.Expr.expr_index_access as ix:
+                return temp_kind_of_value(c, ix.receiver)
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_member_access as ma:
+                        if (
+                            ma.member_name.equal("slice")
+                            or ma.member_name.equal("trim")
+                            or ma.member_name.equal("trim_ascii_whitespace")
+                        ):
+                            return temp_kind_of_value(c, ma.receiver)
+                    _:
+                        pass
+                return TEMP_NONE
+            ast.Expr.expr_if as iff:
+                let tk = temp_kind_of_value(c, iff.then_expr)
+                if tk != TEMP_NONE:
+                    return tk
+                return temp_kind_of_value(c, iff.else_expr)
             _:
                 return TEMP_NONE
     return TEMP_NONE
+
+
+function is_direct_format_sink_call(call: ast.Expr) -> bool:
+    unsafe:
+        match call:
+            ast.Expr.expr_call as cl:
+                match read(cl.callee):
+                    ast.Expr.expr_member_access as ma:
+                        if (
+                            ma.member_name.equal("append_format")
+                            or ma.member_name.equal("assign_format")
+                            or ma.member_name.equal("format")
+                        ):
+                            return true
+                    _:
+                        pass
+            _:
+                pass
+    return false
+
+
+function body_has_scratch_reset(sp: ptr[ast.Stmt]?) -> bool:
+    let bp = sp else:
+        return false
+    unsafe:
+        match read(bp):
+            ast.Stmt.stmt_block as blk:
+                var i: ptr_uint = 0
+                while i < blk.statements.len:
+                    if body_has_scratch_reset(blk.statements.data + i):
+                        return true
+                    i += 1
+            ast.Stmt.stmt_defer as d:
+                if d.body != null and body_has_scratch_reset(ptr[ast.Stmt]<-d.body):
+                    return true
+                if d.expression != null:
+                    match read(ptr[ast.Expr]<-d.expression):
+                        ast.Expr.expr_call as cl:
+                            match read(cl.callee):
+                                ast.Expr.expr_member_access as ma:
+                                    if ma.member_name.equal("reset") or ma.member_name.equal("release"):
+                                        return true
+                                _:
+                                    pass
+                        _:
+                            pass
+            ast.Stmt.stmt_expression as ex:
+                match read(ex.expression):
+                    ast.Expr.expr_call as cl:
+                        match read(cl.callee):
+                            ast.Expr.expr_member_access as ma:
+                                if ma.member_name.equal("reset"):
+                                    return true
+                            _:
+                                pass
+                    _:
+                        pass
+            _:
+                pass
+    return false
 
 
 function is_safe_callee(ep: ptr[ast.Expr]) -> bool:
@@ -408,9 +487,29 @@ function check_expr(
                             note_direct_temp(c, kind, true, "through a member access")
                     check_expr(c, m.receiver, binding_reason, value_escapes)
             ast.Expr.expr_call as call:
+                if is_direct_format_sink_call(read(ep)):
+                    # Direct format sinks write into the target String/str_buffer
+                    # without allocating a scratch temporary.
+                    var si: ptr_uint = 0
+                    while si < call.args.len:
+                        let sarg = read(call.args.data + si)
+                        match read(sarg.arg_value):
+                            ast.Expr.expr_format_string as fs:
+                                var fi: ptr_uint = 0
+                                while fi < fs.parts.len:
+                                    match read(fs.parts.data + fi):
+                                        ast.FormatStringPart.fmt_expr as fe:
+                                            check_expr(c, fe.expression, "", false)
+                                        _:
+                                            pass
+                                    fi += 1
+                            _:
+                                check_expr(c, sarg.arg_value, "", false)
+                        si += 1
+                    return
                 let safe = is_safe_callee(call.callee)
                 let stores_arg = storing_method_name(call.callee).is_some()
-                check_expr(c, call.callee, "", false)
+                check_expr(c, call.callee, if value_escapes: binding_reason else: "", value_escapes)
                 var i: ptr_uint = 0
                 while i < call.args.len:
                     let arg = read(call.args.data + i)
@@ -580,6 +679,18 @@ function walk_assignment_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
                 let target_is_field = assignment_container_target(asg.target)
                 check_expr(c, asg.target, "", false)
                 if target_is_local:
+                    let rhs_kind = temp_kind_of_value(c, asg.value)
+                    match read(asg.target):
+                        ast.Expr.expr_identifier as id:
+                            match resolve_binding(c, id.name):
+                                Option.some as idx:
+                                    let bp = c.bindings.get(idx.value)
+                                    if bp != null:
+                                        read(bp).kind = rhs_kind
+                                Option.none:
+                                    pass
+                        _:
+                            pass
                     check_expr(c, asg.value, "", false)
                 else if target_is_field:
                     check_expr(c, asg.value, "into a field or container", true)
@@ -621,10 +732,13 @@ function walk_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
             ast.Stmt.stmt_while as wh:
                 c.current_line = wh.line
                 c.current_column = wh.column
-                c.loop_depth += 1
+                let resets_scratch = body_has_scratch_reset(wh.body)
+                if not resets_scratch:
+                    c.loop_depth += 1
                 check_expr(c, wh.condition, "", false)
                 walk_scoped_body(c, wh.body)
-                c.loop_depth -= 1
+                if not resets_scratch:
+                    c.loop_depth -= 1
             ast.Stmt.stmt_for as fr:
                 c.current_line = fr.line
                 c.current_column = fr.column
@@ -638,9 +752,12 @@ function walk_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
                     let b = read(fr.bindings.data + bi)
                     push_binding(c, b.name, b.line, b.column, TEMP_NONE)
                     bi += 1
-                c.loop_depth += 1
+                let resets_scratch_for = body_has_scratch_reset(fr.body)
+                if not resets_scratch_for:
+                    c.loop_depth += 1
                 walk_body(c, fr.body)
-                c.loop_depth -= 1
+                if not resets_scratch_for:
+                    c.loop_depth -= 1
                 pop_to(c, scope)
             ast.Stmt.stmt_match as mt:
                 c.current_line = mt.line

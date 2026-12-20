@@ -206,7 +206,10 @@ let point = (x = 10, y = 20)     # named tuple
 let (a, b) = pair                # destructure positional
 let (x, y) = point               # destructure named
 let Vec2(x, y) = get_position()  # struct destructure
+var (mutable_x, mutable_y) = point
 ```
+
+Destructured `let` bindings are immutable like plain `let` bindings; use `var` destructuring when the bindings need reassignment or an editable method call.
 
 A function can return a tuple type: `function pair() -> (int, str):`.
 
@@ -599,9 +602,9 @@ Notes:
 - `str_buffer[N]` has a built-in text surface: `.clear()`, `.assign(str)`, `.append(str)`, `.assign_format(str)`, `.append_format(str)`, `.len()`, `.capacity()`, `.as_str()`, and `.as_cstr()`.
 - `.assign(...)` replaces the current contents and traps at runtime if the new text exceeds capacity.
 - `.append(...)` extends the current contents and traps at runtime if the appended text would exceed capacity.
-- `.len()` returns the tracked text length, revalidating UTF-8 and rescanning for the trailing NUL if the builder was passed through a writable `span[char]` or `ptr[char]` alias.
+- `.len()` returns the tracked text length, rescanning for the trailing NUL within capacity if the builder was passed through a writable `span[char]` or `ptr[char]` alias (UTF-8 validation is not automatically performed on `.len()`/`.as_str()`/`.as_cstr()`).
 - `.capacity()` reports the maximum writable text bytes, not counting the reserved trailing NUL slot.
-- `.as_str()` and `.as_cstr()` borrow from the same builder storage and revalidate through that same dirty-refresh path before returning.
+- `.as_str()` and `.as_cstr()` borrow from the same builder storage and refresh length through that same dirty-rescan path before returning.
 - `str[start..stop]` is the language-level slice surface: it returns a borrowed `str` view using byte offsets with an end-exclusive range, and both bounds must be UTF-8 code-unit boundaries or the slice traps at runtime. `s[i]` reads the byte at `i` as `ubyte`, bounds-checked. `str.slice(start, len)` remains the library spelling for start-plus-length slicing.
 - Ordinary string lists stay `array[str, N]` or `span[str]` in source. If an imported foreign declaration chooses that public surface for a raw `char **`, `span[cstr]`, or pointer-plus-length text-list API, the boundary owns the temporary marshalling.
 - Imported foreign declarations may map `str_buffer[N] as ptr[char]` directly when the public surface wants writable UTF-8 text with fixed caller capacity.

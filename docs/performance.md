@@ -56,22 +56,31 @@ and interface-level incremental analysis.
 
 **Know what the warm number means.** Default `--split` builds read one key per
 object and link cached objects; an unchanged fresh process loads dependency
-declarations from `<cache root>/interfaces/*.mti` (authored when the module was
-built, revalidated by source hash and resolved path) instead of parsing and
-checking full dependency bodies.  Lowering still runs independent per-module
-interface analysis and assembles the whole IR, but ordinary function bodies of
-unchanged modules are stubbed; generated per-module C units are cached under
-`<cache root>/unit-sources/` keyed by module source hash, path, all interface
-digests, build config, includes, and compiler identity.  A body-only edit
-lowers the changed module's full body (unchanged modules use stubbed interface
-analyses), reuses cached unit C for unchanged modules (after validating
-external symbol sets), and recompiles only its object.  A public signature/layout edit changes interface digests, so affected
-modules fall back to full reload/lowering while unchanged objects are still
-reused by the per-TU object cache; a new cross-module specialization that would
-collide with a cached symbol triggers a validated full rebuild.  `--single-file`
-stores the finished binary in the program cache, so an unchanged program is
-instant (`[cached]`) but any source change recompiles one large `-O3`/`-O0`
-translation unit.  Use `--no-cache` in benchmarks, not in the loop.
+declarations from `<cache root>/interfaces/<module>-<module-path-hash>.mti`
+(authored when the module was built, revalidated by compiler identity, target
+platform, resolved path, source hash, and direct dependency digests/source hashes)
+instead of parsing and checking full dependency bodies.  Lowering still runs
+independent per-module interface analysis and assembles the whole IR, but
+modules already loaded from `.mti` reuse that interface analysis directly and
+ordinary function bodies of unchanged modules are stubbed; generated per-module
+C units are cached under `<cache root>/unit-sources/` keyed by module source
+hash, path, all interface digests, build config (including sanitizer mode),
+includes, and compiler identity.  A body-only edit lowers the changed module's
+full body (unchanged modules use stubbed interface analyses), reuses cached
+unit C for unchanged modules (after validating external symbol sets), and
+recompiles only its object; cached object hits are materialized without writing
+their `.c` files to the working tree.  A public signature/layout edit changes
+interface digests, so affected modules fall back to full reload/lowering while
+unchanged objects are still reused by the per-TU object cache; a new cross-module
+specialization that would collide with a cached symbol triggers a validated
+full rebuild.  Object keys include the target platform and a content
+fingerprint of included local C headers, so platform switches and header edits
+recompile the affected objects; warm object lookups trust a recorded
+(size, mtime) stamp and fall back to content hashing when it changes.
+`--single-file` stores the finished binary in the program cache, so an
+unchanged program is instant (`[cached]`) but any source change recompiles one
+large `-O3`/`-O0` translation unit; its key also includes the local-header
+fingerprint.  Use `--no-cache` in benchmarks, not in the loop.
 
 **Inspect the plan.** `mtc build --explain` prints one `plan:` line per emitted module unit showing `frontend=mti|source`, `lowering=interface|full`, `unit-c=hit|miss`, and `object=hit|miss`, plus the mode/kind/runtime/cache header, optional `--shared-runtime` object line, and object totals; single-file builds print `binary-cache=hit|miss|off`.  `mtc watch --explain` reports the same plan for each rebuild.  Use it to verify which cache layer reused work instead of inferring from object counts.
 
@@ -88,9 +97,10 @@ objects, plus the newest 8 base blobs.  A debug `projects/mtc` build is ~231 MB
 (209 MB objects + 20 MB keys + 2.4 MB base); a release build is ~27 MB.  When
 the base blob for a build has been evicted, that build recompiles every object —
 that is a cache miss, not a regression.  `mtc cache status` reports the
-population; `mtc cache purge` clears it.  The program (finished-binary) cache is
-not capped: on a long-lived checkout it can reach gigabytes, so purge it
-occasionally.
+population — program/binary entries, objects, persisted unit sources, and `.mti`
+interfaces — plus total bytes; `mtc cache purge` clears it.  The program
+(finished-binary) cache is not capped: on a long-lived checkout it can reach
+gigabytes, so purge it occasionally.
 
 ## 3. Tests
 
@@ -187,7 +197,50 @@ Keep the bootstrap step under the downstream maximum; if a change pushes it
 over, split the stage build from the suite (the suite needs only stage2) rather
 than letting the suite serialize the artifact upload.
 
-## 8. Known limits and deliberately not done
+## 8. Overhaul regression benchmarks
+
+Measured on the 16-core Linux x86_64 development host with GCC 16.2.1 and
+Clang 23.1.7.  Both drivers were built with `--profile release --no-cache`
+from the baseline revision (`/tmp/mtc-bench-before`) and the final overhauled
+tree (`/tmp/mtc-bench-after`); each scenario ran three times with fresh
+campaign caches and `--jobs 8` for app builds, and the table reports the
+median with the full range.  The host was shared with an IDE and other
+background work during the runs (load average about 2.5–5), so absolute times
+are noisier than the steady-state TL;DR numbers above; before and after were
+measured back-to-back under the same conditions.  `check` and `check --lower`
+isolate the frontend (analyze, then analyze + lower); a clean build's remaining
+time is C emission/compilation, cache materialization, and linking (~1 s link).
+
+| scenario | before median (range), s | after median (range), s | change |
+| --- | --- | --- | --- |
+| `mtc check projects/mtc/src/mtc/main.mt` | 2.700 (2.537–2.846) | 2.597 (2.544–2.714) | 1.04x faster |
+| `mtc check --lower ...` | 7.943 (7.635–8.417) | 8.079 (7.975–8.241) | 0.98x |
+| `mtop` clean build | 0.473 (0.472–0.476) | 0.558 (0.551–0.597) | 0.85x |
+| `mtop` unchanged warm build | 0.092 (0.092–0.096) | 0.087 (0.085–0.088) | 1.06x faster |
+| `mtop` one-line body edit | 0.491 (0.481–0.497) | 0.374 (0.374–0.384) | 1.31x faster |
+| `mtop` public signature edit | 0.328 (0.325–0.457) | 0.335 (0.327–0.466) | 0.98x |
+| `tetris` clean build | 0.584 (0.551–0.640) | 0.616 (0.600–0.638) | 0.95x |
+| `tetris` unchanged warm build | 0.381 (0.349–0.383) | 0.361 (0.356–0.378) | 1.05x faster |
+| `tetris` one-line body edit | 0.595 (0.549–0.632) | 0.564 (0.550–0.566) | 1.05x faster |
+| `tetris` public signature edit | 0.494 (0.470–0.531) | 0.530 (0.500–0.554) | 0.93x |
+| `mtc` clean build | 25.043 (23.158–25.322) | 23.979 (23.754–26.258) | 1.04x faster |
+| `mtc` unchanged warm build | 2.222 (2.166–2.253) | 2.224 (2.151–2.305) | 1.00x |
+| `mtc` one-line body edit | 14.594 (14.445–14.832) | 2.498 (2.495–2.562) | 5.84x faster |
+| `mtc` public signature edit | 15.278 (14.670–15.704) | 16.387 (16.190–16.615) | 0.93x |
+| `examples/string_test.mt` edit-to-run | 0.195 (0.186–0.199) | 0.180 (0.176–0.184) | 1.08x faster |
+
+The `mtc` body edit improvement comes from the unit-cache metadata now carrying
+the `scratch=1` requirement (the changed `strings.mt` unit reuses cached C and
+recompiles only its object) plus the shared-runtime/interface reuse fixes.
+Public signature edits now deliberately invalidate stale `.mti` importers
+through the dependency-digest check; the small `mtc`/`tetris` increase versus
+baseline is the cost of no longer reusing interfaces from before the
+dependency's declaration surface changed.  Unchanged warm builds hit the
+interface cache (`frontend=mti` for all 242 units) and reuse every object;
+clean-build differences on the sub-second fixtures are within background-load
+noise and the small generated-C growth from the new hardening code.
+
+## 9. Known limits and deliberately not done
 
 - **Incremental analysis/lowering.** 82% of a warm compiler rebuild is the
   front end.  A per-module analysis cache needs a sound dependency invalidator;

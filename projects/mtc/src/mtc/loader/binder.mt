@@ -259,6 +259,10 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
     var static_member_types = map_mod.Map[str, bool].create()
     var private_static_member_types = map_mod.Map[str, bool].create()
     var opaque_types = map_mod.Map[str, bool].create()
+    var type_aliases = map_mod.Map[str, bool].create()
+    var private_type_aliases = map_mod.Map[str, bool].create()
+    var interfaces = map_mod.Map[str, span[ast.InterfaceMethod]].create()
+    var private_interfaces = map_mod.Map[str, span[ast.InterfaceMethod]].create()
     var type_param_names = map_mod.Map[str, span[ast.TypeParam]].create()
     var const_names = map_mod.Map[str, bool].create()
     let exports_all = file.module_kind == ast.ModuleKind.module_raw
@@ -269,6 +273,16 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         unsafe:
             declaration = read(file.declarations.data + i)
         match declaration:
+            ast.Decl.decl_type_alias as ta:
+                if exports_all or ta.visibility:
+                    type_aliases.set(ta.name, true)
+                else:
+                    private_type_aliases.set(ta.name, true)
+            ast.Decl.decl_interface as iface:
+                if exports_all or iface.visibility:
+                    interfaces.set(iface.name, iface.interface_methods)
+                else:
+                    private_interfaces.set(iface.name, iface.interface_methods)
             ast.Decl.decl_struct as s:
                 type_param_names.set(s.name, s.type_params)
                 if exports_all or s.visibility:
@@ -314,14 +328,14 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         value_types = map_mod.Map[str, types.Type].create(),
         const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
         const_names = const_names,
-        type_aliases = map_mod.Map[str, bool].create(),
+        type_aliases = type_aliases,
         type_alias_types = map_mod.Map[str, types.Type].create(),
         type_const_values = map_mod.Map[str, types.Type].create(),
         static_member_types = static_member_types,
         member_keys = map_mod.Map[str, bool].create(),
         method_sigs = map_mod.Map[str, analyzer.FnSig].create(),
         method_order = vec.Vec[str].create(),
-        interfaces = map_mod.Map[str, span[ast.InterfaceMethod]].create(),
+        interfaces = interfaces,
         implemented = map_mod.Map[str, span[ast.QualifiedName]].create(),
         match_case_names = map_mod.Map[str, span[str]].create(),
         member_names = map_mod.Map[str, span[str]].create(),
@@ -330,7 +344,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         private_structs = private_structs,
         private_unions = private_unions,
         private_value_types = map_mod.Map[str, types.Type].create(),
-        private_type_aliases = map_mod.Map[str, bool].create(),
+        private_type_aliases = private_type_aliases,
         private_type_const_values = map_mod.Map[str, types.Type].create(),
         private_static_member_types = private_static_member_types,
         private_member_keys = map_mod.Map[str, bool].create(),
@@ -341,7 +355,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         function_type_params = map_mod.Map[str, span[ast.TypeParam]].create(),
         mutating_param_indices = map_mod.Map[str, map_mod.Map[ptr_uint, bool]].create(),
         directional_param_modes = map_mod.Map[str, map_mod.Map[ptr_uint, analyzer.DirectionalParamInfo]].create(),
-        private_interfaces = map_mod.Map[str, span[ast.InterfaceMethod]].create(),
+        private_interfaces = private_interfaces,
     )
 
 
@@ -432,21 +446,31 @@ function export_methods(
         if exports_all or method.visibility:
             let key = analyzer.method_key(type_name, method.name)
             member_keys.set(key, true)
-            private_member_keys.set(key, true)
             let sig_ptr = source_sigs.get(key)
             if sig_ptr != null:
                 unsafe:
                     method_sigs.set(key, read(sig_ptr))
-                    private_method_sigs.set(key, read(sig_ptr))
                 method_order.push(key)
             if canonical.len > 0:
                 let canonical_key = analyzer.method_key(canonical, method.name)
                 member_keys.set(canonical_key, true)
-                private_member_keys.set(canonical_key, true)
                 let canonical_sig_ptr = source_sigs.get(canonical_key)
                 if canonical_sig_ptr != null:
                     unsafe:
                         method_sigs.set(canonical_key, read(canonical_sig_ptr))
-                        private_method_sigs.set(canonical_key, read(canonical_sig_ptr))
                     method_order.push(canonical_key)
+        else:
+            let key = analyzer.method_key(type_name, method.name)
+            private_member_keys.set(key, true)
+            let sig_ptr = source_sigs.get(key)
+            if sig_ptr != null:
+                unsafe:
+                    private_method_sigs.set(key, read(sig_ptr))
+            if canonical.len > 0:
+                let canonical_key = analyzer.method_key(canonical, method.name)
+                private_member_keys.set(canonical_key, true)
+                let canonical_sig_ptr = source_sigs.get(canonical_key)
+                if canonical_sig_ptr != null:
+                    unsafe:
+                        private_method_sigs.set(canonical_key, read(canonical_sig_ptr))
         i += 1

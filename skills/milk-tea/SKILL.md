@@ -70,7 +70,8 @@ public function main() -> int:
 ```
 
 - Blocks use `:` and **4-space** indentation; tabs are rejected.
-- `let` is immutable, `var` mutable, `const` is a compile-time value.
+- `let` is immutable (including `let (a, b)` destructuring and the receiver of an
+  `editable` method), `var` is mutable, `const` is a compile-time value.
 - `function f(a: T) -> U:`; methods live in `extending T:` and use `this`.
 - Types: `struct`, `union`, `enum`, `flags`, `variant`, `interface`, `opaque`,
   `type` alias. No classes or inheritance.

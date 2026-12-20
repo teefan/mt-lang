@@ -18,6 +18,20 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **Foundation overhaul (session 345, uncommitted working tree)** — audited
+  and hardened M0–M3 compiler/stdlib/tooling without starting M4: control-flow,
+  defer/error and ownership fixes; immutable destructured `let` and stricter
+  `char`/`proc`/`fn` conversions (migration in `docs/migration-guide.md`);
+  stdlib bug fixes; diagnostic spans/messages and parser EOF recovery;
+  path-qualified, compiler/platform/dependency-validated `.mti` cache with
+  canonical cycle-member digests; build-cache header/sanitizer keys and
+  incremental body-edit fix; API/text/benchmark docs.  Verification: bootstrap
+  fixed point holds, `test/mt` 239/0, projects 28/0, conformance 83/83,
+  strict-types 0, LSP 40/40, split/watch/wasm smokes ok, golden oracles
+  differ=0, format_lint clean, examples 320/0, docs/tool smokes ok.  Known
+  pre-existing host failure: `async_network_lobby` UDP broadcast discovery;
+  Windows and browser UI WASM remain unverified locally.  See Session 345 in
+  `docs/self-host-plan.md` and `docs/performance.md` §8.
 - **0.38.0 (session 341) — native developer tools and Ruby removal**: all
   remaining harnesses (golden CLI, structural guard + tests, LSP/DAP drivers,
   split/watch/docs/wasm smokes) are native `tools/mtc-tools` commands built

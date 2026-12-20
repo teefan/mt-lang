@@ -16,6 +16,7 @@ import mtc.loader.module_loader as loader
 import mtc.loader.binder as binder
 import mtc.loader.interface as interface_mod
 import mtc.loader.interface_store as interface_store
+import mtc.loader.path_resolver as resolver
 
 import mtc.lowering.include_scan as include_scan
 import mtc.lowering.lowering as lowering
@@ -34,21 +35,28 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
 ## each module with its own full analysis plus interface analyses for every
 ## other module.  Shared program-level tables and final fragment assembly keep
 ## the observable IR identical to the whole-program driver.
-public function lower_checked_with_interfaces(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_with_interfaces_mode(program, false, span[string.String]())
+public function lower_checked_with_interfaces(
+    program: loader.Program,
+    platform: resolver.Platform,
+) -> lowering.LoweringOutcome:
+    return lower_checked_with_interfaces_mode(program, false, span[string.String](), platform)
 
 
 ## Independent per-module lowering that also persists the serialized `.mti`
 ## interfaces into the build cache (`mtc cache` root/interfaces).
-public function lower_checked_with_interfaces_persist(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_with_interfaces_mode(program, true, span[string.String]())
+public function lower_checked_with_interfaces_persist(
+    program: loader.Program,
+    platform: resolver.Platform,
+) -> lowering.LoweringOutcome:
+    return lower_checked_with_interfaces_mode(program, true, span[string.String](), platform)
 
 
 public function lower_checked_with_interfaces_persist_skip(
     program: loader.Program,
     interface_only_modules: span[string.String],
+    platform: resolver.Platform,
 ) -> lowering.LoweringOutcome:
-    return lower_checked_with_interfaces_mode(program, true, interface_only_modules)
+    return lower_checked_with_interfaces_mode(program, true, interface_only_modules, platform)
 
 
 function name_in_skip_list(names: span[string.String], target: str) -> bool:
@@ -61,10 +69,57 @@ function name_in_skip_list(names: span[string.String], target: str) -> bool:
     return false
 
 
+function interface_dependencies_match(
+    cached: vec.Vec[interface_mod.InterfaceDependency],
+    current: vec.Vec[interface_mod.InterfaceDependency],
+) -> bool:
+    if cached.len() != current.len():
+        return false
+    var ci: ptr_uint = 0
+    while ci < current.len():
+        let cp = current.get(ci) else:
+            return false
+        let cur = unsafe: read(cp)
+        var matched = false
+        var fi: ptr_uint = 0
+        while fi < cached.len():
+            let fp = cached.get(fi) else:
+                break
+            let entry = unsafe: read(fp)
+            if (
+                entry.module_name.as_str() == cur.module_name.as_str()
+                and entry.digest.as_str() == cur.digest.as_str()
+                and entry.source_hash.as_str() == cur.source_hash.as_str()
+            ):
+                matched = true
+                break
+            fi += 1
+        if not matched:
+            return false
+        ci += 1
+    return true
+
+
+function empty_parsed_interface() -> interface_mod.ParsedInterface:
+    return interface_mod.ParsedInterface(
+        compiler_identity = string.String.create(),
+        platform = string.String.create(),
+        module_name = string.String.create(),
+        path = string.String.create(),
+        source_hash = string.String.create(),
+        digest = string.String.create(),
+        is_raw = false,
+        dependencies = vec.Vec[interface_mod.InterfaceDependency].create(),
+        metadata = string.String.create(),
+        source = string.String.create(),
+    )
+
+
 function lower_checked_with_interfaces_mode(
     program: loader.Program,
     persist_interfaces: bool,
     interface_only_modules: span[string.String],
+    platform: resolver.Platform,
 ) -> lowering.LoweringOutcome:
     if program.analyses.len() == 0:
         return lower_checked(program)
@@ -75,6 +130,7 @@ function lower_checked_with_interfaces_mode(
         ref_of(interface_analyses),
         ref_of(interface_modules),
         persist_interfaces,
+        platform,
     )
     let result = lower_checked_impl(
         program,
@@ -92,8 +148,10 @@ function build_interface_analysis_views(
     interface_analyses: ref[vec.Vec[analyzer.Analysis]],
     interface_modules: ref[vec.Vec[loader.LoadedModule]],
     persist_interfaces: bool,
+    platform: resolver.Platform,
 ) -> void:
     let count = program.analyses.len()
+    var interface_only_names = map_mod.Map[str, bool].create()
     var digests = map_mod.Map[string.String, string.String].create()
     var source_hashes = map_mod.Map[string.String, string.String].create()
     var smi: ptr_uint = 0
@@ -101,9 +159,14 @@ function build_interface_analysis_views(
         let mp = program.modules.get(smi) else:
             break
         let loaded = unsafe: read(mp)
+        if loaded.interface_only:
+            interface_only_names.set(loaded.module_name.as_str(), true)
         var skey = string.String.from_str(loaded.module_name.as_str())
         source_hashes.set(skey, string.String.from_str(loaded.source_hash.as_str()))
         smi += 1
+    var compiler_id = interface_store.compiler_identity()
+    defer: compiler_id.release()
+    let platform_name = resolver.platform_suffix(platform)
     var ai: ptr_uint = 0
     while ai < count:
         var a_ptr = program.analyses.get(ai) else:
@@ -128,6 +191,11 @@ function build_interface_analysis_views(
         var analysis: analyzer.Analysis
         unsafe:
             analysis = read(a_ptr)
+        if interface_only_names.contains(analysis.module_name):
+            parsed_list.push(empty_parsed_interface())
+            ast_list.push(zero[ast.SourceFile])
+            ai += 1
+            continue
         var deps = vec.Vec[interface_mod.InterfaceDependency].create()
         var seen_dep = map_mod.Map[str, bool].create()
         var imports_iter = analysis.imports.values()
@@ -143,10 +211,20 @@ function build_interface_analysis_views(
                 if dig_ptr != null:
                     dep_digest.release()
                     dep_digest = string.String.from_str(unsafe: read(dig_ptr).as_str())
-                deps.push(interface_mod.InterfaceDependency(
-                    module_name = string.String.from_str(dep_name),
-                    digest = dep_digest,
-                ))
+                let dep_hash_ptr = source_hashes.get(dep_key)
+                var dep_source_hash = string.String.from_str("")
+                if dep_hash_ptr != null:
+                    dep_source_hash.release()
+                    dep_source_hash = string.String.from_str(unsafe: read(dep_hash_ptr).as_str())
+                if dep_digest.len == 0 or dep_source_hash.len == 0:
+                    dep_digest.release()
+                    dep_source_hash.release()
+                else:
+                    deps.push(interface_mod.InterfaceDependency(
+                        module_name = string.String.from_str(dep_name),
+                        digest = dep_digest,
+                        source_hash = dep_source_hash,
+                    ))
         seen_dep.release()
         var module_key = string.String.from_str(analysis.module_name)
         var source_hash = string.String.create()
@@ -166,13 +244,16 @@ function build_interface_analysis_views(
         var parsed_opt: Option[interface_mod.ParsedInterface] = Option[interface_mod.ParsedInterface].none
         var used_cached = false
         if persist_interfaces:
-            var cached_opt = interface_store.read_cached_interface(analysis.module_name)
+            var cached_opt = interface_store.read_cached_interface(analysis.module_name, analysis.source_path)
             match cached_opt:
                 Option.some as cached_ref:
                     if (
-                        cached_ref.value.source_hash.as_str() == source_hash.as_str()
+                        cached_ref.value.compiler_identity.as_str() == compiler_id.as_str()
+                        and cached_ref.value.platform.as_str() == platform_name
+                        and cached_ref.value.source_hash.as_str() == source_hash.as_str()
                         and cached_ref.value.digest.as_str() == own_digest.as_str()
                         and cached_ref.value.path.as_str() == analysis.source_path
+                        and interface_dependencies_match(cached_ref.value.dependencies, deps)
                     ):
                         parsed_opt = Option[interface_mod.ParsedInterface].some(value = cached_ref.value)
                         used_cached = true
@@ -187,10 +268,12 @@ function build_interface_analysis_views(
                 source_hash.as_str(),
                 deps.as_span(),
                 program.analyses.as_span(),
+                compiler_id.as_str(),
+                platform_name,
             )
             if persist_interfaces:
                 let _written = interface_store.write_interface_text(
-                    analysis.module_name, iface_text.as_str()
+                    analysis.module_name, analysis.source_path, iface_text.as_str()
                 )
             parsed_opt = interface_mod.parse_interface(iface_text.as_str())
             iface_text.release()
@@ -222,20 +305,12 @@ function build_interface_analysis_views(
                     lex_diagnostics = lex_diags,
                     source_hash = string.String.from_str(parsed.source_hash.as_str()),
                     interface_only = false,
+                    interface_dependencies = vec.Vec[interface_mod.InterfaceDependency].create(),
                     uses_format_sink = false,
                 )
                 synthetic_by_name.set(synthetic.module_name.as_str(), synthetic)
             Option.none:
-                parsed_list.push(interface_mod.ParsedInterface(
-                    module_name = string.String.create(),
-                    path = string.String.create(),
-                    source_hash = string.String.create(),
-                    digest = string.String.create(),
-                    is_raw = false,
-                    dependencies = vec.Vec[interface_mod.InterfaceDependency].create(),
-                    metadata = string.String.create(),
-                    source = string.String.create(),
-                ))
+                parsed_list.push(empty_parsed_interface())
                 ast_list.push(zero[ast.SourceFile])
         ai += 1
 
@@ -399,6 +474,7 @@ function build_interface_analysis_views(
     parsed_list.release()
     source_hashes.release()
     digests.release()
+    interface_only_names.release()
 
 
 function lower_checked_impl(
@@ -517,7 +593,6 @@ function lower_checked_impl(
     var expanded_decls = map_mod.Map[str, span[ast.Decl]].create()
     var module_fragments = vec.Vec[ir.Program].create()
     var module_analyses = vec.Vec[analyzer.Analysis].create()
-    var function_owner = map_mod.Map[str, str].create()
     var lowering_error = zero[lowering.LoweringError]
     var lowering_failed = false
     var synthetic_functions = vec.Vec[ir.Function].create()
@@ -646,11 +721,6 @@ function lower_checked_impl(
             owned_constant.source_module = Option[str].some(value = effective_analysis.module_name)
             constants.push(owned_constant)
             ci_owned += 1
-        var fi_owned: ptr_uint = 0
-        while fi_owned < fragment.functions.len:
-            let owned_function = unsafe: read(fragment.functions.data + fi_owned)
-            function_owner.set(owned_function.linkage_name, effective_analysis.module_name)
-            fi_owned += 1
         # External-struct layouts for the C backend's equality helpers, deduped
         # across modules (several modules can compare the same raw struct type).
         var efx: ptr_uint = 0
@@ -732,16 +802,7 @@ function lower_checked_impl(
         ref_of(spec_infos),
         ref_of(expanded_decls),
     )
-    var owned_ordered = vec.Vec[ir.Function].create()
-    var oi_ordered: ptr_uint = 0
-    while oi_ordered < ordered.len:
-        var f_ordered = read(ordered.data + oi_ordered)
-        let owner_ptr = function_owner.get(f_ordered.linkage_name)
-        if owner_ptr != null:
-            f_ordered.source_module = Option[str].some(value = unsafe: read(owner_ptr))
-        owned_ordered.push(f_ordered)
-        oi_ordered += 1
-    lowering.dedup_append_functions(ref_of(functions), owned_ordered.as_span(), ref_of(seen_functions))
+    lowering.dedup_append_functions(ref_of(functions), ordered.as_span(), ref_of(seen_functions))
     let module_fn_count = functions.len()
     # The host's program-level synthetic function list (proc invoke/release/
     # retain bodies and pfor/spawn workers) follows every module's functions.

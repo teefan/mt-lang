@@ -65,8 +65,17 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
         types.Type.ty_str:
             # `Types::StringView`: { ptr[char] data; ptr_uint len; }
             return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
-        types.Type.ty_function:
+        types.Type.ty_function as ft:
+            let fpayload = unsafe: read(ft.payload)
+            if fpayload.is_proc:
+                # `proc` is a fat closure struct: { void* env; fn invoke; fn retain; fn release }
+                return Option[LayoutInfo].some(value = LayoutInfo(size = 32, alignment = 8))
             return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+        types.Type.ty_opaque:
+            return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+        types.Type.ty_dyn:
+            # `dyn[Interface]` is { void* data; const vtable* vtable }
+            return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
         types.Type.ty_nullable as nl:
             let base = unsafe: read(nl.base)
             if layout_pointer_like(base):

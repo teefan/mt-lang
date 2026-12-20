@@ -11667,3 +11667,105 @@ refusals.
   projects/mtc -I . --timeout 120` 28 files / 0 failed;
   `tools/mtc-tools refactor_guard --check --strict --ratchet -q` ok; modified
   files `format --check` and `lint` clean.
+
+### Session 345 — Foundation overhaul (Milk Tea itself, W0–W6)
+
+- **Scope and contract**: audited the checkout at `06083e8e` against the
+  manual/design/build/testing/performance docs and skills, recorded the
+  baseline and corpus, and kept the compiler general-purpose (detailed
+  before/after measurements are in `docs/performance.md` §8).
+- **Control flow, errors and defers (W1)**: fixed return-try defer evaluation,
+  else-as scope cleanup, sibling shadowing, single match-scrutinee evaluation,
+  match-expression arm hoisting, proc try return typing, variant `is` field
+  guards and nullable return/try wrapping; added parse/sema diagnostics for
+  bare non-void returns, defer break/continue, `let-else` non-terminating and
+  self-referencing else branches.  Regression suites:
+  `test/mt/control_flow_overhaul_test.mt` (10/10 under ASan/UBSan),
+  `test/mt/async_control_flow_overhaul_test.mt` (4/4; the existing
+  `aio.sleep` leak remains under LSan), and four negative diagnostics fixtures.
+- **Text ownership and scratch storage (W2)**: documented the complete text
+  ownership table in `docs/language-manual.md` §8, fixed escaped/format
+  ownership and direct format sinks, added `scratch.used_bytes()` /
+  `reserved_bytes()` and scoped `scratch.mark()` / `defer: scratch.reset(...)`
+  to the Tetris/raylib/SDL3 frame loops.  `test/mt/mem_scratch_hud_test.mt`
+  (100k iterations, nested scopes, 512 KiB spike, early exits) passes under
+  ASan/UBSan/LSan with flat live and reserved scratch;
+  `test/mt/format_ownership_overhaul_test.mt` 4/4 with Valgrind 0 errors /
+  0 bytes.  `mtc build` unit-cache metadata now records `scratch=1` so `mtop`
+  incremental body edits link correctly and reuse cached C.
+- **Types, generics, modules and C ABI (W3)**: destructured `let` bindings are
+  immutable like plain `let` (compiler sources migrated to `var` destructuring;
+  see `docs/migration-guide.md`); guarded variant payload patterns participate
+  in exhaustiveness; `char` no longer implicitly accepts other string-like
+  values; `proc` (32-byte value) and `fn` (8-byte pointer) are distinct
+  (explicit `fn -> proc` lifting only); `own[T]` is not implicitly created
+  from raw C pointers; proc layout fixed at 32-byte / align-8 in both ABI
+  layout and the `.mti` reader.  Added `test/mt/types_generics_overhaul_test.mt`
+  (4/4 under `--sanitize`) and `test/mt/c_abi_layout_test.mt` (debug, release,
+  and sanitize) plus paired rejection diagnostics/conformance coverage.
+- **Standard library (W4)**: `Vec.binary_search`/`binary_search_by` return
+  `Option.none` on empty storage; `String.split("")`/`replace("", x)` no longer
+  loop forever; `json` conversion failures release their temporary
+  array/object boxes; `Pool.release()` resets storage/capacity and the doc
+  example names `release_object`; `tracking.report()` uses direct format sinks.
+  Added `Bytes.is_empty()`, `asset_pack.Reader.release()`,
+  `heap.Region.release()`, `json.Value.release()`, `toml.Value.release()`.
+  Covered by `test/mt/stdlib_overhaul_test.mt` (9 tests).
+- **Diagnostics and tooling (W5)**: replaced hardcoded `0, 0` spans in the
+  analyzer/loader with expression/token columns; converted parser EOF
+  `fatal()` paths to recovered parse diagnostics; editable-method,
+  interface-method-mismatch and compound-assignment diagnostics now name the
+  receiver/operator and expected/found signatures; lowering errors go to
+  stderr.  Updated `docs/language-manual.md`, `docs/language-design.md`,
+  `skills/milk-tea/SKILL.md`, and added the reviewable
+  `docs/migration-guide.md`.  `mtc test --mem` now applies the address-space
+  cap with `prlimit --as=...` directly to the runner instead of a
+  `bash -c 'ulimit -v ...'` wrapper, so the sandbox failure is independent of
+  inherited environment size (fixes the environment-sensitive
+  `test-mem-cap` CLI oracle case; `docs/testing.md` §3).
+- **Build caches and platform status (W6)**: `.mti` files are path-qualified
+  (`<module>-<module-path-hash>.mti`) with compiler identity, target platform,
+  resolved path, source hash, and direct dependency digests/source hashes;
+  stale importers are rejected by dependency-digest validation; cycle-member
+  cache digests are recomputed against the canonical analysis layout context
+  (fixes the warm interface-cache regression where 57 cyclic compiler modules
+  fell back to full source reload; new regression tests in
+  `module_loader_test.mt` and `interface_test.mt`).  Unit/object/binary keys
+  include sanitizer mode, platform, and local C header content fingerprints;
+  object hits use a recorded (size, mtime) stamp with content-hash fallback and
+  skip writing unused `.c` files; unit-source lookup reads each file once;
+  `mtc cache status` counts unit sources and interfaces; lowering skips
+  serializing already interface-only modules.  Added a CI WASM job and
+  `docs/build-guide.md` §8a platform status (Linux verified, WASM locally
+  verified including `examples/string_test.mt`; `projects/tetris --platform
+  wasm` documented as a gap because of `std.fs` + native raylib preparation,
+  Windows cross/native unverified locally).
+- **Benchmarks** (`docs/performance.md` §8): release drivers before/after,
+  3 runs median (range), `--jobs 8`; `mtc` one-line body edit improved
+  **5.84x** (14.594s -> 2.498s), `mtop` body edit **1.31x**, unchanged `mtc`
+  warm 2.22s -> 2.22s with all 242 units `frontend=mti`; `mtc` clean build
+  25.04s -> 23.98s; signature edits now correctly invalidate stale importers
+  (`mtc` 15.28s -> 16.39s, `tetris` +7%, `mtop` flat).
+- **Verification (final Tier 2, frozen sources)**: verified stage0 seed
+  `mtc 0.39.1`; `refactor_guard --check --strict --ratchet` ok (baseline
+  refreshed: `total_code` 169283 -> 170572, duplicated windows 1409 -> 1402 /
+  lines 9376 -> 9346, over-limit functions 55 and files 17 unchanged, 0 unused
+  dead exports, 7 test-only unchanged; `test_mt` 225 -> 244); `tools/bootstrap.sh`
+  fixed point holds (`stage2.c == stage3.c`) and self suite 28 files / 0
+  failed; `build/stage2/mtc test test/mt -I . --jobs 4` 239 files / 0 failed;
+  conformance 83/83; strict-types census 0; `lsp_conformance` 40/40;
+  `split_build` full ok; `watch_smoke --soak 100` ok; `wasm_smoke` ok; oracles
+  `golden_cli` 285/285, `golden_diag`/`golden_lint`/`golden_format` differ=0;
+  `format_lint` 960 files clean; examples sweep 320/0; `box2d_smoke`,
+  `sdcpp_smoke`, `gen_editor_smoke`, `tetris_smoke`, `packed_assets_smoke`,
+  `hot_reload_smoke`, `audio_bank_smoke`, `assets_cook`,
+  `ecs_audio_assets_smoke` all ok; `docs_smoke` ok; `guard_tests` 15/0.
+  **Pre-existing environment failure**: `async_smoke` fails on
+  `examples/async_network_lobby.mt` (`FAIL: no servers` on this host's UDP
+  broadcast discovery; reproduced identically with the baseline driver; noted
+  as host-only caveat since Session 338).  `projects/mtc` suite green; all
+  changed/added `.mt` files pass `format --check` and `lint` under the final
+  stage2 compiler (including untracked new tests; diagnostics fixtures are the
+  documented position-sensitive format/lint exclusion).  Not run locally:
+  Windows cross/native (no mingw/zig) and browser UI WASM (only headless
+  `wasm_smoke` + wasm build smoke).

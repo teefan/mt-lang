@@ -1,7 +1,9 @@
 ## On-disk store for serialized module interfaces (`.mti`).
 ##
-## Interfaces live under `<mtc cache root>/interfaces/<module>.mti`.  Writes
-## are atomic via a sibling temporary file, and reads validate the header and
+## Interfaces live under
+## `<mtc cache root>/interfaces/<module>-<module-path-hash>.mti`, so modules
+## with the same logical name in different projects cannot collide.  Writes are
+## atomic via a sibling temporary file, and reads validate the header and
 ## embedded source through `mtc.loader.interface.parse_interface`.
 
 import std.fs as fs
@@ -11,8 +13,45 @@ import std.str as text
 import std.string as string
 
 import mtc.loader.interface as interface_mod
+import mtc.loader.path_resolver as resolver
 
 const INTERFACE_DIR_NAME: str = "interfaces"
+
+
+## True when an interface header was produced by this compiler build and for
+## the active target platform.
+public function header_matches(iface: interface_mod.ParsedInterface, platform: resolver.Platform) -> bool:
+    var identity = compiler_identity()
+    defer: identity.release()
+    return (
+        iface.compiler_identity.as_str() == identity.as_str()
+        and iface.platform.as_str() == resolver.platform_suffix(platform)
+    )
+
+var cached_compiler_identity_ready: bool = false
+var cached_compiler_identity_text: str = ""
+
+
+## Content identity of the running compiler executable.  Shared with the build
+## cache so generated artifacts and `.mti` interfaces from different compiler
+## builds never mix.
+public function compiler_identity() -> string.String:
+    if cached_compiler_identity_ready:
+        return string.String.from_str(cached_compiler_identity_text)
+    var computed_text: str = "unknown-exe"
+    match fs.read_bytes("/proc/self/exe"):
+        Result.success as payload:
+            var bytes = payload.value
+            let view = unsafe: str(data = ptr[char]<-bytes.data, len = bytes.len)
+            var digest = interface_mod.hash_text(view)
+            bytes.release()
+            computed_text = digest.as_str()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    cached_compiler_identity_text = computed_text
+    cached_compiler_identity_ready = true
+    return string.String.from_str(computed_text)
 
 
 ## Cache root: the checkout's `tmp/mtc-cache` when the compiler runs from a
@@ -55,20 +94,25 @@ public function interfaces_root() -> string.String:
 
 
 ## Path of a module's cached interface.  Module names use `.` separators and
-## identifier bytes only, so they are safe path components.
-public function interface_path(module_name: str) -> string.String:
+## identifier bytes only, so they are safe path components; the module source
+## path hash separates projects that both define a module with the same name.
+public function interface_path(module_name: str, module_path: str) -> string.String:
     var root = interfaces_root()
     defer: root.release()
+    var path_hash = interface_mod.hash_text(module_path)
+    defer: path_hash.release()
     var filename = string.String.create()
     defer: filename.release()
     filename.append(module_name)
+    filename.push_byte('-')
+    filename.append(path_hash.as_str())
     filename.append(".mti")
     return path_ops.join(root.as_str(), filename.as_str())
 
 
 ## Write one interface text atomically.  Returns true when the file exists at
 ## the destination afterward.
-public function write_interface_text(module_name: str, text: str) -> bool:
+public function write_interface_text(module_name: str, module_path: str, text: str) -> bool:
     var root = interfaces_root()
     defer: root.release()
     match fs.create_directories(root.as_str()):
@@ -78,7 +122,7 @@ public function write_interface_text(module_name: str, text: str) -> bool:
             return false
         Result.success:
             pass
-    var destination = interface_path(module_name)
+    var destination = interface_path(module_name, module_path)
     defer: destination.release()
     var temporary: string.String
     match fs.create_temporary_file(root.as_str(), "mti-", ".tmp"):
@@ -108,8 +152,8 @@ public function write_interface_text(module_name: str, text: str) -> bool:
 
 
 ## Load and parse a cached module interface, or none when absent/invalid.
-public function read_cached_interface(module_name: str) -> Option[interface_mod.ParsedInterface]:
-    var path = interface_path(module_name)
+public function read_cached_interface(module_name: str, module_path: str) -> Option[interface_mod.ParsedInterface]:
+    var path = interface_path(module_name, module_path)
     defer: path.release()
     if not fs.is_file(path.as_str()):
         return Option[interface_mod.ParsedInterface].none

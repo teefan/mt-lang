@@ -23,6 +23,16 @@ public function fold_int_constant(
     const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
     ep: ptr[ast.Expr]?,
 ) -> Option[long]:
+    return fold_int_constant_depth(const_values, ep, 0)
+
+
+function fold_int_constant_depth(
+    const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+    ep: ptr[ast.Expr]?,
+    depth: int,
+) -> Option[long]:
+    if depth > 32:
+        return Option[long].none
     let p = ep else:
         return Option[long].none
     unsafe:
@@ -36,7 +46,7 @@ public function fold_int_constant(
                     return Option[long].none
                 let chain = unsafe: read(table_ptr).get(id.name)
                 if chain != null:
-                    return fold_int_constant(const_values, read(chain))
+                    return fold_int_constant_depth(const_values, read(chain), depth + 1)
                 return Option[long].none
             ast.Expr.expr_member_access as ma:
                 # An imported constant (`sdl.ALPHA_OPAQUE`) is recorded under
@@ -52,12 +62,12 @@ public function fold_int_constant(
                             key.append(ma.member_name)
                             let chain = read(table_ptr).get(key.as_str())
                             if chain != null:
-                                return fold_int_constant(const_values, read(chain))
+                                return fold_int_constant_depth(const_values, read(chain), depth + 1)
                             return Option[long].none
                         _:
                             return Option[long].none
             ast.Expr.expr_unary_op as un:
-                let v = fold_int_constant(const_values, un.operand) else:
+                let v = fold_int_constant_depth(const_values, un.operand, depth + 1) else:
                     return Option[long].none
                 if un.operator == "-":
                     return Option[long].some(value = -v)
@@ -67,9 +77,9 @@ public function fold_int_constant(
                     return Option[long].some(value = v)
                 return Option[long].none
             ast.Expr.expr_binary_op as bin:
-                let l = fold_int_constant(const_values, bin.left) else:
+                let l = fold_int_constant_depth(const_values, bin.left, depth + 1) else:
                     return Option[long].none
-                let r = fold_int_constant(const_values, bin.right) else:
+                let r = fold_int_constant_depth(const_values, bin.right, depth + 1) else:
                     return Option[long].none
                 if bin.operator == "+":
                     return Option[long].some(value = l + r)
@@ -241,16 +251,14 @@ public function types_explicitly_compatible_with_consts(
         let bare = types.unwrap_nullable(expected)
         if types.is_char_type(bare):
             # An integer-valued source is assignable to `char` when the value is
-            # in `[0, 255]` — the host's `integer_to_char_compatibility?` plus
-            # `integer_constant_fits_in_char?`.
+            # in `[0, 255]` — reject non-integer binary ops and float literals.
             if is_binary_op_expr(source_expr):
-                return true
+                return types.is_integer_type(actual) or types.is_char_type(actual)
             match constant_fits_target(bare, source_expr, const_values):
                 Option.some as fits:
                     return fits.value
                 Option.none:
-                    if is_numeric_literal_valued_expr(source_expr):
-                        return true
+                    return false
         else if types.is_numeric(bare):
             if not is_binary_op_expr(source_expr):
                 match constant_fits_target(bare, source_expr, const_values):
@@ -588,10 +596,32 @@ function task_root_proc_bridge_compatible(expected: types.Type, actual: types.Ty
 
 function same_function_type(expected: types.Type, actual: types.Type) -> bool:
     match expected:
-        types.Type.ty_function:
+        types.Type.ty_function as ef:
             match actual:
-                types.Type.ty_function:
-                    return types.type_equals(expected, actual)
+                types.Type.ty_function as af:
+                    if types.type_equals(expected, actual):
+                        return true
+                    let ef_ft = unsafe: read(ef.payload)
+                    let af_ft = unsafe: read(af.payload)
+                    # Allow explicit `fn -> proc` lifting when signatures match exactly.
+                    if ef_ft.is_proc and not af_ft.is_proc:
+                        if ef_ft.variadic != af_ft.variadic:
+                            return false
+                        if ef_ft.params.len != af_ft.params.len:
+                            return false
+                        var i: ptr_uint = 0
+                        while i < ef_ft.params.len:
+                            if not types.type_equals(
+                                unsafe: read(ef_ft.params.data + i),
+                                unsafe: read(af_ft.params.data + i),
+                            ):
+                                return false
+                            i += 1
+                        return types.type_equals(
+                            unsafe: read(ef_ft.return_type),
+                            unsafe: read(af_ft.return_type),
+                        )
+                    return false
                 _:
                     return false
         _:
@@ -805,6 +835,9 @@ function external_void_pointer_argument_compatible(expected: types.Type, actual:
         _:
             pass
     if not types.is_pointer_type(expected) or not types.is_pointer_type(actual):
+        return false
+    # Never implicitly construct an owning `own[T]` from a raw void pointer.
+    if types.is_own_type(expected):
         return false
     match actual:
         types.Type.ty_generic as ag:

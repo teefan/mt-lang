@@ -1636,10 +1636,10 @@ public function async_hoist_awaits(
                 # slot before recursing into the operands and key it by the
                 # rewritten node the lowering will see.
                 let is_short_circuit = b.operator == "and" or b.operator == "or"
-                if is_short_circuit and ctx.async_structured_setup:
+                if is_short_circuit:
                     # Two-phase normalizer shape: keep each operand's await setup
-                    # separate so the lowering can emit
-                    # `[temp decl] ++ left_setup ++ IfStmt(...)` in that order.
+                    # separate so lowering preserves short-circuit evaluation in
+                    # `while`, `if`, `let`, `return`, and assignment positions.
                     let and_or_field_index = async_local_field_count(ctx)
                     var left_setup = vec.Vec[ir.Stmt].create()
                     var right_setup = vec.Vec[ir.Stmt].create()
@@ -1651,15 +1651,9 @@ public function async_hoist_awaits(
                     ctx.async_and_or_left_setup.set(key, left_setup)
                     ctx.async_and_or_right_setup.set(key, right_setup)
                     return rewritten
-                var and_or_field_index: ptr_uint = 0
-                if is_short_circuit:
-                    and_or_field_index = async_local_field_count(ctx)
                 let l = async_hoist_awaits(ctx, output, b.left)
                 let r = async_hoist_awaits(ctx, output, b.right)
-                let rewritten = alloc_ast_expr(ast.Expr.expr_binary_op(operator = b.operator, left = l, right = r))
-                if is_short_circuit:
-                    ctx.async_and_or_field_indices.set(reinterpret[ptr_uint](rewritten), and_or_field_index)
-                return rewritten
+                return alloc_ast_expr(ast.Expr.expr_binary_op(operator = b.operator, left = l, right = r))
             ast.Expr.expr_unary_op as u:
                 let operand = async_hoist_awaits(ctx, output, u.operand)
                 return alloc_ast_expr(ast.Expr.expr_unary_op(operator = u.operator, operand = operand))
@@ -2278,7 +2272,11 @@ public function lower_async_local(
             has_format_release = true
         fci += 1
     if has_format_release:
-        async_record_format_str_field(ctx, field_name)
+        # In CPS async functions, `collect_format_escapes` runs conservatively
+        # so views returned or reassigned in the frame are retained rather than
+        # freed on task release/cancel (preventing UAF and free-of-literal aborts).
+        if not ctx.format_state.escaped.contains(loc_name):
+            async_record_format_str_field(ctx, field_name)
         local_cleanups = format.drop_format_release_cleanups(hoist_collected)
     lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
 

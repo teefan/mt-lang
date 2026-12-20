@@ -197,6 +197,12 @@ extending ParseError:
         this.message.release()
 
 
+extending Value:
+    public editable function release() -> void:
+        let value = unsafe: read(ptr_of(this))
+        release_value(value)
+
+
 extending Entry:
     public editable function release() -> void:
         this.key.release()

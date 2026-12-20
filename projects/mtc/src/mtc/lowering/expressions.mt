@@ -298,6 +298,11 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                     target_type = target_ty, expression = lowered_expr, ty = target_ty
                 ))
             ast.Expr.expr_call as call:
+                match format.try_lower_fmt_format_expr(ctx, ep):
+                    Option.some as lowered_fmt:
+                        return lowered_fmt.value
+                    Option.none:
+                        pass
                 return lowering.maybe_materialize_array_call(
                     ctx, ep, lowering.lower_call(ctx, call.callee, call.args, ep)
                 )
@@ -323,8 +328,11 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 if format.format_string_all_static(fs.parts):
                     return format.format_string_static_literal(fs.parts)
                 if ctx.hoist.mode == lowering.HoistMode.hm_off:
+                    # Allocate lazy/nested format strings (`if cond: f"..."`,
+                    # tuples, RHS of `and`/`or`) in thread scratch instead of
+                    # leaking a heap `mt_format_str_make` buffer.
                     var fmt_setup = vec.Vec[ir.Stmt].create()
-                    let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(fmt_setup), false)
+                    let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(fmt_setup), true)
                     return lowering.alloc_expr(ir.Expr.expr_stmt_expr(
                         setup = fmt_setup.as_span(),
                         result = fmt_result,

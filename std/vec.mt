@@ -400,7 +400,7 @@ extending Vec[T]:
 
     public function binary_search(target: ptr[T]) -> Option[ptr_uint]:
         let data = this.data else:
-            fatal(c"vec.binary_search missing storage")
+            return Option[ptr_uint].none
 
         unsafe:
             let data_ptr = ptr[T]<-data
@@ -418,7 +418,7 @@ extending Vec[T]:
         comparator: proc(target: ptr[T], element: ptr[T]) -> int,
     ) -> Option[ptr_uint]:
         let data = this.data else:
-            fatal(c"vec.binary_search_by missing storage")
+            return Option[ptr_uint].none
 
         unsafe:
             let data_ptr = ptr[T]<-data

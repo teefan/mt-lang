@@ -104,6 +104,60 @@ function test_compiler_flags_split_compile_and_link() -> void:
 
 
 @[test]
+function test_header_fingerprint_tracks_local_header_content() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_header_fp_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    let lib_source = <<-SRC
+        external
+
+        include "probe.h"
+    SRC
+    let main_source = <<-SRC
+        import lib as c
+
+        function main() -> int:
+            return 0
+    SRC
+    if not write_file(root.as_str(), "probe.h", "typedef int probe_t;\n"):
+        expect(false, "write header")
+        return
+    if not write_file(root.as_str(), "lib.mt", lib_source):
+        expect(false, "write lib")
+        return
+    if not write_file(root.as_str(), "main.mt", main_source):
+        expect(false, "write main")
+        return
+
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    let roots = array[str, 1](root.as_str())
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 0)
+
+    var before = build.program_header_fingerprint(program, roots.as_span())
+    defer: before.release()
+    expect(before.as_str().contains_substring("header:probe.h="), "fingerprint names the local header")
+    expect(not before.as_str().contains_substring("header:probe.h=missing"), "local header resolved")
+
+    if not write_file(root.as_str(), "probe.h", "typedef long probe_t;\n"):
+        expect(false, "rewrite header")
+        return
+    var after = build.program_header_fingerprint(program, roots.as_span())
+    defer: after.release()
+    expect(not before.as_str().equal(after.as_str()), "header content changes the fingerprint")
+
+
+@[test]
 function test_package_manifest_parses_native_freestanding_fields() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_native_pkg_") else:
         expect(false, "temp dir")

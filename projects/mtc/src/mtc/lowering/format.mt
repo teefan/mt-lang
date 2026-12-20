@@ -432,6 +432,9 @@ public function is_cstr_backed_lowered(ctx: ref[lowering.LoweringContext], ep: p
         match read(ep):
             ir.Expr.expr_name as n:
                 return ctx.format_state.cstr_backed.contains(n.name)
+            ir.Expr.expr_call as c:
+                # `mt_str_concat` always writes a trailing NUL byte in scratch.
+                return c.callee == "mt_str_concat"
             _:
                 return false
 
@@ -1591,6 +1594,99 @@ function emit_format_sink_dynamic(
             ))
         _:
             pass
+
+
+## Directly lower `std.fmt.format(f"...")` into a fresh `std.string.String`
+## so dynamic interpolation allocates zero scratch bytes and performs no
+## intermediate buffer copy.  Returns `Option.none` for any other call.
+public function try_lower_fmt_format_expr(
+    ctx: ref[lowering.LoweringContext],
+    ep: ptr[ast.Expr],
+) -> Option[ptr[ir.Expr]]:
+    if ctx.async_cps_active:
+        return Option[ptr[ir.Expr]].none
+    var parts = span[ast.FormatStringPart]()
+    var matched = false
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call as call:
+                if call.args.len == 1:
+                    match read(call.callee):
+                        ast.Expr.expr_member_access as ma:
+                            if ma.member_name == "format":
+                                match read(ma.receiver):
+                                    ast.Expr.expr_identifier as id:
+                                        let imp = ctx.analysis.imports.get(id.name)
+                                        if imp != null and read(imp) == "std.fmt":
+                                            let arg_ep = read(call.args.data + 0).arg_value
+                                            match read(arg_ep):
+                                                ast.Expr.expr_format_string as fs:
+                                                    if not format_string_all_static(fs.parts):
+                                                        parts = fs.parts
+                                                        matched = true
+                                                _:
+                                                    pass
+                                    _:
+                                        pass
+                        _:
+                            pass
+            _:
+                pass
+    if not matched:
+        return Option[ptr[ir.Expr]].none
+
+    let string_ty = types.imported_type(
+        module_name = "std.string",
+        name = "String",
+        args = span[types.Type](),
+    )
+    let string_ref_ty = types.generic_type(name = "ref", args = lowering.sp_type(string_ty))
+    let void_ty = types.primitive("void")
+    let use_hoist = ctx.hoist.mode != lowering.HoistMode.hm_off
+    var local_setup = vec.Vec[ir.Stmt].create()
+    let setup_ptr = if use_hoist: ref_of(ctx.hoist.stmts) else: ref_of(local_setup)
+
+    let out_temp = lowering.fresh_c_temp_name(ctx, "fmt_owned")
+    let out_init = lowering.alloc_expr(ir.Expr.expr_call(
+        callee = "std_string_String_create_static",
+        arguments = span[ir.Expr](),
+        ty = string_ty,
+    ))
+    setup_ptr.push(ir.Stmt.stmt_local(
+        name = out_temp,
+        linkage_name = out_temp,
+        ty = string_ty,
+        value = out_init,
+        line = 0,
+        source_path = "",
+    ))
+    let out_ref = lowering.alloc_expr(ir.Expr.expr_name(
+        name = out_temp,
+        ty = string_ty,
+        pointer = Option[bool].some(value = false),
+    ))
+    let sink_ptr = lowering.alloc_expr(ir.Expr.expr_address_of(
+        expression = out_ref,
+        ty = string_ref_ty,
+    ))
+    let sink_parts = build_format_sink_parts(ctx, parts, setup_ptr)
+    var i: ptr_uint = 0
+    while i < sink_parts.len:
+        let part = unsafe: read(sink_parts.data + i)
+        setup_ptr.push(ir.Stmt.stmt_expression(
+            expression = format_sink_string_append_call(part, sink_ptr),
+            line = 0,
+            source_path = "",
+        ))
+        i += 1
+    let _ = void_ty
+    if use_hoist:
+        return Option[ptr[ir.Expr]].some(value = out_ref)
+    return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_stmt_expr(
+        setup = local_setup.as_span(),
+        result = out_ref,
+        ty = string_ty,
+    )))
 
 
 ## Lower a statement-form explicit format sink.  Returns false when the

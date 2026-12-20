@@ -147,7 +147,13 @@ public function parse_struct_member(
 ## `parse_qualified_name_with_type_arguments`).
 public function parse_qualified_name_with_type_args(s: ref[pstate.ParserState]) -> ast.QualifiedName:
     let tok = pstate.peek(s) else:
-        fatal(c"unexpected eof in qualified name")
+        pstate.parser_error_naked(s, c"unexpected eof in qualified name")
+        return ast.QualifiedName(
+            parts = span[str](),
+            type_arguments = span[ast.TypeRef](),
+            line = 0,
+            column = 0,
+        )
     var ln: ptr_uint = 0
     var cn: ptr_uint = 0
     unsafe:

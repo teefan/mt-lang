@@ -241,7 +241,9 @@ function render_file(sink: ref[Sink], style: Style, root: str, rel: str) -> bool
             content = payload.value
     let text = content.as_str() else:
         content.release()
-        unreadable = true
+        stdio.print_err("pack: cannot read ")
+        stdio.print_err_line(rel)
+        return false
     if unreadable:
         stdio.print_err("pack: cannot read ")
         stdio.print_err_line(rel)

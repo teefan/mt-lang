@@ -313,8 +313,6 @@ function collect_debug_null_guards_for_statement(
                 collect_debug_null_guard_receivers(w.condition, receivers)
             ir.Stmt.stmt_for as f:
                 collect_debug_null_guards_for_for_clause(f.init, receivers)
-                collect_debug_null_guard_receivers(f.condition, receivers)
-                collect_debug_null_guards_for_for_clause(f.post, receivers)
             ir.Stmt.stmt_switch as sw:
                 collect_debug_null_guard_receivers(sw.expression, receivers)
             _:
@@ -416,12 +414,11 @@ function collect_debug_null_guard_receivers(
             ir.Expr.expr_assignment as asg:
                 collect_debug_null_guard_receivers(asg.target, receivers)
                 collect_debug_null_guard_receivers(asg.value, receivers)
-            ir.Expr.expr_stmt_expr as se:
-                var si: ptr_uint = 0
-                while si < se.setup.len:
-                    collect_debug_null_guards_for_statement(se.setup.data + si, receivers)
-                    si += 1
-                collect_debug_null_guard_receivers(se.result, receivers)
+            ir.Expr.expr_stmt_expr:
+                # Statement expressions declare setup-local temps inside `({ ... })`;
+                # hoisting null guards before the enclosing statement references
+                # out-of-scope identifiers and runs guards before setup checks.
+                pass
             _:
                 pass
 

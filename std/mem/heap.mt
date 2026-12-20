@@ -343,6 +343,9 @@ extending Region:
         this.block_capacity = 0
         this.next_block_bytes = 0
 
+    public editable function release() -> void:
+        this.release_all()
+
 
 ## Extend the most recent allocation in the region's current block from
 ## `old_size` to `size_bytes` in place, or null when it is not that allocation

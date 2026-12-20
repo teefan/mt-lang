@@ -194,6 +194,11 @@ public function lower_for_range(
     let index_c = utils.c_local_name(index_name)
     let stop_c = lowering.fresh_c_temp_name(ctx, "for_stop")
 
+    # Lower bounds before pushing the loop variable so a loop variable shadowing
+    # an outer binding referenced in `start`/`stop` never corrupts the bounds.
+    let start_value = lowering.int_literal_to_context_type(start, loop_type, lowering.lower_expr(ctx, start))
+    let stop_lowered = lowering.int_literal_to_context_type(stop, loop_type, lowering.lower_expr(ctx, stop))
+
     # The host inlines the stop value when it is a compile-time numeric
     # constant expression (`compile_time_numeric_const_expression?`) — a literal,
     # a module constant, an enum member or a fold of those — and hoists the
@@ -218,6 +223,7 @@ public function lower_for_range(
     # to frame fields so they survive an `await` inside the loop body.
     var index_linkage: str = index_c
     var stop_linkage: str = stop_c
+    let saved_for_locals = ctx.locals.len()
     if ctx.async_cps_active:
         let idx_field = strings.join_two("local_for_", index_name)
         index_linkage = strings.join_two("__mt_frame->", idx_field)
@@ -237,6 +243,7 @@ public function lower_for_range(
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
     let body_span = lowering.lower_block(ctx, body_ptr)
+    lowering.restore_locals(ctx, saved_for_locals)
     var body = vec.Vec[ir.Stmt].create()
     lowering.append_span_stmts(ref_of(body), body_span)
     if lowering.contains_label_target(body.as_span(), cl):
@@ -247,10 +254,6 @@ public function lower_for_range(
         ty = loop_type,
         pointer = Option[bool].some(value = false),
     ))
-    # The host lowers both bounds with the loop type as the expected type
-    # (`lower_expression(..., expected_type: loop_type)`).
-    let start_value = lowering.int_literal_to_context_type(start, loop_type, lowering.lower_expr(ctx, start))
-    let stop_lowered = lowering.int_literal_to_context_type(stop, loop_type, lowering.lower_expr(ctx, stop))
     var init: ptr[ir.Stmt]
     if ctx.async_cps_active:
         init = lowering.alloc_stmt(ir.Stmt.stmt_assignment(target = index_ref, operator = "=", value = start_value))
@@ -393,6 +396,8 @@ function lower_collection_for(
     # survive an `await` inside the loop body.
     var idx_linkage: str = index_c
     var items_linkage: str = items_c
+    let saved_col_locals = ctx.locals.len()
+    var elt_cname = binding_c
     if ctx.async_cps_active:
         if enumerate:
             let idx_field = strings.join_two("local_for_", index_binding_name)
@@ -405,23 +410,27 @@ function lower_collection_for(
         let items_field = strings.join_two("local_", items_c)
         items_linkage = strings.join_two("__mt_frame->", items_field)
         async_cps.async_register_local_field(ctx, items_c, items_field, items_linkage, iterable_type)
-    else if enumerate:
+        let elt_field = strings.join_two("local_for_elt_", binding_name)
+        elt_cname = strings.join_two("__mt_frame->", elt_field)
+        async_cps.async_register_local_field(ctx, binding_name, elt_field, elt_cname, element_type)
+    else:
+        if enumerate:
+            ctx.locals.push(lowering.LocalBinding(
+                name = index_binding_name,
+                c_name = index_c,
+                ty = ptr_uint_ty,
+                pointer = Option[bool].some(value = false),
+            ))
         ctx.locals.push(lowering.LocalBinding(
-            name = index_binding_name,
-            c_name = index_c,
-            ty = ptr_uint_ty,
+            name = binding_name,
+            c_name = binding_c,
+            ty = element_type,
             pointer = Option[bool].some(value = false),
         ))
-
-    ctx.locals.push(lowering.LocalBinding(
-        name = binding_name,
-        c_name = binding_c,
-        ty = element_type,
-        pointer = Option[bool].some(value = false),
-    ))
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
     let body_span = lowering.lower_block(ctx, body_ptr)
+    lowering.restore_locals(ctx, saved_col_locals)
 
     # item value: array -> items[index]; span -> items.data[index]
     var item_value: ptr[ir.Expr]
@@ -479,9 +488,6 @@ function lower_collection_for(
 
     var loop_body = vec.Vec[ir.Stmt].create()
     if ctx.async_cps_active:
-        let elt_field = strings.join_two("local_for_elt_", binding_name)
-        let elt_cname = strings.join_two("__mt_frame->", elt_field)
-        async_cps.async_register_local_field(ctx, binding_name, elt_field, elt_cname, element_type)
         loop_body.push(ir.Stmt.stmt_assignment(
             target = lowering.alloc_expr(ir.Expr.expr_name(
                 name = elt_cname,

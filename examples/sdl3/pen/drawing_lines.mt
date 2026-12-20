@@ -1,3 +1,4 @@
+import std.mem.scratch as scratch
 import std.sdl3 as sdl
 
 const WINDOW_WIDTH: int = 640
@@ -48,8 +49,11 @@ function main() -> int:
     sdl.set_render_target(renderer, null)
     sdl.set_render_draw_blend_mode(renderer, sdl.BLENDMODE_BLEND)
 
+    defer: scratch.release()
     var running = true
     while running:
+        let frame_scratch = scratch.mark()
+        defer: scratch.reset(frame_scratch)
         var ev: sdl.Event = zero[sdl.Event]
         while sdl.poll_event(ev):
             let ev_type = int<-ev.type

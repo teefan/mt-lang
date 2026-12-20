@@ -259,7 +259,10 @@ function scan_expr(scan: ref[Scan], ep: ptr[ast.Expr], escaping: bool) -> void:
                         scan_expr(scan, read(call.args.data + i).arg_value, false)
                         i += 1
                 else:
-                    scan_expr(scan, call.callee, false)
+                    # A method call like `store(s.slice(0, 5))` passes `s` as
+                    # the receiver of `call.callee` into an escaping argument;
+                    # propagate `escaping` to the callee receiver.
+                    scan_expr(scan, call.callee, escaping)
                     var i: ptr_uint = 0
                     while i < call.args.len:
                         scan_expr(scan, read(call.args.data + i).arg_value, true)

@@ -1,3 +1,4 @@
+import std.mem.scratch as scratch
 import std.raygui as gui
 import std.raylib as rl
 import std.str as text
@@ -9,6 +10,7 @@ const SCREEN_HEIGHT: int = 450
 function main() -> int:
     rl.init_window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rounded rectangle drawing")
     defer: rl.close_window()
+    defer: scratch.release()
 
     var roundness: float = 0.2
     var rect_width: float = 200.0
@@ -22,6 +24,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let frame_scratch = scratch.mark()
+        defer: scratch.reset(frame_scratch)
         let rec = rl.Rectangle(
             x = (rl.get_screen_width() - rect_width - 250.0) / 2.0,
             y = (rl.get_screen_height() - rect_height) / 2.0,

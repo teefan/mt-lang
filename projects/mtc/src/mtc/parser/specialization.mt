@@ -435,16 +435,25 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         tk.TokenKind.equal,
     ):
         var name_str: str
-        let nt = pstate.peek(s) else:
-            fatal(c"unexpected eof in named tuple field")
-        unsafe:
-            name_str = token_mod.token_lexeme(read(nt), s.source)
-        pstate.advance(s)
-        pstate.advance(s)
-        let val = expressions.parse_expr(s)
-        first_expr = parser.alloc_expr(s)
-        unsafe:
-            read(first_expr) = ast.Expr.expr_named(name = name_str, value = val)
+        let nt = pstate.peek(s)
+        if nt == null:
+            pstate.parser_error_naked(s, c"unexpected eof in named tuple field")
+            let error_node = parser.alloc_expr(s)
+            read(error_node) = ast.Expr.expr_error(
+                line = 0,
+                column = 0,
+                message = "unexpected eof in named tuple field",
+            )
+            first_expr = error_node
+        else:
+            unsafe:
+                name_str = token_mod.token_lexeme(read(nt), s.source)
+            pstate.advance(s)
+            pstate.advance(s)
+            let val = expressions.parse_expr(s)
+            first_expr = parser.alloc_expr(s)
+            unsafe:
+                read(first_expr) = ast.Expr.expr_named(name = name_str, value = val)
     else:
         first_expr = expressions.parse_expr(s)
     if pstate.match_kind(s, tk.TokenKind.comma):

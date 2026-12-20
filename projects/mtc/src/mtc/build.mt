@@ -27,6 +27,7 @@ import mtc.c_backend.c_backend as c_backend
 import mtc.parser.ast as ast
 import mtc.strings
 import mtc.wasm_shell as wasm_shell
+import mtc.lowering.include_scan as include_scan
 
 ## What the build produces: an executable (the default), a static archive
 ## (`ar rcs`), or a shared object (`cc -shared`).  Mirrors the host's
@@ -53,6 +54,7 @@ public struct NativeBuildOptions:
 public struct UnitCacheConfig:
     retain_all_functions: bool
     force_parallel_runtime: bool
+    force_scratch_runtime: bool
     override_modules: span[string.String]
     override_sources: span[string.String]
     cached_metadata: span[string.String]
@@ -65,6 +67,7 @@ public function empty_unit_cache_config() -> UnitCacheConfig:
     return UnitCacheConfig(
         retain_all_functions = false,
         force_parallel_runtime = false,
+        force_scratch_runtime = false,
         override_modules = span[string.String](),
         override_sources = span[string.String](),
         cached_metadata = span[string.String](),
@@ -256,6 +259,8 @@ public function build(
             ir_program,
             output_path,
             compiler,
+            platform,
+            roots,
             is_wasm,
             shell_path.as_str(),
             assets,
@@ -406,6 +411,8 @@ function build_split(
     ir_program: ir.Program,
     output_path: str,
     compiler: str,
+    platform: resolver.Platform,
+    roots: span[str],
     is_wasm: bool,
     shell_path: str,
     assets: span[string.String],
@@ -440,6 +447,7 @@ function build_split(
         shared_runtime,
         unit_cache.retain_all_functions,
         unit_cache.force_parallel_runtime,
+        unit_cache.force_scratch_runtime,
         unit_cache.override_modules,
         unit_cache.override_sources,
         ref_of(output),
@@ -481,26 +489,22 @@ function build_split(
                 Result.failure:
                     pass
 
+    match fs.create_directories(split_dir.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            let message = string.String.from_str(error.message.as_str())
+            error.release()
+            return Result[string.String, string.String].failure(error = message)
+        Result.success:
+            pass
+
     var c_paths = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(c_paths))
-    match write_split_tree(ref_of(output), split_dir.as_str(), ref_of(c_paths)):
+    match list_split_paths(ref_of(output), split_dir.as_str(), ref_of(c_paths)):
         Result.success:
             pass
         Result.failure as failure:
             return Result[string.String, string.String].failure(error = failure.error)
-
-    if output.has_runtime:
-        var runtime_path = path_ops.join(split_dir.as_str(), "runtime.c")
-        match fs.write_text(runtime_path.as_str(), output.runtime_source.as_str()):
-            Result.failure as failure:
-                var error = failure.error
-                let message = string.String.from_str(error.message.as_str())
-                error.release()
-                runtime_path.release()
-                return Result[string.String, string.String].failure(error = message)
-            Result.success:
-                pass
-        c_paths.push(runtime_path)
 
     var object_dir = path_ops.join(split_dir.as_str(), "obj")
     defer: object_dir.release()
@@ -533,8 +537,18 @@ function build_split(
         ref_of(impl_key),
     )
 
+    var header_dirs = vec.Vec[str].create()
+    defer: header_dirs.release()
+    append_flag_include_dirs(binding_flags, ref_of(header_dirs))
+    append_flag_include_dirs(compiler_flags, ref_of(header_dirs))
+    if include_flag.starts_with("-I") and include_flag.len > 2:
+        header_dirs.push(include_flag.slice(2, include_flag.len - 2))
+    var header_fp = include_scan.header_fingerprint(program, roots, header_dirs.as_span())
+    defer: header_fp.release()
+
     var key_base = split_object_key_base(
         compiler,
+        platform,
         is_wasm,
         is_debug,
         sanitize,
@@ -543,6 +557,7 @@ function build_split(
         include_flag,
         ref_of(shared_binding_flags),
         compiler_flags,
+        header_fp.as_str(),
     )
     defer: key_base.release()
 
@@ -558,6 +573,7 @@ function build_split(
     var reused: ptr_uint = 0
     var cache_enabled = false
     match prepare_split_objects(
+        ref_of(output),
         ref_of(c_paths),
         object_dir.as_str(),
         key_base.as_str(),
@@ -573,6 +589,22 @@ function build_split(
         Result.success as prepared:
             reused = prepared.value.reused
             cache_enabled = prepared.value.cache_enabled
+
+    var write_index: ptr_uint = 0
+    while write_index < c_paths.len():
+        let reused_ptr = object_reused.get(write_index) else:
+            break
+        let reused_object = unsafe: read(reused_ptr)
+        if keep_tree or not reused_object:
+            let c_path_ptr = c_paths.get(write_index) else:
+                break
+            let c_path = unsafe: read(c_path_ptr).as_str()
+            match write_split_source(ref_of(output), write_index, c_path):
+                Result.failure as write_failure:
+                    return Result[string.String, string.String].failure(error = write_failure.error)
+                Result.success:
+                    pass
+        write_index += 1
 
     var compiled: ptr_uint = 0
     if misses.len() > 0:
@@ -893,6 +925,9 @@ function build_unit_symbol_metadata(unit: c_backend.SplitUnit) -> string.String:
     meta.append("parallel=")
     meta.append(if unit.needs_parallel: "1" else: "0")
     meta.push_byte('\n')
+    meta.append("scratch=")
+    meta.append(if unit.needs_scratch: "1" else: "0")
+    meta.push_byte('\n')
     meta.append(unit.symbols.as_str())
     return meta
 
@@ -947,7 +982,7 @@ function store_generated_units(output: ref[c_backend.SplitOutput], config: UnitC
                 break
             scan += 1
         if not has_unit:
-            build_cache.unit_source_store(key_value.as_str(), "", "parallel=0\n")
+            build_cache.unit_source_store(key_value.as_str(), "", "parallel=0\nscratch=0\n")
         ki += 1
 
 
@@ -1024,9 +1059,62 @@ struct SplitPreparation:
     cache_enabled: bool
 
 
+## The generated C text for unit `index`, including the optional shared
+## runtime unit that follows the module units.
+function split_source_text(output: ref[c_backend.SplitOutput], index: ptr_uint) -> str:
+    if index < output.units.len():
+        let unit_ptr = output.units.get(index) else:
+            return ""
+        return unsafe: read(unit_ptr).source.as_str()
+    if output.has_runtime:
+        return output.runtime_source.as_str()
+    return ""
+
+
+## Paths for every generated unit plus the optional runtime unit, without
+## writing any files yet; object-cache hits do not need their `.c` files.
+function list_split_paths(
+    output: ref[c_backend.SplitOutput],
+    dir: str,
+    c_paths: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
+    var ui: ptr_uint = 0
+    while ui < output.units.len():
+        let _unit_ptr = output.units.get(ui) else:
+            break
+        var file_name = string.String.create()
+        file_name.append("unit_")
+        file_name.append(strings.uint_to_str(ui))
+        file_name.append(".c")
+        var unit_path = path_ops.join(dir, file_name.as_str())
+        file_name.release()
+        read(c_paths).push(unit_path)
+        ui += 1
+    if output.has_runtime:
+        read(c_paths).push(path_ops.join(dir, "runtime.c"))
+    return Result[bool, string.String].success(value = true)
+
+
+function write_split_source(
+    output: ref[c_backend.SplitOutput],
+    index: ptr_uint,
+    path: str,
+) -> Result[bool, string.String]:
+    let source = split_source_text(output, index)
+    match fs.write_text(path, source):
+        Result.failure as failure:
+            var error = failure.error
+            let message = string.String.from_str(error.message.as_str())
+            error.release()
+            return Result[bool, string.String].failure(error = message)
+        Result.success:
+            return Result[bool, string.String].success(value = true)
+
+
 ## Materialize cached objects for a split build and collect the misses.  The
 ## base blob is written once and verified before any per-object lookup.
 function prepare_split_objects(
+    output: ref[c_backend.SplitOutput],
     c_paths: ref[vec.Vec[string.String]],
     object_dir: str,
     key_base: str,
@@ -1049,9 +1137,6 @@ function prepare_split_objects(
     var reused: ptr_uint = 0
     var ci: ptr_uint = 0
     while ci < c_paths.len():
-        let path_ptr = c_paths.get(ci) else:
-            break
-        let source_path = unsafe: read(path_ptr).as_str()
         var object_path = string.String.create()
         object_path.append(object_dir)
         object_path.append("/part_")
@@ -1061,18 +1146,7 @@ function prepare_split_objects(
         var key = string.String.create()
         var used_cache = false
         if cache_enabled:
-            var source = string.String.create()
-            match fs.read_text(source_path):
-                Result.failure as failure:
-                    var error = failure.error
-                    let message = string.String.from_str(error.message.as_str())
-                    error.release()
-                    source.release()
-                    object_path.release()
-                    key.release()
-                    return Result[SplitPreparation, string.String].failure(error = message)
-                Result.success as payload:
-                    source = payload.value
+            let source = split_source_text(output, ci)
             key.append("base:")
             key.append(read(base_name).as_str())
             # The root module unit (index 0) is the one compiled with the
@@ -1082,7 +1156,7 @@ function prepare_split_objects(
                 key.append("\nunit-impl:\n")
                 key.append(impl_key)
             key.append("\nsource:\n")
-            key.append(source.as_str())
+            key.append(source)
             match build_cache.object_lookup(key.as_str()):
                 Option.some as cached:
                     if build_cache.object_materialize(cached.value.as_str(), object_path.as_str()):
@@ -1091,7 +1165,6 @@ function prepare_split_objects(
                     cached.value.release()
                 Option.none:
                     pass
-            source.release()
         read(object_paths).push(object_path)
         if used_cache:
             read(object_reused).push(true)
@@ -1228,8 +1301,34 @@ function compile_split_misses(
 ## format version.  Header-implementation defines are deliberately absent:
 ## they belong to the root unit only, and that unit's key adds them
 ## (`prepare_split_objects`).  The per-source suffix is added by the caller.
+function append_flag_include_dirs(flag_values: ref[vec.Vec[string.String]], dirs: ref[vec.Vec[str]]) -> void:
+    var i: ptr_uint = 0
+    while i < flag_values.len():
+        let fp = flag_values.get(i) else:
+            break
+        let flag = unsafe: read(fp).as_str()
+        if flag.starts_with("-I") and flag.len > 2:
+            dirs.push(flag.slice(2, flag.len - 2))
+        i += 1
+
+
+## Fingerprint of local C headers for the binary cache.  Binding include flags
+## are derived exactly as `build()` derives them; package/native compiler flags
+## disable binary caching and are therefore not needed here.
+public function program_header_fingerprint(program: loader.Program, roots: span[str]) -> string.String:
+    var impl_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(impl_flags))
+    var binding_flags = collect_binding_flags(program, roots, ref_of(impl_flags), false)
+    defer: release_owned_strings(ref_of(binding_flags))
+    var dirs = vec.Vec[str].create()
+    defer: dirs.release()
+    append_flag_include_dirs(ref_of(binding_flags), ref_of(dirs))
+    return include_scan.header_fingerprint(program, roots, dirs.as_span())
+
+
 function split_object_key_base(
     compiler: str,
+    platform: resolver.Platform,
     is_wasm: bool,
     is_debug: bool,
     sanitize: bool,
@@ -1238,14 +1337,17 @@ function split_object_key_base(
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
+    header_fingerprint: str,
 ) -> string.String:
     var key = string.String.create()
-    key.append("mtc-object-cache-v2\n")
+    key.append("mtc-object-cache-v3\n")
     var ccid = build_cache.cc_identity(compiler)
     key.append(ccid.as_str())
     ccid.release()
     key.append("\ncc:")
     key.append(compiler)
+    key.append("\nplatform:")
+    key.append(resolver.platform_suffix(platform))
     key.append("\nwasm:")
     if is_wasm:
         key.append("1")
@@ -1287,6 +1389,8 @@ function split_object_key_base(
         key.append("\ncompiler:")
         key.append(unsafe: read(flag_ptr).as_str())
         i += 1
+    key.append("\nheaders:\n")
+    key.append(header_fingerprint)
     return key
 
 
@@ -1404,43 +1508,6 @@ function create_split_directory(object_cache: bool) -> Option[string.String]:
             var error = failure.error
             error.release()
             return Option[string.String].none
-
-
-function write_split_tree(
-    output: ref[c_backend.SplitOutput],
-    dir: str,
-    c_paths: ref[vec.Vec[string.String]],
-) -> Result[bool, string.String]:
-    match fs.create_directories(dir):
-        Result.failure as failure:
-            var error = failure.error
-            let message = string.String.from_str(error.message.as_str())
-            error.release()
-            return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-    var ui: ptr_uint = 0
-    while ui < output.units.len():
-        let unit_ptr = output.units.get(ui) else:
-            break
-        var file_name = string.String.create()
-        file_name.append("unit_")
-        file_name.append(strings.uint_to_str(ui))
-        file_name.append(".c")
-        var unit_path = path_ops.join(dir, file_name.as_str())
-        file_name.release()
-        match fs.write_text(unit_path.as_str(), unsafe: read(unit_ptr).source.as_str()):
-            Result.failure as failure:
-                var error = failure.error
-                let message = string.String.from_str(error.message.as_str())
-                error.release()
-                unit_path.release()
-                return Result[bool, string.String].failure(error = message)
-            Result.success:
-                pass
-        c_paths.push(unit_path)
-        ui += 1
-    return Result[bool, string.String].success(value = true)
 
 
 ## Validate the target, resolve the C compiler, and prepare the vendored

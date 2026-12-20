@@ -1199,27 +1199,20 @@ function transform_cache_counts(line: str) -> Option[string.String]:
     while cursor < line.len and ruby_is_space(line.byte_at(cursor)):
         cursor += 1
     let group_end = cursor
-    let first_digits_end = starts_with_digits_at(line, cursor)
-    if first_digits_end == cursor:
-        return Option[string.String].none
-    let programs_phrase = " programs, "
-    if not line.starts_with_at(first_digits_end, programs_phrase):
-        return Option[string.String].none
-    cursor = first_digits_end + programs_phrase.len
-    let second_digits_end = starts_with_digits_at(line, cursor)
-    if second_digits_end == cursor:
-        return Option[string.String].none
-    let binaries_phrase = " binaries"
-    if not line.starts_with_at(second_digits_end, binaries_phrase):
-        return Option[string.String].none
-    cursor = second_digits_end + binaries_phrase.len
-    if line.starts_with_at(cursor, ", "):
-        let third_digits_end = starts_with_digits_at(line, cursor + 2)
-        if third_digits_end > cursor + 2 and line.starts_with_at(third_digits_end, " objects"):
-            cursor = third_digits_end + 8
+    let phrases = array[str, 5](" programs, ", " binaries, ", " objects, ", " unit-sources, ", " interfaces")
+    var phrase_index = 0
+    while phrase_index < 5:
+        let digits_end = starts_with_digits_at(line, cursor)
+        if digits_end == cursor:
+            return Option[string.String].none
+        cursor = digits_end
+        if not line.starts_with_at(cursor, phrases[phrase_index]):
+            return Option[string.String].none
+        cursor += phrases[phrase_index].len
+        phrase_index += 1
     var result = string.String.create()
     result.append(line.slice(0, group_end))
-    result.append("<N> programs, <N> binaries, <N> objects")
+    result.append("<N> programs, <N> binaries, <N> objects, <N> unit-sources, <N> interfaces")
     result.append(line.slice(cursor, line.len - cursor))
     return Option[string.String].some(value = result)
 
@@ -1232,7 +1225,7 @@ function transform_cache_size(line: str) -> Option[string.String]:
     var cursor: ptr_uint = 6
     while cursor < line.len and ruby_is_space(line.byte_at(cursor)):
         cursor += 1
-    let literal = "<N> programs, <N> binaries, <N> objects"
+    let literal = "<N> programs, <N> binaries, <N> objects, <N> unit-sources, <N> interfaces"
     if not line.starts_with_at(cursor, literal):
         return Option[string.String].none
     cursor += literal.len

@@ -121,7 +121,7 @@ public function check(analyses: span[analyzer.Analysis]) -> SpecializationRun:
             batch.release()
             continue
 
-        let (diagnostics, nested) = analyzer.check_specialized_bodies(analysis, batch.as_span())
+        var (diagnostics, nested) = analyzer.check_specialized_bodies(analysis, batch.as_span())
 
         # Copy the diagnostics out with their owner path, deduplicating the
         # same body position reached through two distinct instantiations.

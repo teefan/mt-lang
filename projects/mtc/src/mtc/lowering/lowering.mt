@@ -120,7 +120,7 @@ public function lowering_error_text(error: LoweringError) -> str:
 
 public function print_lowering_error(error: LoweringError) -> void:
     let text = lowering_error_text(error)
-    stdio.print_format(c"%.*s\n", int<-text.len, text.data)
+    stdio.print_err_line(text)
 
 ## How a guard-style binding's visible value is read out of its storage local.
 ## An ordinary binding is `plain`; a `let x = v else:` / `let x = v?` binding
@@ -156,6 +156,8 @@ public struct LocalBinding:
 ## mirroring Ruby's `active_defers`/`local_defers` + `cleanup_statements`.
 public struct DeferGroup:
     cleanups: vec.Vec[span[ir.Stmt]]
+    async_bodies: vec.Vec[ptr[ast.Stmt]?]
+    async_flushed: vec.Vec[bool]
 
 ## A foreign function's lowering info: the C function it maps to, its return
 ## type, and its declared parameters (carrying `as cstr` boundary projections).
@@ -1191,7 +1193,11 @@ public function main_param_is_span_str(ctx: ref[LoweringContext], params: span[a
 
 ## Push a fresh (empty) defer group for a newly-opened lexical block.
 public function push_defer_scope(ctx: ref[LoweringContext]) -> void:
-    ctx.defer_stack.push(DeferGroup(cleanups = vec.Vec[span[ir.Stmt]].create()))
+    ctx.defer_stack.push(DeferGroup(
+        cleanups = vec.Vec[span[ir.Stmt]].create(),
+        async_bodies = vec.Vec[ptr[ast.Stmt]?].create(),
+        async_flushed = vec.Vec[bool].create(),
+    ))
 
 
 ## Pop the innermost defer group when its block closes.
@@ -1202,33 +1208,79 @@ public function pop_defer_scope(ctx: ref[LoweringContext]) -> void:
 ## Record one lowered `defer` cleanup (a statement sequence) in the innermost
 ## open block's group, in encounter order.
 public function record_defer(ctx: ref[LoweringContext], cleanup: span[ir.Stmt]) -> void:
+    record_defer_with_async_body(ctx, cleanup, null)
+
+
+## Record a `defer` cleanup along with an optional AST body so an async `defer:`
+## containing `await` can be re-lowered with fresh resume-state labels on any
+## subsequent exit flush.
+public function record_defer_with_async_body(
+    ctx: ref[LoweringContext],
+    cleanup: span[ir.Stmt],
+    async_body: ptr[ast.Stmt]?,
+) -> void:
     let top = ctx.defer_stack.last() else:
         fatal(c"lowering: defer outside any block scope")
     unsafe:
         read(top).cleanups.push(cleanup)
+        read(top).async_bodies.push(async_body)
+        read(top).async_flushed.push(false)
 
 
 ## Append one defer group's cleanups in reverse encounter order (mirrors Ruby's
 ## `local_defers.reverse.flat_map`).
-function flush_defer_group(group_ptr: ptr[DeferGroup], output: ref[vec.Vec[ir.Stmt]]) -> void:
+function flush_defer_group(
+    ctx: ref[LoweringContext],
+    group_index: ptr_uint,
+    output: ref[vec.Vec[ir.Stmt]],
+) -> void:
+    let group_ptr = ctx.defer_stack.get(group_index) else:
+        fatal(c"lowering: defer stack missing group")
+    var count: ptr_uint = 0
     unsafe:
-        let cleanups = read(group_ptr).cleanups
-        if cleanups.len() == 0:
-            return
-        var i = cleanups.len()
-        while i > 0:
-            i -= 1
-            let span_ptr = cleanups.get(i) else:
+        count = read(group_ptr).cleanups.len()
+    if count == 0:
+        return
+    var i = count
+    while i > 0:
+        i -= 1
+        var async_body: ptr[ast.Stmt]?= null
+        var already_flushed = false
+        var cached_span = span[ir.Stmt]()
+        unsafe:
+            let gp = ctx.defer_stack.get(group_index) else:
+                fatal(c"lowering: defer stack missing group")
+            let sp = read(gp).cleanups.get(i) else:
                 fatal(c"lowering: defer group missing cleanup")
-            append_span_stmts(output, read(span_ptr))
+            cached_span = read(sp)
+            let ab = read(gp).async_bodies.get(i) else:
+                fatal(c"lowering: defer group missing async body")
+            async_body = read(ab)
+            let af = read(gp).async_flushed.get(i) else:
+                fatal(c"lowering: defer group missing flush flag")
+            already_flushed = read(af)
+        if async_body != null and already_flushed:
+            let saved_force = ctx.async_force_cps_body
+            ctx.async_force_cps_body = true
+            let relowered = lower_block(ctx, async_body)
+            ctx.async_force_cps_body = saved_force
+            append_span_stmts(output, relowered)
+        else:
+            unsafe:
+                let gp = ctx.defer_stack.get(group_index) else:
+                    fatal(c"lowering: defer stack missing group")
+                let af = read(gp).async_flushed.get(i) else:
+                    fatal(c"lowering: defer group missing flush flag")
+                read(af) = true
+            append_span_stmts(output, cached_span)
 
 
 ## Flush the innermost open block's pending defers (reverse order).  Used at the
 ## fall-through end of a non-terminating block.
 public function flush_top_defers(ctx: ref[LoweringContext], output: ref[vec.Vec[ir.Stmt]]) -> void:
-    let top = ctx.defer_stack.last() else:
+    if ctx.defer_stack.len() == 0:
         return
-    flush_defer_group(top, output)
+    flush_defer_group(ctx, ctx.defer_stack.len() - 1, output)
 
 
 ## Flush every open block's pending defers, innermost-first, each in reverse
@@ -1239,9 +1291,7 @@ public function flush_all_defers(ctx: ref[LoweringContext], output: ref[vec.Vec[
     var count = ctx.defer_stack.len()
     while count > 0:
         count -= 1
-        let group_ptr = ctx.defer_stack.get(count) else:
-            fatal(c"lowering: defer stack missing group")
-        flush_defer_group(group_ptr, output)
+        flush_defer_group(ctx, count, output)
 
 
 ## True when a defer group opened inside the current loop still has pending
@@ -1266,9 +1316,7 @@ public function flush_loop_defers(ctx: ref[LoweringContext], output: ref[vec.Vec
     var count = ctx.defer_stack.len()
     while count > ctx.loop_defer_depth:
         count -= 1
-        let group_ptr = ctx.defer_stack.get(count) else:
-            fatal(c"lowering: loop defer stack missing group")
-        flush_defer_group(group_ptr, output)
+        flush_defer_group(ctx, count, output)
 
 
 ## True when the innermost open block (or any enclosing block) has a pending
@@ -1539,8 +1587,28 @@ public function resume_stmt_setup(ctx: ref[LoweringContext], saved: HoistSaved) 
     ctx.hoist.root_ep = saved.root_ep
 
 
+## Construct a fresh, empty format-string tracking state for a nested callable.
+public function empty_format_state() -> LoweringFormatState:
+    return LoweringFormatState(
+        dest_name = "",
+        counter = map_mod.Map[str, ptr_uint].create(),
+        counter_visible = false,
+        cstr_backed = map_mod.Map[str, bool].create(),
+        escaped = map_mod.Map[str, bool].create(),
+    )
+
+
+## Truncate `ctx.locals` back to `saved_len` on scope exit so inner bindings
+## (including guard `else as err` and shadowed locals) never leak outward.
+public function restore_locals(ctx: ref[LoweringContext], saved_len: ptr_uint) -> void:
+    while ctx.locals.len() > saved_len:
+        let _popped = ctx.locals.pop()
+
+
 public function lower_block(ctx: ref[LoweringContext], body_ptr: ptr[ast.Stmt]?) -> span[ir.Stmt]:
     var stmts = vec.Vec[ir.Stmt].create()
+    let saved_locals_len = ctx.locals.len()
+    defer: restore_locals(ctx, saved_locals_len)
     push_defer_scope(ctx)
     # The host lowers a nested body that contains no `await` with
     # `lower_async_non_await_statements` (plain locals), even inside a CPS
@@ -2364,8 +2432,15 @@ public function lower_propagate_assign(
 
     # Assign the unwrapped success value into the target lvalue.
     let success_ty = guard_success_type(ctx, kind, storage_ty)
-    let success_val = guard_success_projection(ctx, kind, storage_ty, storage_ref, success_ty)
+    var success_val = guard_success_projection(ctx, kind, storage_ty, storage_ref, success_ty)
     let target_ir = lower_expr(ctx, target_ast)
+    let target_ty = ir_expr_type(target_ir)
+    if (
+        types.is_nullable_type(target_ty)
+        and not is_nullable_pointer_like(target_ty)
+        and not types.is_nullable_type(ir_expr_type(success_val))
+    ):
+        success_val = nullable_some_literal(target_ty, success_val)
     output.push(ir.Stmt.stmt_assignment(target = target_ir, operator = "=", value = success_val))
 
 
@@ -3411,7 +3486,16 @@ public function lower_with_call(
             else:
                 match find_imported_analysis(ctx, lookup_module):
                     Option.some as imported:
-                        let ifields_ptr = imported.value.structs.get(lookup_name) else:
+                        let ifields_ptr = imported.value.structs.get(lookup_name)
+                        if ifields_ptr != null:
+                            let ientries = unsafe: read(ifields_ptr)
+                            var iei: ptr_uint = 0
+                            while iei < ientries.len:
+                                let ientry = unsafe: read(ientries.data + iei)
+                                field_names.push(ientry.name)
+                                field_types.push(ientry.ty)
+                                iei += 1
+                        else:
                             # Fall back to a whole-program search: an alias may
                             # point at a module the caller never imports directly.
                             match find_struct_fields_anywhere(ctx, lookup_name):
@@ -3425,14 +3509,6 @@ public function lower_with_call(
                                         aei += 1
                                 Option.none:
                                     pass
-                        if ifields_ptr != null:
-                            let ientries = unsafe: read(ifields_ptr)
-                            var iei: ptr_uint = 0
-                            while iei < ientries.len:
-                                let ientry = unsafe: read(ientries.data + iei)
-                                field_names.push(ientry.name)
-                                field_types.push(ientry.ty)
-                                iei += 1
                     Option.none:
                         pass
     if field_names.len() == 0:
@@ -8830,41 +8906,70 @@ public function lower_expression_match(
     # expression: [Variant.Arm -> true, _ -> false].  In a lazy region (no
     # statement window) it has a pure boolean-expression equivalent — a
     # discriminant test `scrut.kind == Kind_arm` — so lower it inline without a
-    # temp/switch.
+    # temp/switch.  Field-guard patterns (`Variant.Arm(field = val)`) and enums
+    # cannot use `scrut.kind`.
     match is_variant_membership_arms(arms):
         Option.some as arm_name:
             let scrut_ty = method_receiver_type(ctx, scrutinee)
-            let outer_c = variant_base_c_name(scrut_ty, ctx.module_name)
-            let scrut_expr = lower_expr(ctx, scrutinee)
-            let int_ty = types.primitive("int")
-            let kind_expr = alloc_expr(ir.Expr.expr_member(receiver = scrut_expr, member = "kind", ty = int_ty))
-            let kind_const = alloc_expr(ir.Expr.expr_name(
-                name = match_mod.variant_kind_const_name(outer_c, arm_name.value),
-                ty = int_ty,
-                pointer = Option[bool].some(value = false),
-            ))
-            return alloc_expr(ir.Expr.expr_binary(
-                operator = "==",
-                left = kind_expr,
-                right = kind_const,
-                ty = ctx.bool_ty,
-            ))
+            let scrut_name = named_type_name(scrut_ty)
+            let gen_var = match_mod.generic_variant_name(scrut_ty)
+            let is_variant = (
+                (scrut_name.is_some() and ctx.variants.contains(
+                    match_mod.variant_registry_key(ctx, scrut_name.unwrap(), scrut_ty)
+                ))
+                or (gen_var.is_some() and match_mod.variant_match_allowed(ctx, gen_var.unwrap()))
+            )
+            if is_variant:
+                let outer_c = variant_base_c_name(scrut_ty, ctx.module_name)
+                let scrut_expr = lower_expr(ctx, scrutinee)
+                let int_ty = types.primitive("int")
+                let kind_expr = alloc_expr(ir.Expr.expr_member(receiver = scrut_expr, member = "kind", ty = int_ty))
+                let kind_const = alloc_expr(ir.Expr.expr_name(
+                    name = match_mod.variant_kind_const_name(outer_c, arm_name.value),
+                    ty = int_ty,
+                    pointer = Option[bool].some(value = false),
+                ))
+                return alloc_expr(ir.Expr.expr_binary(
+                    operator = "==",
+                    left = kind_expr,
+                    right = kind_const,
+                    ty = ctx.bool_ty,
+                ))
         Option.none:
             pass
-    # A genuine multi-arm match expression in a non-return position is not
-    # supported inline (needs statement hoisting); `return match` is handled at
-    # the statement boundary in `lower_stmt`.  Fall back to a placeholder.
-    let result_ty2 = type_helpers.expr_type(ctx, ep)
-    return alloc_expr(ir.Expr.expr_name(
-        name = "match_expr",
+    # General match expression in a lazy (`hm_off`) position: lower into an
+    # inline GNU statement-expression `({ T __mt_match_expr_N = {0}; ...; __mt_match_expr_N; })`
+    # instead of emitting an undeclared `match_expr` identifier.
+    var result_ty2 = type_helpers.expr_type(ctx, ep)
+    if types.is_error(result_ty2) or types.type_to_string(result_ty2) == "void":
+        result_ty2 = ctx.bool_ty
+    var setup = vec.Vec[ir.Stmt].create()
+    let temp2 = fresh_c_temp_name(ctx, "match_expr")
+    setup.push(ir.Stmt.stmt_local(
+        name = temp2,
+        linkage_name = temp2,
+        ty = result_ty2,
+        value = alloc_expr(ir.Expr.expr_zero_init(ty = result_ty2)),
+        line = 0,
+        source_path = "",
+    ))
+    let result_ref2 = alloc_expr(ir.Expr.expr_name(
+        name = temp2,
         ty = result_ty2,
         pointer = Option[bool].some(value = false),
+    ))
+    match_mod.lower_match_expr_to_ref(ctx, ref_of(setup), scrutinee, arms, result_ref2)
+    return alloc_expr(ir.Expr.expr_stmt_expr(
+        setup = setup.as_span(),
+        result = result_ref2,
+        ty = result_ty2,
     ))
 
 
 ## Detect the `is`-operator desugaring shape: exactly two arms, where the first
-## has a variant-arm pattern with value `true` and the second is a wildcard
-## (`pattern == null`) with value `false`.  Returns the arm name to test against.
+## has a bare variant-arm pattern (`Variant.Arm`, never a field-guard call) with
+## value `true` and the second is a wildcard (`pattern == null`) with value
+## `false`.  Returns the arm name to test against.
 function is_variant_membership_arms(arms: span[ast.MatchExprArm]) -> Option[str]:
     if arms.len != 2:
         return Option[str].none
@@ -8879,7 +8984,12 @@ function is_variant_membership_arms(arms: span[ast.MatchExprArm]) -> Option[str]
         return Option[str].none
     let pat = first.pattern else:
         return Option[str].none
-    return match_mod.variant_match_arm_name_from_pattern(pat)
+    unsafe:
+        match read(pat):
+            ast.Expr.expr_member_access:
+                return match_mod.variant_match_arm_name_from_pattern(pat)
+            _:
+                return Option[str].none
 
 
 ## True when `ep` is a boolean literal with the given value.

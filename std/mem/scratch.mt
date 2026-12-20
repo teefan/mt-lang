@@ -48,6 +48,16 @@ public function release() -> void:
     scratch_c.mt_scratch_release_all()
 
 
+## Live bytes currently allocated in this thread's scratch arena.
+public function used_bytes() -> ptr_uint:
+    return scratch_c.mt_scratch_used_bytes()
+
+
+## Total backing capacity currently retained by this thread's scratch arena.
+public function reserved_bytes() -> ptr_uint:
+    return scratch_c.mt_scratch_reserved_bytes()
+
+
 ## Allocate `size_bytes` bytes aligned to `alignment` (a power of two).
 public function alloc_bytes(size_bytes: ptr_uint, alignment: ptr_uint) -> ptr[void]?:
     if size_bytes == 0:

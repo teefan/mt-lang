@@ -47,11 +47,15 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                 or ctx.caches.generic_structs.contains(n_np.name)
             ):
                 return t
-            # Concrete C names produced by generic_struct_c_name always contain
-            # at least one underscore (module_prefix_Name_Arg).  Bare names
-            # without underscores (like the type param `T`) should follow the
-            # normal qualify path.
-            if n_np.name.find_byte('_').is_some():
+            # Concrete C names produced by generic_struct_c_name contain an
+            # underscore (module_prefix_Name_Arg), whereas a bare locally
+            # declared type like `struct Foo_Bar` still needs module qualification.
+            if (
+                n_np.name.find_byte('_').is_some()
+                and not ctx.analysis.structs.contains(n_np.name)
+                and not ctx.analysis.unions.contains(n_np.name)
+                and not ctx.analysis.static_member_types.contains(n_np.name)
+            ):
                 return t
             # Prelude variant instances (Option_str, Result_int_Error) and proc
             # typedefs (mt_proc_...) have global C names and must not be

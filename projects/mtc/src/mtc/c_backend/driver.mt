@@ -379,13 +379,14 @@ public function generate_c_units_impl(
     shared_runtime: bool,
     retain_all_functions: bool,
     force_parallel_runtime: bool,
+    force_scratch_runtime: bool,
     override_modules: span[string.String],
     override_sources: span[string.String],
     output: ref[c_backend.SplitOutput],
 ) -> void:
     let program = merge_program_structs(input_program)
     c_backend.install_naming_maps(program)
-    let program_uses_scratch = c_backend.uses_scratch_runtime(program)
+    let program_uses_scratch = c_backend.uses_scratch_runtime(program) or force_scratch_runtime
     var global_funcs: vec.Vec[ir.Function]
     if retain_all_functions:
         global_funcs = vec.Vec[ir.Function].create()
@@ -477,12 +478,14 @@ public function generate_c_units_impl(
             )
         let symbols = unit_symbol_text(view, program)
         let needs_parallel = task_emitter.uses_parallel_runtime(unit_program)
+        let needs_scratch = c_backend.uses_scratch_runtime(unit_program)
         var unit = c_backend.SplitUnit(
             module_name = string.String.from_str(view.module_name.as_str()),
             source = source,
             is_root = view.is_root,
             symbols = symbols,
             needs_parallel = needs_parallel,
+            needs_scratch = needs_scratch,
         )
         read(output).units.push(unit)
         vi += 1

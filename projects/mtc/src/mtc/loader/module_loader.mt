@@ -45,6 +45,9 @@ public struct LoadedModule:
     ## True when declarations/analysis came from a serialized interface rather
     ## than the full implementation source.
     interface_only: bool
+    ## Direct dependency digests recorded in a cached `.mti`; checked against
+    ## the freshly analyzed dependency digests before the program is returned.
+    interface_dependencies: vec.Vec[interface_mod.InterfaceDependency]
     ## Recorded from the original source text so a module loaded from a stub
     ## interface still seeds the format-sink dependency.
     uses_format_sink: bool
@@ -124,6 +127,33 @@ public struct Program:
     cycle_module_names: vec.Vec[str]
 
 
+function release_interface_dependencies(dependencies: vec.Vec[interface_mod.InterfaceDependency]) -> void:
+    var owned = dependencies
+    var i: ptr_uint = 0
+    while i < owned.len():
+        let item = owned.get(i) else:
+            break
+        unsafe: read(item).release()
+        i += 1
+    owned.release()
+
+
+function clone_interface_dependencies(dependencies: vec.Vec[interface_mod.InterfaceDependency]) -> vec.Vec[interface_mod.InterfaceDependency]:
+    var result = vec.Vec[interface_mod.InterfaceDependency].create()
+    var i: ptr_uint = 0
+    while i < dependencies.len():
+        let item = dependencies.get(i) else:
+            break
+        let dep = unsafe: read(item)
+        result.push(interface_mod.InterfaceDependency(
+            module_name = string.String.from_str(dep.module_name.as_str()),
+            digest = string.String.from_str(dep.digest.as_str()),
+            source_hash = string.String.from_str(dep.source_hash.as_str()),
+        ))
+        i += 1
+    return result
+
+
 extending LoadedModule:
     public editable function release() -> void:
         this.module_name.release()
@@ -132,6 +162,7 @@ extending LoadedModule:
         this.source_hash.release()
         this.parse_diagnostics.release()
         this.lex_diagnostics.release()
+        release_interface_dependencies(this.interface_dependencies)
 
 
 extending LoadDiagnostic:
@@ -441,6 +472,7 @@ function release_module_cache_entry(entry: ref[ModuleCacheEntry], cache: ptr[Mod
     entry.module.path.release()
     entry.module.source.release()
     entry.module.source_hash.release()
+    release_interface_dependencies(entry.module.interface_dependencies)
     if cache != null:
         retire_region(cache, entry.parse_region)
         retire_region(cache, entry.analysis_region)
@@ -683,6 +715,75 @@ function import_paths_equal(left: span[string.String], right: span[string.String
                 return false
         i += 1
     return true
+
+
+## Cycle members are analyzed pass-by-pass before the rest of the program is
+## complete, so their analysis-time interface digest sees only a partial
+## layout context.  Recompute their digests against the canonical analysis set
+## (the same context the lowering driver and `.mti` headers use) and refresh
+## every entry's dependency digest snapshot so cache reuse stays consistent.
+function refresh_cycle_cache_digests(
+    cache: ptr[ModuleCache]?,
+    analyses: span[analyzer.Analysis],
+    cycle_names: span[str],
+) -> void:
+    if cache == null or cycle_names.len == 0:
+        return
+    var cycle_set = map_mod.Map[str, bool].create()
+    defer: cycle_set.release()
+    var ci: ptr_uint = 0
+    while ci < cycle_names.len:
+        unsafe:
+            cycle_set.set(read(cycle_names.data + ci), true)
+        ci += 1
+    var changed = false
+    var ai: ptr_uint = 0
+    while ai < analyses.len:
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(analyses.data + ai)
+        if cycle_set.contains(analysis.module_name):
+            var digest = interface_mod.compute_interface_digest(analysis, analyses)
+            let entry_ptr = module_cache_entry(cache, analysis.source_path)
+            if entry_ptr != null:
+                let stored = unsafe: read(entry_ptr).interface_digest.as_str()
+                if not stored.equal(digest.as_str()):
+                    unsafe:
+                        read(entry_ptr).interface_digest.release()
+                        read(entry_ptr).interface_digest = string.String.from_str(digest.as_str())
+                    changed = true
+            digest.release()
+        ai += 1
+    if changed:
+        refresh_dep_interface_digests(cache)
+
+
+function refresh_dep_interface_digests(cache: ptr[ModuleCache]?) -> void:
+    if cache == null:
+        return
+    var entries_iter = unsafe: read(cache).entries.values()
+    while true:
+        let entry_ptr = entries_iter.next() else:
+            break
+        let import_paths = unsafe: read(entry_ptr).import_paths
+        let snapshots = unsafe: read(entry_ptr).dep_interface_digests
+        if snapshots.len() != import_paths.len():
+            continue
+        var di: ptr_uint = 0
+        while di < import_paths.len():
+            let dep_path = import_paths.get(di) else:
+                break
+            let snapshot_ptr = snapshots.get(di) else:
+                break
+            let dep_entry_ptr = module_cache_entry(cache, unsafe: read(dep_path).as_str())
+            var current: str = ""
+            if dep_entry_ptr != null:
+                current = unsafe: read(dep_entry_ptr).interface_digest.as_str()
+            unsafe:
+                if not read(snapshot_ptr).as_str().equal(current):
+                    read(snapshot_ptr).release()
+                    read(snapshot_ptr) = string.String.from_str(current)
+            di += 1
 
 
 ## True when a module's cached analysis cannot be reused: it has no analysis
@@ -1299,9 +1400,57 @@ public function check_program_with_interface_cache(
     platform: resolver.Platform,
     cache: ptr[ModuleCache]?,
 ) -> Program:
-    return check_program_with_source_opts(
+    var program = check_program_with_source_opts(
         root_path, roots, platform, "", false, cache, null, true
     )
+    if interface_dependencies_stale(program, cache):
+        program.release()
+        if cache != null:
+            unsafe:
+                var old_cache = read(cache)
+                release_module_cache(ref_of(old_cache))
+                read(cache) = create_module_cache()
+        return check_program_with_source_opts(
+            root_path, roots, platform, "", false, cache, null, false
+        )
+    return program
+
+
+## True when a module loaded from a cached `.mti` recorded a direct dependency
+## digest that differs from the freshly checked dependency's interface digest.
+## The importer's own source hash is unchanged in that case, so the digest check
+## is what catches interface changes; body-only edits keep the digest stable.
+function interface_dependencies_stale(program: Program, cache: ptr[ModuleCache]?) -> bool:
+    if cache == null:
+        return false
+    var digests = map_mod.Map[str, str].create()
+    defer: digests.release()
+    var mi: ptr_uint = 0
+    while mi < program.modules.len():
+        let mp = program.modules.get(mi) else:
+            break
+        let loaded = unsafe: read(mp)
+        let digest = cached_interface_digest(cache, loaded.path.as_str())
+        if digest.len > 0:
+            digests.set(loaded.module_name.as_str(), digest)
+        mi += 1
+    mi = 0
+    while mi < program.modules.len():
+        let mp = program.modules.get(mi) else:
+            break
+        let loaded = unsafe: read(mp)
+        if loaded.interface_only:
+            var di: ptr_uint = 0
+            while di < loaded.interface_dependencies.len():
+                let dp = loaded.interface_dependencies.get(di) else:
+                    break
+                let dep = unsafe: read(dp)
+                let current_ptr = digests.get(dep.module_name.as_str())
+                if current_ptr == null or unsafe: read(current_ptr) != dep.digest.as_str():
+                    return true
+                di += 1
+        mi += 1
+    return false
 
 
 ## check_program with an explicit root-module source override.  When
@@ -1649,6 +1798,7 @@ function check_program_with_source_opts(
             if read(cap).module_name == root_name_owner.as_str():
                 root_index = ci
         ci += 1
+    refresh_cycle_cache_digests(cache, canonical_analyses.as_span(), cycle_module_names.as_span())
     analyses.release()
 
     return Program(
@@ -2032,12 +2182,13 @@ function parse_all(
     # full source parse and semantic check for unchanged dependencies.
     var loaded_from_interface = false
     if run.interface_cache and run.cache != null and run.open_docs == null and root_source.len == 0:
-        match interface_store.read_cached_interface(module_name_owner.as_str()):
+        match interface_store.read_cached_interface(module_name_owner.as_str(), key):
             Option.some as cached_iface_ref:
                 var cached_iface = cached_iface_ref.value
                 let interface_matches = (
                     cached_iface.path.as_str() == key
                     and cached_iface.source_hash.as_str() == original_hash.as_str()
+                    and interface_store.header_matches(cached_iface, platform)
                 )
                 if interface_matches:
                     # Interface text is the AST source; parse diagnostics are
@@ -2056,6 +2207,7 @@ function parse_all(
                     let interface_valid = iface_parse_diags.len() == 0 and iface_lex_diags.len() == 0
                     heap.end_region(iface_prev)
                     if interface_valid:
+                        let cached_dependencies = clone_interface_dependencies(cached_iface.dependencies)
                         interface_mod.release_parsed_interface(ref_of(cached_iface))
                         source.release()
                         source = interface_source
@@ -2069,6 +2221,7 @@ function parse_all(
                             lex_diagnostics = iface_lex_diags,
                             source_hash = string.String.from_str(original_hash.as_str()),
                             interface_only = true,
+                            interface_dependencies = cached_dependencies,
                             uses_format_sink = uses_format_sink,
                         )
                         modules.push(loaded)
@@ -2130,6 +2283,7 @@ function parse_all(
         lex_diagnostics = lex_diagnostics,
         source_hash = string.String.from_str(original_hash.as_str()),
         interface_only = loaded_from_interface,
+        interface_dependencies = vec.Vec[interface_mod.InterfaceDependency].create(),
         uses_format_sink = uses_format_sink,
     )
     modules.push(loaded)
@@ -2214,8 +2368,8 @@ function recurse_imports(
                         unresolved_import_paths.push(string.String.from_str(module_name))
                         diagnostics.push(LoadDiagnostic(
                             path = string.String.from_str(importer_path),
-                            line = imported.line,
-                            column = imported.column,
+                            line = imported.path.line,
+                            column = imported.path.column,
                             length = module_name.len,
                             message = message,
                             severity = "error",

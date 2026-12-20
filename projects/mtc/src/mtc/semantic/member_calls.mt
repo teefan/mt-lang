@@ -310,13 +310,36 @@ public function check_typed_method_call(
         return receiver_type
     match analyzer.resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
-            analyzer.check_signature_call(ctx, scope, method_name, sig.value, args, arg_types, any_named, line, column)
+            # Substitute receiver type arguments into parameter and return types
+            # BEFORE checking call arguments so `Vec[int].push("wrong")` is caught.
+            var checked_sig = sig.value
+            var recv_subs = map_mod.Map[str, types.Type].create()
+            defer: recv_subs.release()
+            var has_recv_subs = false
+            match analyzer.receiver_type_param_names_for(ctx, receiver_type):
+                Option.some as pnames:
+                    let actual_args = analyzer.type_instance_arguments(receiver_type)
+                    if actual_args.len > 0:
+                        var pi: ptr_uint = 0
+                        while pi < pnames.value.len and pi < actual_args.len:
+                            unsafe:
+                                recv_subs.set(read(pnames.value.data + pi), read(actual_args.data + pi))
+                            pi += 1
+                        checked_sig = analyzer.substitute_sig(sig.value, ref_of(recv_subs))
+                        has_recv_subs = true
+                Option.none:
+                    pass
             # Method-level type parameters (`Store.pick[U]`) come from args.
             match analyzer.method_type_params_of(ctx, receiver_type, method_name):
                 Option.some as tps:
                     var subs = map_mod.Map[str, types.Type].create()
-                    analyzer.unify_call_args(sig.value.params, arg_types, ref_of(subs))
+                    defer: subs.release()
+                    analyzer.unify_call_args(checked_sig.params, arg_types, ref_of(subs))
                     analyzer.validate_inferred_type_args(ctx, tps.value, ref_of(subs), line, column)
+                    let full_sig = analyzer.substitute_sig(checked_sig, ref_of(subs))
+                    analyzer.check_signature_call(
+                        ctx, scope, method_name, full_sig, args, arg_types, any_named, line, column
+                    )
                     var ordered_args = vec.Vec[types.Type].create()
                     defer: ordered_args.release()
                     if analyzer.ordered_inferred_type_args(tps.value, ref_of(subs), ref_of(ordered_args)):
@@ -328,37 +351,24 @@ public function check_typed_method_call(
                             line,
                             column,
                         )
-                    return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
+                    return full_sig.return_type
                 Option.none:
                     pass
-            # A generic receiver carries its own type arguments, which substitute
-            # the type's declared parameters in the method's signature
-            # (`Option[int].unwrap()` -> `int`, `Vec[int].first()` -> `ptr[int]`).
-            match analyzer.receiver_type_param_names_for(ctx, receiver_type):
-                Option.some as pnames:
-                    let actual_args = analyzer.type_instance_arguments(receiver_type)
-                    if actual_args.len > 0:
-                        var subs = map_mod.Map[str, types.Type].create()
-                        defer: subs.release()
-                        var pi: ptr_uint = 0
-                        while pi < pnames.value.len and pi < actual_args.len:
-                            unsafe:
-                                subs.set(read(pnames.value.data + pi), read(actual_args.data + pi))
-                            pi += 1
-                        var ordered_args = vec.Vec[types.Type].create()
-                        defer: ordered_args.release()
-                        analyzer.record_method_specialization(
-                            ctx,
-                            receiver_type,
-                            method_name,
-                            ref_of(ordered_args),
-                            line,
-                            column,
-                        )
-                        return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
-                Option.none:
-                    pass
-            return sig.value.return_type
+            analyzer.check_signature_call(
+                ctx, scope, method_name, checked_sig, args, arg_types, any_named, line, column
+            )
+            if has_recv_subs:
+                var ordered_args = vec.Vec[types.Type].create()
+                defer: ordered_args.release()
+                analyzer.record_method_specialization(
+                    ctx,
+                    receiver_type,
+                    method_name,
+                    ref_of(ordered_args),
+                    line,
+                    column,
+                )
+            return checked_sig.return_type
         Option.none:
             let member_ty = check_member(ctx, receiver_type, method_name, true, line, column)
             match member_ty:

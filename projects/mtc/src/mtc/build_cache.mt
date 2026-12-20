@@ -19,6 +19,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.debug_map as debug_map
+import mtc.loader.interface_store as interface_store
 import mtc.loader.module_loader as loader
 
 
@@ -97,35 +98,12 @@ function cache_root() -> string.String:
 
     return string.String.from_str("/tmp/milk_tea-mtc-cache")
 
+
 ## Content hash of the running mtc executable, so a rebuilt compiler never
-## reuses output cached by an older one (the foot-gun Ruby's cache documents as
-## requiring --no-cache).  Falls back to a constant when /proc/self/exe is
-## unreadable, which degrades to Ruby-equivalent behavior.
-var cached_compiler_identity_ready: bool = false
-var cached_compiler_identity_text: str = ""
-
-
-## The running executable's content hash, memoized for the process lifetime:
-## watch rebuilds call this repeatedly and re-reading the whole binary each time
-## only churns allocator arenas.  Callers still receive an owned copy.
+## reuses output cached by an older one.  Shared with the `.mti` interface store
+## so both caches use one identity.
 public function compiler_identity() -> string.String:
-    if cached_compiler_identity_ready:
-        return string.String.from_str(cached_compiler_identity_text)
-    var computed_text: str = "unknown-exe"
-    match fs.read_bytes("/proc/self/exe"):
-        Result.success as payload:
-            var exe_bytes = payload.value
-            var digest = fnv64_hex(exe_bytes.as_span())
-            exe_bytes.release()
-            # Deliberately retain the digest buffer for process lifetime; it
-            # backs the cached `str` view.
-            computed_text = digest.as_str()
-        Result.failure as failure:
-            var read_error = failure.error
-            read_error.release()
-    cached_compiler_identity_text = computed_text
-    cached_compiler_identity_ready = true
-    return string.String.from_str(computed_text)
+    return interface_store.compiler_identity()
 
 
 ## Identity of the C compiler (`<cc> --version` output), so switching or
@@ -164,6 +142,7 @@ public function compute_key(
     profile: str,
     sanitize: bool,
     debug_guards: bool,
+    header_fingerprint: str,
 ) -> string.String:
     var key = string.String.create()
     key.append("mtc-exe:")
@@ -193,6 +172,8 @@ public function compute_key(
         key.append("1")
     else:
         key.append("0")
+    key.append("\nheaders:\n")
+    key.append(header_fingerprint)
     key.append("\n")
 
     var i: ptr_uint = 0
@@ -429,27 +410,84 @@ struct CacheStatus:
     programs: ptr_uint
     binaries: ptr_uint
     objects: ptr_uint
+    unit_sources: ptr_uint
+    interfaces: ptr_uint
     total_bytes: ptr_uint
 
 
-## Count the flat cache entries (`<root>/<hash>/{key,binary,debug-map.json}`).
-## `programs` counts entries with a `key` file; `binaries` counts entries with a
-## `binary` file.  The directory is a single level, not the older
-## `programs/<2>/<key>` / `binaries/<2>/<key>` layout.
+function count_entries_ending(dir: str, suffix: str) -> ptr_uint:
+    var count: ptr_uint = 0
+    match fs.list_entries(dir):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+        Result.success as entries_payload:
+            var entries = entries_payload.value
+            defer: entries.release()
+            var i: ptr_uint = 0
+            while i < entries.len():
+                let name = entries.get(i) else:
+                    break
+                if name.ends_with(suffix):
+                    count += 1
+                i += 1
+    return count
+
+
+function add_tree_size(dir: str, total: ref[ptr_uint]) -> void:
+    match fs.list_entries(dir):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+        Result.success as entries_payload:
+            var entries = entries_payload.value
+            defer: entries.release()
+            var i: ptr_uint = 0
+            while i < entries.len():
+                let name = entries.get(i) else:
+                    break
+                var child = path_ops.join(dir, name)
+                match fs.metadata(child.as_str()):
+                    Result.success as meta_payload:
+                        let meta = meta_payload.value
+                        match meta.kind:
+                            fs.MetadataKind.directory:
+                                add_tree_size(child.as_str(), total)
+                            fs.MetadataKind.file:
+                                read(total) += meta.size
+                            _:
+                                pass
+                    Result.failure as meta_failure:
+                        var error = meta_failure.error
+                        error.release()
+                child.release()
+                i += 1
+
+
+## Count the flat cache entries (`<root>/<hash>/{key,binary,debug-map.json}`),
+## the persistent unit-source and interface stores, and the total bytes of the
+## cache tree.  `programs` counts entries with a `key` file; `binaries` counts
+## entries with a `binary` file.
 public function status() -> CacheStatus:
     var root = cache_root()
     defer: root.release()
     if not fs.is_directory(root.as_str()):
-        return CacheStatus(programs = 0, binaries = 0, objects = 0, total_bytes = 0)
+        return CacheStatus(
+            programs = 0, binaries = 0, objects = 0, unit_sources = 0, interfaces = 0, total_bytes = 0
+        )
 
     var total_bytes: ptr_uint = 0
     var programs: ptr_uint = 0
     var binaries: ptr_uint = 0
+    var unit_sources: ptr_uint = 0
+    var interfaces: ptr_uint = 0
     match fs.list_entries(root.as_str()):
         Result.failure as failure:
             var err = failure.error
             err.release()
-            return CacheStatus(programs = 0, binaries = 0, objects = 0, total_bytes = 0)
+            return CacheStatus(
+                programs = 0, binaries = 0, objects = 0, unit_sources = 0, interfaces = 0, total_bytes = 0
+            )
         Result.success as entries_payload:
             var entries = entries_payload.value
             defer: entries.release()
@@ -458,16 +496,32 @@ public function status() -> CacheStatus:
                 let name = entries.get(i) else:
                     break
                 var entry_path = path_ops.join(root.as_str(), name)
-                if fs.is_directory(entry_path.as_str()):
-                    var key_path = path_ops.join(entry_path.as_str(), "key")
-                    if fs.is_file(key_path.as_str()):
-                        programs += 1
-                    key_path.release()
-                    var binary_path = path_ops.join(entry_path.as_str(), "binary")
-                    if fs.is_file(binary_path.as_str()):
-                        binaries += 1
-                    binary_path.release()
-                    add_tree_size(entry_path.as_str(), ref_of(total_bytes))
+                match fs.metadata(entry_path.as_str()):
+                    Result.success as meta_payload:
+                        let meta = meta_payload.value
+                        match meta.kind:
+                            fs.MetadataKind.directory:
+                                if name == "unit-sources":
+                                    unit_sources = count_entries_ending(entry_path.as_str(), ".c")
+                                else if name == "interfaces":
+                                    interfaces = count_entries_ending(entry_path.as_str(), ".mti")
+                                else:
+                                    var key_path = path_ops.join(entry_path.as_str(), "key")
+                                    if fs.is_file(key_path.as_str()):
+                                        programs += 1
+                                    key_path.release()
+                                    var binary_path = path_ops.join(entry_path.as_str(), "binary")
+                                    if fs.is_file(binary_path.as_str()):
+                                        binaries += 1
+                                    binary_path.release()
+                                add_tree_size(entry_path.as_str(), ref_of(total_bytes))
+                            fs.MetadataKind.file:
+                                total_bytes += meta.size
+                            _:
+                                pass
+                    Result.failure as meta_failure:
+                        var error = meta_failure.error
+                        error.release()
                 entry_path.release()
                 i += 1
 
@@ -476,30 +530,10 @@ public function status() -> CacheStatus:
         programs = programs,
         binaries = binaries,
         objects = object_stats.objects,
+        unit_sources = unit_sources,
+        interfaces = interfaces,
         total_bytes = total_bytes,
     )
-
-
-## Add every regular file's size under `dir` (recursively) to `total`.
-function add_tree_size(dir: str, total: ref[ptr_uint]) -> void:
-    match fs.list_files_recursive(dir):
-        Result.failure as failure:
-            var err = failure.error
-            err.release()
-        Result.success as files_payload:
-            var files = files_payload.value
-            defer: files.release()
-            var i: ptr_uint = 0
-            while i < files.len():
-                let fp = files.get(i) else:
-                    break
-                match fs.metadata(fp):
-                    Result.success as meta_payload:
-                        let meta = meta_payload.value
-                        read(total) += meta.size
-                    Result.failure:
-                        pass
-                i += 1
 
 ## Object-cache entries: one `.o` plus a `.key` beside it.  The `.key` stores a
 ## version tag, the object content hash, and the compact material (base name
@@ -601,9 +635,35 @@ public function object_status() -> ObjectCacheStatus:
     return ObjectCacheStatus(objects = count, total_bytes = total)
 
 
+function append_signed_decimal(target: ref[string.String], value: ptr_int) -> void:
+    if value < 0:
+        target.push_byte('-')
+        append_decimal(target, ptr_uint<-(-value))
+        return
+    append_decimal(target, ptr_uint<-value)
+
+
+function object_stamp(path: str) -> Option[string.String]:
+    match fs.metadata(path):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return Option[string.String].none
+        Result.success as payload:
+            let meta = payload.value
+            var stamp = string.String.create()
+            append_decimal(ref_of(stamp), meta.size)
+            stamp.push_byte(':')
+            append_signed_decimal(ref_of(stamp), meta.modified_seconds)
+            stamp.push_byte(':')
+            append_signed_decimal(ref_of(stamp), meta.modified_nanoseconds)
+            return Option[string.String].some(value = stamp)
+
+
 ## The cached object whose material matches `key` (the compact base name plus
-## source), or none.  The stored object hash is re-checked so a truncated or
-## replaced object is a miss.
+## source), or none.  The stored size/mtime stamp avoids hashing unchanged
+## objects on warm builds; a changed stamp falls back to the recorded content
+## hash so a replaced or truncated object is still a miss.
 public function object_lookup(key: str) -> Option[string.String]:
     var dir = objects_dir()
     defer: dir.release()
@@ -631,19 +691,40 @@ public function object_lookup(key: str) -> Option[string.String]:
         Result.success as payload:
             var stored = payload.value
             var matches = false
-            if stored.as_str().starts_with("v2:"):
+            if stored.as_str().starts_with("v3:"):
                 match stored.as_str().find_byte(10):
-                    Option.some as line_end:
-                        let stored_hash = stored.as_str().slice(3, line_end.value - 3)
-                        let stored_key = stored.as_str().slice(line_end.value + 1, stored.len - line_end.value - 1)
-                        matches = stored_key.equal(key)
-                        if matches:
-                            match object_content_hash(object_path.as_str()):
-                                Option.some as object_hash:
-                                    matches = object_hash.value.as_str().equal(stored_hash)
-                                    object_hash.value.release()
+                    Option.some as hash_end:
+                        if hash_end.value > 3:
+                            let stored_hash = stored.as_str().slice(3, hash_end.value - 3)
+                            let stamp_start = hash_end.value + 1
+                            let remainder = stored.as_str().slice(stamp_start, stored.len - stamp_start)
+                            match remainder.find_byte(10):
+                                Option.some as stamp_rel:
+                                    let stored_stamp = remainder.slice(0, stamp_rel.value)
+                                    let stored_key = remainder.slice(
+                                        stamp_rel.value + 1,
+                                        remainder.len - stamp_rel.value - 1,
+                                    )
+                                    matches = stored_key.equal(key)
+                                    if matches:
+                                        var stamp_matches = false
+                                        match object_stamp(object_path.as_str()):
+                                            Option.some as current_stamp:
+                                                stamp_matches = current_stamp.value.as_str().equal(stored_stamp)
+                                                current_stamp.value.release()
+                                            Option.none:
+                                                pass
+                                        if stamp_matches:
+                                            matches = true
+                                        else:
+                                            match object_content_hash(object_path.as_str()):
+                                                Option.some as object_hash:
+                                                    matches = object_hash.value.as_str().equal(stored_hash)
+                                                    object_hash.value.release()
+                                                Option.none:
+                                                    matches = false
                                 Option.none:
-                                    matches = false
+                                    pass
                     Option.none:
                         pass
             stored.release()
@@ -726,11 +807,17 @@ public function object_store(key: str, object_path: str) -> void:
         Option.none:
             return
         Option.some as object_digest:
+            var stamp = object_stamp(cached_object.as_str()) else:
+                object_digest.value.release()
+                return
             var metadata = string.String.create()
-            metadata.append("v2:")
+            metadata.append("v3:")
             metadata.append(object_digest.value.as_str())
-            metadata.append("\n")
+            metadata.push_byte('\n')
+            metadata.append(stamp.as_str())
+            metadata.push_byte('\n')
             metadata.append(key)
+            stamp.release()
             object_digest.value.release()
             let _stored = write_text_atomic(dir.as_str(), key_path.as_str(), metadata.as_str(), 420)
             metadata.release()
@@ -989,40 +1076,31 @@ public function unit_source_lookup(key: str) -> Option[CachedUnitSource]:
                 stored_hash.append(metadata.as_str().slice(3, nl.value - 3))
         Option.none:
             pass
-    match fs.read_bytes(source_path.as_str()):
-        Result.success as source_payload:
-            var source_bytes = source_payload.value
-            var actual_hash = fnv64_hex(source_bytes.as_span())
+    match fs.read_text(source_path.as_str()):
+        Result.success as text_payload:
+            var source_text = text_payload.value
+            var actual_hash = fnv64_hex(text.as_byte_span(source_text.as_str()))
             let hash_ok = stored_hash.as_str().equal(actual_hash.as_str())
-            source_bytes.release()
             actual_hash.release()
+            stored_hash.release()
             if hash_ok:
-                stored_hash.release()
-                # Read the source again as a String after the hash check.
-                match fs.read_text(source_path.as_str()):
-                    Result.success as text_payload:
-                        var source_text = text_payload.value
-                        source_path.release()
-                        key_path.release()
-                        meta_path.release()
-                        # Strip the leading `v1:<hash>\n` header from metadata.
-                        var body = string.String.create()
-                        match newline:
-                            Option.some as nl2:
-                                if nl2.value + 1 < metadata.len:
-                                    body.append(metadata.as_str().slice(nl2.value + 1, metadata.len - nl2.value - 1))
-                            Option.none:
-                                pass
-                        metadata.release()
-                        return Option[CachedUnitSource].some(value = CachedUnitSource(
-                            source = source_text,
-                            metadata = body,
-                        ))
-                    Result.failure as failure:
-                        var error = failure.error
-                        error.release()
-            else:
-                stored_hash.release()
+                source_path.release()
+                key_path.release()
+                meta_path.release()
+                # Strip the leading `v1:<hash>\n` header from metadata.
+                var body = string.String.create()
+                match newline:
+                    Option.some as nl2:
+                        if nl2.value + 1 < metadata.len:
+                            body.append(metadata.as_str().slice(nl2.value + 1, metadata.len - nl2.value - 1))
+                    Option.none:
+                        pass
+                metadata.release()
+                return Option[CachedUnitSource].some(value = CachedUnitSource(
+                    source = source_text,
+                    metadata = body,
+                ))
+            source_text.release()
         Result.failure as failure:
             var error = failure.error
             error.release()

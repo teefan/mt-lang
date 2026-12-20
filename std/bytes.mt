@@ -25,6 +25,9 @@ extending Bytes:
     public static function take_owned(data: own[ubyte]?, len: ptr_uint) -> Bytes:
         return Bytes(data = data, len = len)
 
+    public function is_empty() -> bool:
+        return this.len == 0
+
     public editable function release() -> void:
         heap.release(this.data)
         this.data = null

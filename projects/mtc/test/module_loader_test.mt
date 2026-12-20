@@ -9,6 +9,7 @@ import std.string as string
 
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
+import mtc.loader.interface as interface_mod
 
 
 ## Remove a temp directory tree and release its owned path string.
@@ -1518,6 +1519,37 @@ function main() -> int:
     return a.fa(a.AData(value = 2))
 SRC
 
+const CYCLE_LAYOUT_A: str = <<-SRC
+import b
+
+public struct AData:
+    maybe: Option[int]
+    value: int
+
+public function fa(d: AData) -> int:
+    return d.value + b.fb()
+SRC
+
+const CYCLE_LAYOUT_B: str = <<-SRC
+import a
+
+public function fb() -> int:
+    let d = a.AData(maybe = Option[int].some(value = 1), value = 1)
+    match d.maybe:
+        Option.some as v:
+            return v.value
+        Option.none:
+            return 0
+SRC
+
+const CYCLE_LAYOUT_MAIN: str = <<-SRC
+import a
+
+function main() -> int:
+    let d = a.AData(maybe = Option[int].none, value = 2)
+    return a.fa(d)
+SRC
+
 
 ## Load main.mt through the module cache (and optional open-buffer overrides).
 function load_main_with_cache(
@@ -1680,6 +1712,38 @@ function test_module_cache_reuses_a_cycle() -> void:
 
 
 @[test]
+function test_cycle_member_digests_use_canonical_layout_context() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
+        expect(false, "could not create temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    expect(write_file(root.as_str(), "a.mt", CYCLE_LAYOUT_A), "could not write a.mt")
+    expect(write_file(root.as_str(), "b.mt", CYCLE_LAYOUT_B), "could not write b.mt")
+    expect(write_file(root.as_str(), "main.mt", CYCLE_LAYOUT_MAIN), "could not write main.mt")
+
+    var cache = loader.create_module_cache()
+    defer: loader.release_module_cache(ref_of(cache))
+    var program = load_main_with_cache(ref_of(root), ptr_of(cache), null)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 0)
+    expect(program.cycle_module_names.len() > 0, "expected a detected import cycle")
+
+    var compared: ptr_uint = 0
+    var ai: ptr_uint = 0
+    while ai < program.analyses.len():
+        let ap = program.analyses.get(ai) else:
+            break
+        let analysis = unsafe: read(ap)
+        let cached = loader.cached_interface_digest(ptr_of(cache), analysis.source_path)
+        var canonical = interface_mod.compute_interface_digest(analysis, program.analyses.as_span())
+        expect(cached == canonical.as_str(), "cycle member digest matches canonical layout context")
+        canonical.release()
+        compared += 1
+        ai += 1
+    expect(compared > 0, "expected analyses to compare")
+
+
+@[test]
 function test_cycle_regions_survive_the_request_boundary() -> void:
     ## A cycle's pass-1 analyses are referenced by pass-2 types, so their
     ## region is owned by the cache entry, not retired at the request
@@ -1744,6 +1808,20 @@ function test_module_cache_picks_up_a_created_import() -> void:
 
     let first = load_main_with_cache(ref_of(root), ptr_of(cache), null)
     expect(first.has_diagnostic_containing("module not found"))
+    var found_import_diag = false
+    var diag_index: ptr_uint = 0
+    while diag_index < first.diagnostics.len():
+        let diag_ptr = first.diagnostics.get(diag_index) else:
+            break
+        unsafe:
+            let diag = read(diag_ptr)
+            if diag.message.contains_substring("module not found"):
+                expect_eq(int<-diag.line, 1)
+                expect_eq(int<-diag.column, 8)
+                expect_eq(int<-diag.length, 5)
+                found_import_diag = true
+        diag_index += 1
+    expect(found_import_diag, "missing import diagnostic located at the module path")
     expect_eq(int<-cache.parse_count, 1)
 
     # The missing module appears on disk: the next run parses and checks it and

@@ -1800,10 +1800,13 @@ function compiler_module_root_env() -> string.String:
     return joined
 
 
-## Run `binary_path` under a sandbox: `timeout <sec> bash -c 'ulimit -v <kb>;
-## exec "$@"'`, capturing output.  `timeout` reports exit 124 on expiry and the
-## `ulimit -v` cap bounds virtual memory so a hung/runaway binary cannot stall
-## or exhaust the host.
+## Run `binary_path` under a sandbox: `timeout <sec> prlimit --as=<bytes>`,
+## capturing output.  `timeout` reports exit 124 on expiry and `prlimit` bounds
+## virtual memory so a hung/runaway binary cannot stall or exhaust the host.
+## Applying the limit from `prlimit` (instead of a `bash -c 'ulimit -v ...;
+## exec'` wrapper) keeps the child's failure independent of the inherited
+## environment size: a large environment can make bash fail its own allocation
+## before it ever `exec`s the runner.
 function run_sandboxed(
     binary_path: str,
     timeout_seconds: ptr_uint,
@@ -1811,25 +1814,22 @@ function run_sandboxed(
     sanitize: bool,
     extra_arg: Option[str],
 ) -> Result[process.CaptureResult, process.ProcessError]:
-    var ulimit_cmd = string.String.create()
-    defer: ulimit_cmd.release()
+    var limit_option = string.String.create()
+    defer: limit_option.release()
     var run_cmd = vec.Vec[str].create()
     defer: run_cmd.release()
     run_cmd.push("timeout")
     run_cmd.push(main.ptr_uint_to_str(timeout_seconds))
     if sanitize:
-        # ASan reserves a huge shadow address space, so the `ulimit -v` cap
+        # ASan reserves a huge shadow address space, so the address-space cap
         # must be skipped for sanitized runs (mirrors Ruby's spawn_sandboxed,
         # which omits :rlimit_as when @test_sanitize is set).
         run_cmd.push(binary_path)
     else:
-        ulimit_cmd.append("ulimit -v ")
-        ulimit_cmd.append(main.ptr_uint_to_str(memory_mb * 1024z))
-        ulimit_cmd.append("; exec \"$@\"")
-        run_cmd.push("bash")
-        run_cmd.push("-c")
-        run_cmd.push(ulimit_cmd.as_str())
-        run_cmd.push("mt")
+        limit_option.append("--as=")
+        limit_option.append(main.ptr_uint_to_str(memory_mb * 1024z * 1024z))
+        run_cmd.push("prlimit")
+        run_cmd.push(limit_option.as_str())
         run_cmd.push(binary_path)
     match extra_arg:
         Option.some as extra:

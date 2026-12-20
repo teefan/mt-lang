@@ -296,6 +296,8 @@ public function build_capturing_invoke(
     let saved_cps_ci = ctx.async_cps_active
     let saved_cps_ci_completion = ctx.async_completion_active
     let saved_ci_inside_async = ctx.inside_async
+    let saved_ci_ret_ty = ctx.current_fn_return_type
+    let saved_ci_fmt_state = ctx.format_state
     # A proc is a synchronous closure: a literal inside an async function must not
     # inherit the caller's CPS state, or its body emits `__mt_frame->result` stores
     # that don't exist here.  Nor may it inherit `inside_async`, which wraps every
@@ -303,12 +305,10 @@ public function build_capturing_invoke(
     ctx.async_cps_active = false
     ctx.async_completion_active = false
     ctx.inside_async = false
+    ctx.current_fn_return_type = ret_ty
     ctx.locals = vec.Vec[lowering.LocalBinding].create()
     ctx.counters.temp = 0
-    ctx.format_state.dest_name = ""
-    ctx.format_state.counter.clear()
-    ctx.format_state.counter_visible = false
-    ctx.format_state.cstr_backed.clear()
+    ctx.format_state = lowering.empty_format_state()
 
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(ctx.void_ty))
     let env_ptr_ty = types.generic_type(
@@ -401,6 +401,8 @@ public function build_capturing_invoke(
     ctx.async_cps_active = saved_cps_ci
     ctx.async_completion_active = saved_cps_ci_completion
     ctx.inside_async = saved_ci_inside_async
+    ctx.current_fn_return_type = saved_ci_ret_ty
+    ctx.format_state = saved_ci_fmt_state
     return ir.Function(
         source_module = Option[str].none,
         name = invoke_c_name,
@@ -839,18 +841,18 @@ public function build_proc_invoke_fn(
     let saved_cps_pi = ctx.async_cps_active
     let saved_cps_pi_completion = ctx.async_completion_active
     let saved_pi_inside_async = ctx.inside_async
+    let saved_pi_ret_ty = ctx.current_fn_return_type
+    let saved_pi_fmt_state = ctx.format_state
     # See `build_capturing_invoke`: the proc body is synchronous and must not
     # inherit the enclosing async function's CPS return state — nor its
     # `inside_async`, which would wrap the returned value in a Task literal.
     ctx.async_cps_active = false
     ctx.async_completion_active = false
     ctx.inside_async = false
+    ctx.current_fn_return_type = ret_ty
     ctx.locals = vec.Vec[lowering.LocalBinding].create()
     ctx.counters.temp = 0
-    ctx.format_state.dest_name = ""
-    ctx.format_state.counter.clear()
-    ctx.format_state.counter_visible = false
-    ctx.format_state.cstr_backed.clear()
+    ctx.format_state = lowering.empty_format_state()
 
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(ctx.void_ty))
     var params = vec.Vec[ir.Param].create()
@@ -881,6 +883,8 @@ public function build_proc_invoke_fn(
     ctx.async_cps_active = saved_cps_pi
     ctx.async_completion_active = saved_cps_pi_completion
     ctx.inside_async = saved_pi_inside_async
+    ctx.current_fn_return_type = saved_pi_ret_ty
+    ctx.format_state = saved_pi_fmt_state
     return ir.Function(
         source_module = Option[str].none,
         name = invoke_c_name,

@@ -4,12 +4,15 @@
 
 import std.vec as vec
 import std.map as map_mod
+import std.fs as fs
+import std.path as path_ops
 import std.string as string
 import std.str
 
 import mtc.ir as ir
 import mtc.parser.ast as ast
 import mtc.semantic.analyzer as analyzer
+import mtc.loader.interface as interface_mod
 import mtc.loader.module_loader as loader
 
 import mtc.lowering.lowering as lowering
@@ -426,3 +429,155 @@ function standard_c_runtime_header(header_name: str) -> bool:
         or header_name == "stddef.h" or header_name == "stdio.h"
         or header_name == "time.h"
     )
+
+
+## Resolve one quoted header against a candidate include directory.
+function header_in_dir(dir: str, header_name: str) -> Option[string.String]:
+    var candidate = path_ops.join(dir, header_name)
+    if fs.is_file(candidate.as_str()):
+        return Option[string.String].some(value = candidate)
+    candidate.release()
+    return Option[string.String].none
+
+
+## Locate a quoted C header using the module source directories, module roots,
+## compiler_flag include paths and binding include directories, mirroring the C
+## compiler's search surface closely enough to fingerprint the file it will use.
+function find_header_path(
+    header_name: str,
+    program: loader.Program,
+    roots: span[str],
+    extra_include_dirs: span[str],
+) -> Option[string.String]:
+    var mi: ptr_uint = 0
+    while mi < program.modules.len():
+        let mp = program.modules.get(mi) else:
+            break
+        let loaded = unsafe: read(mp)
+        let dir = path_ops.dirname(loaded.path.as_str())
+        match header_in_dir(dir, header_name):
+            Option.some as found:
+                return Option[string.String].some(value = found.value)
+            Option.none:
+                pass
+        mi += 1
+
+    var ri: ptr_uint = 0
+    while ri < roots.len:
+        let root = unsafe: read(roots.data + ri)
+        var std_c = path_ops.join(root, "std/c")
+        match header_in_dir(std_c.as_str(), header_name):
+            Option.some as found:
+                std_c.release()
+                return Option[string.String].some(value = found.value)
+            Option.none:
+                pass
+        std_c.release()
+        match header_in_dir(root, header_name):
+            Option.some as found:
+                return Option[string.String].some(value = found.value)
+            Option.none:
+                pass
+        ri += 1
+
+    var ai: ptr_uint = 0
+    while ai < program.analyses.len():
+        let ap = program.analyses.get(ai) else:
+            break
+        let analysis = unsafe: read(ap)
+        var di: ptr_uint = 0
+        while di < analysis.directives.len:
+            var directive: ast.Decl
+            unsafe:
+                directive = read(analysis.directives.data + di)
+            match directive:
+                ast.Decl.decl_compiler_flag as cf:
+                    if cf.value.starts_with("-I") and cf.value.len > 2:
+                        let dir = cf.value.slice(2, cf.value.len - 2)
+                        match header_in_dir(dir, header_name):
+                            Option.some as found:
+                                return Option[string.String].some(value = found.value)
+                            Option.none:
+                                pass
+                        var root_i: ptr_uint = 0
+                        while root_i < roots.len:
+                            let root = unsafe: read(roots.data + root_i)
+                            var joined = path_ops.join(root, dir)
+                            match header_in_dir(joined.as_str(), header_name):
+                                Option.some as found:
+                                    joined.release()
+                                    return Option[string.String].some(value = found.value)
+                                Option.none:
+                                    pass
+                            joined.release()
+                            root_i += 1
+                _:
+                    pass
+            di += 1
+        ai += 1
+
+    var ei: ptr_uint = 0
+    while ei < extra_include_dirs.len:
+        let dir = unsafe: read(extra_include_dirs.data + ei)
+        match header_in_dir(dir, header_name):
+            Option.some as found:
+                return Option[string.String].some(value = found.value)
+            Option.none:
+                pass
+        var root_i: ptr_uint = 0
+        while root_i < roots.len:
+            let root = unsafe: read(roots.data + root_i)
+            var joined = path_ops.join(root, dir)
+            match header_in_dir(joined.as_str(), header_name):
+                Option.some as found:
+                    joined.release()
+                    return Option[string.String].some(value = found.value)
+                Option.none:
+                    pass
+            joined.release()
+            root_i += 1
+        ei += 1
+
+    if fs.is_file(header_name):
+        return Option[string.String].some(value = string.String.from_str(header_name))
+    return Option[string.String].none
+
+
+## Content fingerprint of every quoted local header included by the program.
+## Cache keys include this text so editing a local `.h` invalidates compiled
+## binaries and cached objects instead of reusing output built against old C
+## declarations.
+public function header_fingerprint(
+    program: loader.Program,
+    roots: span[str],
+    extra_include_dirs: span[str],
+) -> string.String:
+    var result = string.String.create()
+    let includes = collect_includes(program)
+    var i: ptr_uint = 0
+    while i < includes.len:
+        let header = unsafe: read(includes.data + i).header
+        if header.len >= 2 and header.byte_at(0) == 34 and header.byte_at(header.len - 1) == 34:
+            let header_name = header.slice(1, header.len - 2)
+            result.append("header:")
+            result.append(header_name)
+            result.push_byte('=')
+            match find_header_path(header_name, program, roots, extra_include_dirs):
+                Option.some as found:
+                    match fs.read_text(found.value.as_str()):
+                        Result.success as text_payload:
+                            var text = text_payload.value
+                            var digest = interface_mod.hash_text(text.as_str())
+                            result.append(digest.as_str())
+                            digest.release()
+                            text.release()
+                        Result.failure as read_failure:
+                            var error = read_failure.error
+                            error.release()
+                            result.append("unreadable")
+                    found.value.release()
+                Option.none:
+                    result.append("missing")
+            result.push_byte('\n')
+        i += 1
+    return result

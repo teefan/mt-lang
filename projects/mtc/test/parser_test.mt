@@ -1,9 +1,14 @@
 # In-language parser tests for the self-hosted mtc compiler.
 # Run with: mtc test projects/mtc
 
+import std.map as map_mod
 import std.vec as vec
+import mtc.lexer.lexer as lexer_mod
+import mtc.parser.decl_forms as decl_forms
+import mtc.parser.declarations as declarations
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
+import mtc.parser.token_stream as ts
 
 
 function check_parse(source: str) -> void:
@@ -1180,3 +1185,66 @@ function test_recovery_continues_after_error() -> void:
             return 2
     SRC
     check_parse_fails(source)
+
+
+function make_truncated_parser_state(
+    source: str,
+    errors: ref[vec.Vec[pstate.ParseDiagnostic]],
+) -> pstate.ParserState:
+    var tokens = lexer_mod.lex(source)
+    let _eof = tokens.pop()
+    let stream = ts.create(tokens)
+    tokens.release()
+    return pstate.ParserState(
+        stream = stream,
+        source = source,
+        step_counter = 0,
+        in_inline_block_body = false,
+        recovery_errors = ptr_of(errors),
+        known_type_names = map_mod.Map[str, bool].create(),
+        known_import_aliases = map_mod.Map[str, bool].create(),
+        known_generic_callable_names = map_mod.Map[str, bool].create(),
+        current_type_param_names = vec.Vec[str].create(),
+        suppress_errors = false,
+        total_steps = 0,
+        error_suppressed = false,
+        panic = false,
+        panic_index = 0,
+        panic_line = 0,
+        panic_column = 0,
+        panic_message = c"",
+    )
+
+
+function release_truncated_parser_state(state: ref[pstate.ParserState]) -> void:
+    state.stream.tokens.release()
+    state.known_type_names.release()
+    state.known_import_aliases.release()
+    state.known_generic_callable_names.release()
+    state.current_type_param_names.release()
+
+
+function truncated_type_ref_diag_count(source: str) -> ptr_uint:
+    var errors = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: errors.release()
+    var state = make_truncated_parser_state(source, ref_of(errors))
+    defer: release_truncated_parser_state(ref_of(state))
+    let _node = declarations.parse_type_ref(ref_of(state))
+    return errors.len()
+
+
+function truncated_qname_diag_count(source: str) -> ptr_uint:
+    var errors = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: errors.release()
+    var state = make_truncated_parser_state(source, ref_of(errors))
+    defer: release_truncated_parser_state(ref_of(state))
+    let _name = decl_forms.parse_qualified_name_with_type_args(ref_of(state))
+    return errors.len()
+
+
+@[test]
+function test_unexpected_eof_in_type_forms_records_diagnostics() -> void:
+    expect(truncated_type_ref_diag_count("") > 0, "empty named type ref")
+    expect(truncated_type_ref_diag_count("fn") > 0, "callable type at eof")
+    expect(truncated_type_ref_diag_count("(") > 0, "tuple type at eof")
+    expect(truncated_qname_diag_count("") > 0, "qualified name at eof")

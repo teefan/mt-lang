@@ -4649,9 +4649,20 @@ function check_conformance_methods(
             enter_suppressed_interface_method(ctx, m)
             let required = build_fn_sig(ctx, m.name, m.method_params, m.return_type, m.method_kind, false)
             ctx.suppressed_type_names.clear()
-            unsafe:
-                if not sigs_compatible(required, read(actual_ptr)):
-                    report(ctx, line, column, method_mismatch_message(type_name, iface_name, m.name))
+            let actual = unsafe: read(actual_ptr)
+            if not sigs_compatible(required, actual):
+                report(
+                    ctx,
+                    line,
+                    column,
+                    method_mismatch_message(
+                        type_name,
+                        iface_name,
+                        m.name,
+                        fn_sig_summary(required),
+                        fn_sig_summary(actual),
+                    ),
+                )
         i += 1
 
 
@@ -4706,7 +4717,7 @@ function check_foreign_params(
             p = read(params.data + pi)
         let pt = resolve_type_value(ctx, p.param_type)
         if types.is_ref_type(pt):
-            report(ctx, 0, 0, extern_ref_param_message(name, p.name))
+            report(ctx, p.param_type.line, p.param_type.column, extern_ref_param_message(name, p.name))
         pi += 1
     ctx.suppressed_type_names.clear()
 
@@ -5531,7 +5542,11 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
             ast.Stmt.stmt_defer as d:
                 if chk.inside_parallel:
                     report(ctx, d.line, d.column, "defer is not allowed inside a parallel block")
-                check_body(ctx, scope, check_flags(chk.ret, chk.inside_loop, true, chk.inside_parallel), d.body)
+                let defer_chk = check_flags(chk.ret, false, true, chk.inside_parallel)
+                let defer_expr = d.expression
+                if defer_expr != null:
+                    let _ignored = infer_expr(ctx, scope, defer_expr)
+                check_body(ctx, scope, defer_chk, d.body)
             ast.Stmt.stmt_parallel_block as pb:
                 ctx.uses_parallel_for = true
                 if pb.bodies.len < 2:
@@ -5602,6 +5617,8 @@ function check_return_stmt(
                 report(ctx, line, column, return_mismatch_message(chk.ret, vt))
             else:
                 report(ctx, rl, expr_source_column(rv), return_mismatch_message(chk.ret, vt))
+    else if not types.is_void(chk.ret) and not types.contains_error(chk.ret):
+        report(ctx, line, column, return_mismatch_message(chk.ret, types.primitive("void")))
 
 
 function check_if_stmt(
@@ -5810,7 +5827,7 @@ function check_assignment_stmt(
         let bin_op = operator.slice(0, operator.len - 1)
         let result_ty = infer_binary_operands(ctx, bin_op, target, value, target_ty, vt)
         if types.is_error(result_ty) and compound_assignment_checkable(target_ty, vt):
-            report(ctx, line, column, "compound assignment is not supported for this type")
+            report(ctx, line, column, compound_assignment_message(operator, target_ty, vt))
         else if incompatible_value_with_consts(ctx, target_ty, result_ty, target, ref_of(ctx.const_values)):
             report(ctx, line, column, assign_message(target_ty, result_ty))
     check_assign_target_immutable(ctx, scope, target, line, column)
@@ -6785,6 +6802,7 @@ function check_case_match(
     let namesp = match_case_names_for(ctx, module_name, type_name) else:
         return
     var covered = vec.Vec[str].create()
+    var bare_covered = vec.Vec[str].create()
     var has_wild = false
     var i: ptr_uint = 0
     while i < patterns.len:
@@ -6794,8 +6812,17 @@ function check_case_match(
         else:
             match case_name_of(p):
                 Option.some as nm:
-                    if vec_contains_str(covered, nm.value):
-                        report(ctx, line, column, dup_case_message(type_name, nm.value))
+                    var is_struct_pattern = false
+                    unsafe:
+                        match read(p):
+                            ast.Expr.expr_call:
+                                is_struct_pattern = true
+                            _:
+                                pass
+                    if not is_struct_pattern:
+                        if vec_contains_str(bare_covered, nm.value):
+                            report(ctx, line, column, dup_case_message(type_name, nm.value))
+                        bare_covered.push(nm.value)
                     covered.push(nm.value)
                 Option.none:
                     return
@@ -6877,6 +6904,12 @@ function case_name_of(p: ptr[ast.Expr]) -> Option[str]:
         match read(p):
             ast.Expr.expr_member_access as ma:
                 return Option[str].some(value = ma.member_name)
+            ast.Expr.expr_call as cl:
+                match read(cl.callee):
+                    ast.Expr.expr_member_access as ma:
+                        return Option[str].some(value = ma.member_name)
+                    _:
+                        return Option[str].none
             _:
                 return Option[str].none
 
@@ -7484,6 +7517,9 @@ function check_lvalue_receiver_immutable(
                 check_lvalue_receiver_immutable(ctx, scope, m.receiver, line, column)
             ast.Expr.expr_index_access as ix:
                 check_lvalue_receiver_immutable(ctx, scope, ix.receiver, line, column)
+            ast.Expr.expr_call as cl:
+                if receiver_reads_const_ptr(ctx, scope, receiver):
+                    report(ctx, line, column, "cannot write through a const_ptr")
             _:
                 pass
 
@@ -7525,6 +7561,9 @@ function check_assign_target_immutable(
                 check_lvalue_receiver_immutable(ctx, scope, m.receiver, line, column)
             ast.Expr.expr_index_access as ix:
                 check_lvalue_receiver_immutable(ctx, scope, ix.receiver, line, column)
+            ast.Expr.expr_call as cl:
+                if receiver_reads_const_ptr(ctx, scope, target):
+                    report(ctx, line, column, "cannot write through a const_ptr")
             _:
                 pass
 
@@ -7577,6 +7616,8 @@ function check_local(
                     if not dn == "_":
                         scope_set(scope, dn, field_ty)
                         scope_set_storage(scope, dn, field_ty)
+                        if is_let:
+                            scope_set_let(scope, dn)
                         scope_set_binding_id(scope, dn, statement_binding_id)
                         record_binding_type(ctx, statement_binding_id, field_ty)
                         if ctx.tooling_facts:
@@ -7653,6 +7694,10 @@ function check_local(
         and not (has_guard and name.equal("_"))
     ):
         report(ctx, line, column, "void cannot be used as a local's type")
+    # Check `else:` BEFORE binding `name` so the guard's own binding cannot be
+    # referenced in the failure branch.
+    check_local_else_body(ctx, scope, chk, else_binding, else_body, value_type, else_line, else_column)
+
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
@@ -7668,8 +7713,6 @@ function check_local(
 
     if is_reserved_name(name):
         report(ctx, line, column, diag.reserved_value_message("local", name))
-
-    check_local_else_body(ctx, scope, chk, else_binding, else_body, value_type, else_line, else_column)
 
 
 ## The host's `check_local_decl_let_else` else-block half: check the guard's
@@ -7703,6 +7746,107 @@ function check_local_else_body(
             pass
     check_body(ctx, scope, chk, body)
     scope_leave(scope)
+    if not body_always_terminates(ctx, body) and not else_body_ast_terminates(body):
+        let err_line = if else_line > 0: else_line else: stmt_line_of(body)
+        let err_col = if else_line > 0: else_column else: stmt_col_of(body)
+        report(ctx, err_line, err_col, "let/var else block must exit control flow (return, break, continue, or fatal)")
+
+
+## Direct AST termination check for `let/var ... else:` bodies so guards in
+## blocks/specializations without a populated CFG target are still checked
+## accurately without false positives.
+function else_body_ast_terminates(body: ptr[ast.Stmt]?) -> bool:
+    let bp = body else:
+        return false
+    unsafe:
+        match read(bp):
+            ast.Stmt.stmt_ret:
+                return true
+            ast.Stmt.stmt_break:
+                return true
+            ast.Stmt.stmt_continue:
+                return true
+            ast.Stmt.stmt_expression as es:
+                return expr_is_terminating_call(es.expression)
+            ast.Stmt.stmt_unsafe as u:
+                return else_body_ast_terminates(u.body)
+            ast.Stmt.stmt_block as blk:
+                var i: ptr_uint = 0
+                while i < blk.statements.len:
+                    if else_body_ast_terminates(blk.statements.data + i):
+                        return true
+                    i += 1
+                return false
+            ast.Stmt.stmt_if as iff:
+                if iff.else_body == null:
+                    return false
+                var bi: ptr_uint = 0
+                while bi < iff.branches.len:
+                    if not else_body_ast_terminates(read(iff.branches.data + bi).body):
+                        return false
+                    bi += 1
+                return else_body_ast_terminates(iff.else_body)
+            ast.Stmt.stmt_match as m:
+                if m.arms.len == 0:
+                    return false
+                var ai: ptr_uint = 0
+                while ai < m.arms.len:
+                    if not else_body_ast_terminates(read(m.arms.data + ai).body):
+                        return false
+                    ai += 1
+                return true
+            _:
+                return false
+
+
+function expr_is_terminating_call(ep: ptr[ast.Expr]?) -> bool:
+    let e = ep else:
+        return false
+    unsafe:
+        match read(e):
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        if id.name == "fatal":
+                            return true
+                        if (
+                            (id.name == "assert" or id.name == "expect" or id.name == "static_assert")
+                            and call.args.len > 0
+                        ):
+                            match read(read(call.args.data + 0).arg_value):
+                                ast.Expr.expr_bool_literal as b:
+                                    return not b.value
+                                _:
+                                    return false
+                        return false
+                    _:
+                        return false
+            _:
+                return false
+
+
+function stmt_line_of(sp: ptr[ast.Stmt]) -> ptr_uint:
+    unsafe:
+        match read(sp):
+            ast.Stmt.stmt_block as blk:
+                if blk.statements.len > 0:
+                    return statement_position(blk.statements.data + 0) / 1000000
+                return 0
+            _:
+                return statement_position(sp) / 1000000
+
+
+function stmt_col_of(sp: ptr[ast.Stmt]) -> ptr_uint:
+    unsafe:
+        match read(sp):
+            ast.Stmt.stmt_block as blk:
+                if blk.statements.len > 0:
+                    return statement_position(blk.statements.data + 0) % 1000000
+                return 1
+            _:
+                let pos = statement_position(sp)
+                let col = pos % 1000000
+                return if col > 0: col else: 1
 
 
 ## The error type an `else as name` binding carries: `Result[T, E]`'s `E`; the
@@ -7816,63 +7960,10 @@ function const_eval_int_expr(ctx: ref[Context], ep: ptr[ast.Expr]) -> Option[lon
     return const_eval_int(ref_of(ctx.const_values), ep)
 
 
-## Integer evaluation of a constant expression against a `const` table: integer
-## and char literals, other constants by name, and the unary/arithmetic/bitwise
-## operators.  Public so a consumer outside the analysis pass folds a value the
-## way the host does — the LSP's enum/flags member hover renders the host's
-## `member_value`, which is this fold of the member's declared expression.
+## Integer evaluation of a constant expression against a `const` table.
+## Delegates to the single cycle-guarded folder in `semantic.type_compatibility`.
 public function const_eval_int(const_values: ref[map_mod.Map[str, ptr[ast.Expr]]], ep: ptr[ast.Expr]) -> Option[long]:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_integer_literal as lit:
-                return Option[long].some(value = lit.value)
-            ast.Expr.expr_char_literal as ch:
-                return Option[long].some(value = long<-ch.value)
-            ast.Expr.expr_identifier as id:
-                let chain = const_values.get(id.name)
-                if chain != null:
-                    return const_eval_int(const_values, read(chain))
-                return Option[long].none
-            ast.Expr.expr_unary_op as un:
-                let v = const_eval_int(const_values, un.operand) else:
-                    return Option[long].none
-                if un.operator == "-":
-                    return Option[long].some(value = -v)
-                if un.operator == "~":
-                    return Option[long].some(value = ~v)
-                return Option[long].some(value = v)
-            ast.Expr.expr_binary_op as bin:
-                let l = const_eval_int(const_values, bin.left) else:
-                    return Option[long].none
-                let r = const_eval_int(const_values, bin.right) else:
-                    return Option[long].none
-                if bin.operator == "+":
-                    return Option[long].some(value = l + r)
-                if bin.operator == "-":
-                    return Option[long].some(value = l - r)
-                if bin.operator == "*":
-                    return Option[long].some(value = l * r)
-                if bin.operator == "/":
-                    if r == 0:
-                        return Option[long].none
-                    return Option[long].some(value = l / r)
-                if bin.operator == "%":
-                    if r == 0:
-                        return Option[long].none
-                    return Option[long].some(value = l % r)
-                if bin.operator == "<<":
-                    return Option[long].some(value = l << r)
-                if bin.operator == ">>":
-                    return Option[long].some(value = l >> r)
-                if bin.operator == "|":
-                    return Option[long].some(value = l | r)
-                if bin.operator == "&":
-                    return Option[long].some(value = l & r)
-                if bin.operator == "^":
-                    return Option[long].some(value = l ^ r)
-                return Option[long].none
-            _:
-                return Option[long].none
+    return compat.fold_int_constant(ptr_of(const_values), ep)
 
 
 function evaluate_const_expr(ctx: ref[Context], ep: ptr[ast.Expr]?) -> Option[types.Type]:
@@ -8091,15 +8182,17 @@ function infer_index_access_type(
     ctx.expected_type_hint = types.Type.ty_error
     let _ix = infer_expr(ctx, scope, index)
     ctx.expected_type_hint = index_saved_hint
+    let receiver_line = expr_source_line(receiver)
+    let receiver_column = expr_source_column(receiver)
     if types.is_ref_type(rt):
         # A ref is a single-object alias, not an indexable container.  The
         # natural spelling `values[i]` used to type as the whole array and emit
         # `memcpy(values[i], ...)`; require the explicit read instead.
-        report(ctx, 0, 0, "ref cannot be indexed directly; use read(ref)[index]")
+        report(ctx, receiver_line, receiver_column, "ref cannot be indexed directly; use read(ref)[index]")
         return types.Type.ty_error
     if types.is_raw_pointer(rt) and not in_generic_body(ctx):
         if ctx.unsafe_depth == 0:
-            report(ctx, 0, 0, "pointer indexing requires unsafe")
+            report(ctx, receiver_line, receiver_column, "pointer indexing requires unsafe")
         else:
             mark_required_unsafe(ctx)
     # A plain index over `const` storage is a read (the const-storage rules
@@ -8176,7 +8269,12 @@ function infer_unsafe_type(
 
 function infer_await_type(ctx: ref[Context], scope: ref[sscope.Scope], expression: ptr[ast.Expr]) -> types.Type:
     if not ctx.inside_async:
-        report(ctx, 0, 0, "await is only allowed inside async functions")
+        report(
+            ctx,
+            expr_source_line(expression),
+            expr_source_column(expression),
+            "await is only allowed inside async functions",
+        )
     # `await` unwraps the lifted Task type: Task[T] -> T (mirrors
     # Ruby's infer_await returning task_type.result_type).
     let awaited = infer_expr(ctx, scope, expression)
@@ -8845,7 +8943,7 @@ function check_format_string_parts(
                     msg.append("cannot interpolate value of type ")
                     msg.append(types.type_to_string(value_ty))
                     msg.append(" in a format string")
-                    report(ctx, expr_source_line(fe.expression), 1, msg.as_str())
+                    report(ctx, expr_source_line(fe.expression), expr_source_column(fe.expression), msg.as_str())
             ast.FormatStringPart.fmt_text:
                 pass
         i += 1
@@ -9016,9 +9114,19 @@ function infer_binary(
         let right_null = types.is_null_type(rt)
         if left_null != right_null and not types.contains_error(lt) and not types.contains_error(rt):
             if left_null and not types.is_nullable_type(rt) and not was_declared_nullable(scope, right):
-                report(ctx, expr_source_line(left), 1, "cannot compare a non-nullable value with null")
+                report(
+                    ctx,
+                    expr_source_line(left),
+                    expr_source_column(left),
+                    "cannot compare a non-nullable value with null",
+                )
             else if right_null and not types.is_nullable_type(lt) and not was_declared_nullable(scope, left):
-                report(ctx, expr_source_line(left), 1, "cannot compare a non-nullable value with null")
+                report(
+                    ctx,
+                    expr_source_line(left),
+                    expr_source_column(left),
+                    "cannot compare a non-nullable value with null",
+                )
     return result
 
 
@@ -9063,7 +9171,12 @@ function infer_binary_operands(
             return simd_ty
     if (types.is_raw_pointer(lt) or types.is_raw_pointer(rt)) and not in_generic_body(ctx):
         if ctx.unsafe_depth == 0:
-            report(ctx, 0, 0, "pointer arithmetic requires unsafe")
+            report(
+                ctx,
+                expr_source_line(left),
+                expr_source_column(left),
+                "pointer arithmetic requires unsafe",
+            )
         else:
             mark_required_unsafe(ctx)
     if types.is_numeric(lt) and types.is_numeric(rt):
@@ -11323,6 +11436,30 @@ function validate_explicit_type_args(
 ## Apply a substitution map to a type, replacing bound type variables with their
 ## concrete types (used to substitute a generic call's return type).  Unbound
 ## type variables are left as-is (permissive).
+## Substitute `subs` across a function/method signature's parameter and return types.
+public function substitute_sig(sig: FnSig, subs: ref[map_mod.Map[str, types.Type]]) -> FnSig:
+    var params = vec.Vec[ParamEntry].create()
+    var i: ptr_uint = 0
+    while i < sig.params.len:
+        let p = unsafe: read(sig.params.data + i)
+        params.push(ParamEntry(
+            name = p.name,
+            ty = substitute_type(p.ty, subs),
+        ))
+        i += 1
+    return FnSig(
+        name = sig.name,
+        params = params.as_span(),
+        return_type = substitute_type(sig.return_type, subs),
+        has_return_type = sig.has_return_type,
+        method_kind = sig.method_kind,
+        is_async = sig.is_async,
+        is_variadic = sig.is_variadic,
+        is_extern = sig.is_extern,
+        required_count = sig.required_count,
+    )
+
+
 public function substitute_type(t: types.Type, subs: ref[map_mod.Map[str, types.Type]]) -> types.Type:
     match t:
         types.Type.ty_var as v:
@@ -12884,8 +13021,18 @@ public function imported_method_call_type(
             let sig_ptr = imported_method_signature(ctx, own, imported_bp.name, member) else:
                 return Option[types.Type].none
             let sig = unsafe: read(sig_ptr)
-            check_signature_call(ctx, scope, member, sig, args, arg_types, any_named, line, column)
-            return imported_method_return_type(ctx, recv, member)
+            var subs = imported_type_substitution(
+                ctx,
+                binding_declaring_type(ctx, own, imported_bp.name),
+                imported_bp.name,
+                imported_bp.args,
+            )
+            defer: subs.release()
+            let sub_sig = substitute_sig(sig, ref_of(subs))
+            check_signature_call(ctx, scope, member, sub_sig, args, arg_types, any_named, line, column)
+            if not sub_sig.has_return_type:
+                return Option[types.Type].some(value = types.primitive("void"))
+            return Option[types.Type].some(value = sub_sig.return_type)
         _:
             return Option[types.Type].none
 
@@ -14587,8 +14734,49 @@ function missing_method_message(type_name: str, iface_name: str, method: str) ->
     return diag.missing_method_message(type_name, iface_name, method)
 
 
-function method_mismatch_message(type_name: str, iface_name: str, method: str) -> str:
-    return diag.method_mismatch_message(type_name, iface_name, method)
+function method_mismatch_message(
+    type_name: str,
+    iface_name: str,
+    method: str,
+    expected: str,
+    found: str,
+) -> str:
+    return diag.method_mismatch_message(type_name, iface_name, method, expected, found)
+
+
+function compound_assignment_message(operator: str, target: types.Type, value: types.Type) -> str:
+    return diag.compound_assignment_message(operator, target, value)
+
+
+function fn_sig_summary(sig: FnSig) -> str:
+    var buf = string.String.create()
+    if sig.is_async:
+        buf.append("async ")
+    match sig.method_kind:
+        ast.MethodKind.mk_editable:
+            buf.append("editable ")
+        ast.MethodKind.mk_static:
+            buf.append("static ")
+        _:
+            pass
+    buf.append("function ")
+    buf.append(sig.name)
+    buf.append("(")
+    var pi: ptr_uint = 0
+    while pi < sig.params.len:
+        let p = unsafe: read(sig.params.data + pi)
+        if pi > 0:
+            buf.append(", ")
+        buf.append(p.name)
+        buf.append(": ")
+        buf.append(types.type_to_diagnostic_string(p.ty))
+        pi += 1
+    buf.append(") -> ")
+    if sig.has_return_type:
+        buf.append(types.type_to_diagnostic_string(sig.return_type))
+    else:
+        buf.append("void")
+    return buf.as_str()
 
 
 function hook_missing_message(hook_name: str, type_name: str) -> str:

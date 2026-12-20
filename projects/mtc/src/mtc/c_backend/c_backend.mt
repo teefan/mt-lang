@@ -127,6 +127,8 @@ public struct SplitUnit:
     symbols: string.String
     ## True when this unit's function bodies reference parallel/task helpers.
     needs_parallel: bool
+    ## True when this unit's function bodies reference scratch/concat/format helpers.
+    needs_scratch: bool
 
 ## The multi-unit render product: one self-contained C translation unit per
 ## owning module, with the root module first.
@@ -301,6 +303,7 @@ public function generate_c_split_with_options(
         false,
         false,
         false,
+        false,
         span[string.String](),
         span[string.String](),
         output,
@@ -322,6 +325,7 @@ public function generate_c_split_cached(
     shared_runtime: bool,
     retain_all_functions: bool,
     force_parallel_runtime: bool,
+    force_scratch_runtime: bool,
     override_modules: span[string.String],
     override_sources: span[string.String],
     output: ref[SplitOutput],
@@ -335,6 +339,7 @@ public function generate_c_split_cached(
         shared_runtime,
         retain_all_functions,
         force_parallel_runtime,
+        force_scratch_runtime,
         override_modules,
         override_sources,
         output,
@@ -508,6 +513,8 @@ public function uses_scratch_runtime(program: ir.Program) -> bool:
     names.push("mt_scratch_mark_state")
     names.push("mt_scratch_reset")
     names.push("mt_scratch_release_all")
+    names.push("mt_scratch_used_bytes")
+    names.push("mt_scratch_reserved_bytes")
     var i: ptr_uint = 0
     while i < program.functions.len:
         unsafe:
@@ -528,6 +535,8 @@ public function emit_scratch_runtime_prototypes(e: ref[Emitter]) -> void:
     emit_line(e, "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset);")
     emit_line(e, "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset);")
     emit_line(e, "void mt_scratch_release_all(void);")
+    emit_line(e, "uintptr_t mt_scratch_used_bytes(void);")
+    emit_line(e, "uintptr_t mt_scratch_reserved_bytes(void);")
     emit_line(e, "")
 
 
@@ -543,6 +552,7 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  void* raw;")
     emit_line(e, "  uint8_t* data;")
     emit_line(e, "  uintptr_t capacity;")
+    emit_line(e, "  uintptr_t used;")
     emit_line(e, "} mt_scratch_block;")
     emit_line(e, "typedef struct mt_scratch_state {")
     emit_line(e, "  mt_scratch_block* blocks;")
@@ -584,6 +594,7 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  block->raw = raw;")
     emit_line(e, "  block->data = (uint8_t*)base_addr;")
     emit_line(e, "  block->capacity = capacity;")
+    emit_line(e, "  block->used = 0;")
     emit_line(e, "  state->block_count += 1;")
     emit_line(e, "  return block;")
     emit_line(e, "}")
@@ -599,6 +610,7 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "    if (block == NULL) return NULL;")
     emit_line(e, "    state->active_block = 0;")
     emit_line(e, "    state->active_used = size;")
+    emit_line(e, "    block->used = size;")
     emit_line(e, "    return (void*)block->data;")
     emit_line(e, "  }")
     emit_line(e, "  mt_scratch_block* active = &state->blocks[state->active_block];")
@@ -609,9 +621,11 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "    uintptr_t offset = aligned - base;")
     emit_line(e, "    if (offset <= active->capacity && size <= active->capacity - offset) {")
     emit_line(e, "      state->active_used = offset + size;")
+    emit_line(e, "      active->used = state->active_used;")
     emit_line(e, "      return (void*)aligned;")
     emit_line(e, "    }")
     emit_line(e, "  }")
+    emit_line(e, "  active->used = state->active_used;")
     emit_line(e, "  uintptr_t next = state->active_block + 1;")
     emit_line(e, "  while (next < state->block_count) {")
     emit_line(e, "    mt_scratch_block* candidate = &state->blocks[next];")
@@ -622,15 +636,18 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "      if (offset <= candidate->capacity && size <= candidate->capacity - offset) {")
     emit_line(e, "        state->active_block = next;")
     emit_line(e, "        state->active_used = offset + size;")
+    emit_line(e, "        candidate->used = state->active_used;")
     emit_line(e, "        return (void*)aligned;")
     emit_line(e, "      }")
     emit_line(e, "    }")
+    emit_line(e, "    candidate->used = 0;")
     emit_line(e, "    next++;")
     emit_line(e, "  }")
     emit_line(e, "  mt_scratch_block* block = mt_scratch_new_block(size, alignment);")
     emit_line(e, "  if (block == NULL) return NULL;")
     emit_line(e, "  state->active_block = state->block_count - 1;")
     emit_line(e, "  state->active_used = size;")
+    emit_line(e, "  block->used = size;")
     emit_line(e, "  return (void*)block->data;")
     emit_line(e, "}")
     emit_line(e, "")
@@ -648,6 +665,8 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, storage + "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset) {")
     emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
     emit_line(e, "  if (block_index == UINTPTR_MAX) {")
+    emit_line(e, "    uintptr_t i = 0;")
+    emit_line(e, "    while (i < state->block_count) { state->blocks[i].used = 0; i++; }")
     emit_line(e, "    state->active_block = 0;")
     emit_line(e, "    state->active_used = 0;")
     emit_line(e, "    return;")
@@ -656,8 +675,34 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(
         e, "  if (offset > state->blocks[block_index].capacity) mt_fatal(\"scratch reset mark is out of range\");"
     )
+    emit_line(e, "  uintptr_t i = block_index + 1;")
+    emit_line(e, "  while (i < state->block_count) { state->blocks[i].used = 0; i++; }")
+    emit_line(e, "  state->blocks[block_index].used = offset;")
     emit_line(e, "  state->active_block = block_index;")
     emit_line(e, "  state->active_used = offset;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "uintptr_t mt_scratch_used_bytes(void) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  if (state->block_count == 0) return 0;")
+    emit_line(e, "  uintptr_t total = state->active_used;")
+    emit_line(e, "  uintptr_t i = 0;")
+    emit_line(e, "  while (i < state->active_block) {")
+    emit_line(e, "    total += state->blocks[i].used;")
+    emit_line(e, "    i++;")
+    emit_line(e, "  }")
+    emit_line(e, "  return total;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "uintptr_t mt_scratch_reserved_bytes(void) {")
+    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  uintptr_t total = 0;")
+    emit_line(e, "  uintptr_t i = 0;")
+    emit_line(e, "  while (i < state->block_count) {")
+    emit_line(e, "    total += state->blocks[i].capacity;")
+    emit_line(e, "    i++;")
+    emit_line(e, "  }")
+    emit_line(e, "  return total;")
     emit_line(e, "}")
     emit_line(e, "")
     emit_line(e, storage + "void mt_scratch_release_all(void) {")
@@ -2916,7 +2961,7 @@ public function c_decl(t: types.Type, name: str) -> str:
             if g_bp.name == "const_ptr" and g_bp.args.len == 1:
                 let inner = unsafe: read(g_bp.args.data + 0)
                 if is_array_type(inner):
-                    return c_decl(inner, strings.join_two("*", name))
+                    return strings.join_two("const ", c_decl(inner, strings.join_two("*", name)))
                 let base = c_type(inner)
                 return strings.join_four("const ", base, "*", name)
             if g_bp.name == "str_buffer" and g_bp.args.len >= 1:
@@ -3002,7 +3047,7 @@ public function emit_union(e: ref[Emitter], u: ir.UnionDecl) -> void:
     while i < u.fields.len:
         unsafe:
             let f = read(u.fields.data + i)
-            emit_line(e, strings.join_four("  ", c_decl(f.ty, c_safe_field_name(f.name)), ";", ""))
+            emit_line(e, strings.join_four("  ", c_field_decl(f.ty, c_safe_field_name(f.name)), ";", ""))
         i += 1
     emit_line(e, "};")
 
@@ -4436,8 +4481,61 @@ public function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
                 render_stmt_expr_body(e, ref_of(buf), blk.body)
                 buf.append("}")
                 return buf.as_str()
+            ir.Stmt.stmt_switch as sw:
+                var buf = string.String.create()
+                buf.append("switch (")
+                buf.append(render_expr(e, sw.expression))
+                buf.append(") { ")
+                var ci: ptr_uint = 0
+                while ci < sw.cases.len:
+                    let sc = read(sw.cases.data + ci)
+                    if sc.is_default:
+                        buf.append("default: ")
+                    else:
+                        let scv = sc.value
+                        if scv != null:
+                            buf.append("case ")
+                            buf.append(render_expr(e, scv))
+                            buf.append(": ")
+                    render_stmt_expr_body(e, ref_of(buf), sc.body)
+                    if not body_terminates(sc.body):
+                        buf.append("break; ")
+                    ci += 1
+                buf.append("}")
+                return buf.as_str()
+            ir.Stmt.stmt_label as lbl:
+                return strings.join_two(lbl.name, ": ;")
+            ir.Stmt.stmt_goto as gt:
+                return strings.join_three("goto ", gt.label, ";")
+            ir.Stmt.stmt_break:
+                return "break;"
+            ir.Stmt.stmt_continue:
+                return "continue;"
+            ir.Stmt.stmt_while as wl:
+                var buf = string.String.create()
+                buf.append("while (")
+                buf.append(render_expr(e, wl.condition))
+                buf.append(") { ")
+                render_stmt_expr_body(e, ref_of(buf), wl.body)
+                buf.append("}")
+                return buf.as_str()
+            ir.Stmt.stmt_for as fr:
+                var buf = string.String.create()
+                buf.append("for (")
+                buf.append(render_stmt_expr_stmt(e, fr.init))
+                buf.append(" ")
+                buf.append(render_expr(e, fr.condition))
+                buf.append("; ")
+                var post_txt = render_stmt_expr_stmt(e, fr.post)
+                if post_txt.ends_with(";"):
+                    post_txt = post_txt.slice(0, post_txt.len - 1)
+                buf.append(post_txt)
+                buf.append(") { ")
+                render_stmt_expr_body(e, ref_of(buf), fr.body)
+                buf.append("}")
+                return buf.as_str()
             _:
-                fatal(c"c_backend: statement-expression supports only local/assignment/expression/return/if/block statements")
+                fatal(c"c_backend: statement-expression supports only local/assignment/expression/return/if/block/switch/loop/goto/label statements")
 
 
 public function render_address_of_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
@@ -5830,14 +5928,6 @@ public function emit_str_buffer_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "  data[total] = '\\0';")
     emit_line(e, "  *len = total;")
     emit_line(e, "  *dirty = false;")
-    emit_line(e, "}")
-    emit_line(e, "")
-    emit_line(e, "static mt_str mt_str_buffer_as_str(char* data, uintptr_t* len, bool* dirty) {")
-    emit_line(e, "  if (*dirty) mt_fatal(\"str_buffer.as_str requires valid UTF-8, call len() first\");")
-    emit_line(e, "  mt_str result;")
-    emit_line(e, "  result.data = data;")
-    emit_line(e, "  result.len = *len;")
-    emit_line(e, "  return result;")
     emit_line(e, "}")
     emit_line(e, "")
     emit_line(e, "static const char* mt_str_buffer_as_cstr(char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {")

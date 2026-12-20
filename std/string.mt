@@ -200,6 +200,9 @@ extending String:
 
     public function split(separator: str) -> vec.Vec[String]:
         var result = vec.Vec[String].create()
+        if separator.len == 0:
+            result.push(String.from_str(this.as_str()))
+            return result
         var remaining = this.as_str()
         while true:
             let found = remaining.find_substring(separator)
@@ -212,6 +215,9 @@ extending String:
 
     public function replace(old_substr: str, new_substr: str) -> String:
         var result = String.create()
+        if old_substr.len == 0:
+            result.append(this.as_str())
+            return result
         var remaining = this.as_str()
         while true:
             let found = remaining.find_substring(old_substr)

@@ -766,6 +766,7 @@ const CAT_BOOL: int = 1
 const CAT_NUMERIC: int = 2
 const CAT_STR: int = 3
 const CAT_CSTR: int = 4
+const CAT_CHAR: int = 5
 const CAT_OTHER: int = 0
 
 
@@ -778,6 +779,8 @@ function scalar_category(t: Type) -> int:
                 return CAT_CSTR
             if p.name == "str":
                 return CAT_STR
+            if p.name == "char":
+                return CAT_CHAR
             if is_numeric_name(p.name):
                 return CAT_NUMERIC
             return CAT_OTHER
@@ -946,10 +949,17 @@ public function type_equals(a: Type, b: Type) -> bool:
             match b:
                 Type.ty_named as nb:
                     let nb_np = unsafe: read(nb.payload)
-                    return na_np.name == nb_np.name
+                    return na_np.name == nb_np.name and (
+                        na_np.module_name.len == 0
+                        or nb_np.module_name.len == 0
+                        or na_np.module_name == nb_np.module_name
+                    )
                 Type.ty_imported as ib:
                     let ib_bp = unsafe: read(ib.payload)
-                    return na_np.name == ib_bp.name
+                    return na_np.name == ib_bp.name and ib_bp.args.len == 0 and (
+                        na_np.module_name.len == 0
+                        or na_np.module_name == ib_bp.module_name
+                    )
                 _:
                     return false
         Type.ty_variant_arm_payload as apa:
@@ -1013,6 +1023,8 @@ public function type_equals(a: Type, b: Type) -> bool:
             match b:
                 Type.ty_function as fb:
                     let fb_ft = unsafe: read(fb.payload)
+                    if fa_ft.is_proc != fb_ft.is_proc:
+                        return false
                     if fa_ft.variadic != fb_ft.variadic:
                         return false
                     if fa_ft.params.len != fb_ft.params.len:
@@ -1747,6 +1759,22 @@ public function definitely_incompatible(target: Type, source: Type) -> bool:
     # compatible with a scalar.
     if is_nominal_type(target) or is_generic_type(target) or is_nominal_type(source) or is_generic_type(source):
         return definitely_different(target, source)
+
+    # A capturing `proc` (32-byte struct) is never assignable to a plain C `fn`
+    # pointer (8-byte pointer).  `fn -> proc` lifting is handled explicitly in
+    # type compatibility.
+    match target:
+        Type.ty_function as tf:
+            match source:
+                Type.ty_function as sf:
+                    let tf_ft = unsafe: read(tf.payload)
+                    let sf_ft = unsafe: read(sf.payload)
+                    if not tf_ft.is_proc and sf_ft.is_proc:
+                        return true
+                _:
+                    pass
+        _:
+            pass
 
     let tc = scalar_category(target)
     let sc = scalar_category(source)

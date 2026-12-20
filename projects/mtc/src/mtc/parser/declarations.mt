@@ -324,9 +324,34 @@ public function parse_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
     return parse_named_type_ref(s, true)
 
 
+function error_type_ref(
+    s: ref[pstate.ParserState],
+    message: cstr,
+    is_proc_val: bool,
+    is_fn_val: bool,
+) -> ptr[ast.TypeRef]:
+    pstate.parser_error_naked(s, message)
+    let node = heap_mod.must_alloc[ast.TypeRef](1)
+    read(node) = ast.TypeRef(
+        name = ast.QualifiedName(
+            parts = span[str](),
+            type_arguments = span[ast.TypeRef](),
+            line = 0,
+            column = 0,
+        ),
+        arguments = span[ast.TypeRef](), nullable = false,
+        lifetime = Option[str].none, line = 0, column = 0,
+        fn_params = span[ast.Param](), fn_return = null,
+        is_proc = is_proc_val, is_fn = is_fn_val,
+        dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
+        is_dyn = false, is_tuple = false,
+    )
+    return node
+
+
 function parse_callable_type_ref(s: ref[pstate.ParserState], is_proc_val: bool) -> ptr[ast.TypeRef]:
     let start_tok = pstate.peek(s) else:
-        fatal(c"unexpected eof in callable type")
+        return error_type_ref(s, c"unexpected eof in callable type", is_proc_val, not is_proc_val)
     var ln: ptr_uint
     var cn: ptr_uint
     unsafe:
@@ -514,7 +539,7 @@ function validate_tuple_type_labels(
 
 function parse_tuple_or_parenthesized_type(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
     let start_tok = pstate.peek(s) else:
-        fatal(c"unexpected eof in tuple type")
+        return error_type_ref(s, c"unexpected eof in tuple type", false, false)
     var ln: ptr_uint
     var cn: ptr_uint
     unsafe:
@@ -584,7 +609,7 @@ function parse_tuple_or_parenthesized_type(s: ref[pstate.ParserState]) -> ptr[as
 
 public function parse_named_type_ref(s: ref[pstate.ParserState], allow_nullable: bool) -> ptr[ast.TypeRef]:
     let tok = pstate.peek(s) else:
-        fatal(c"unexpected eof in type ref")
+        return error_type_ref(s, c"unexpected eof in type ref", false, false)
     var ln: ptr_uint
     var cn: ptr_uint
     unsafe:

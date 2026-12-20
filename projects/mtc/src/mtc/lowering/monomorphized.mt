@@ -762,10 +762,17 @@ function spec_creator_ready(
 
 
 ## Append a function to one module's ordered result list.
-function push_module_function(per_module: ref[vec.Vec[vec.Vec[ir.Function]]], mi: ptr_uint, f: ir.Function) -> void:
+function push_module_function(
+    per_module: ref[vec.Vec[vec.Vec[ir.Function]]],
+    mi: ptr_uint,
+    module_name: str,
+    f: ir.Function,
+) -> void:
     let fp = per_module.get(mi) else:
         return
-    unsafe: read(fp).push(f)
+    var owned = f
+    owned.source_module = Option[str].some(value = module_name)
+    unsafe: read(fp).push(owned)
 
 
 ## Order the whole program's functions like the host's `lower_modules`: an
@@ -900,6 +907,7 @@ public function order_module_functions(
                                 pkeys.swap(j - 1, j)
                                 j -= 1
                             si += 1
+                        let owner_name = unsafe: read(analyses.data + mi).module_name
                         var pi: ptr_uint = 0
                         while pi < picked.len():
                             let fp = picked.get(pi) else:
@@ -907,21 +915,22 @@ public function order_module_functions(
                             let f = unsafe: read(fp)
                             if not emitted.contains(f.linkage_name):
                                 emitted.set(f.linkage_name, true)
-                                push_module_function(ref_of(per_module), mi, f)
+                                push_module_function(ref_of(per_module), mi, owner_name, f)
                                 changed = true
                             pi += 1
                 else:
+                    let owner_name = unsafe: read(analyses.data + mi).module_name
                     if not emitted.contains(v.linkage):
                         let fp = all_by_linkage.get(v.linkage)
                         if fp != null:
                             emitted.set(v.linkage, true)
-                            push_module_function(ref_of(per_module), mi, unsafe: read(fp))
+                            push_module_function(ref_of(per_module), mi, owner_name, unsafe: read(fp))
                             changed = true
                             if v.is_main and not emitted.contains("main"):
                                 let mp = all_by_linkage.get("main")
                                 if mp != null:
                                     emitted.set("main", true)
-                                    push_module_function(ref_of(per_module), mi, unsafe: read(mp))
+                                    push_module_function(ref_of(per_module), mi, owner_name, unsafe: read(mp))
                 vi += 1
             mi += 1
         first_pass = false
@@ -931,6 +940,7 @@ public function order_module_functions(
     mi = 0
     while mi < analyses.len:
         let frag = unsafe: read(fragments.data + mi)
+        let owner_name = unsafe: read(analyses.data + mi).module_name
         var fi: ptr_uint = 0
         while fi < frag.functions.len:
             var f: ir.Function
@@ -938,7 +948,7 @@ public function order_module_functions(
                 f = read(frag.functions.data + fi)
             if not emitted.contains(f.linkage_name):
                 emitted.set(f.linkage_name, true)
-                push_module_function(ref_of(per_module), mi, f)
+                push_module_function(ref_of(per_module), mi, owner_name, f)
             fi += 1
         mi += 1
 

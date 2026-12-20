@@ -220,13 +220,15 @@ public function editable_through_const_ptr_message(method: str) -> str:
     return buf.as_str()
 
 
-## `cannot call editable method push on an immutable receiver` — the host names
-## the method only, not the receiver binding.
+## `cannot call editable method push on immutable x; ...` — name the receiver
+## and tell the caller how to make the binding mutable.
 public function editable_on_immutable_message(name: str, method: str) -> str:
     var buf = string.String.create()
     buf.append("cannot call editable method ")
     buf.append(method)
-    buf.append(" on an immutable receiver")
+    buf.append(" on immutable ")
+    buf.append(name)
+    buf.append("; declare it with var to make it mutable")
     return buf.as_str()
 
 
@@ -426,13 +428,34 @@ public function missing_method_message(type_name: str, iface_name: str, method: 
     return buf.as_str()
 
 
-public function method_mismatch_message(type_name: str, iface_name: str, method: str) -> str:
+public function method_mismatch_message(
+    type_name: str,
+    iface_name: str,
+    method: str,
+    expected: str,
+    found: str,
+) -> str:
     var buf = string.String.create()
     buf.append(type_name)
     buf.append(".")
     buf.append(method)
     buf.append(" does not match interface ")
     buf.append(iface_name)
+    buf.append(": expected ")
+    buf.append(expected)
+    buf.append(", found ")
+    buf.append(found)
+    return buf.as_str()
+
+
+public function compound_assignment_message(operator: str, target: types.Type, value: types.Type) -> str:
+    var buf = string.String.create()
+    buf.append("compound assignment '")
+    buf.append(operator)
+    buf.append("' is not supported for ")
+    buf.append(types.type_to_string(target))
+    buf.append(" and ")
+    buf.append(types.type_to_string(value))
     return buf.as_str()
 
 
