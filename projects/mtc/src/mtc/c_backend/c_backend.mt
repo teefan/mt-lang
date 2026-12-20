@@ -515,8 +515,8 @@ public function uses_scratch_runtime(program: ir.Program) -> bool:
     names.push("mt_format_str_make_scratch")
     names.push("mt_format_str_make_compiler_temp")
     names.push("mt_scratch_alloc")
-    names.push("mt_scratch_mark_state")
-    names.push("mt_scratch_reset")
+    names.push("mt_scratch_mark_state_v2")
+    names.push("mt_scratch_reset_v2")
     names.push("mt_scratch_release_all")
     names.push("mt_scratch_used_bytes")
     names.push("mt_scratch_reserved_bytes")
@@ -543,8 +543,8 @@ public function uses_scratch_runtime(program: ir.Program) -> bool:
 
 public function emit_scratch_runtime_prototypes(e: ref[Emitter]) -> void:
     emit_line(e, "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment);")
-    emit_line(e, "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token);")
-    emit_line(e, "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token);")
+    emit_line(e, "void mt_scratch_mark_state_v2(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token);")
+    emit_line(e, "void mt_scratch_reset_v2(uintptr_t block_index, uintptr_t offset, uintptr_t token);")
     emit_line(e, "void mt_scratch_release_all(void);")
     emit_line(e, "uintptr_t mt_scratch_used_bytes(void);")
     emit_line(e, "uintptr_t mt_scratch_reserved_bytes(void);")
@@ -750,12 +750,12 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "")
     emit_line(
         e,
-        storage + "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token) {",
+        storage + "void mt_scratch_mark_state_v2(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token) {",
     )
     emit_line(e, "  mt_scratch_mark_state_for(&mt_scratch_tls, block_index, offset, token);")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token) {")
+    emit_line(e, storage + "void mt_scratch_reset_v2(uintptr_t block_index, uintptr_t offset, uintptr_t token) {")
     emit_line(e, "  mt_scratch_reset_for(&mt_scratch_tls, block_index, offset, token);")
     emit_line(e, "}")
     emit_line(e, "")

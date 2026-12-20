@@ -283,3 +283,26 @@ compiler-temporary marks while bounding memory and releasing both arenas at
 normal exit (`SCRATCH_TEARDOWN used=0 reserved=0 compiler_used=0
 compiler_reserved=0`).  ASan/UBSan/LSan HUD builds also exit clean with the
 same checksums.
+
+### Post-review re-run (Session 347)
+
+Re-ran both 100,000-frame HUD fixtures on the final pre-merge review revision
+(default debug and release profiles, three runs each), with identical checksums
+and memory/block counts to the table above and teardown
+`used=0 reserved=0 compiler_used=0 compiler_reserved=0`:
+
+| path / profile | warm-up ms | spike ms | final ms | shutdown ms | wall median (range) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| automatic, debug | 0.014 | 1.921 (1.879–1.924) | 69.257 (68.334–69.298) | 69.290 (68.365–69.343) | 69.855 ms (68.888–69.866) |
+| explicit reset, debug | 0.014 | 1.794 (1.760–1.823) | 67.058 (66.962–67.180) | 67.095 (66.990–67.222) | 67.602 ms (67.451–67.686) |
+| automatic, release | 0.007 | 0.469 (0.463–0.505) | 15.544 (15.539–15.648) | 15.567 (15.562–15.672) | 15.998 ms (15.986–16.101) |
+| explicit reset, release | 0.007 | 0.467 (0.456–0.468) | 15.998 (15.993–16.017) | 16.019 (16.017–16.038) | 16.412 ms (16.408–16.481) |
+
+Paired against the pre-fix `81f123be` HUD binaries on the same host, medians were
+64.629 vs 65.019 ms (debug automatic), 67.540 vs 68.168 ms (debug explicit),
+16.063 vs 16.094 ms (release automatic), and 16.418 vs 17.505 ms (release
+explicit): no regression, within run-to-run noise.  The actual
+`projects/tetris` build (`--keep-c`) emits compiler-temporary mark/reset around
+each of the six dynamic `rl.draw_text(f"...")` statements in
+`main_Game_draw_sidebar` and the paused overlay; static-literal `DrawText` calls
+remain direct.

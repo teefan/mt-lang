@@ -11814,8 +11814,8 @@ refusals.
   marks, stale empty marks, cross-thread marks and forward rewinds trap with
   distinct diagnostics in isolated child processes; nested scopes, empty-mark
   reuse, alignment, large-block reuse and the 100k HUD test remain valid.
-  C helpers are `mt_scratch_mark_state(block, offset, token)` and
-  `mt_scratch_reset(block, offset, token)` (migration documented).
+  C helpers are `mt_scratch_mark_state_v2(block, offset, token)` and
+  `mt_scratch_reset_v2(block, offset, token)` (migration documented).
 - **Normal shutdown (Task 2):** generated native `main` stores the user result
   first, then releases both thread arenas before returning (skipped under
   `__EMSCRIPTEN__`/`__wasm__`); the wrapper preserves nonzero exit status,
@@ -11872,3 +11872,115 @@ refusals.
   32/32; the pre-existing `examples/async_network_lobby.mt` UDP lobby failure
   (`FAIL: no servers`) reproduces unchanged on final stage2 under equivalent
   conditions.  Not run locally: Windows native/cross and browser UI WASM.
+
+### Session 347 — Pre-merge review fixes (second-overhaul branch)
+
+- **Review baseline:** `81f123bee3e9c1615f4c9827da8e0079da1b08eb`.
+  All findings were checked independently; no unrelated refactoring and no
+  version/release/seed change.
+- **Caller-owned stores (reproduced, fixed):** the retention pass previously
+  treated a member/index assignment whose root was any local/parameter name as
+  local taint.  `remember(dst: ref[SavedLine], value: str) { dst.text = value }`
+  was therefore summarized non-retaining, so
+  `remember(ref_of(dst), f"saved #{123}")` went to the statement-scoped
+  compiler arena and `dst.text` dangled.  `format_retention.mt` now propagates
+  taint only through a bare identifier that resolves to a local binding; every
+  member/index/ref/pointer/span/collection/unknown store retains the view, which
+  also covers aliases of caller storage and nested writes.  The local scalar
+  copy consumer remains on the compiler-temporary fast path.
+  `test/mt/mem_format_auto_test.mt` adds the caller-owned store, alias, nested,
+  indexed, span, equal-length overwrite and compiler-arena reuse cases; the old
+  compiler fails the store test and the final compiler passes.
+- **Binding identity (reproduced, fixed):** locals/parameters are now keyed by
+  analyzer binding ids (`identifier_sites`/`declaration_sites`) instead of
+  flattened names, and unresolved local references disable the summary.  Tests
+  cover global saved views assigned after/before sibling blocks declaring a
+  same-named local, with compiler-arena reuse between assignment and assertion;
+  old compiler fails, final passes.  A true local scalar copy consumer is the
+  positive fast-path control.
+- **Foreign boundaries and argument order (reproduced, fixed):** direct foreign
+  lowering and wrapper summaries now share `foreign_param_is_borrowed_str` and
+  `foreign_return_is_scalar_or_void` in `format_retention.mt` (plain/`in` mode,
+  source `str`, `as cstr` boundary, scalar/void resolved return).  The shared
+  `hud_ffi_fixture` C functions exercise plain, `in`, two-argument pair,
+  non-scalar return, and an unknown/no-cstr boundary that retains the pointer;
+  the old compiler accepted the wrapper summary for that unknown boundary and
+  failed the pointer-reuse test, while the final compiler keeps it on public
+  scratch.  Foreign and external named arguments are now reordered to
+  declaration parameter order before lowering/type-substitution/mapping so
+  direct calls, wrappers, inline mappings and extern calls use the resolved
+  parameter position; tests include out-of-order named direct/wrapper/extern
+  calls and a mixed two-string function where only the first argument is
+  borrowed (mask bit positions verified by generated C).
+- **Walkers (audited, hardened):** every `Expr`/`Stmt` variant is now explicit;
+  harmless literal/reflection leaves return no taint, unknown forms set
+  `all_retained`, match/when scrutinees retain their taint for payload/pattern
+  bindings, and guard success/else bindings are tracked.  Added a match
+  expression conservative-path test in `mem_format_auto_test.mt`.
+- **Incremental cache (reproduced, covered):** `tools/mtc_tools/cmd_split_build.mt`
+  adds `incremental_field_store_case`: a dependency changes from reading
+  `value.len` to storing `line.text = value` with the same signature and back,
+  in both split and single-file (ordinary) builds, warm and clean.  It checks
+  executable output (`117 -> 116 -> 117`), root generated-C arena choice
+  (`scratch -> compiler_temp`) and no-op/reused plans; stale compiler-arena C
+  would fail the post-reuse assertion.  Existing scratch/retention incremental
+  cases remain.
+- **Sanitizer discrepancy resolved (pre-existing leaks isolated):** matched
+  clean builds of base `5988bd7b` and the branch, under both LSan
+  (`ASAN_OPTIONS=detect_leaks=1:abort_on_error=1`, no suppressions) and Valgrind
+  (`--leak-check=full --show-leak-kinds=all
+  --errors-for-leak-kinds=definite,indirect --error-exitcode=99`), agree on the
+  new isolated probe `test/mt/fixtures/format_escape_leak_probe.mt` (run one
+  `MTP_CASE` per process): synchronous saved slice, async returned format
+  (`str`), and async reassignment-to-literal all leak `mt_format_str_make`
+  buffers linearly in base and branch (16/64-call LSan: slice `118/502` bytes,
+  async return/reassign branch `134/566` bytes vs base `390/1590` bytes; Valgrind
+  reports the same bytes/blocks as `definitely lost`, no suppressions; live
+  `mallinfo2` bytes at warm-up dropped/shutdown grow proportionally).  The
+  difference is the repaired sleep closure: base leaks `256/1024` bytes in
+  16/64 calls (`128` bytes per 8 closures earlier), branch has `0 bytes/0
+  blocks` LSan/Valgrind and flat live bytes.  This is a pre-existing ownership
+  design limit (escaping borrowed `str` views have no owner to release;
+  async-CPS locals are conservatively retained); no escaping text was freed or
+  checks disabled.  Compatible remedy: use `std.fmt.format`/`string.String`
+  for owned text, or add an explicit owned-format return/ownership flag in a
+  later design change; the targeted `format_ownership_overhaul_test --sanitize`
+  run remains a documented pre-existing failure, while `async_memory_overhaul_test`
+  and the sleep case are clean.
+
+- **C ABI / cache compatibility:** `mt_scratch_mark_state_v2` and
+  `mt_scratch_reset_v2` are versioned alongside the `Mark.token` layout change;
+  `std/c/scratch_support.h` and `std/c/scratch.mt` use the v2 names.  Against a
+  cache populated by 0.40.0 (`5988bd7b`) with `--split --shared-runtime`, the
+  new compiler reports all unit-cache and runtime-object misses, regenerates
+  from source with identical output, and matches a `--no-cache` cold build;
+  old cached runtime/unit objects cannot be selected (compiler identity and
+  generated source/header fingerprints are in the keys, and the signature
+  symbols changed).  An old 2-argument shim compiled as a fresh
+  `build.sources` C file or supplied as a prebuilt `.o` fails to link
+  (`undefined reference to mt_scratch_mark_state`) instead of silently calling
+  the new ABI.  External shims must be rebuilt against the updated header;
+  migration guide updated.
+- **HUD / Tetris re-run:** both 100,000-frame fixtures re-run on the final
+  compiler: same checksums (`warmup=14659067648068110604`,
+  `spike=12035420336271678524`, `final=12091124616851599113`), live public and
+  compiler bytes `0` after every statement, compiler reserved `65536 -> 589825`
+  (2 heap blocks total), teardown `0/0/0/0`.  Final three-run debug wall medians
+  `69.855 ms` automatic / `67.602 ms` explicit; release `15.998 ms` / `16.412 ms`
+  (see `docs/performance.md` §9).  Actual `projects/tetris` build with
+  `--keep-c` shows all six dynamic `rl.draw_text(f"...")` calls in
+  `main_Game_draw_sidebar`/paused using `mt_format_str_make_compiler_temp` with
+  `mt_compiler_temp_mark_state`/`reset` around each statement; static
+  `DrawText("...")` calls stay direct.  Paired old-81f/final HUD binaries are
+  within noise or slightly faster (debug auto `65.019 -> 64.629 ms`, explicit
+  `68.168 -> 67.540 ms`; release auto `16.094 -> 16.063 ms`, explicit
+  `17.505 -> 16.418 ms`).
+- **Final evidence:** bootstrap fixed point on frozen sources, `test/mt` 243/0,
+  compiler self-tests 28/0, conformance 83/83, strict-types 0, split-build full
+  ok, watch soak ok, golden CLI/diag/lint/format gates differ=0, format/lint on
+  all changed `.mt` files clean, examples 320/0, strict C ok, wasm/docs/guard
+  tools ok, targeted release and sanitizer tests pass (except the documented
+  pre-existing format-local sanitizer leak above).  Refactor guard first
+  compared against the untouched starting baseline (`total_code` 172395 ->
+  172584 before any refresh, only the line-count ratchet over; no new
+  structural failures), then baseline refreshed for the reviewed changes.

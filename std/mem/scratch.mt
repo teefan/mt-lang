@@ -35,7 +35,7 @@ public function mark() -> Mark:
     var offset: ptr_uint = 0
     var token: ptr_uint = 0
     unsafe:
-        scratch_c.mt_scratch_mark_state(
+        scratch_c.mt_scratch_mark_state_v2(
             ptr[ptr_uint]<-ref_of(block),
             ptr[ptr_uint]<-ref_of(offset),
             ptr[ptr_uint]<-ref_of(token),
@@ -47,7 +47,7 @@ public function mark() -> Mark:
 ## for reuse; a stale, cross-thread, or forward mark traps before mutating the
 ## arena.
 public function reset(mark: Mark) -> void:
-    scratch_c.mt_scratch_reset(mark.block, mark.offset, mark.token)
+    scratch_c.mt_scratch_reset_v2(mark.block, mark.offset, mark.token)
 
 
 ## Release every backing block owned by this thread.

@@ -11,3 +11,8 @@ external function mt_hud_ffi_draw_text(
     font_size: int,
     color: int,
 ) -> int
+external function mt_hud_ffi_cstr_hash(text: cstr) -> int
+external function mt_hud_ffi_pair_hash(first: cstr, second: cstr) -> int
+external function mt_hud_ffi_echo(text: cstr) -> cstr
+external function mt_hud_ffi_remember_text(text: cstr) -> int
+external function mt_hud_ffi_remember_check() -> int

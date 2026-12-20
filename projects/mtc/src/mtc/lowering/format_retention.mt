@@ -8,15 +8,21 @@
 ## function, which `str` parameters cannot escape the call:
 ##
 ##   * a view copied into a new format/concat buffer does not escape;
-##   * a view returned, stored into module/foreign/heap storage, captured by a
-##     proc, or passed to a call without a verified non-retaining contract
-##     escapes;
-##   * foreign functions with a `str` plain/in boundary parameter and a scalar
-##     or void return are the borrowed-FFI contract (temporary storage is valid
-##     for the duration of the call);
+##   * a view returned, stored into module/foreign/heap storage or through any
+##     ref/pointer/span/collection/nested member/index target (caller-owned
+##     storage may alias even when the local name is never read again),
+##     captured by a proc, or passed to a call without a verified non-retaining
+##     contract escapes;
+##   * locals and parameters are tracked by resolved analyzer binding ids, not
+##     flattened names; unresolved local references disable the summary;
+##   * foreign functions with the exact plain/in `str as cstr` boundary
+##     contract and a scalar or void return are the borrowed-FFI contract
+##     (shared with direct lowering);
 ##   * all other calls (ordinary Milk Tea functions, methods, indirect/proc/fn
 ##     calls, generic specializations, raw `external` calls) are conservatively
-##     retaining when given a tainted view.
+##     retaining when given a tainted view;
+##   * every expression/statement form is either handled or explicitly whitelisted
+##     as a harmless leaf; unknown forms disable the summary conservatively.
 ##
 ## Method bodies, generic bodies, async bodies, and interface-loaded modules
 ## (stubbed bodies) produce no summary entries and therefore stay on the
@@ -39,11 +45,18 @@ public struct RetentionTable:
 struct Analyst:
     analysis: analyzer.Analysis
     analyses: span[analyzer.Analysis]
-    locals: map_mod.Map[str, bool]
-    str_like: map_mod.Map[str, bool]
-    taint: map_mod.Map[str, ulong]
+    ## Local/parameter binding ids (not source names) so sibling scopes with
+    ## the same spelling stay distinct; taint and str-like facts key on them.
+    locals: map_mod.Map[ptr_uint, bool]
+    str_like: map_mod.Map[ptr_uint, bool]
+    taint: map_mod.Map[ptr_uint, ulong]
+    ## Fallback names for identifiers the analyzer left unresolved.
+    local_names: map_mod.Map[str, bool]
+    identifier_bindings: ptr[map_mod.Map[ptr_uint, ptr_uint]]?
+    declaration_bindings: ptr[map_mod.Map[ptr_uint, ptr_uint]]?
     retained: ulong
     all_retained: bool
+    ambiguous: bool
     changed: bool
     iteration_limit_hit: bool
     param_mask: ulong
@@ -71,29 +84,117 @@ function is_scalar_or_void_type_ref(tref: ptr[ast.TypeRef]) -> bool:
         )
 
 
-function taint_for(a: ref[Analyst], name: str) -> ulong:
-    let found = a.taint.get(name) else:
+## Shared borrowed-FFI contract: the direct foreign call lowering and the
+## retention summaries for Milk Tea wrappers must agree on what counts as a
+## borrowed `str` parameter and a non-retaining scalar/void return.
+public function foreign_return_is_scalar_or_void(ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_primitive as p:
+            return p.name != "cstr"
+        _:
+            return false
+
+
+public function foreign_param_is_borrowed_str(param: ast.ForeignParam) -> bool:
+    let mode_ok = (
+        param.param_mode == ast.ForeignParamMode.fmode_plain
+        or param.param_mode == ast.ForeignParamMode.fmode_in
+    )
+    if not mode_ok:
+        return false
+    let boundary = param.boundary_type else:
+        return false
+    if boundary.name.parts.len != 1:
+        return false
+    unsafe:
+        if read(boundary.name.parts.data + 0) != "cstr":
+            return false
+    let tr = param.param_type
+    if tr.nullable or tr.arguments.len != 0 or tr.name.parts.len != 1:
+        return false
+    unsafe:
+        return read(tr.name.parts.data + 0) == "str"
+
+
+function foreign_return_ok(analysis: analyzer.Analysis, ff: ast.Decl) -> bool:
+    unsafe:
+        match ff:
+            ast.Decl.decl_foreign_function as decl:
+                let sigp = analysis.functions.get(decl.name)
+                if sigp != null:
+                    return foreign_return_is_scalar_or_void(read(sigp).return_type)
+                return is_scalar_or_void_type_ref(decl.return_type)
+            _:
+                return false
+
+
+function build_binding_map(sites: span[analyzer.BindingSite]) -> map_mod.Map[ptr_uint, ptr_uint]:
+    var table = map_mod.Map[ptr_uint, ptr_uint].create()
+    var i: ptr_uint = 0
+    while i < sites.len:
+        let site = unsafe: read(sites.data + i)
+        table.set(site.node, site.id)
+        i += 1
+    return table
+
+
+function identifier_binding_id(a: ref[Analyst], ep: ptr[ast.Expr]) -> ptr_uint:
+    let table_ptr = a.identifier_bindings else:
+        return 0
+    let node = unsafe: reinterpret[ptr_uint](ep)
+    let table = unsafe: read(table_ptr)
+    let found = table.get(node) else:
+        return 0
+    return unsafe: read(found)
+
+
+function declaration_binding_id(a: ref[Analyst], node: ptr_uint) -> ptr_uint:
+    let table_ptr = a.declaration_bindings else:
+        return 0
+    let table = unsafe: read(table_ptr)
+    let found = table.get(node) else:
+        return 0
+    return unsafe: read(found)
+
+
+function taint_for(a: ref[Analyst], binding_id: ptr_uint) -> ulong:
+    if binding_id == 0:
+        return 0ul
+    let found = a.taint.get(binding_id) else:
         return 0ul
     return unsafe: read(found)
 
 
-function merge_taint(a: ref[Analyst], name: str, mask: ulong) -> void:
-    if name.len == 0 or name == "_":
+function merge_taint(a: ref[Analyst], binding_id: ptr_uint, mask: ulong) -> void:
+    if binding_id == 0:
+        if mask != 0ul:
+            mark_retained(a, mask)
         return
     if mask == 0ul:
-        if not a.taint.contains(name):
-            a.taint.set(name, 0ul)
         return
-    let previous = taint_for(a, name)
+    let previous = taint_for(a, binding_id)
     let merged = previous | mask
     if merged != previous:
-        a.taint.set(name, merged)
+        a.taint.set(binding_id, merged)
         a.changed = true
 
 
 function mark_retained(a: ref[Analyst], mask: ulong) -> void:
     if mask != 0ul:
         a.retained = a.retained | mask
+
+
+function register_local_name(a: ref[Analyst], name: str, binding_id: ptr_uint) -> void:
+    if name.len == 0 or name == "_":
+        return
+    a.local_names.set(name, true)
+    if binding_id != 0:
+        a.locals.set(binding_id, true)
+
+
+function is_local_binding(a: ref[Analyst], ep: ptr[ast.Expr]) -> bool:
+    let binding_id = identifier_binding_id(a, ep)
+    return binding_id != 0 and a.locals.contains(binding_id)
 
 
 function collect_local_names(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
@@ -105,16 +206,23 @@ function collect_local_names(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
                     collect_local_names(a, block.statements.data + i)
                     i += 1
             ast.Stmt.stmt_local as loc:
-                if loc.name.len > 0 and loc.name != "_":
-                    a.locals.set(loc.name, true)
+                let decl_id = declaration_binding_id(a, analyzer.binding_key(loc.line, loc.column))
+                register_local_name(a, loc.name, decl_id)
                 match loc.destructure_bindings:
                     Option.some as names:
                         var i: ptr_uint = 0
                         while i < names.value.len:
-                            let name = read(names.value.data + i)
-                            if name.len > 0 and name != "_":
-                                a.locals.set(name, true)
+                            register_local_name(a, read(names.value.data + i), decl_id)
                             i += 1
+                    Option.none:
+                        pass
+                match loc.else_binding:
+                    Option.some as binding:
+                        if loc.else_body != null:
+                            let else_id = declaration_binding_id(
+                                a, analyzer.binding_key(loc.else_binding_line, loc.else_binding_column)
+                            )
+                            register_local_name(a, binding.value, else_id)
                     Option.none:
                         pass
                 if loc.else_body != null:
@@ -132,9 +240,11 @@ function collect_local_names(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
             ast.Stmt.stmt_for as for_stmt:
                 var i: ptr_uint = 0
                 while i < for_stmt.bindings.len:
-                    let name = read(for_stmt.bindings.data + i).name
-                    if name.len > 0 and name != "_":
-                        a.locals.set(name, true)
+                    let binding = read(for_stmt.bindings.data + i)
+                    let binding_id = declaration_binding_id(
+                        a, analyzer.binding_key(binding.line, binding.column)
+                    )
+                    register_local_name(a, binding.name, binding_id)
                     i += 1
                 if for_stmt.body != null:
                     collect_local_names(a, ptr[ast.Stmt]<-for_stmt.body)
@@ -144,7 +254,10 @@ function collect_local_names(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
                     let arm = read(match_stmt.arms.data + i)
                     match arm.binding_name:
                         Option.some as binding:
-                            a.locals.set(binding.value, true)
+                            let binding_id = declaration_binding_id(
+                                a, analyzer.binding_key(arm.binding_line, arm.binding_column)
+                            )
+                            register_local_name(a, binding.value, binding_id)
                         Option.none:
                             pass
                     if arm.body != null:
@@ -162,7 +275,10 @@ function collect_local_names(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
                     let branch = read(when_stmt.branches.data + i)
                     match branch.binding_name:
                         Option.some as binding:
-                            a.locals.set(binding.value, true)
+                            let binding_id = declaration_binding_id(
+                                a, analyzer.binding_key(branch.binding_line, branch.binding_column)
+                            )
+                            register_local_name(a, binding.value, binding_id)
                         Option.none:
                             pass
                     var j: ptr_uint = 0
@@ -209,8 +325,11 @@ function expr_is_str_like(a: ref[Analyst], ep: ptr[ast.Expr]) -> bool:
             pass
     unsafe:
         match read(ep):
-            ast.Expr.expr_identifier as id:
-                return a.str_like.contains(id.name)
+            ast.Expr.expr_identifier:
+                let binding_id = identifier_binding_id(a, ep)
+                if binding_id != 0:
+                    return a.str_like.contains(binding_id)
+                return false
             ast.Expr.expr_string_literal:
                 return true
             ast.Expr.expr_format_string:
@@ -308,17 +427,9 @@ function scan_foreign_args(
         var borrowed_ok = false
         if return_ok and param_index < params.len:
             let param = unsafe: read(params.data + param_index)
-            let mode_ok = (
-                param.param_mode == ast.ForeignParamMode.fmode_plain
-                or param.param_mode == ast.ForeignParamMode.fmode_in
-            )
-            let type_ok = is_str_type_ref(ptr_of(param.param_type))
-            borrowed_ok = mode_ok and type_ok
+            borrowed_ok = foreign_param_is_borrowed_str(param)
         if not borrowed_ok:
-            if param_index >= params.len and not variadic:
-                mark_retained(a, mask)
-            else:
-                mark_retained(a, mask)
+            mark_retained(a, mask)
         i += 1
     return 0ul
 
@@ -393,8 +504,10 @@ function scan_imported_call(
                 Option.some as decl:
                     match decl.value:
                         ast.Decl.decl_foreign_function as ff:
-                            let return_ok = is_scalar_or_void_type_ref(ff.return_type)
-                            return scan_foreign_args(a, ff.foreign_params, ff.variadic, args, return_ok)
+                            let return_ok = foreign_return_ok(imported.value, decl.value)
+                            return scan_foreign_args(
+                                a, ff.foreign_params, ff.variadic, args, return_ok
+                            )
                         _:
                             pass
                 Option.none:
@@ -436,7 +549,7 @@ function scan_call(
                     Option.some as decl:
                         match decl.value:
                             ast.Decl.decl_foreign_function as ff:
-                                let return_ok = is_scalar_or_void_type_ref(ff.return_type)
+                                let return_ok = foreign_return_ok(a.analysis, decl.value)
                                 return scan_foreign_args(
                                     a, ff.foreign_params, ff.variadic, args, return_ok
                                 )
@@ -446,9 +559,13 @@ function scan_call(
                         pass
                 # A local/module callable (proc/fn) or unknown identifier is an
                 # indirect/unknown call: conservative.
+                let callee_binding = identifier_binding_id(a, callee)
+                let is_local_callable = (
+                    callee_binding != 0 and a.locals.contains(callee_binding)
+                )
                 if (
-                    a.locals.contains(id.name)
-                    or a.taint.contains(id.name)
+                    is_local_callable
+                    or taint_for(a, callee_binding) != 0ul
                     or not has_ordinary_function_in(a.analysis, id.name)
                 ):
                     var i: ptr_uint = 0
@@ -469,9 +586,11 @@ function scan_call(
                 match read(ma.receiver):
                     ast.Expr.expr_identifier as recv_id:
                         let mod_ptr = a.analysis.imports.get(recv_id.name)
-                        if mod_ptr != null and not a.locals.contains(recv_id.name) and not a.taint.contains(
-                            recv_id.name
-                        ):
+                        let recv_binding = identifier_binding_id(a, ma.receiver)
+                        let recv_is_local = (
+                            recv_binding != 0 and a.locals.contains(recv_binding)
+                        )
+                        if mod_ptr != null and not recv_is_local and taint_for(a, recv_binding) == 0ul:
                             return scan_imported_call(a, read(mod_ptr), ma.member_name, args)
                     _:
                         pass
@@ -563,7 +682,14 @@ public function expr_mask(a: ref[Analyst], ep: ptr[ast.Expr]) -> ulong:
     unsafe:
         match read(ep):
             ast.Expr.expr_identifier as id:
-                return taint_for(a, id.name)
+                let binding_id = identifier_binding_id(a, ep)
+                if binding_id != 0:
+                    return taint_for(a, binding_id)
+                if a.local_names.contains(id.name):
+                    # A local/parameter reference the analyzer did not resolve
+                    # is ambiguous; disable the summary instead of guessing.
+                    a.ambiguous = true
+                return 0ul
             ast.Expr.expr_format_string as fmt:
                 return scan_format_string(a, fmt.parts)
             ast.Expr.expr_binary_op as bin:
@@ -583,11 +709,16 @@ public function expr_mask(a: ref[Analyst], ep: ptr[ast.Expr]) -> ulong:
                 let _c = expr_mask(a, cond.condition)
                 return expr_mask(a, cond.then_expr) | expr_mask(a, cond.else_expr)
             ast.Expr.expr_match as match_expr:
-                let _scrut = expr_mask(a, match_expr.scrutinee)
+                let scrut_mask = expr_mask(a, match_expr.scrutinee)
+                # Pattern and payload bindings may alias views inside the
+                # scrutinee; retaining the scrutinee taint covers all of them.
+                mark_retained(a, scrut_mask)
                 var combined: ulong = 0ul
                 var i: ptr_uint = 0
                 while i < match_expr.arms.len:
                     let arm = read(match_expr.arms.data + i)
+                    if arm.pattern != null:
+                        let _p = expr_mask(a, ptr[ast.Expr]<-arm.pattern)
                     combined = combined | expr_mask(a, arm.value)
                     i += 1
                 return combined
@@ -619,66 +750,80 @@ public function expr_mask(a: ref[Analyst], ep: ptr[ast.Expr]) -> ulong:
                 return expr_mask(a, cast.expression)
             ast.Expr.expr_unsafe as unsafe_expr:
                 return expr_mask(a, unsafe_expr.expression)
-            _:
+            ast.Expr.expr_integer_literal:
                 return 0ul
-
-
-function root_local_name(a: ref[Analyst], ep: ptr[ast.Expr]) -> Option[str]:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_identifier as id:
-                if a.locals.contains(id.name):
-                    return Option[str].some(value = id.name)
-                return Option[str].none
-            ast.Expr.expr_member_access as ma:
-                return root_local_name(a, ma.receiver)
-            ast.Expr.expr_index_access as ix:
-                return root_local_name(a, ix.receiver)
+            ast.Expr.expr_float_literal:
+                return 0ul
+            ast.Expr.expr_string_literal:
+                return 0ul
+            ast.Expr.expr_char_literal:
+                return 0ul
+            ast.Expr.expr_bool_literal:
+                return 0ul
+            ast.Expr.expr_null_literal:
+                return 0ul
+            ast.Expr.expr_sizeof:
+                return 0ul
+            ast.Expr.expr_alignof:
+                return 0ul
+            ast.Expr.expr_offsetof:
+                return 0ul
+            ast.Expr.expr_error:
+                return 0ul
             _:
-                return Option[str].none
+                # Unknown expression form: conservatively disable the summary
+                # rather than assuming it has no child expressions or escapes.
+                a.all_retained = true
+                return 0ul
 
 
 function scan_assignment(a: ref[Analyst], target: ptr[ast.Expr], value: ptr[ast.Expr]) -> void:
     let value_mask = expr_mask(a, value)
-    match root_local_name(a, target):
-        Option.some as local_name:
-            let _target_mask = expr_mask(a, target)
-            merge_taint(a, local_name.value, value_mask)
-        Option.none:
-            let target_mask = expr_mask(a, target)
-            mark_retained(a, value_mask | target_mask)
+    unsafe:
+        match read(target):
+            ast.Expr.expr_identifier:
+                let target_id = identifier_binding_id(a, target)
+                if target_id != 0 and a.locals.contains(target_id):
+                    merge_taint(a, target_id, value_mask)
+                    return
+                # Storage not proven to be a local binding (global, unresolved,
+                # or otherwise): the store can retain the view.
+                mark_retained(a, value_mask)
+            _:
+                # Stores through ref/pointer/mutable spans/collections or
+                # nested member/index targets may write caller-owned storage
+                # even when the local name is never read again.  This also
+                # covers aliases created from caller references.
+                let target_mask = expr_mask(a, target)
+                mark_retained(a, value_mask | target_mask)
 
 
 function scan_local_stmt(a: ref[Analyst], loc: ast.Stmt) -> void:
     unsafe:
         match loc:
             ast.Stmt.stmt_local as local:
+                let decl_id = declaration_binding_id(a, analyzer.binding_key(local.line, local.column))
                 var mask: ulong = 0ul
                 if local.value != null:
                     let init = ptr[ast.Expr]<-local.value
                     mask = expr_mask(a, init)
-                    if mask != 0ul and expr_is_str_like(a, init):
-                        var name_opt = local.name
-                        if name_opt.len > 0 and name_opt != "_":
-                            a.str_like.set(name_opt, true)
-                        match local.destructure_bindings:
-                            Option.some as names:
-                                var i: ptr_uint = 0
-                                while i < names.value.len:
-                                    let name = read(names.value.data + i)
-                                    if name.len > 0 and name != "_":
-                                        a.str_like.set(name, true)
-                                    i += 1
-                            Option.none:
-                                pass
+                    if mask != 0ul and expr_is_str_like(a, init) and decl_id != 0:
+                        a.str_like.set(decl_id, true)
                 match local.destructure_bindings:
-                    Option.some as names:
-                        var i: ptr_uint = 0
-                        while i < names.value.len:
-                            merge_taint(a, read(names.value.data + i), mask)
-                            i += 1
+                    Option.some:
+                        merge_taint(a, decl_id, mask)
                     Option.none:
-                        merge_taint(a, local.name, mask)
+                        if local.name.len > 0 and local.name != "_":
+                            merge_taint(a, decl_id, mask)
+                match local.else_binding:
+                    Option.some:
+                        if local.else_body != null:
+                            let else_id = declaration_binding_id(
+                                a, analyzer.binding_key(local.else_binding_line, local.else_binding_column)
+                            )
+                            merge_taint(a, else_id, mask)
+                    Option.none:
+                        pass
                 if local.else_body != null:
                     scan_stmt(a, ptr[ast.Stmt]<-local.else_body)
             _:
@@ -722,10 +867,6 @@ function scan_for_stmt(a: ref[Analyst], stmt: ast.Stmt) -> void:
                 while i < for_stmt.iterables.len:
                     mark_retained(a, expr_mask(a, for_stmt.iterables.data + i))
                     i += 1
-                i = 0
-                while i < for_stmt.bindings.len:
-                    merge_taint(a, read(for_stmt.bindings.data + i).name, 0ul)
-                    i += 1
                 if for_stmt.body != null:
                     scan_stmt(a, ptr[ast.Stmt]<-for_stmt.body)
             _:
@@ -737,14 +878,14 @@ function scan_match_stmt(a: ref[Analyst], stmt: ast.Stmt) -> void:
         match stmt:
             ast.Stmt.stmt_match as match_stmt:
                 let scrut_mask = expr_mask(a, match_stmt.scrutinee)
+                # Payload/pattern bindings may carry views from the scrutinee;
+                # retain the scrutinee taint instead of tracking every binding.
+                mark_retained(a, scrut_mask)
                 var i: ptr_uint = 0
                 while i < match_stmt.arms.len:
                     let arm = read(match_stmt.arms.data + i)
-                    match arm.binding_name:
-                        Option.some as binding:
-                            merge_taint(a, binding.value, scrut_mask)
-                        Option.none:
-                            pass
+                    if arm.pattern != null:
+                        let _p = expr_mask(a, ptr[ast.Expr]<-arm.pattern)
                     if arm.body != null:
                         scan_stmt(a, ptr[ast.Stmt]<-arm.body)
                     i += 1
@@ -768,15 +909,12 @@ function scan_when_stmt(a: ref[Analyst], stmt: ast.Stmt) -> void:
     unsafe:
         match stmt:
             ast.Stmt.stmt_when as when_stmt:
-                let _d = expr_mask(a, when_stmt.discriminant)
+                let disc_mask = expr_mask(a, when_stmt.discriminant)
+                mark_retained(a, disc_mask)
                 var i: ptr_uint = 0
                 while i < when_stmt.branches.len:
                     let branch = read(when_stmt.branches.data + i)
-                    match branch.binding_name:
-                        Option.some as binding:
-                            merge_taint(a, binding.value, 0ul)
-                        Option.none:
-                            pass
+                    let _p = expr_mask(a, branch.pattern)
                     var j: ptr_uint = 0
                     while j < branch.body.len:
                         scan_stmt(a, branch.body.data + j)
@@ -820,6 +958,8 @@ function scan_stmt(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
                 let _m = expr_mask(a, expression.expression)
             ast.Stmt.stmt_static_assert as assertion:
                 let _c = expr_mask(a, assertion.condition)
+                if assertion.message != null:
+                    let _m = expr_mask(a, ptr[ast.Expr]<-assertion.message)
             ast.Stmt.stmt_when:
                 scan_when_stmt(a, read(sp))
             ast.Stmt.stmt_parallel_block:
@@ -833,8 +973,17 @@ function scan_stmt(a: ref[Analyst], sp: ptr[ast.Stmt]) -> void:
                 a.all_retained = true
             ast.Stmt.stmt_error_block as error_stmt:
                 scan_stmt(a, error_stmt.body)
-            _:
+            ast.Stmt.stmt_break:
                 pass
+            ast.Stmt.stmt_continue:
+                pass
+            ast.Stmt.stmt_pass:
+                pass
+            ast.Stmt.stmt_error:
+                pass
+            _:
+                # Unknown statement form: conservatively disable the summary.
+                a.all_retained = true
 
 
 function analyze_function(
@@ -843,6 +992,8 @@ function analyze_function(
     fun_name: str,
     params: span[ast.Param],
     body: ptr[ast.Stmt],
+    identifier_bindings: ptr[map_mod.Map[ptr_uint, ptr_uint]],
+    declaration_bindings: ptr[map_mod.Map[ptr_uint, ptr_uint]],
 ) -> ulong:
     if params.len > 62:
         return 0ul
@@ -858,11 +1009,15 @@ function analyze_function(
     var a = Analyst(
         analysis = analysis,
         analyses = analyses,
-        locals = map_mod.Map[str, bool].create(),
-        str_like = map_mod.Map[str, bool].create(),
-        taint = map_mod.Map[str, ulong].create(),
+        locals = map_mod.Map[ptr_uint, bool].create(),
+        str_like = map_mod.Map[ptr_uint, bool].create(),
+        taint = map_mod.Map[ptr_uint, ulong].create(),
+        local_names = map_mod.Map[str, bool].create(),
+        identifier_bindings = identifier_bindings,
+        declaration_bindings = declaration_bindings,
         retained = 0ul,
         all_retained = false,
+        ambiguous = false,
         changed = false,
         iteration_limit_hit = false,
         param_mask = param_mask,
@@ -871,15 +1026,27 @@ function analyze_function(
         a.locals.release()
         a.str_like.release()
         a.taint.release()
+        a.local_names.release()
     i = 0
+    var param_binding_missing = false
     while i < params.len:
         let param = unsafe: read(params.data + i)
+        let binding_id = declaration_binding_id(
+            ref_of(a), unsafe: reinterpret[ptr_uint](params.data + i)
+        )
         if param.name.len > 0 and param.name != "_":
-            a.locals.set(param.name, true)
+            register_local_name(ref_of(a), param.name, binding_id)
+            if binding_id == 0:
+                param_binding_missing = true
         if is_str_type_ref(ptr_of(param.param_type)):
-            a.taint.set(param.name, 1ul << i)
-            a.str_like.set(param.name, true)
+            if binding_id != 0:
+                a.taint.set(binding_id, 1ul << i)
+                a.str_like.set(binding_id, true)
         i += 1
+    if param_binding_missing:
+        # Without binding identity we cannot distinguish parameters from
+        # same-named sibling locals; keep the conservative summary.
+        return 0ul
     collect_local_names(ref_of(a), body)
     var pass_count: ptr_uint = 0
     var stable = false
@@ -890,7 +1057,7 @@ function analyze_function(
         pass_count += 1
     if not stable:
         a.iteration_limit_hit = true
-    if a.all_retained or a.iteration_limit_hit:
+    if a.all_retained or a.ambiguous or a.iteration_limit_hit:
         return 0ul
     return param_mask & ~a.retained
 
@@ -914,6 +1081,10 @@ public function compute_retention_table(
                 break
             ii += 1
         if not is_interface:
+            var identifier_bindings = build_binding_map(analysis.identifier_sites.as_span())
+            defer: identifier_bindings.release()
+            var declaration_bindings = build_binding_map(analysis.declaration_sites.as_span())
+            defer: declaration_bindings.release()
             var di: ptr_uint = 0
             let decls = analysis.source_file.declarations
             while di < decls.len:
@@ -931,6 +1102,8 @@ public function compute_retention_table(
                                 fun.name,
                                 fun.method_params,
                                 unsafe: ptr[ast.Stmt]<-fun.body,
+                                ptr_of(identifier_bindings),
+                                ptr_of(declaration_bindings),
                             )
                             if summary != 0ul:
                                 masks.set(

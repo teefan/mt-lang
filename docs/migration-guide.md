@@ -106,21 +106,25 @@ or a boundary wrapper) so ownership transfer is visible.
 ## Scratch mark layout and generated-runtime C ABI
 
 `std.mem.scratch.Mark` now includes a `token: ptr_uint` field, and the emitted
-C helpers take it explicitly:
+C helpers take it explicitly under versioned names:
 
 ```c
-void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset,
-                           uintptr_t* token);
-void mt_scratch_reset(uintptr_t block_index, uintptr_t offset,
-                      uintptr_t token);
+void mt_scratch_mark_state_v2(uintptr_t* block_index, uintptr_t* offset,
+                              uintptr_t* token);
+void mt_scratch_reset_v2(uintptr_t block_index, uintptr_t offset,
+                         uintptr_t token);
 ```
 
-Code that reads/writes `Mark` fields or calls the C helpers directly must
-carry the token. `scratch.mark()`/`scratch.reset(mark)` source call sites are
-unchanged. A mark from before `scratch.release()`, from another thread, or a
-forward mark that would advance the cursor now traps before mutating scratch
-state; regenerate any handwritten C shim or cached unit/runtime objects built
-against the old two-argument signatures.
+The `_v2` suffix is deliberate: C does not encode argument counts in symbol
+names, so keeping the old two-argument names would let a precompiled external
+shim or stale runtime object silently link against the three-argument
+definition and corrupt memory. With versioned names an old object fails the
+link instead. Rebuild external C shims and runtime/cache artifacts against the
+updated `std/c/scratch_support.h`; code that reads or writes `Mark` fields or
+calls the C helpers directly must carry the token. `scratch.mark()`/
+`scratch.reset(mark)` source call sites are unchanged. A mark from before
+`scratch.release()`, from another thread, or a forward mark that would advance
+the cursor now traps before mutating scratch state.
 
 ## Automatic formatting lifetime and normal shutdown
 

@@ -18,6 +18,7 @@ import mtc.lowering.comptime as comptime
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.const_eval as const_eval
 import mtc.lowering.format as format
+import mtc.lowering.format_retention as format_retention
 import mtc.lowering.layout as layout_mod
 import mtc.lowering.lowering as lowering
 import mtc.lowering.type_resolution as type_res_mod
@@ -25,6 +26,85 @@ import mtc.lowering.match as match_mod
 import mtc.lowering.monomorphized as monomorphized
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
+
+
+## Reorder named foreign/external arguments into declaration parameter order,
+## mirroring the analyzer's canonicalization.  Returned spans are used only for
+## the current call lowering.
+function order_foreign_args(
+    params: span[ast.ForeignParam],
+    args: span[ast.Argument],
+    ordered: ref[vec.Vec[ast.Argument]],
+) -> span[ast.Argument]:
+    var any_named = false
+    var ni: ptr_uint = 0
+    while ni < args.len:
+        match unsafe: read(args.data + ni).arg_name:
+            Option.some:
+                any_named = true
+            Option.none:
+                pass
+        ni += 1
+    if not any_named or params.len == 0 or args.len > params.len:
+        return args
+    var slots = vec.Vec[ast.Argument].create()
+    defer: slots.release()
+    var filled = vec.Vec[bool].create()
+    defer: filled.release()
+    var si: ptr_uint = 0
+    while si < params.len:
+        slots.push(zero[ast.Argument])
+        filled.push(false)
+        si += 1
+    var ai: ptr_uint = 0
+    while ai < args.len:
+        var arg: ast.Argument
+        unsafe:
+            arg = read(args.data + ai)
+        match arg.arg_name:
+            Option.some as named:
+                var fi: ptr_uint = 0
+                while fi < params.len:
+                    if unsafe: read(params.data + fi).name == named.value:
+                        let slot = slots.get(fi)
+                        if slot != null:
+                            unsafe:
+                                read(slot) = ast.Argument(arg_name = Option[str].none, arg_value = arg.arg_value)
+                        let flag = filled.get(fi)
+                        if flag != null:
+                            unsafe: read(flag) = true
+                        break
+                    fi += 1
+            Option.none:
+                var pi: ptr_uint = 0
+                while pi < params.len:
+                    let flag = filled.get(pi)
+                    if flag == null or not unsafe: read(flag):
+                        let slot = slots.get(pi)
+                        if slot != null:
+                            unsafe:
+                                read(slot) = ast.Argument(arg_name = Option[str].none, arg_value = arg.arg_value)
+                        if flag != null:
+                            unsafe: read(flag) = true
+                        break
+                    pi += 1
+        ai += 1
+    var oi: ptr_uint = 0
+    var count: ptr_uint = 0
+    while oi < params.len:
+        let flag = filled.get(oi)
+        if flag != null and unsafe: read(flag):
+            count += 1
+        oi += 1
+    if count != params.len:
+        return args
+    oi = 0
+    while oi < params.len:
+        let slot = slots.get(oi)
+        if slot != null:
+            read(ordered).push(unsafe: read(slot))
+        oi += 1
+    return read(ordered).as_span()
 
 
 public function foreign_call_substitution(
@@ -81,18 +161,21 @@ public function lower_foreign_call(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
+    var ordered_storage = vec.Vec[ast.Argument].create()
+    defer: ordered_storage.release()
+    let ordered_args = order_foreign_args(info.params, args, ref_of(ordered_storage))
     # The host lowers a generic wrapper under its call-site specialization
     # (`binding.type_substitutions`), so `T as const_ptr[void]` boundary
     # projections see the concrete type.
     let saved_sub = ctx.type_substitution
     if info.type_params.len > 0:
-        ctx.type_substitution = foreign_call_substitution(ctx, info, args)
+        ctx.type_substitution = foreign_call_substitution(ctx, info, ordered_args)
     defer: ctx.type_substitution = saved_sub
     var result: ptr[ir.Expr]
     if info.simple:
-        result = lower_foreign_call_direct(ctx, info, args, call_ep)
+        result = lower_foreign_call_direct(ctx, info, ordered_args, call_ep)
     else:
-        result = lower_inline_foreign_mapping(ctx, info, args, call_ep)
+        result = lower_inline_foreign_mapping(ctx, info, ordered_args, call_ep)
     # A statement-lowered foreign call used in an expression position
     # materializes its result before the enclosing statement (the host's
     # `prepare_statement_lowered_foreign_call`); the statement roots
@@ -101,36 +184,10 @@ public function lower_foreign_call(
     if ctx.hoist.mode != lowering.HoistMode.hm_off and ctx.hoist.root_ep != call_ep and foreign_call_needs_materialized_value(
         ctx,
         info,
-        args,
+        ordered_args,
     ):
         result = lowering.materialize_foreign_expr(ctx, result, info.return_ty)
     return result
-
-
-function foreign_return_is_scalar_or_void(ty: types.Type) -> bool:
-    match ty:
-        types.Type.ty_primitive as p:
-            return p.name != "cstr"
-        _:
-            return false
-
-
-function foreign_param_is_borrowed_str(param: ast.ForeignParam) -> bool:
-    let mode_ok = (
-        param.param_mode == ast.ForeignParamMode.fmode_plain
-        or param.param_mode == ast.ForeignParamMode.fmode_in
-    )
-    if not mode_ok:
-        return false
-    let boundary = param.boundary_type else:
-        return false
-    if not boundary_is_cstr(boundary):
-        return false
-    let tr = param.param_type
-    if tr.nullable or tr.arguments.len != 0 or tr.name.parts.len != 1:
-        return false
-    unsafe:
-        return read(tr.name.parts.data + 0) == "str"
 
 
 public function lower_foreign_call_direct(
@@ -160,13 +217,13 @@ public function lower_foreign_call_direct(
             and not ctx.inside_async
             and not ctx.async_completion_active
             and not ctx.async_cps_active
-            and foreign_return_is_scalar_or_void(info.return_ty)
+            and format_retention.foreign_return_is_scalar_or_void(info.return_ty)
             and lowering.ast_direct_dynamic_format(arg.arg_value)
         ):
             var candidate_param: ast.ForeignParam
             unsafe:
                 candidate_param = read(info.params.data + i)
-            allow_compiler_temp = foreign_param_is_borrowed_str(candidate_param)
+            allow_compiler_temp = format_retention.foreign_param_is_borrowed_str(candidate_param)
         if allow_compiler_temp:
             ctx.compiler_temp_arg = true
         var lowered: ptr[ir.Expr]
@@ -1218,12 +1275,15 @@ public function lower_extern_call(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
+    var ordered_storage = vec.Vec[ast.Argument].create()
+    defer: ordered_storage.release()
+    let ordered_args = order_foreign_args(info.params, args, ref_of(ordered_storage))
     var ir_args = vec.Vec[ir.Expr].create()
     var i: ptr_uint = 0
-    while i < args.len:
+    while i < ordered_args.len:
         var arg: ast.Argument
         unsafe:
-            arg = read(args.data + i)
+            arg = read(ordered_args.data + i)
         var lowered = lowering.lower_expr(ctx, arg.arg_value)
         if i < info.params.len:
             var param: ast.ForeignParam

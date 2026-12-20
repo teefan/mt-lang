@@ -1359,6 +1359,296 @@ function incremental_retention_case(root: str, self_bin: str, failures: ref[Fail
     expect_program_exit(root, single_clean.as_str(), 18, "inc-retention-single-consuming-clean-run", ref_of(failures))
 
 
+## Dependency body edit from reading `value.len` to storing through a caller
+## ref's `dst.text` (same signature) and back again.  Warm split and single-file
+## builds must match clean builds in output and generated arena choice.
+function incremental_field_store_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
+    var dir = create_temp_dir_or_die("mtc-split-inc-field-store-")
+    defer: remove_temp_directory(dir.as_str())
+    var lib = path_ops.join(dir.as_str(), "lib.mt")
+    defer: lib.release()
+    var main = path_ops.join(dir.as_str(), "main.mt")
+    defer: main.release()
+    var split_out = path_ops.join(dir.as_str(), "split_app")
+    defer: split_out.release()
+    var split_clean = path_ops.join(dir.as_str(), "split_clean")
+    defer: split_clean.release()
+    var keep_storing = path_ops.join(dir.as_str(), "keep_storing")
+    defer: keep_storing.release()
+    var keep_reading_again = path_ops.join(dir.as_str(), "keep_reading_again")
+    defer: keep_reading_again.release()
+    var single_out = path_ops.join(dir.as_str(), "single_app")
+    defer: single_out.release()
+    var single_clean = path_ops.join(dir.as_str(), "single_clean")
+    defer: single_clean.release()
+
+    let lib_reading = (
+        "public struct SavedLine:\n"
+        + "    text: str\n\n"
+        + "public function transform(line: ref[SavedLine], value: str) -> int:\n"
+        + "    return int<-value.len\n\n"
+        + "public function digest(value: str) -> int:\n"
+        + "    var total = 0\n"
+        + "    var i = 0\n"
+        + "    while i < value.len:\n"
+        + "        total = total * 31 + int<-value[i]\n"
+        + "        i += 1\n"
+        + "    return total\n"
+    )
+    let lib_storing = (
+        "public struct SavedLine:\n"
+        + "    text: str\n\n"
+        + "public function transform(line: ref[SavedLine], value: str) -> int:\n"
+        + "    line.text = value\n"
+        + "    return int<-value.len\n\n"
+        + "public function digest(value: str) -> int:\n"
+        + "    var total = 0\n"
+        + "    var i = 0\n"
+        + "    while i < value.len:\n"
+        + "        total = total * 31 + int<-value[i]\n"
+        + "        i += 1\n"
+        + "    return total\n"
+    )
+    let lib_reading_again = (
+        "public struct SavedLine:\n"
+        + "    text: str\n\n"
+        + "public function transform(line: ref[SavedLine], value: str) -> int:\n"
+        + "    return int<-value.len + 0\n\n"
+        + "public function digest(value: str) -> int:\n"
+        + "    var total = 0\n"
+        + "    var i = 0\n"
+        + "    while i < value.len:\n"
+        + "        total = total * 31 + int<-value[i]\n"
+        + "        i += 1\n"
+        + "    return total\n"
+    )
+    let main_source = (
+        "import lib\n\n"
+        + "function main() -> int:\n"
+        + "    var line = lib.SavedLine(text = \"alpha 111\")\n"
+        + "    let written = lib.transform(ref_of(line), f\"beta #{222}\")\n"
+        + "    var checksum: ptr_uint = 0\n"
+        + "    var i = 0\n"
+        + "    while i < 32:\n"
+        + "        checksum += ptr_uint<-lib.digest(f\"reuse #{i}:#{i * 3}\")\n"
+        + "        i += 1\n"
+        + "    if written != 8 or checksum == 0:\n"
+        + "        return 98\n"
+        + "    if line.text == \"beta 222\":\n"
+        + "        return 116\n"
+        + "    if line.text == \"alpha 111\":\n"
+        + "        return 117\n"
+        + "    return 99\n"
+    )
+    common_mod.write_text_required(lib.as_str(), lib_reading)
+    common_mod.write_text_required(main.as_str(), main_source)
+
+    let split_command = array[str, 9](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(), "--explain"
+    )
+    let clean_command = array[str, 10](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    let source_miss_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+    )
+    let hit_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=interface unit-c=hit object=hit",
+        "plan: unit lib frontend=source lowering=interface unit-c=hit object=hit",
+        "plan: totals objects=2 reused=2 compiled=0",
+    )
+    var first = run_build(root, split_command.as_span())
+    let first_stats = parse_stats(first.output.as_str())
+    if not (first.success and stats_match(first_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-field-first", first, first_stats, true, 6)
+        build_release(ref_of(first))
+        return
+    check_plan(failures, "inc-field-first-plan", first.output.as_str(), source_miss_plan.as_span())
+    build_release(ref_of(first))
+    expect_program_exit(root, split_out.as_str(), 117, "inc-field-first-run", ref_of(failures))
+
+    var first_noop = run_build(root, split_command.as_span())
+    let first_noop_stats = parse_stats(first_noop.output.as_str())
+    if not (first_noop.success and stats_match(first_noop_stats, 2, 0)):
+        build_stats_failure(ref_of(failures), "inc-field-first-noop", first_noop, first_noop_stats, true, 6)
+        build_release(ref_of(first_noop))
+        return
+    check_plan(failures, "inc-field-first-noop-plan", first_noop.output.as_str(), hit_plan.as_span())
+    build_release(ref_of(first_noop))
+    expect_program_exit(root, split_out.as_str(), 117, "inc-field-first-noop-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_storing)
+    let storing_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_storing.as_str(),
+    )
+    var storing = run_build(root, storing_command.as_span())
+    let storing_stats = parse_stats(storing.output.as_str())
+    if not (storing.success and stats_match(storing_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-field-storing", storing, storing_stats, true, 6)
+        build_release(ref_of(storing))
+        return
+    check_plan(failures, "inc-field-storing-plan", storing.output.as_str(), source_miss_plan.as_span())
+    build_release(ref_of(storing))
+    expect_program_exit(root, split_out.as_str(), 116, "inc-field-storing-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_storing.as_str(), "inc-field-storing-public",
+        "mt_format_str_make_scratch(__fmt_written", true, ref_of(failures),
+    )
+    check_keep_c_contains(
+        root, keep_storing.as_str(), "inc-field-storing-no-compiler",
+        "mt_format_str_make_compiler_temp(__fmt_written", false, ref_of(failures),
+    )
+
+    var storing_clean = run_build(root, clean_command.as_span())
+    if not storing_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), storing_clean.output.as_str(), 6)
+        failure_add(failures, "inc-field-storing-clean", message.as_str())
+        message.release()
+        build_release(ref_of(storing_clean))
+        return
+    build_release(ref_of(storing_clean))
+    expect_program_exit(root, split_clean.as_str(), 116, "inc-field-storing-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_reading_again)
+    let reading_again_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_reading_again.as_str(),
+    )
+    var reading_again = run_build(root, reading_again_command.as_span())
+    let reading_again_stats = parse_stats(reading_again.output.as_str())
+    if not (reading_again.success and stats_match(reading_again_stats, 1, 1)):
+        build_stats_failure(ref_of(failures), "inc-field-reading-again", reading_again, reading_again_stats, true, 6)
+        build_release(ref_of(reading_again))
+        return
+    let reading_again_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=hit",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=1 compiled=1",
+    )
+    check_plan(
+        failures, "inc-field-reading-again-plan", reading_again.output.as_str(), reading_again_plan.as_span()
+    )
+    build_release(ref_of(reading_again))
+    expect_program_exit(root, split_out.as_str(), 117, "inc-field-reading-again-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_reading_again.as_str(), "inc-field-reading-again-compiler",
+        "mt_format_str_make_compiler_temp(__fmt_written", true, ref_of(failures),
+    )
+    check_keep_c_contains(
+        root, keep_reading_again.as_str(), "inc-field-reading-again-no-public",
+        "mt_format_str_make_scratch(__fmt_written", false, ref_of(failures),
+    )
+
+    var reading_clean = run_build(root, clean_command.as_span())
+    if not reading_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), reading_clean.output.as_str(), 6)
+        failure_add(failures, "inc-field-reading-again-clean", message.as_str())
+        message.release()
+        build_release(ref_of(reading_clean))
+        return
+    build_release(ref_of(reading_clean))
+    expect_program_exit(root, split_clean.as_str(), 117, "inc-field-reading-again-clean-run", ref_of(failures))
+
+    # Single-file (ordinary) builds across the same both-direction edits.
+    common_mod.write_text_required(lib.as_str(), lib_reading)
+    let single_command = array[str, 9](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_out.as_str(), "--explain"
+    )
+    let single_clean_command = array[str, 10](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    let single_miss_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=miss")
+    let single_hit_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=hit")
+    let single_off_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=off")
+    var single_first = run_build(root, single_command.as_span())
+    if not single_first.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_first.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-first", message.as_str())
+        message.release()
+        build_release(ref_of(single_first))
+        return
+    check_plan(failures, "inc-field-single-first-plan", single_first.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_first))
+    expect_program_exit(root, single_out.as_str(), 117, "inc-field-single-first-run", ref_of(failures))
+
+    var single_noop = run_build(root, single_command.as_span())
+    if not single_noop.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_noop.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-noop", message.as_str())
+        message.release()
+        build_release(ref_of(single_noop))
+        return
+    check_plan(failures, "inc-field-single-noop-plan", single_noop.output.as_str(), single_hit_plan.as_span())
+    build_release(ref_of(single_noop))
+
+    common_mod.write_text_required(lib.as_str(), lib_storing)
+    var single_storing = run_build(root, single_command.as_span())
+    if not single_storing.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_storing.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-storing", message.as_str())
+        message.release()
+        build_release(ref_of(single_storing))
+        return
+    check_plan(failures, "inc-field-single-storing-plan", single_storing.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_storing))
+    expect_program_exit(root, single_out.as_str(), 116, "inc-field-single-storing-run", ref_of(failures))
+
+    var single_storing_clean = run_build(root, single_clean_command.as_span())
+    if not single_storing_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_storing_clean.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-storing-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_storing_clean))
+        return
+    check_plan(
+        failures, "inc-field-single-storing-clean-plan",
+        single_storing_clean.output.as_str(), single_off_plan.as_span(),
+    )
+    build_release(ref_of(single_storing_clean))
+    expect_program_exit(root, single_clean.as_str(), 116, "inc-field-single-storing-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_reading_again)
+    var single_reading_again = run_build(root, single_command.as_span())
+    if not single_reading_again.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_reading_again.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-reading-again", message.as_str())
+        message.release()
+        build_release(ref_of(single_reading_again))
+        return
+    check_plan(
+        failures, "inc-field-single-reading-again-plan",
+        single_reading_again.output.as_str(), single_miss_plan.as_span(),
+    )
+    build_release(ref_of(single_reading_again))
+    expect_program_exit(root, single_out.as_str(), 117, "inc-field-single-reading-again-run", ref_of(failures))
+
+    var single_reading_clean = run_build(root, single_clean_command.as_span())
+    if not single_reading_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_reading_clean.output.as_str(), 6)
+        failure_add(failures, "inc-field-single-reading-again-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_reading_clean))
+        return
+    build_release(ref_of(single_reading_clean))
+    expect_program_exit(root, single_clean.as_str(), 117, "inc-field-single-reading-again-clean-run", ref_of(failures))
+
+
 function late_module_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
     var dir = create_temp_dir_or_die("mtc-split-late-")
     defer: remove_temp_directory(dir.as_str())
@@ -2355,6 +2645,7 @@ public function run(args: span[str]) -> int:
     shutdown_nonzero_case(root.as_str(), self_path.as_str(), ref_of(failures))
     incremental_scratch_case(root.as_str(), self_path.as_str(), ref_of(failures))
     incremental_retention_case(root.as_str(), self_path.as_str(), ref_of(failures))
+    incremental_field_store_case(root.as_str(), self_path.as_str(), ref_of(failures))
     late_module_case(root.as_str(), self_path.as_str(), ref_of(failures))
     isolation_case(root.as_str(), self_path.as_str(), ref_of(failures))
     archive_case(root.as_str(), self_path.as_str(), ref_of(failures))
