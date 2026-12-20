@@ -287,7 +287,6 @@ function create_lowering_context(
             counter = map_mod.Map[str, ptr_uint].create(),
             counter_visible = false,
             cstr_backed = map_mod.Map[str, bool].create(),
-            escaped = map_mod.Map[str, bool].create(),
             async_ownership = format_escape.empty_async_format_ownership(),
             owned_managed = map_mod.Map[str, bool].create(),
             owned_plain = map_mod.Map[str, str].create(),

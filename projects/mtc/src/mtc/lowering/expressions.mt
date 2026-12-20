@@ -379,10 +379,10 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                             ctx.format_state.cstr_backed.set(nm.name, true)
                         _:
                             pass
-                # A heap-owned result transfers ownership to a return whose type
-                # owns the buffer (`filter_return_format_cleanups`), or to a
-                # local/assignment target (`drop_format_release_cleanups`);
-                # otherwise its release runs after the statement.
+                # A heap-owned result transfers ownership to an async managed
+                # local/assignment owner slot (`drop_format_release_cleanups`);
+                # otherwise its release runs after the statement.  Escaping
+                # formatted locals are rejected by the loader under Option 1.
                 if not use_scratch and not use_compiler_temp:
                     ctx.hoist.cleanups.push(format.format_str_release_stmt(fmt_result))
                 return fmt_result

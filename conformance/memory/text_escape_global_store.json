@@ -1,0 +1,11 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "temp-string-escape",
+      "line": 8,
+      "column": 13,
+      "message_contains": "may escape into a global"
+    }
+  ]
+}

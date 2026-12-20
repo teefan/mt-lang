@@ -1,26 +1,15 @@
 import std.async as aio
 import std.fmt as fmt
 import std.mem.scratch as scratch
-import std.str as text_ops
 import std.string as string
-
-var g_saved_view: str = ""
-
-
-function save_view(v: str) -> void:
-    g_saved_view = v
-
-
-function make_and_save_slice(n: int) -> void:
-    let s = f"hello-#{n}-world"
-    save_view(s.slice(0, 5))
 
 
 @[test]
-function test_slice_of_format_local_does_not_uaf() -> void:
-    g_saved_view = ""
-    make_and_save_slice(42)
-    expect_eq(g_saved_view, "hello")
+function test_slice_of_owned_format_view_stays_valid_while_owner_alive() -> void:
+    var owner = fmt.format(f"hello-#{42}-world")
+    defer: owner.release()
+    let slice = owner.as_str().slice(0, 5)
+    expect_eq(slice, "hello")
 
 
 @[test]
@@ -52,10 +41,12 @@ function test_hm_off_fstring_uses_scratch_not_heap() -> void:
     expect(flag)
 
 
-async function async_return_format(n: int) -> str:
+async function async_return_owned_format(n: int) -> string.String:
     let _ = await aio.sleep(0)
-    let s = f"async-#{n}"
-    return s
+    var owner = string.String.create()
+    owner.append("async-")
+    fmt.append_int(ref_of(owner), n)
+    return owner
 
 
 async function async_reassign_format_to_literal(n: int) -> str:
@@ -66,8 +57,10 @@ async function async_reassign_format_to_literal(n: int) -> str:
 
 
 @[test]
-function test_async_cps_format_local_no_uaf_or_invalid_free() -> void:
-    let r1 = aio.wait[str](async_return_format(99))
-    expect_eq(r1, "async-99")
+function test_async_cps_format_local_and_owned_return_are_leak_free() -> void:
+    var r1 = aio.wait[string.String](async_return_owned_format(99))
+    let ok = r1.as_str() == "async-99"
+    r1.release()
+    expect(ok)
     let r2 = aio.wait[str](async_reassign_format_to_literal(99))
     expect_eq(r2, "static-literal")

@@ -444,33 +444,6 @@ public function drop_format_release_cleanups(collected: lowering.HoistSaved) -> 
     return result
 
 
-## True for a type that owns a dynamic format string's buffer when assigned to —
-## the host's `cstr_trackable_type?`/`struct_contains_string_field?`: `str`,
-## `cstr`, or a struct whose fields (recursively) contain one.
-public function format_owning_target_type(ctx: ref[lowering.LoweringContext], ty: types.Type, depth: ptr_uint) -> bool:
-    if depth > 8:
-        return false
-    match ty:
-        types.Type.ty_str:
-            return true
-        types.Type.ty_primitive as p:
-            return p.name == "cstr"
-        types.Type.ty_named:
-            pass
-        types.Type.ty_imported:
-            pass
-        _:
-            return false
-    let fields = lowering.struct_fields_of(ctx, ty) else:
-        return false
-    var fi: ptr_uint = 0
-    while fi < fields.len:
-        if format_owning_target_type(ctx, unsafe: read(fields.data + fi).ty, depth + 1):
-            return true
-        fi += 1
-    return false
-
-
 ## True when a local's value is backed by a C-string buffer that outlives the
 ## enclosing statement — the host's `cstr_backed_storage_value?`: a `cstr`
 ## local, or a `str` local whose value is a cstr-typed expression, a string

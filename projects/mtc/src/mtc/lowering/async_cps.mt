@@ -2150,10 +2150,10 @@ function async_finish_local_storage(
         format.append_owner_replace(ctx, output, managed_candidate, transfer, val_ir)
     var local_cleanups = hoist_collected
     if has_format_release:
-        # In CPS async functions, `collect_format_escapes` runs conservatively
-        # so views returned or reassigned in the frame are retained rather than
-        # freed on task release/cancel (preventing UAF and free-of-literal aborts).
-        if not managed and not ctx.format_state.escaped.contains(loc_name):
+        # Managed locals keep allocation identity in their companion owner slot.
+        # A non-managed dynamic format local is released by its frame field at
+        # task release/cancel instead of being retained process-wide.
+        if not managed:
             async_record_format_str_field(ctx, field_name)
         local_cleanups = format.drop_format_release_cleanups(hoist_collected)
     lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)

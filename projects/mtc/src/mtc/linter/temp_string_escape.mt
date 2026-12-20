@@ -1,15 +1,17 @@
 ## temp-string-escape — lint rule for dynamic `f"..."` and `str + str`
 ## temporaries whose views escape a statement or loop scope.
 ##
-## The compiler keeps a root `f"..."` value heap-owned (and releases it only
-## when escape analysis proves it cannot leave the scope), routes direct
-## temporaries and `+` concatenations through the per-thread scratch allocator,
-## and stores neither an owner nor a long-lived copy in a plain `str`. Storing
-## one into a field, global, container, return value, proc capture, or a loop
-## can therefore leak heap memory, dangle after `scratch.reset`, or grow the
-## scratch high-water mark. This pass follows lexical bindings and reports the
-## first escaping use of each temporary-string local, plus direct temporary
-## expressions in escaping positions and loop bodies.
+## A root `f"..."` value is a compiler-owned heap buffer exposed as a borrowed
+## `str`; direct temporaries and `+` concatenations use the per-thread scratch
+## allocator. Storing either view into a field, global, container, return value,
+## proc capture, or a loop can dangle after scope release/`scratch.reset` or
+## grow the scratch high-water mark. This pass follows lexical bindings and
+## reports the first escaping use of each temporary-string local, plus direct
+## temporary expressions in escaping positions and loop bodies.
+##
+## The loader turns warning-severity diagnostics from this pass into mandatory
+## Option 1 compile errors (`temp-string-escape`); loop hints stay advisory and
+## remain available through `mtc lint --select temp-string-escape`.
 
 import std.str
 import std.string as string
@@ -96,6 +98,79 @@ public function check_function(
     walk_body(ref_of(c), body)
     c.bindings.release()
     return c.diags
+
+
+function append_collected_diags(
+    target: ref[vec.Vec[Diag]],
+    collected: vec.Vec[Diag],
+) -> void:
+    var i: ptr_uint = 0
+    while i < collected.len():
+        let dp = collected.get(i) else:
+            break
+        target.push(unsafe: read(dp))
+        i += 1
+    var owned = collected
+    owned.release()
+
+
+function check_decl_list(
+    decls: span[ast.Decl],
+    analysis: ptr[analyzer.Analysis]?,
+    source: str,
+    target: ref[vec.Vec[Diag]],
+) -> void:
+    unsafe:
+        var i: ptr_uint = 0
+        while i < decls.len:
+            match read(decls.data + i):
+                ast.Decl.decl_function as fun:
+                    append_collected_diags(
+                        target,
+                        check_function(fun.method_params, fun.body, analysis, source),
+                    )
+                ast.Decl.decl_extending_block as ex:
+                    var j: ptr_uint = 0
+                    while j < ex.methods.len:
+                        let m = read(ex.methods.data + j)
+                        append_collected_diags(
+                            target,
+                            check_function(m.method_params, m.body, analysis, source),
+                        )
+                        j += 1
+                ast.Decl.decl_const as c:
+                    append_collected_diags(
+                        target,
+                        check_global_initializer(c.value, c.line, c.column, analysis, source),
+                    )
+                ast.Decl.decl_var as v:
+                    append_collected_diags(
+                        target,
+                        check_global_initializer(v.value, v.line, v.column, analysis, source),
+                    )
+                ast.Decl.decl_when as w:
+                    var bi: ptr_uint = 0
+                    while bi < w.branches.len:
+                        let branch = read(w.branches.data + bi)
+                        check_decl_list(branch.body, analysis, source, target)
+                        bi += 1
+                    check_decl_list(w.else_body, analysis, source, target)
+                _:
+                    pass
+            i += 1
+
+
+## Check every function, method and module initializer in a parsed source file.
+## The compiler loader uses the warning-severity diagnostics as mandatory
+## Option 1 errors: escaping compiler-owned formatted text is rejected.
+public function check_source_file(
+    file: ast.SourceFile,
+    analysis: ptr[analyzer.Analysis]?,
+    source: str,
+) -> vec.Vec[Diag]:
+    var target = vec.Vec[Diag].create()
+    check_decl_list(file.declarations, analysis, source, ref_of(target))
+    return target
 
 
 ## Check a module-level `const`/`var` initializer. A dynamic temporary stored
@@ -662,8 +737,101 @@ function is_safe_callee(ep: ptr[ast.Expr]) -> bool:
                     or id.name.equal("size")
                     or id.name.equal("fatal")
                 )
+            ast.Expr.expr_specialization as spec:
+                match read(spec.callee):
+                    ast.Expr.expr_identifier as id:
+                        return id.name.equal("reinterpret") or id.name.equal("size_of") or
+                            id.name.equal("align_of") or id.name.equal("offset_of")
+                    _:
+                        return false
             _:
                 return false
+
+
+## True for read-only `str` extension methods whose result is not a borrowed
+## view of the receiver, so propagating an escaping result must not mark the
+## receiver binding as escaping.
+function is_readonly_str_method_call(call: ast.Expr) -> bool:
+    unsafe:
+        match call:
+            ast.Expr.expr_call as cl:
+                match read(cl.callee):
+                    ast.Expr.expr_member_access as ma:
+                        let name = ma.member_name
+                        return (
+                            name.equal("equal")
+                            or name.equal("starts_with")
+                            or name.equal("starts_with_at")
+                            or name.equal("ends_with")
+                            or name.equal("contains_substring")
+                            or name.equal("find_substring")
+                            or name.equal("find_byte")
+                            or name.equal("compare")
+                            or name.equal("byte_at")
+                            or name.equal("is_valid_utf8")
+                        )
+                    _:
+                        return false
+            _:
+                return false
+
+
+## True when named arguments on this call are ordinary function/method
+## parameters rather than fields of a struct/variant construction. The linter
+## has only the local analysis, so local functions and methods on value
+## receivers are recognized; imported calls and constructors stay on the
+## conservative named-field path unless normal call resolution identified them.
+function call_uses_named_parameters(
+    c: ref[Checker],
+    call: ast.Expr,
+) -> bool:
+    unsafe:
+        match call:
+            ast.Expr.expr_call as cl:
+                match read(cl.callee):
+                    ast.Expr.expr_identifier as id:
+                        let ap = c.analysis
+                        if ap != null:
+                            let analysis = read(ap)
+                            if analysis.functions.contains(id.name):
+                                return true
+                        return false
+                    ast.Expr.expr_member_access as ma:
+                        match read(ma.receiver):
+                            ast.Expr.expr_identifier as rid:
+                                if resolve_binding(c, rid.name).is_some():
+                                    return true
+                                let ap = c.analysis
+                                if ap != null:
+                                    let analysis = read(ap)
+                                    if analysis.value_names.contains(rid.name) or
+                                        analysis.value_types.contains(rid.name):
+                                        return true
+                                return false
+                            _:
+                                return true
+                    _:
+                        return false
+            _:
+                return false
+
+
+## Explicit non-`str` annotations (for example an erroneous `let c: char =
+## "a" + "b"`) must not turn the binding into a temporary-string binding.
+function local_annotation_allows_temp_string(
+    stmt_type: ptr[ast.TypeRef]?,
+    init: ptr[ast.Expr]?,
+) -> bool:
+    let tp = stmt_type else:
+        return true
+    if init == null:
+        return false
+    unsafe:
+        let tr = read(tp)
+        if tr.arguments.len == 0 and tr.name.parts.len == 1:
+            let name = read(tr.name.parts.data + 0)
+            return name.equal("str")
+        return true
 
 
 function storing_method_name(callee: ptr[ast.Expr]) -> Option[str]:
@@ -770,13 +938,18 @@ function check_expr(
                                 check_expr(c, sarg.arg_value, "", false)
                         si += 1
                     return
-                let safe = is_safe_callee(call.callee)
+                let readonly_str_method = is_readonly_str_method_call(read(ep))
+                let safe = is_safe_callee(call.callee) or readonly_str_method
                 let stores_arg = storing_method_name(call.callee).is_some()
-                check_expr(c, call.callee, if value_escapes: binding_reason else: "", value_escapes)
+                let named_call = call_uses_named_parameters(c, read(ep))
+                if readonly_str_method:
+                    check_expr(c, call.callee, "", false)
+                else:
+                    check_expr(c, call.callee, if value_escapes: binding_reason else: "", value_escapes)
                 var i: ptr_uint = 0
                 while i < call.args.len:
                     let arg = read(call.args.data + i)
-                    if arg.arg_name.is_some():
+                    if arg.arg_name.is_some() and not named_call:
                         let kind = temp_kind_of_expr(c, arg.arg_value)
                         if kind != TEMP_NONE:
                             note_direct_temp(c, kind, true, "into a named field or argument")
@@ -939,7 +1112,7 @@ function walk_local_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
                         if loc.value != null:
                             init_val = ptr[ast.Expr]<-loc.value
                         var kind = TEMP_NONE
-                        if init_val != null:
+                        if init_val != null and local_annotation_allows_temp_string(loc.stmt_type, init_val):
                             kind = temp_kind_of_value(c, init_val)
                         push_binding(c, loc.name, loc.line, loc.column, kind)
                         if kind == TEMP_CONCAT and init_val != null:
@@ -1043,12 +1216,14 @@ function walk_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
                 c.current_line = wh.line
                 c.current_column = wh.column
                 let resets_scratch = body_has_scratch_reset(wh.body)
-                if not resets_scratch:
+                let saved_loop_depth = c.loop_depth
+                if resets_scratch:
+                    c.loop_depth = 0
+                else:
                     c.loop_depth += 1
                 check_expr(c, wh.condition, "", false)
                 walk_scoped_body(c, wh.body)
-                if not resets_scratch:
-                    c.loop_depth -= 1
+                c.loop_depth = saved_loop_depth
             ast.Stmt.stmt_for as fr:
                 c.current_line = fr.line
                 c.current_column = fr.column
@@ -1063,11 +1238,13 @@ function walk_stmt(c: ref[Checker], sp: ptr[ast.Stmt]) -> void:
                     push_binding(c, b.name, b.line, b.column, TEMP_NONE)
                     bi += 1
                 let resets_scratch_for = body_has_scratch_reset(fr.body)
-                if not resets_scratch_for:
+                let saved_loop_depth_for = c.loop_depth
+                if resets_scratch_for:
+                    c.loop_depth = 0
+                else:
                     c.loop_depth += 1
                 walk_body(c, fr.body)
-                if not resets_scratch_for:
-                    c.loop_depth -= 1
+                c.loop_depth = saved_loop_depth_for
                 pop_to(c, scope)
             ast.Stmt.stmt_match as mt:
                 c.current_line = mt.line

@@ -262,8 +262,6 @@ public struct LoweringFormatState:
     counter: map_mod.Map[str, ptr_uint]
     counter_visible: bool
     cstr_backed: map_mod.Map[str, bool]
-    ## Local names whose dynamic format buffers may escape this function.
-    escaped: map_mod.Map[str, bool]
     ## Async format-local ownership facts for the current function (empty outside
     ## async bodies).
     async_ownership: format_escape.AsyncFormatOwnership
@@ -1611,27 +1609,6 @@ public function record_or_emit_local_cleanups(
         i += 1
 
 
-## Drop a return value's format-string release when the return type owns the
-## buffer (str/cstr or a struct containing one) — the host's `reject_format_
-## releases_for_assignment` rule in `lower_return_stmt`.
-public function filter_return_format_cleanups(
-    ctx: ref[LoweringContext],
-    return_ty: types.Type,
-    cleanups: vec.Vec[ir.Stmt],
-) -> vec.Vec[ir.Stmt]:
-    if not format.format_owning_target_type(ctx, return_ty, 0):
-        return cleanups
-    var kept = vec.Vec[ir.Stmt].create()
-    var i: ptr_uint = 0
-    while i < cleanups.len:
-        let stmt = cleanups.get(i) else:
-            break
-        if not format.is_format_release_stmt(unsafe: read(stmt)):
-            kept.push(unsafe: read(stmt))
-        i += 1
-    return kept
-
-
 ## Suspend the window around a lazily-evaluated sub-expression (an if/match
 ## branch, a short-circuit right operand, a proc body): a region that may not
 ## run must not hoist its setup out, so it keeps the inline `StmtExpr` form.
@@ -1665,7 +1642,6 @@ public function empty_format_state() -> LoweringFormatState:
         counter = map_mod.Map[str, ptr_uint].create(),
         counter_visible = false,
         cstr_backed = map_mod.Map[str, bool].create(),
-        escaped = map_mod.Map[str, bool].create(),
         async_ownership = format_escape.empty_async_format_ownership(),
         owned_managed = map_mod.Map[str, bool].create(),
         owned_plain = map_mod.Map[str, str].create(),
@@ -1783,11 +1759,9 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     let saved = ctx.defer_stack
     let saved_flow = ctx.flow_scopes
     let saved_param_cleanups = ctx.pending_param_cleanups
-    let saved_escaped = ctx.format_state.escaped
     let saved_async_ownership = ctx.format_state.async_ownership
     let saved_owned_managed = ctx.format_state.owned_managed
     let saved_owned_plain = ctx.format_state.owned_plain
-    ctx.format_state.escaped = format_escape.collect_format_escapes(body_ptr, ctx.inside_async)
     if ctx.inside_async:
         var reserved = map_mod.Map[str, bool].create()
         var li = ctx.locals.len()
@@ -1830,15 +1804,12 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     ctx.defer_stack = saved
     ctx.flow_scopes = saved_flow
     ctx.pending_param_cleanups = saved_param_cleanups
-    var function_escaped = ctx.format_state.escaped
     var function_ownership = ctx.format_state.async_ownership
     var function_owned_managed = ctx.format_state.owned_managed
     var function_owned_plain = ctx.format_state.owned_plain
-    ctx.format_state.escaped = saved_escaped
     ctx.format_state.async_ownership = saved_async_ownership
     ctx.format_state.owned_managed = saved_owned_managed
     ctx.format_state.owned_plain = saved_owned_plain
-    function_escaped.release()
     function_ownership.decl_targets.release()
     function_ownership.assign_targets.release()
     function_ownership.clear_sites.release()

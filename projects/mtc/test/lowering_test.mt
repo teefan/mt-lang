@@ -4925,11 +4925,12 @@ function test_format_release_is_deferred_out_of_a_local_declaration() -> void:
 
 
 @[test]
-function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
+function test_return_format_cleanup_synchronizes_without_hidden_transfer() -> void:
     ## A direct format temporary nested in a `return` expression (`f"...".len`)
-    ## is scratch-backed and needs no heap release.  A root `return f"..."` from
-    ## a `-> str` function transfers the heap-owned buffer to the caller, so its
-    ## release is dropped (the host's `lower_return_stmt` ownership rule).
+    ## is scratch-backed and needs no heap release.  A root `return f"..."` is
+    ## diagnosed by the loader under Option 1; if lowering is invoked directly,
+    ## it now keeps the release cleanup instead of silently transferring an
+    ## implicit process-lifetime owner to the caller.
     let source = <<-SRC
         function taken(value: int) -> ptr_uint:
             return f"v=#{value}".len
@@ -4952,8 +4953,8 @@ function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
     expect(not taken.contains_substring("mt_format_str_release"))
     expect(passed.contains_substring("mt_format_str_make("))
     expect(not passed.contains_substring("mt_format_str_make_scratch"))
-    expect(not passed.contains_substring("mt_format_str_release"))
-    expect(passed.contains_substring("return __mt_fmt_str_"))
+    expect(passed.contains_substring("mt_format_str_release"))
+    expect(passed.contains_substring("return __mt_return_value_"))
 
 
 @[test]

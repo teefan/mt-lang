@@ -1,0 +1,11 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "temp-string-escape",
+      "line": 5,
+      "column": 12,
+      "message_contains": "may escape through a return"
+    }
+  ]
+}

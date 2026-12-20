@@ -316,6 +316,32 @@ function test_async_defer_reads_current_binding() -> void:
         i += 1
 
 
+function sync_local_formats(n: int) -> int:
+    let a = f"left-#{n}"
+    var b = f"right-#{n}"
+    let left_len = int<-a.len
+    b = "done"
+    let done_len = int<-b.len
+    return left_len + done_len
+
+
+@[test]
+function test_sync_local_formats_release_without_escape() -> void:
+    scratch.release()
+    let warm_total = sync_local_formats(0)
+    let live_warm = probe.mt_format_probe_live_bytes()
+    var total = 0
+    var i = 0
+    while i < 256:
+        total += sync_local_formats(i)
+        i += 1
+    let live_after = probe.mt_format_probe_live_bytes()
+    expect_eq(warm_total, 6 + 4)
+    expect_eq(total, 2962)
+    expect(live_after <= live_warm + 2048, "sync format locals release at scope exit")
+    expect_eq(scratch.used_bytes(), 0)
+
+
 @[test]
 function test_owned_string_move_and_release_across_async_boundary() -> void:
     scratch.release()

@@ -28,6 +28,7 @@ import mtc.loader.binder as binder
 import mtc.loader.interface as interface_mod
 import mtc.loader.interface_store as interface_store
 import mtc.loader.path_resolver as resolver
+import mtc.linter.temp_string_escape as temp_string_escape
 
 ## A parsed module plus the storage its AST borrows from.  `source` and the
 ## String fields are owned; `source_file`'s heap nodes are arena-leaked, matching
@@ -1293,7 +1294,7 @@ function check_cyclic_program(
             let analysis_ptr = final_analyses.get(index)
             if analysis_ptr != null:
                 var analysis = unsafe: read(analysis_ptr)
-                emit_module_diagnostics(loaded, analysis.diagnostics.as_span(), diagnostics)
+                emit_module_diagnostics_with_escapes(loaded, analysis, diagnostics)
                 if cache == null:
                     analysis.diagnostics.release()
                 analyses.push(analysis)
@@ -2431,7 +2432,7 @@ function check_and_bind_module(
     if run.cache != null:
         let binding = binder.bind_module(analysis)
         heap.end_region(previous_region)
-        emit_module_diagnostics(loaded, analysis.diagnostics.as_span(), diagnostics)
+        emit_module_diagnostics_with_escapes(loaded, analysis, diagnostics)
         # Keep the analysis' diagnostics: the entry owns them and a later run
         # that reuses this module re-emits them from there.  Digest the
         # declaration interface now so dependents can decide whether this
@@ -2460,11 +2461,48 @@ function check_and_bind_module(
         unsafe:
             read(bindings_ptr).set(loaded.module_name.as_str(), binding)
     else:
-        emit_module_diagnostics(loaded, analysis.diagnostics.as_span(), diagnostics)
+        emit_module_diagnostics_with_escapes(loaded, analysis, diagnostics)
         analysis.diagnostics.release()
         unsafe:
             read(bindings_ptr).set(loaded.module_name.as_str(), binder.bind_module(analysis))
     analyses.push(analysis)
+
+
+## Append a loaded module's lexer, parser, semantic and mandatory text-ownership
+## diagnostics.  Escaping compiler-owned format temporaries are errors under
+## Option 1; loop hints stay advisory in the opt-in lint rule.
+function emit_module_diagnostics_with_escapes(
+    loaded: LoadedModule,
+    analysis: analyzer.Analysis,
+    diagnostics: ref[vec.Vec[LoadDiagnostic]],
+) -> void:
+    emit_module_diagnostics(loaded, analysis.diagnostics.as_span(), diagnostics)
+    if loaded.interface_only:
+        return
+    var analysis_copy = analysis
+    var diags = temp_string_escape.check_source_file(
+        analysis.source_file,
+        ptr_of(analysis_copy),
+        loaded.source.as_str(),
+    )
+    defer: diags.release()
+    var i: ptr_uint = 0
+    while i < diags.len():
+        let dp = diags.get(i) else:
+            break
+        let d = unsafe: read(dp)
+        if d.severity == "warning":
+            diagnostics.push(LoadDiagnostic(
+                path = string.String.from_str(loaded.path.as_str()),
+                line = d.line,
+                column = d.column,
+                length = d.length,
+                message = string.String.from_str(d.message),
+                severity = "error",
+                code = "temp-string-escape",
+                symbol_name = string.String.from_str(""),
+            ))
+        i += 1
 
 
 ## Append a loaded module's lexer, parser and semantic diagnostics (as owned
@@ -2548,7 +2586,7 @@ function reuse_cached_module(
         binding_mem = read(entry_ptr).binding_ptr
     if analysis_mem != null:
         let analysis_value = unsafe: read(analysis_mem)
-        emit_module_diagnostics(loaded, analysis_value.diagnostics.as_span(), diagnostics)
+        emit_module_diagnostics_with_escapes(loaded, analysis_value, diagnostics)
         analyses.push(analysis_value)
     if binding_mem != null:
         unsafe:

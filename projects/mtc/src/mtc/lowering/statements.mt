@@ -265,12 +265,9 @@ public function lower_return_stmt(
                         operand = wrapped,
                         ty = declared_ret,
                     ))
-                # A returned str/cstr (or a struct containing one) transfers the
-                # dynamic format temp's buffer to the caller, so its release is
-                # dropped; every other return type keeps the release.
-                let ret_cleanups = lowering.filter_return_format_cleanups(
-                    ctx, ctx.current_fn_return_type, hoisted.cleanups
-                )
+                # Escaping formatted returns are diagnosed under Option 1;
+                # every remaining dynamic format cleanup runs before return.
+                let ret_cleanups = hoisted.cleanups
                 # A returned proc-containing value is retained before the defers
                 # (whose proc releases would otherwise free it) when it is not a
                 # fresh literal — the host's `needs_proc_retain` rule
@@ -724,19 +721,14 @@ public function lower_plain_local_stmt(
                 let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
                 lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                 plain_finish_managed_local(ctx, output, managed_name, hoist_collected, init, value_expr)
-                # A `str`/`cstr` local (or one holding such a field) owns a
-                # dynamic format string's buffer: its release is dropped
-                # (the host's `reject_format_releases_for_assignment`).  The
-                # remaining cleanups become block defers (the host's
-                # `local_defers.concat(prepared_cleanups)`), not immediate
-                # post-statement statements.
+                # Option 1 rejects escaping formatted locals, so every dynamic
+                # format allocation owned by this local is released by the
+                # block defer regardless of the local's target type.  A managed
+                # async plain local instead transfers ownership to its companion
+                # owner slot, whose defer releases it.
                 var local_cleanups = hoist_collected
-                if format.format_owning_target_type(ctx, ty, 0):
-                    if (
-                        not format_escape.is_dynamic_format_init(init)
-                        or ctx.format_state.escaped.contains(loc.name)
-                    ):
-                        local_cleanups = format.drop_format_release_cleanups(hoist_collected)
+                if managed_name.len > 0:
+                    local_cleanups = format.drop_format_release_cleanups(hoist_collected)
                 lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
                 if not types.is_void(ty):
                     ctx.locals.push(lowering.LocalBinding(
@@ -877,11 +869,7 @@ public function lower_assignment_stmt(
                             false,
                         )
                         output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = value))
-                        let read_target_cleanups = if format.format_owning_target_type(ctx, deref_ty, 0):
-                            format.drop_format_release_cleanups(hoist_collected)
-                        else:
-                            hoist_collected
-                        lowering.record_or_emit_local_cleanups(ctx, output, read_target_cleanups.cleanups)
+                        lowering.record_or_emit_local_cleanups(ctx, output, hoist_collected.cleanups)
                         return
                     Option.none:
                         pass
@@ -935,11 +923,7 @@ public function lower_assignment_stmt(
                             math_name,
                         )
                         output.push(ir.Stmt.stmt_assignment(target = target, operator = "=", value = expanded))
-                        let math_cleanups = if format.format_owning_target_type(ctx, target_ty, 0):
-                            format.drop_format_release_cleanups(hoist_collected)
-                        else:
-                            hoist_collected
-                        lowering.record_or_emit_local_cleanups(ctx, output, math_cleanups.cleanups)
+                        lowering.record_or_emit_local_cleanups(ctx, output, hoist_collected.cleanups)
                         return
                 if types.is_nullable_type(target_ty) and not lowering.is_nullable_pointer_like(target_ty):
                     let value_ty = lowering.ir_expr_type(value)
@@ -977,10 +961,9 @@ public function lower_assignment_stmt(
                     let has_release = format.cleanups_have_format_release(hoist_collected)
                     let transfer = has_release and format_escape.is_dynamic_format_init(asg.value)
                     format.append_owner_replace(ctx, output, managed_name, transfer, value)
-                let assign_cleanups = if format.format_owning_target_type(ctx, target_ty, 0):
-                    format.drop_format_release_cleanups(hoist_collected)
-                else:
-                    hoist_collected
+                var assign_cleanups = hoist_collected
+                if managed_name.len > 0:
+                    assign_cleanups = format.drop_format_release_cleanups(hoist_collected)
                 lowering.record_or_emit_local_cleanups(ctx, output, assign_cleanups.cleanups)
             _:
                 pass
@@ -1819,11 +1802,7 @@ public function lower_guard_local(
                 ty = storage_ty,
                 pointer = Option[bool].some(value = false),
             ))
-        let guard_cleanups = if format.format_owning_target_type(ctx, storage_ty, 0):
-            format.drop_format_release_cleanups(hoist_collected)
-        else:
-            hoist_collected
-        lowering.record_or_emit_local_cleanups(ctx, output, guard_cleanups.cleanups)
+        lowering.record_or_emit_local_cleanups(ctx, output, hoist_collected.cleanups)
 
     let kind = lowering.guard_storage_kind(ctx, storage_ty)
 
