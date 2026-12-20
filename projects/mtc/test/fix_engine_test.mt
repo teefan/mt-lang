@@ -438,3 +438,37 @@ function test_fix_reserved_name_shadowed_use_is_the_locals() -> void:
             return int_value
     SRC
     expect_fixed_select(source, expected, "reserved-primitive-name")
+
+
+@[test]
+function test_fix_temp_string_escape_literal_concat_bound() -> void:
+    let source = <<-SRC
+        function consume(text: str) -> void:
+            return
+
+        function demo(value: int) -> void:
+            let joined = "a" + "b"
+            consume(joined)
+            let _ = value
+    SRC
+    let expected = <<-SRC
+        function consume(text: str) -> void:
+            return
+
+        function demo(value: int) -> void:
+            let joined = "ab"
+            consume(joined)
+            let _ = value
+    SRC
+    expect_fixed_select(source, expected, "temp-string-escape")
+
+
+@[test]
+function test_fix_temp_string_escape_literal_concat_global() -> void:
+    let source = <<-SRC
+        var global_msg: str = "a" + "b"
+    SRC
+    let expected = <<-SRC
+        var global_msg: str = "ab"
+    SRC
+    expect_fixed_select(source, expected, "temp-string-escape")

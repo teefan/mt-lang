@@ -79,7 +79,10 @@ function warning_of(warns: ref[vec.Vec[linter.Warning]], code: str) -> linter.Wa
             if read(wp).code.equal(code):
                 return read(wp)
         i += 1
-    return linter.Warning(path = "", line = 0, column = 0, length = 0, code = "", message = "", severity = "")
+    return linter.Warning(
+        path = "", line = 0, column = 0, length = 0, code = "", message = "",
+        severity = "", repair_line = 0, repair_column = 0, repair_length = 0, repair_text = "",
+    )
 
 # =============================================================================
 #  line-too-long
@@ -1995,6 +1998,36 @@ function test_temp_string_escape_flags_proc_capture_and_loop() -> void:
                 messages_ok = true
         i += 1
     expect(messages_ok, "loop temporary hint")
+
+
+@[test]
+function test_temp_string_escape_reports_escaping_use_location() -> void:
+    let source = "function consume(text: str) -> void:\n    return\n\nfunction demo(value: int) -> void:\n    let msg = f\"value=#{value}\"\n    consume(msg)\n"
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    let w = warning_of(ref_of(warns), "temp-string-escape")
+    expect_eq(w.line, 6)
+    expect_eq(w.column, 13)
+    expect_eq(w.length, 3)
+
+
+@[test]
+function test_temp_string_escape_allows_input_view_and_static_literal_returns() -> void:
+    let source = <<-SRC
+        function returns_input_view(view: str) -> str:
+            return view
+
+        function returns_static_literal() -> str:
+            return "static-literal"
+
+        function returns_input_concat(left: str, right: str) -> str:
+            return left + right
+    SRC
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 1)
+    let w = warning_of(ref_of(warns), "temp-string-escape")
+    expect_eq(w.line, 8)
 
 
 @[test]

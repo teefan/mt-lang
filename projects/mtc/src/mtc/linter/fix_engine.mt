@@ -18,6 +18,7 @@
 ##   prefer-let-else           `let x = v; if x == null: ...`    → `let x = v else: ...`
 ##   prefer-var-else           `var x = v; if x == null: ...`    → `var x = v else: ...`
 ##   reserved-primitive-name   `function int(...)`               → rename declaration
+##   temp-string-escape        `"a" + "b"` in a flagged position  → `"ab"` (literal concat only)
 ##
 ## `unused-import` is intentionally NOT auto-fixable, matching Ruby: removing
 ## an import has non-local effects per-file linting cannot see (it may drop
@@ -51,6 +52,7 @@ function fixable_codes() -> vec.Vec[str]:
     codes.push("redundant-type-annotation")
     codes.push("redundant-unsafe")
     codes.push("reserved-primitive-name")
+    codes.push("temp-string-escape")
     codes.push("trailing-list-comma")
     return codes
 
@@ -217,11 +219,21 @@ function fix_rule_single_pass(
         let wp = rule_warnings.get(ri) else:
             break
         let w = unsafe: read(wp)
-        match edits_for_warning(ref_of(lines), code, w.line, w.column, w.message):
-            Option.some as edit:
-                apply_edit(ref_of(lines), edit.value)
-            Option.none:
-                pass
+        if w.repair_line > 0 and w.repair_column > 0:
+            let edit = FixEdit(
+                start_line = w.repair_line - 1,
+                start_char = w.repair_column - 1,
+                end_line = w.repair_line - 1,
+                end_char = w.repair_column - 1 + w.repair_length,
+                new_text = string.String.from_str(w.repair_text),
+            )
+            apply_edit(ref_of(lines), edit)
+        else:
+            match edits_for_warning(ref_of(lines), code, w.line, w.column, w.message):
+                Option.some as edit:
+                    apply_edit(ref_of(lines), edit.value)
+                Option.none:
+                    pass
         ri += 1
 
     # Keep the pass only when it introduces no new analysis errors — the
@@ -311,7 +323,11 @@ function sort_warnings_descending(warnings: ref[vec.Vec[linter_mod.Warning]]) ->
             unsafe:
                 let a = read(prev)
                 let b = read(curr)
-                if a.line > b.line or (a.line == b.line and a.column >= b.column):
+                let a_line = if a.repair_line > 0: a.repair_line else: a.line
+                let a_column = if a.repair_line > 0: a.repair_column else: a.column
+                let b_line = if b.repair_line > 0: b.repair_line else: b.line
+                let b_column = if b.repair_line > 0: b.repair_column else: b.column
+                if a_line > b_line or (a_line == b_line and a_column >= b_column):
                     break
             warnings.swap(j - 1, j)
             j -= 1

@@ -125,6 +125,11 @@ public struct Warning:
     code: str
     message: str
     severity: str
+    ## Optional safe in-place repair supplied by the rule.
+    repair_line: ptr_uint
+    repair_column: ptr_uint
+    repair_length: ptr_uint
+    repair_text: str
 
 ## The linter's two tiers (the host's `Linter.normalize_lint_tier`): the `full`
 ## tier runs every rule; `fast` skips the rules the host's `full_tier?` gates
@@ -252,6 +257,7 @@ public function lint_source_with(
     defer: source_lines.release()
     split_source_lines(source, ref_of(source_lines))
     lint_source_lines = ptr_of(source_lines)
+    lint_source_text = source
     var stdio_aliases = vec.Vec[str].create()
     defer: stdio_aliases.release()
     collect_stdio_import_aliases(file, ref_of(stdio_aliases))
@@ -344,6 +350,7 @@ public function lint_source_with(
     lint_ptr_state = null
     lint_cast_ctx = null
     lint_source_lines = null
+    lint_source_text = ""
     lint_stdio_aliases = null
     lint_reserved_fixes = null
     lint_reserved_module_fix = null
@@ -654,6 +661,7 @@ var lint_owning_type_names: span[str] = span[str]()
 ## The file's source lines (the host's `@source_lines`), for the source-line
 ## spans the rules anchor on.  `null` outside a lint pass.
 var lint_source_lines: ptr[vec.Vec[str]]?= null
+var lint_source_text: str = ""
 
 ## Aliases bound to `std.stdio` / `std.c.stdio` in the file being linted, so
 ## the dynamic-format-string rule only fires on the real stdio wrappers.
@@ -850,6 +858,10 @@ public function push_warning_at(
         code = code,
         message = message,
         severity = severity,
+        repair_line = 0,
+        repair_column = 0,
+        repair_length = 0,
+        repair_text = "",
     ))
 
 # =============================================================================
@@ -1669,6 +1681,10 @@ function drain_scope_warnings(sink: ref[vec.Vec[scope_tracking.ScopeWarning]], w
             code = sw.code,
             message = sw.message,
             severity = sw.severity,
+            repair_line = 0,
+            repair_column = 0,
+            repair_length = 0,
+            repair_text = "",
         ))
         i += 1
 
@@ -1918,7 +1934,9 @@ function lint_body_rules(
     flow_builder.build_graph_into(ref_of(flow_cfg), ref_of(graph), params, b)
     lint_profile_done("flow.graph", graph_started)
     let temp_string_started = lint_profile_mark()
-    var temp_string_diags = temp_string_escape.check_function(params, body, lint_analysis)
+    var temp_string_diags = temp_string_escape.check_function(
+        params, body, lint_analysis, lint_source_text
+    )
     defer: temp_string_diags.release()
     emit_temp_string_diags(temp_string_diags, path, warnings)
     lint_profile_done("rule.temp_string_escape", temp_string_started)
@@ -1967,16 +1985,19 @@ function emit_temp_string_diags(
             break
         unsafe:
             let d = read(dp)
-            push_warning_at(
-                warnings,
-                path,
-                d.line,
-                d.column,
-                d.length,
-                "temp-string-escape",
-                d.message,
-                d.severity,
-            )
+            warnings.push(Warning(
+                path = path,
+                line = d.line,
+                column = d.column,
+                length = d.length,
+                code = "temp-string-escape",
+                message = d.message,
+                severity = d.severity,
+                repair_line = d.repair_line,
+                repair_column = d.repair_column,
+                repair_length = d.repair_length,
+                repair_text = d.repair_text,
+            ))
         i += 1
 
 
@@ -1987,7 +2008,9 @@ function lint_temp_string_global(
     path: str,
     warnings: ref[vec.Vec[Warning]],
 ) -> void:
-    var diags = temp_string_escape.check_global_initializer(value, line, column, lint_analysis)
+    var diags = temp_string_escape.check_global_initializer(
+        value, line, column, lint_analysis, lint_source_text
+    )
     defer: diags.release()
     emit_temp_string_diags(diags, path, warnings)
 
