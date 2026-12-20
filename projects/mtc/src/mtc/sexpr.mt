@@ -316,6 +316,9 @@ public struct SexprContext:
     flags_names: map_mod.Map[str, bool]
     variant_names: map_mod.Map[str, bool]
     type_kinds: map_mod.Map[str, str]
+    ## Owned strings referenced by synthesized SexprValue atoms (for example
+    ## `@lifetime` names) until the dump renders and releases them.
+    owners: vec.Vec[string.String]
 
 
 public function create_sexpr_context(module_name: str) -> SexprContext:
@@ -327,7 +330,29 @@ public function create_sexpr_context(module_name: str) -> SexprContext:
         flags_names = map_mod.Map[str, bool].create(),
         variant_names = map_mod.Map[str, bool].create(),
         type_kinds = map_mod.Map[str, str].create(),
+        owners = vec.Vec[string.String].create(),
     )
+
+
+function release_sexpr_context(ctx: ref[SexprContext]) -> void:
+    var i: ptr_uint = 0
+    while i < ctx.owners.len():
+        let owner = ctx.owners.get(i) else:
+            break
+        unsafe:
+            read(owner).release()
+        i += 1
+    ctx.owners.release()
+
+
+function intern_at_name(ctx: ref[SexprContext], lifetime_name: str) -> str:
+    var owner = string.String.create()
+    owner.append("@")
+    owner.append(lifetime_name)
+    ctx.owners.push(owner)
+    let stored = ctx.owners.get(ctx.owners.len() - 1) else:
+        return ""
+    return unsafe: read(stored).as_str()
 
 
 function field_str(name: str, value: str) -> SexprField:
@@ -1133,6 +1158,7 @@ public function dump_ir_with_analyses(program: ir.Program, analyses: span[analyz
 
     var buf = string.String.create()
     render_value(ref_of(buf), node("IR::Program", fields.as_span()))
+    release_sexpr_context(ref_of(ctx))
     return buf
 
 
@@ -1861,7 +1887,7 @@ function type_ref_value(ctx: ref[SexprContext], tr: ast.TypeRef) -> SexprValue:
     if has_lifetime and tr.name.parts.len == 0:
         # Bare `@a` type (host: a TypeRef named `@a` with no lifetime field).
         var lt_parts = vec.Vec[str].create()
-        lt_parts.push("@" + lifetime_name)
+        lt_parts.push(intern_at_name(ctx, lifetime_name))
         return node("AST::TypeRef", fields7(
             field_value("name", qname_bare_value(lt_parts.as_span())),
             field_value("arguments", list_value(span[SexprValue]())),
@@ -1873,12 +1899,12 @@ function type_ref_value(ctx: ref[SexprContext], tr: ast.TypeRef) -> SexprValue:
         ))
     var lifetime_field = field_nil("lifetime")
     if has_lifetime:
-        lifetime_field = field_str("lifetime", "@" + lifetime_name)
+        lifetime_field = field_str("lifetime", intern_at_name(ctx, lifetime_name))
     var arguments_field = field_value("arguments", type_refs_as_arguments_value(ctx, tr.arguments))
     if has_lifetime and first_part != "ref":
         # `Foo[@a, ...]`: the host parses `@a` as the first type argument.
         var lt_parts = vec.Vec[str].create()
-        lt_parts.push("@" + lifetime_name)
+        lt_parts.push(intern_at_name(ctx, lifetime_name))
         var args_out = vec.Vec[SexprValue].create()
         args_out.push(node("AST::TypeArgument", fields3(
             field_value("value", node("AST::TypeRef", fields7(
@@ -3294,4 +3320,5 @@ public function dump_ast(file: ast.SourceFile, module_name: str) -> string.Strin
         field_nil("column"),
     ))
     render_value(ref_of(buf), value)
+    release_sexpr_context(ref_of(ctx))
     return buf

@@ -1071,13 +1071,17 @@ function render_type_param_array(
         let pcp = if i == params.len - 1: "   " else: "│  "
         if p.constraints.len > 0:
             ast_container_line(target, prefix + cp + pcp, true, "constraints", p.constraints.len, true)
-            let constraint_prefix = prefix + cp + pcp + "   "
+            var constraint_prefix = string.String.create()
+            constraint_prefix.append(prefix)
+            constraint_prefix.append(cp)
+            constraint_prefix.append(pcp)
+            constraint_prefix.append("   ")
             var j: ptr_uint = 0
             while j < p.constraints.len:
                 let c = unsafe: read(p.constraints.data + j)
                 ast_header(
                     target,
-                    constraint_prefix,
+                    constraint_prefix.as_str(),
                     j == p.constraints.len - 1,
                     "TypeParamConstraint",
                     false,
@@ -1085,12 +1089,16 @@ function render_type_param_array(
                     0z,
                     0z,
                 )
-                let member_cp = constraint_prefix + (if j == p.constraints.len - 1: "   " else: "│  ")
-                ast_leaf(target, member_cp, false, "kind", ":interface")
+                var member_cp = string.String.create()
+                member_cp.append(constraint_prefix.as_str())
+                member_cp.append(if j == p.constraints.len - 1: "   " else: "│  ")
+                ast_leaf(target, member_cp.as_str(), false, "kind", ":interface")
                 var iface = compact_qualified_name(c.interface_ref)
                 defer: iface.release()
-                ast_leaf(target, member_cp, true, "interface_ref", iface.as_str())
+                ast_leaf(target, member_cp.as_str(), true, "interface_ref", iface.as_str())
+                member_cp.release()
                 j += 1
+            constraint_prefix.release()
         i += 1
 
 
@@ -2036,9 +2044,14 @@ function render_expr_rest(target: ref[string.String], e: ast.Expr, prefix: str, 
             let cp = if is_last: "   " else: "│  "
             # The host's body is `[ExpressionStmt(expression)]`.
             ast_container_line(target, prefix + cp, true, "body", 1, true)
-            let scp = prefix + cp + "   "
-            ast_header(target, scp, true, "ExpressionStmt", false, "", 0z, 0z)
-            render_expr_member(target, unsafe: read(x.expression), scp + "   ", true, "expression")
+            var scp = string.String.create()
+            scp.append(prefix)
+            scp.append(cp)
+            scp.append("   ")
+            ast_header(target, scp.as_str(), true, "ExpressionStmt", false, "", 0z, 0z)
+            scp.append("   ")
+            render_expr_member(target, unsafe: read(x.expression), scp.as_str(), true, "expression")
+            scp.release()
         ast.Expr.expr_expression_list as x:
             ast_header(target, prefix, is_last, "ExpressionList", false, "", x.line, x.column)
             let cp = if is_last: "   " else: "│  "
