@@ -7,6 +7,9 @@
 # Imported automatically via prelude — no explicit import needed.
 # Combinators are provided by extending blocks in std/option.mt and std/result.mt.
 
+import std.fmt as fmt
+import std.string as string
+
 # =========================================================================
 # Construction
 # =========================================================================
@@ -176,11 +179,13 @@ function result_helpers_demo() -> int:
             failures += 1
 
     let mapped = Result[int, str].failure(error = "bad").map_error(
-        proc(e: str) -> str: "wrapped " + e,
+        proc(e: str) -> string.String: fmt.format(f"wrapped #{e}"),
     )
     match mapped:
         Result.failure as f:
-            if f.error != "wrapped bad":
+            let wrapped_ok = f.error.as_str() == "wrapped bad"
+            f.error.release()
+            if not wrapped_ok:
                 failures += 1
         Result.success:
             failures += 1

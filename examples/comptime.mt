@@ -86,7 +86,7 @@ const SUM_SKIP_FOLDED -> int:
 # 4  expression folding: concat, chars, match expressions, indexing, members, casts
 # =============================================================================
 
-const CONCAT_FOLDED: str = "hello" + " " + "world"  # -> "hello world"
+const CONCAT_FOLDED: str = "hello world"  # -> "hello world"
 
 const CHAR_NEWLINE_FOLDED: ubyte = '\n'  # -> 10
 

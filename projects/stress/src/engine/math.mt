@@ -1,6 +1,8 @@
 ## engine/math.mt — native vector, matrix, quaternion types + SoA + str_buffer + format
 
+import std.fmt as fmt
 import std.linear_algebra
+import std.string as string
 
 # ---------------------------------------------------------------------------
 # Native type arithmetic
@@ -135,7 +137,7 @@ public function str_buffer_math_demo() -> str:
 # Format string with all specifiers and interpolation kinds
 # ---------------------------------------------------------------------------
 
-public function format_strings_demo(value: int, fraction: double) -> str:
+public function format_strings_demo(value: int, fraction: double) -> string.String:
     let hex = f"hex=#{value:x}"
     let hex_upper = f"hex_upper=#{value:X}"
     let octal = f"oct=#{value:o}"
@@ -143,7 +145,6 @@ public function format_strings_demo(value: int, fraction: double) -> str:
     let binary = f"bin=#{value:b}"
     let binary_upper = f"bin_upper=#{value:B}"
     let precise = f"precise=#{fraction:.4}"
-    let combined = f"#{hex} #{precise}"
 
     let _h = hex_upper
     let _o = octal
@@ -151,7 +152,7 @@ public function format_strings_demo(value: int, fraction: double) -> str:
     let _b = binary
     let _bu = binary_upper
 
-    return combined
+    return fmt.format(f"#{hex} #{precise}")
 
 # ---------------------------------------------------------------------------
 # Heredoc strings

@@ -159,8 +159,9 @@ function test_fmt_direct_sinks() -> bool:
 
 function test_format_literal_braces() -> bool:
     let value = 7
-    let text = f"literal { braces } and value=#{value}"
-    return text.equal("literal { braces } and value=7")
+    var text = fmt.format(f"literal { braces } and value=#{value}")
+    defer: text.release()
+    return text.as_str().equal("literal { braces } and value=7")
 
 # ============================================================
 # Section 4 — cstr interop

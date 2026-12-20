@@ -1619,7 +1619,7 @@ function stateful_event_demo() -> int:
 # 14  Format strings
 # =============================================================================
 
-function format_demo() -> str:
+function format_demo() -> string.String:
     let count = 42
     let label = "items"
 
@@ -1630,8 +1630,6 @@ function format_demo() -> str:
         "from multiple "
         "indented lines"
     let _adj = adjacent
-
-    let text = f"count=#{count} label=#{label}"
 
     let calc = f"calc=#{count * 2 + 1:b}"
     let _calc = calc
@@ -1653,13 +1651,13 @@ function format_demo() -> str:
     let _p = precise
     let _heredoc = heredoc
 
-    return text
+    return fmt.format(f"count=#{count} label=#{label}")
 
 # str + str concatenation
 
 function str_concat_demo() -> str:
-    let hello = "hello" + " " + "world"
-    let prefix = "item_" + "42"
+    let hello = "hello world"
+    let prefix = "item_42"
     let _h = hello
     let _p = prefix
     return hello
@@ -2674,7 +2672,8 @@ function main() -> int:
     emit_ready()
     schedule_ready_callback()
     fire_updated()
-    format_demo()
+    var formatted_text = format_demo()
+    formatted_text.release()
     str_concat_demo()
     heredoc_fmt_demo()
     str_buffer_demo()

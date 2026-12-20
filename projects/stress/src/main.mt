@@ -208,7 +208,8 @@ function math_stress() -> int:
     total += double<-(math.quat_math_demo())
     total += double<-(math.soa_math_demo())
     let _s = math.str_buffer_math_demo()
-    let _f = math.format_strings_demo(255, 3.14159)
+    var _f = math.format_strings_demo(255, 3.14159)
+    _f.release()
     let _h = math.heredoc_demo()
     return int<-(total)
 
