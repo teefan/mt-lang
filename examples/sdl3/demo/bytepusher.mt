@@ -1,5 +1,6 @@
 import std.sdl3 as sdl
 import std.str as text_ops
+import std.mem.scratch as scratch
 
 const SCREEN_W: int = 256
 const SCREEN_H: int = 256
@@ -239,6 +240,8 @@ function main() -> int:
     while running:
         var ev: sdl.Event = zero[sdl.Event]
         while sdl.poll_event(ev):
+            let scratch_mark_241 = scratch.mark()
+            defer: scratch.reset(scratch_mark_241)
             let ev_type = int<-ev.type
             if ev_type == int<-sdl.EventType.SDL_EVENT_QUIT:
                 running = false

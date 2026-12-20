@@ -1,5 +1,6 @@
 import std.raylib as rl
 import std.raymath as math
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -37,6 +38,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_39 = scratch.mark()
+        defer: scratch.reset(scratch_mark_39)
         let width_scale = (float<-rl.get_screen_width()) / (float<-GAME_SCREEN_WIDTH)
         let height_scale = (float<-rl.get_screen_height()) / (float<-GAME_SCREEN_HEIGHT)
         var scale = width_scale

@@ -1,6 +1,7 @@
 import std.raylib as rl
 import std.raylib.runtime as rl_runtime
 import std.str as text
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -74,6 +75,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_76 = scratch.mark()
+        defer: scratch.reset(scratch_mark_76)
         if rl.is_key_pressed(rl.KeyboardKey.KEY_LEFT) and gamepad > 0:
             gamepad -= 1
         if rl.is_key_pressed(rl.KeyboardKey.KEY_RIGHT):
@@ -358,6 +361,8 @@ function main() -> int:
 
             var axis_index = 0
             while axis_index < rl.get_gamepad_axis_count(gamepad):
+                let scratch_mark_360 = scratch.mark()
+                defer: scratch.reset(scratch_mark_360)
                 rl.draw_text(
                     f"AXIS #{axis_index}: #{rl.get_gamepad_axis_movement(gamepad, axis_index)}",
                     20,

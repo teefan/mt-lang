@@ -1,5 +1,6 @@
 import std.fmt as fmt
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -18,6 +19,8 @@ function main() -> int:
     rl.set_target_fps(current_fps)
 
     while not rl.window_should_close():
+        let scratch_mark_20 = scratch.mark()
+        defer: scratch.reset(scratch_mark_20)
         let mouse_wheel = rl.get_mouse_wheel_move()
         if mouse_wheel != 0.0:
             current_fps += int<-mouse_wheel

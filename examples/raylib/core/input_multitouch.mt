@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -28,6 +29,8 @@ function main() -> int:
 
         touch_index = 0
         while touch_index < touch_count:
+            let scratch_mark_30 = scratch.mark()
+            defer: scratch.reset(scratch_mark_30)
             let position = touch_positions[touch_index]
             if position.x > 0.0 and position.y > 0.0:
                 rl.draw_circle_v(position, 34.0, rl.ORANGE)

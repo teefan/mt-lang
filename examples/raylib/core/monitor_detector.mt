@@ -1,5 +1,6 @@
 import std.raylib as rl
 import std.str as text
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -57,6 +58,8 @@ function main() -> int:
 
         monitor_index = 0
         while monitor_index < monitor_count:
+            let scratch_mark_59 = scratch.mark()
+            defer: scratch.reset(scratch_mark_59)
             let monitor_position = rl.get_monitor_position(monitor_index)
             let monitor_width = rl.get_monitor_width(monitor_index)
             let monitor_height = rl.get_monitor_height(monitor_index)

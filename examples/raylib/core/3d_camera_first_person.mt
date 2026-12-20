@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -64,6 +65,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_66 = scratch.mark()
+        defer: scratch.reset(scratch_mark_66)
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ONE):
             camera_mode = rl.CameraMode.CAMERA_FREE
             camera.up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0)

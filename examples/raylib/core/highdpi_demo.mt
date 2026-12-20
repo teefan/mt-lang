@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -34,6 +35,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_36 = scratch.mark()
+        defer: scratch.reset(scratch_mark_36)
         let monitor_count = rl.get_monitor_count()
         if monitor_count > 1 and rl.is_key_pressed(rl.KeyboardKey.KEY_N):
             rl.set_window_monitor((rl.get_current_monitor() + 1) % monitor_count)
@@ -65,6 +68,8 @@ function main() -> int:
         var odd = true
         var logical_x = CELL_SIZE
         while logical_x < rl.get_screen_width():
+            let scratch_mark_67 = scratch.mark()
+            defer: scratch.reset(scratch_mark_67)
             if odd:
                 rl.draw_rectangle(
                     logical_x,
@@ -85,6 +90,8 @@ function main() -> int:
         var last_text_x = -min_text_space
         var render_x = CELL_SIZE
         while render_x < rl.get_render_width():
+            let scratch_mark_87 = scratch.mark()
+            defer: scratch.reset(scratch_mark_87)
             let x = int<-((render_x) / dpi_scale.x)
             if odd:
                 rl.draw_rectangle(

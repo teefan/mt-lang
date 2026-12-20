@@ -2,6 +2,7 @@ import std.math as math
 import std.raylib as rl
 import std.raymath as raymath
 import std.rlgl as rlgl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -22,6 +23,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_24 = scratch.mark()
+        defer: scratch.reset(scratch_mark_24)
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ONE):
             zoom_mode = 0
         else if rl.is_key_pressed(rl.KeyboardKey.KEY_TWO):

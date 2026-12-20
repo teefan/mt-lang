@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -22,6 +23,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_24 = scratch.mark()
+        defer: scratch.reset(scratch_mark_24)
         rl.update_camera(camera, rl.CameraMode.CAMERA_THIRD_PERSON)
         cube_screen_position = rl.get_world_to_screen(
             rl.Vector3(x = cube_position.x, y = cube_position.y + 2.5, z = cube_position.z),

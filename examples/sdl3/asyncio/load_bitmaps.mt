@@ -1,5 +1,6 @@
 import std.sdl3 as sdl
 import std.sdl3.runtime as runtime
+import std.mem.scratch as scratch
 
 const WINDOW_WIDTH: int = 640
 const WINDOW_HEIGHT: int = 480
@@ -71,6 +72,8 @@ function main() -> int:
 
     var running = true
     while running:
+        let scratch_mark_73 = scratch.mark()
+        defer: scratch.reset(scratch_mark_73)
         var ev: sdl.Event = zero[sdl.Event]
         while sdl.poll_event(ev):
             if ev.type == int<-sdl.EventType.SDL_EVENT_QUIT:

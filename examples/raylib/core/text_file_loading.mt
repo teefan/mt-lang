@@ -4,6 +4,7 @@ import std.raymath as math
 import std.str as text
 import std.string as string
 import std.vec as vec
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -128,6 +129,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_130 = scratch.mark()
+        defer: scratch.reset(scratch_mark_130)
         let scroll = rl.get_mouse_wheel_move()
         cam.target.y -= scroll * (font_size) * 1.5
 

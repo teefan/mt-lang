@@ -12,6 +12,7 @@
 import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
+import std.mem.scratch as scratch
 
 
 enum ShapeKind:
@@ -147,6 +148,8 @@ extending BounceHouse:
     function draw_overlay() -> void:
         var index = 0
         while index < 4:
+            let scratch_mark_149 = scratch.mark()
+            defer: scratch.reset(scratch_mark_149)
             let e = this.hit_events[index]
             if e.step_index > 0 and this.step_count <= e.step_index + 30:
                 common.draw_world_circle(e.point, 0.1, b2.HexColor.b2_colorOrangeRed)

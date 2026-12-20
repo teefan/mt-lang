@@ -3,6 +3,7 @@ import std.sdl3.runtime as runtime
 import std.string as string
 import std.str as text_ops
 import std.vec as vec
+import std.mem.scratch as scratch
 
 const MOTION_EVENT_COOLDOWN: int = 40
 const COLOR_COUNT: int = 64
@@ -95,6 +96,8 @@ function main() -> int:
     while running:
         var ev: sdl.Event = zero[sdl.Event]
         while sdl.poll_event(ev):
+            let scratch_mark_97 = scratch.mark()
+            defer: scratch.reset(scratch_mark_97)
             let ev_type = int<-ev.type
             if ev_type == int<-sdl.EventType.SDL_EVENT_QUIT:
                 running = false

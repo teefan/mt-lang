@@ -8,6 +8,7 @@
 
 import std.box2d as b2
 import examples.box2d.common as common
+import std.mem.scratch as scratch
 
 const CIRCLE_COUNT: int = 10
 const SHAPE_COUNT: int = CIRCLE_COUNT + 1
@@ -93,6 +94,8 @@ extending CircleStack:
     function draw_overlay() -> void:
         var index = 0
         while index < this.event_count:
+            let scratch_mark_95 = scratch.mark()
+            defer: scratch.reset(scratch_mark_95)
             common.draw_text_line(f"#{this.event_index_a[index]}, #{this.event_index_b[index]}")
             index += 1
         common.draw_text_line("hit events: shape index pairs")

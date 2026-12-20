@@ -12,6 +12,7 @@
 import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
+import std.mem.scratch as scratch
 
 
 struct Sleep implements common.Sample:
@@ -192,6 +193,8 @@ extending Sleep:
     function draw_overlay() -> void:
         var index = 0
         while index < 2:
+            let scratch_mark_194 = scratch.mark()
+            defer: scratch.reset(scratch_mark_194)
             common.draw_text_line(f"sensor touch #{index} = #{this.sensor_touching[index]}")
             index += 1
         common.draw_text_line(f"sleep velocity = #{this.sleep_velocity:.2}")

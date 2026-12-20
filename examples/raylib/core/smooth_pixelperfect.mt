@@ -1,5 +1,6 @@
 import std.math as math
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -59,6 +60,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_61 = scratch.mark()
+        defer: scratch.reset(scratch_mark_61)
         rotation += 60.0 * rl.get_frame_time()
 
         let camera_x = float<-(math.sin(rl.get_time()) * 50.0 - 10.0)

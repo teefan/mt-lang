@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -13,6 +14,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_15 = scratch.mark()
+        defer: scratch.reset(scratch_mark_15)
         let mouse_pos = rl.get_mouse_position()
         let current_monitor = rl.get_current_monitor()
         let scale_dpi = rl.get_window_scale_dpi()
@@ -28,12 +31,16 @@ function main() -> int:
 
         var h = 0
         while h < (rl.get_screen_height() / GRID_SPACING) + 1:
+            let scratch_mark_30 = scratch.mark()
+            defer: scratch.reset(scratch_mark_30)
             rl.draw_text(f"#{h * GRID_SPACING}", 4, h * GRID_SPACING - 4, 10, rl.GRAY)
             rl.draw_line(24, h * GRID_SPACING, rl.get_screen_width(), h * GRID_SPACING, rl.LIGHTGRAY)
             h += 1
 
         var v = 0
         while v < (rl.get_screen_width() / GRID_SPACING) + 1:
+            let scratch_mark_36 = scratch.mark()
+            defer: scratch.reset(scratch_mark_36)
             rl.draw_text(f"#{v * GRID_SPACING}", v * GRID_SPACING - 10, 4, 10, rl.GRAY)
             rl.draw_line(v * GRID_SPACING, 20, v * GRID_SPACING, rl.get_screen_height(), rl.LIGHTGRAY)
             v += 1

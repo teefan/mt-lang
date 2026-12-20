@@ -1,4 +1,5 @@
 import std.raylib as rl
+import std.mem.scratch as scratch
 
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
@@ -14,6 +15,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
+        let scratch_mark_16 = scratch.mark()
+        defer: scratch.reset(scratch_mark_16)
         box_position_y -= int<-(rl.get_mouse_wheel_move() * SCROLL_SPEED)
 
         rl.begin_drawing()
