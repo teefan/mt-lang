@@ -1,20 +1,23 @@
 # Text ownership and escaping formatted strings
 
-Status: **Option 1 accepted; migration phase implemented on `text-ownership`**.
-The compatible async reassignment, non-escaping local, and explicit-owner
-migration changes are in place. During the migration period the compiler still
-conservatively retains unmigrated escaping formatted locals and the
-`temp-string-escape` diagnostic remains opt-in; making that diagnostic mandatory
-and removing implicit process-lifetime retention is the follow-up step.
+Status: **Option 1 implemented on `text-ownership`; mandatory diagnostic and
+no implicit retention**.
+Escaping compiler-owned formatted text is now rejected at compile time with
+`error[temp-string-escape]`. The compiler no longer retains escaping formatted
+locals for process lifetime, persistent text uses explicit owners or caller
+storage, and the remaining loop-hint scratch temporaries are cleaned up. The
+original leak probes remain intact as diagnostic fixtures and now fail the
+mandatory compile check.
 
 ## Problem
 
 Plain `str` and dynamic `f"..."` values are borrowed `{data, len}` views. A
 root local `let s = f"..."` allocates a heap buffer (`mt_format_str_make`), and
-the compiler releases it at scope exit only when escape analysis proves the
-view cannot leave the scope. Views that escape are conservatively retained for
-process lifetime; this is documented in §8 of the language manual and keeps
-existing programs from dangling, but every escaping allocation grows the heap.
+the compiler releases it at scope exit. Before Option 1 was completed, views
+that escaped were conservatively retained for process lifetime; this is
+documented in §8 of the language manual and kept existing programs from
+dangling, but every escaping allocation grew the heap. Option 1 now rejects
+those escaping views at compile time instead of retaining them.
 
 Two probes show the categories (running one `MTP_CASE` per process with
 `test/mt/fixtures/format_escape_leak_probe.mt`):
@@ -35,11 +38,11 @@ async function async_return_format(n: int) -> str:
     return s
 ```
 
-The reviewed compiler leaks the full allocation in both cases; overwriting a
-global only drops the view, not the heap owner (there is no owner). The new
-compatible fix handles `async_reassign` (a format local overwritten with a
-literal, followed by returning the literal) because the old allocation has no
-remaining alias; it does **not** make the two original probes leak-free.
+The reviewed compiler leaked the full allocation in both cases; overwriting a
+global only dropped the view, not the heap owner (there was no owner). Under
+the final Option 1 implementation both original probes are rejected at compile
+time with `error[temp-string-escape]`; their source remains intact in
+`test/mt/fixtures/format_escape_leak_probe.mt` as diagnostic fixtures.
 
 ## Options against identical examples
 
@@ -151,7 +154,8 @@ exit.
 
 Keep process-lifetime retention for escaping compiler-owned locals; add a
 precise opt-in diagnostic (the existing `temp-string-escape` lint extended
-below) and migrate callers to Option 1 over a release.
+below) and migrate callers to Option 1 over a release. This was the migration
+policy; it is superseded by the final mandatory diagnostic below.
 
 - **Owner / release point:** none for escaping compiler-owned buffers (process
   lifetime); explicit `String`/caller storage for migrated code.
@@ -251,26 +255,72 @@ is mandatory). All definite escape sites in the inventory are migrated:
   owned error text and releases it; `examples/string_test.mt` owns its formatted
   comparison text; `projects/stress/src/engine/math.mt` returns an owned
   `string.String` from `format_strings_demo`, released in `main`.
-- **Remaining diagnostics:** `mtc lint --select temp-string-escape -I .` reports
-  no definite escape warnings in these files; the remaining compiler/examples
-  reports are loop hints for scratch-backed `+` temporaries and direct format
-  arguments. Those are bounded-scratch cleanup work, not persistent
-  compiler-owned formatted locals. The original leak probes remain intact and
-  still compile/leak during the migration period; no public `str` layout,
-  syntax, ABI, or escape-retention codegen rule changed yet.
+- **Migration-period diagnostics (now resolved):** `mtc lint --select
+  temp-string-escape -I .` reported no definite escape warnings in these files
+  after the migration; the remaining compiler/examples reports were loop hints
+  for scratch-backed `+` temporaries and direct format arguments. Those
+  bounded-scratch scopes are cleaned up in the final milestone below. The
+  original leak probes remained intact during migration; they now fail the
+  mandatory diagnostic.
 
-## Accepted decision and follow-up
+## Mandatory diagnostic, removed retention, and loop cleanup
 
-Adopt **Option 1** for the next milestone: keep `str` lightweight and borrowed,
-diagnose escaping compiler-owned formatted locals, and migrate persistent text
-to explicit `string.String` or caller storage. Start with the 6 stdlib sites and
-the compiler's 7 non-loop sites; keep Option 3's migration period until the
-diagnostic is mandatory. Do not adopt Option 2 without an explicit representation
-for owned text across returns, globals, and FFI. **Compatibility impact example:**
-today `make_sync_slice` and `async_return` keep their buffers valid for the
-process lifetime with zero source changes; under Option 1 they are diagnosed and
-must return/own a `string.String` (or copy into caller storage), which changes
-their return/storage API at call sites. Until the mandatory-diagnostic switch,
-escaping programs still compile and leak during the migration period, and
-`text-ownership` only fixes proven safe reassignments, non-escaping locals, and
-the migrated definite escape sites.
+The migration period is complete. The final Option 1 implementation keeps the
+public `str` layout, syntax, and ABI unchanged while making escaping text
+explicit:
+
+- **Mandatory diagnostic:** the loader runs `temp_string_escape.check_source_file`
+  after each loaded module's semantic diagnostics (`fresh`, cached, and cyclic
+  module paths; `interface_only` modules are skipped). Warning-severity escape
+  diagnostics are emitted as `LoadDiagnostic` entries with severity `error`,
+  code `temp-string-escape`, and their original line/column/length. Loop hints
+  remain advisory in the lint rule and are not compile errors. The linter's
+  file walker covers functions, extending methods, module `const`/`var`
+  initializers, and `when` declaration branches; its precision fixes recognize
+  read-only `str` methods, named arguments to local functions/value methods,
+  non-`str` local annotations, safe `reinterpret`/`size_of`/`align_of`/
+  `offset_of` specializations, and `scratch.reset`-protected loops (a reset
+  lowers the active loop depth for the protected body so nested loops are
+  evaluated independently).
+- **Implicit retention removed:** lowering no longer runs
+  `collect_format_escapes`, keeps no `format_state.escaped` map, and has no
+  return-ownership filter (`filter_return_format_cleanups`) or
+  `format_owning_target_type` drop rule. `format_escape.mt` now contains only
+  async format-local ownership analysis and `is_dynamic_format_init`. Sync
+  declarations, assignments, guards, and returns all keep their dynamic-format
+  release cleanups; managed async locals transfer ownership to companion owner
+  slots (cleared on exposure), while non-managed async format locals use a
+  frame field released at task completion/cancel. Accepted programs therefore
+  have no compiler-owned formatted allocation hidden for process lifetime;
+  legacy escaping programs fail compilation instead of leaking.
+- **Loop-hint cleanup:** `mtc lint --select temp-string-escape -I .` is clean
+  (0 warnings, including loop hints) over 774 files across `std`,
+  `projects/mtc/src`, `examples`, `projects/tetris`, `projects/stress`, and
+  `projects/mtop`. `lsp/debug_ast.mt` replaces its 121 scratch `+` loop
+  temporaries with per-loop explicit `string.String` prefix buffers and small
+  `join_prefix_*` helpers (no compiler-module `std.mem.scratch` dependency);
+  `main/pack_cli.mt`, `packages/manager_cli.mt`, and stress
+  `engine/compile.mt` use direct owned sinks/returns. Thirty examples across
+  35 loops add `scratch.mark()` plus `defer: scratch.reset(mark)` around their
+  frame/loop bodies.
+- **Tests and conformance:** conformance includes `text_escape_local_return`,
+  `text_escape_global_store`, and `text_escape_return_direct` (compile errors
+  with code/line/column/message) plus `text_owned_reads_clean` (explicit
+  `fmt.format`/`string.String` views read safely); `test/mt` and compiler tests
+  now exercise non-escaping sync/async cleanup and explicit-owner views without
+  relying on retention. `test/mt/fixtures/format_escape_leak_probe.mt` remains
+  intact and is expected to fail mandatory compilation.
+
+## Accepted decision and final outcome
+
+Option 1 is implemented: `str` stays lightweight and borrowed, escaping
+compiler-owned formatted locals are mandatory `temp-string-escape` errors, and
+persistent text uses explicit `string.String` or caller-owned storage. Do not
+adopt Option 2 without an explicit representation for owned text across returns,
+globals, and FFI. **Compatibility impact:** programs that previously returned or
+stored a view of an escaping `let s = f"..."` buffer and relied on implicit
+process-lifetime retention must now return/own a `string.String`, copy into
+caller storage, or keep the owner alive while views are used; their
+return/storage API changes at call sites. Public `str` layout, syntax, and ABI
+are unchanged. Merge, publication, version bump, release artifacts, and seed
+refresh remain with the maintainer.

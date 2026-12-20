@@ -12180,3 +12180,74 @@ refusals.
   escaping formatted locals once the migration period ends; clean up remaining
   loop-hint scratch temporaries. Merge, publication, version bump, release
   artifacts, and seed refresh remain with the maintainer.
+
+### Session 350 — mandatory text-ownership diagnostic and loop cleanup
+
+- **Mandatory diagnostic:** the loader now runs
+  `temp_string_escape.check_source_file` after semantic diagnostics for fresh,
+  cached, and cyclic modules (skipping `interface_only` modules) and converts
+  warning-severity escape findings into `error[temp-string-escape]`
+  `LoadDiagnostic` entries with code, line, column, and length. Loop hints stay
+  advisory (`mtc lint` still reports warning/hint and `--fix` literal folds).
+  Linter precision was tightened for read-only `str` methods, named arguments
+  to local functions/value methods, explicit non-`str` local annotations, safe
+  `reinterpret`/`size_of`/`align_of`/`offset_of` specializations, and loops
+  protected by `scratch.reset` (a reset lowers active loop depth for the
+  protected body so nested loops are evaluated independently).
+- **Retention removed:** `lowering` no longer runs `collect_format_escapes` or
+  carries `format_state.escaped`; `format_escape.mt` now holds only async
+  format-local ownership facts and `is_dynamic_format_init`. Removed
+  `filter_return_format_cleanups` and the now-unused
+  `format_owning_target_type` drop rule. Sync declarations, assignments,
+  guards, and returns keep dynamic-format release cleanups; managed async
+  locals use companion owner slots (cleared on exposure), and non-managed
+  async format locals record frame
+  fields released at task completion/cancel. Accepted programs no longer hide
+  escaping formatted allocations for process lifetime; legacy escaping probes
+  fail compilation instead of leaking.
+- **Loop-hint cleanup:** `mtc lint --select temp-string-escape -I .` is clean
+  over 774 files in `std`, `projects/mtc/src`, `examples`, `projects/tetris`,
+  `projects/stress`, and `projects/mtop`. `lsp/debug_ast.mt` replaces its 121
+  loop `+` scratch temporaries with per-loop owned `string.String` prefix
+  buffers and `join_prefix_2..5` helpers (keeping compiler modules free of
+  `std.mem.scratch` call sites so the seed-stage bootstrap links);
+  `main/pack_cli.mt`, `packages/manager_cli.mt`, and
+  `stress/src/engine/compile.mt` use owned sinks/returns. Thirty example files
+  add `scratch.mark()` + `defer: scratch.reset(mark)` around 35 loop bodies.
+- **Tests and conformance:** added conformance error cases
+  `text_escape_local_return`, `text_escape_global_store`, and
+  `text_escape_return_direct` plus clean explicit-owner reads
+  `text_owned_reads_clean` (conformance 87/87). Rewrote
+  `format_ownership_overhaul_test.mt` and
+  `format_text_ownership_views_test.mt` for explicit owners/current-binding
+  defers, added a sync non-escaping cleanup live-bytes test to
+  `format_text_ownership_test.mt`, and updated
+  `projects/mtc/test/lowering_test.mt` to expect the retained return release
+  cleanup. Original `test/mt/fixtures/format_escape_leak_probe.mt` remains
+  intact and `mtc check` now fails it with one `error[temp-string-escape]`.
+- **Verification (frozen sources):** bootstrap fixed point (`stage2.c ==
+  stage3.c`, sha256 `a69ab4d464c472ddcd02ce6907e3cf1f76543ae95aa712e0c9c0b7629ff41921`;
+  stage2 binary sha256
+  `8f4649412c87ab5ec95d367ce14fa175e31e652225d7dd7687e500b71623acfb`) and
+  self-tests 28/0; `test/mt` 245/0; compiler tests 28/0; conformance 87/87;
+  strict-types 0; split-build full ok; watch soak 100 ok; goldens CLI 285/285,
+  diag `422 files changed=108 unrecorded=10 differ=0`, lint `547 files
+  changed=187 unrecorded=22 differ=0`, format `758 files x 3 modes changed=206
+  unrecorded=106 differ=0`; `format_lint.sh` 983 files clean; examples 320/0;
+  strict C `-Werror` ok from rebuilt `tmp/mtc-dev`; tetris Xvfb smoke ok
+  (5 frames); wasm/docs smoke ok; guard tests 15/0. Targeted sanitizer runs:
+  `format_text_ownership_test`, `format_text_ownership_views_test`, and
+  `format_ownership_overhaul_test` all pass (the first two with `--sanitize`).
+  Advisory loop-hint compile probe runs (exit 9) while emitting a lint hint;
+  test/conformance trees still report the 27 intentional warning/hint sites
+  (leak probes, diagnostic conformance cases, and memory test loops).
+- **Refactor baseline:** refreshed for the reviewed final structure from the
+  Session 349 baseline: `total_code` 173773 -> 173908, functions >=200 57
+  unchanged, files >=2000 17 -> 18 (`lsp/debug_ast.mt` 2472 -> 2855 for the
+  loop prefix buffers/helpers), duplication windows 1414 -> 1406 / lines
+  9546 -> 9530, 0 unused dead exports, same 7 test-only exports. `tools/gates.sh`
+  still reports its pre-existing unclassified `projects/stress/` diff path;
+  gates were run individually with `--areas` (`examples`, `compiler_core`,
+  etc.) and the gate commands themselves passed.
+- **Maintainer decisions left open:** merge, publication, version bump, release
+  artifacts, and seed refresh. No public `str` layout, syntax, or C ABI change.

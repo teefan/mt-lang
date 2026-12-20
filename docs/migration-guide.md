@@ -152,13 +152,17 @@ exactly once; aliases, slices, returns, stores, call arguments, captures, and
 deferred reads detach the owner without freeing, so existing views stay valid.
 No source change is required for this compatible fix.
 
-Option 1 is accepted: keep `str` as a borrowed view and give persistent text
-an explicit owner. During the migration period, escaping formatted locals in
-both sync and async code still conservatively retain their heap buffers for
-process lifetime (`sync_slice` and `async_return` in
-`test/mt/fixtures/format_escape_leak_probe.mt` still leak as before), and
-`temp-string-escape` remains an opt-in diagnostic; making that diagnostic
-mandatory is the follow-up step. The full comparison of explicit owners,
+Option 1 is implemented: keep `str` as a borrowed view and give persistent
+text an explicit owner. Escaping formatted locals in both sync and async code
+are now rejected at compile time with `error[temp-string-escape]` instead of
+conservatively retaining their heap buffers for process lifetime. If an
+existing program reports this error, return an owned `std.string.String`, copy
+the text into caller-owned `string.String`/`str_buffer` storage, or use
+`std.fmt.format(f"...")` and release the owner at the right scope boundary;
+never return or store a view of a released owner. The original leak probes
+(`sync_slice` and `async_return` in
+`test/mt/fixtures/format_escape_leak_probe.mt`) remain intact and now fail the
+mandatory compile check. The full comparison of explicit owners,
 compiler-propagated ownership, and the migration policy is in
 `docs/text-ownership-design.md`.
 
@@ -189,11 +193,16 @@ The same migration converted the compiler's non-loop concatenation sites
 the example/stress definite returns and globals to explicit owners, static
 literal folds, or `fmt.format` results with caller release.
 
-The opt-in `temp-string-escape` lint now reports the escaping identifier's line,
-column, and length, and `mtc lint --fix --select temp-string-escape` folds pure
-string-literal concatenations (for example `"a" + "b"` to `"ab"`). Dynamic
+The `temp-string-escape` diagnostic reports the escaping identifier's line,
+column, and length. The compiler loader turns the warning-severity diagnostics
+into mandatory compile errors, while `mtc lint --select temp-string-escape`
+retains the rule (including advisory loop hints) and its `--fix` action folds
+pure string-literal concatenations (for example `"a" + "b"` to `"ab"`). Dynamic
 escaping format strings are diagnosed rather than auto-rewritten because a
-correct rewrite changes the owner/return type.
+correct rewrite changes the owner/return type. Loop hints can be cleared by
+marking/resetting `std.mem.scratch` around the loop or switching to an explicit
+owner; the repository's first-party trees are clean of both escapes and loop
+hints.
 
 ## Incremental split builds and retention summaries
 
