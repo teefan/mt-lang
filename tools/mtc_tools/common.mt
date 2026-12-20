@@ -5,6 +5,7 @@ import std.string as string
 import std.str as text
 import std.vec as vec
 import std.mem.heap as heap
+import std.mem.scratch as scratch
 import std.process as process_mod
 import std.json as json
 import std.crypto as crypto
@@ -386,6 +387,8 @@ public function collect_mt_files(
     var files = vec.Vec[string.String].create()
     var ti: ptr_uint = 0
     while ti < targets.len:
+        let scratch_mark = scratch.mark()
+        defer: scratch.reset(scratch_mark)
         let target = unsafe: read(targets.data + ti)
         var resolved = resolve_path(root, target)
         if fs.is_directory(resolved.as_str()):

@@ -7,6 +7,7 @@ import std.vec as vec
 import std.json as json
 import std.process as process_mod
 import std.fmt as fmt
+import std.mem.scratch as scratch
 import common as common_mod
 
 const HELP_TEXT: str = "\ngolden_cli — replay the checked-in CLI golden fixture: stdout, stderr and\nexit status for every case's argv in its working directory.\n\nThe fixture in tools/golden/cli.json was recorded from the compiler's\nnormalized output.  `--expect` re-runs the same cases and fails on any\ndifference.\n\nUsage:\n  mtc-tools golden_cli --expect FILE [options]\n  mtc-tools golden_cli --record FILE [options]\n\nOptions:\n  --self PATH      compiler binary           (default: build/stage2/mtc)\n  --max-diffs N    failing cases to detail    (default: 25)\n  -q, --quiet      print only the summary\n  -f, --filter RE  only run cases whose name matches RE (expect mode only)\n  --record FILE    record the compiler's normalized results to FILE\n  --expect FILE    replay FILE and fail on any difference\n  -h, --help       show this message\n\nExit status: 0 when every comparable case matches, 1 otherwise.\n"
@@ -1494,6 +1495,8 @@ function copy_dir_contents(source: str, target: str) -> void:
             defer: entries.release()
             var index: ptr_uint = 0
             while index < entries.len():
+                let scratch_mark = scratch.mark()
+                defer: scratch.reset(scratch_mark)
                 match entries.get(index):
                     Option.some as name:
                         var child_source = path_ops.join(source, name.value)

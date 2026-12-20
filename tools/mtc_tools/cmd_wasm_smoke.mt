@@ -114,12 +114,10 @@ function write_fixture(dir: str, name: str) -> Option[string.String]:
         Option.none:
             pass
 
-    let main_text = (
-        "import std.stdio as stdio\n\n"
-        + "function main() -> int:\n"
-        + "    stdio.print_line(\"5\")\n"
-        + "    return 0\n"
-    )
+    let main_text = "import std.stdio as stdio\n\n"
+        "function main() -> int:\n"
+        "    stdio.print_line(\"5\")\n"
+        "    return 0\n"
     let main_failure = write_file_checked(main_path.as_str(), main_text)
     match main_failure:
         Option.some as failed:
