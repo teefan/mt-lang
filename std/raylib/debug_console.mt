@@ -42,9 +42,8 @@ public function debug_draw(state: const_ptr[DebugState], font_size: int) -> void
     )
 
     let fps = rl.get_fps()
-    let fps_text = f"FPS: #{fps}"
     rl.draw_text(
-        fps_text,
+        f"FPS: #{fps}",
         panel_x + 4,
         panel_y + 4,
         font_size,
@@ -52,18 +51,16 @@ public function debug_draw(state: const_ptr[DebugState], font_size: int) -> void
     )
 
     let dt = rl.get_frame_time() * 1000.0
-    let dt_text = f"Frame: #{dt} ms"
     rl.draw_text(
-        dt_text,
+        f"Frame: #{dt} ms",
         panel_x + 4,
         panel_y + 4 + font_size + 4,
         font_size,
         rl.Color(r = 255, g = 255, b = 0, a = 255),
     )
 
-    let screen_text = f"#{width}x#{height}"
     rl.draw_text(
-        screen_text,
+        f"#{width}x#{height}",
         panel_x + 4,
         panel_y + 4 + (font_size + 4) * 2,
         font_size,

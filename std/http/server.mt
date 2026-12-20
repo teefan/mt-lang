@@ -519,12 +519,26 @@ function has_header_end(data: span[ubyte]) -> bool:
 async function send_error(stream: net.TcpStream, code: int, message: str) -> void:
     var code_str = fmt.to_string_int(code)
     defer: code_str.release()
-    let body_text = f"<html><body><h1>#{code_str.as_str()} #{message}</h1></body></html>\r\n"
-    var body_len_str = fmt.to_string_ptr_uint(body_text.len)
+    var body_text = string.String.create()
+    defer: body_text.release()
+    body_text.append("<html><body><h1>")
+    body_text.append(code_str.as_str())
+    body_text.append(" ")
+    body_text.append(message)
+    body_text.append("</h1></body></html>\r\n")
+    var body_len_str = fmt.to_string_ptr_uint(body_text.len())
     defer: body_len_str.release()
-    let header_text = f"HTTP/1.1 #{code_str.as_str()} #{message}\r\nContent-Type: text/html\r\nContent-Length: #{body_len_str.as_str()}\r\nConnection: close\r\n\r\n"
-    await stream.write_bytes(text.as_byte_span(header_text))
-    await stream.write_bytes(text.as_byte_span(body_text))
+    var header_text = string.String.create()
+    defer: header_text.release()
+    header_text.append("HTTP/1.1 ")
+    header_text.append(code_str.as_str())
+    header_text.append(" ")
+    header_text.append(message)
+    header_text.append("\r\nContent-Type: text/html\r\nContent-Length: ")
+    header_text.append(body_len_str.as_str())
+    header_text.append("\r\nConnection: close\r\n\r\n")
+    await stream.write_bytes(text.as_byte_span(header_text.as_str()))
+    await stream.write_bytes(text.as_byte_span(body_text.as_str()))
 
 
 async function send_file_response(
@@ -539,8 +553,18 @@ async function send_file_response(
     defer: code_str.release()
     var body_len_str = fmt.to_string_ptr_uint(body.len)
     defer: body_len_str.release()
-    let header_text = f"HTTP/1.1 #{code_str.as_str()} #{message}\r\nContent-Type: #{content_type}\r\nContent-Length: #{body_len_str.as_str()}\r\nConnection: close\r\n\r\n"
-    await stream.write_bytes(text.as_byte_span(header_text))
+    var header_text = string.String.create()
+    defer: header_text.release()
+    header_text.append("HTTP/1.1 ")
+    header_text.append(code_str.as_str())
+    header_text.append(" ")
+    header_text.append(message)
+    header_text.append("\r\nContent-Type: ")
+    header_text.append(content_type)
+    header_text.append("\r\nContent-Length: ")
+    header_text.append(body_len_str.as_str())
+    header_text.append("\r\nConnection: close\r\n\r\n")
+    await stream.write_bytes(text.as_byte_span(header_text.as_str()))
     if not head_only:
         await stream.write_bytes(body)
 
