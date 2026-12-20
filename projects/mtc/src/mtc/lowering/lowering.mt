@@ -264,6 +264,13 @@ public struct LoweringFormatState:
     cstr_backed: map_mod.Map[str, bool]
     ## Local names whose dynamic format buffers may escape this function.
     escaped: map_mod.Map[str, bool]
+    ## Async format-local ownership facts for the current function (empty outside
+    ## async bodies).
+    async_ownership: format_escape.AsyncFormatOwnership
+    ## Managed async locals whose owner slot has been created by lowering, and
+    ## the companion C-local names used by no-await async bodies.
+    owned_managed: map_mod.Map[str, bool]
+    owned_plain: map_mod.Map[str, str]
 
 ## Statement-position hoisting window.
 public struct LoweringHoistState:
@@ -302,6 +309,10 @@ public struct LoweringContext:
     ## otherwise.
     expected_type: types.Type
     analysis: analyzer.Analysis
+    ## Analyzer binding tables for the current module (identifier use / local
+    ## declaration node keys to binding ids), built once per module.
+    identifier_bindings: map_mod.Map[ptr_uint, ptr_uint]
+    declaration_bindings: map_mod.Map[ptr_uint, ptr_uint]
     # True while lowering the program's root module: the root async `main`'s
     # synthesized proc calls its `__async_main` constructor, not a plain `main`.
     is_root_module: bool
@@ -1655,6 +1666,9 @@ public function empty_format_state() -> LoweringFormatState:
         counter_visible = false,
         cstr_backed = map_mod.Map[str, bool].create(),
         escaped = map_mod.Map[str, bool].create(),
+        async_ownership = format_escape.empty_async_format_ownership(),
+        owned_managed = map_mod.Map[str, bool].create(),
+        owned_plain = map_mod.Map[str, str].create(),
     )
 
 
@@ -1770,7 +1784,31 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     let saved_flow = ctx.flow_scopes
     let saved_param_cleanups = ctx.pending_param_cleanups
     let saved_escaped = ctx.format_state.escaped
+    let saved_async_ownership = ctx.format_state.async_ownership
+    let saved_owned_managed = ctx.format_state.owned_managed
+    let saved_owned_plain = ctx.format_state.owned_plain
     ctx.format_state.escaped = format_escape.collect_format_escapes(body_ptr, ctx.inside_async)
+    if ctx.inside_async:
+        var reserved = map_mod.Map[str, bool].create()
+        var li = ctx.locals.len()
+        while li > 0:
+            li -= 1
+            let lb_ptr = ctx.locals.get(li) else:
+                break
+            let lb = unsafe: read(lb_ptr)
+            if lb.name.len > 0:
+                reserved.set(lb.name, true)
+        ctx.format_state.async_ownership = format_escape.collect_async_format_ownership(
+            body_ptr,
+            ptr_of(ctx.identifier_bindings),
+            ptr_of(ctx.declaration_bindings),
+            ptr_of(reserved),
+        )
+        reserved.release()
+    else:
+        ctx.format_state.async_ownership = format_escape.empty_async_format_ownership()
+    ctx.format_state.owned_managed = map_mod.Map[str, bool].create()
+    ctx.format_state.owned_plain = map_mod.Map[str, str].create()
     ctx.defer_stack = vec.Vec[DeferGroup].create()
     ctx.flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create()
     push_defer_scope(ctx)
@@ -1793,8 +1831,19 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     ctx.flow_scopes = saved_flow
     ctx.pending_param_cleanups = saved_param_cleanups
     var function_escaped = ctx.format_state.escaped
+    var function_ownership = ctx.format_state.async_ownership
+    var function_owned_managed = ctx.format_state.owned_managed
+    var function_owned_plain = ctx.format_state.owned_plain
     ctx.format_state.escaped = saved_escaped
+    ctx.format_state.async_ownership = saved_async_ownership
+    ctx.format_state.owned_managed = saved_owned_managed
+    ctx.format_state.owned_plain = saved_owned_plain
     function_escaped.release()
+    function_ownership.decl_targets.release()
+    function_ownership.assign_targets.release()
+    function_ownership.clear_sites.release()
+    function_owned_managed.release()
+    function_owned_plain.release()
     return result.as_span()
 
 
@@ -1850,12 +1899,34 @@ function stmt_location(sp: ptr[ast.Stmt]) -> StmtLocation:
                 return StmtLocation(line = 0, column = 0)
 
 
+function emit_async_owned_clears(
+    ctx: ref[LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
+    if not ctx.inside_async:
+        return
+    let sites = ctx.format_state.async_ownership.clear_sites
+    if sites.len == 0:
+        return
+    let key = unsafe: reinterpret[ptr_uint](sp)
+    var i: ptr_uint = 0
+    while i < sites.len:
+        let site_ptr = sites.get(i) else:
+            break
+        let site = unsafe: read(site_ptr)
+        if site.stmt == key:
+            format.append_owner_clear(ctx, output, site.name)
+        i += 1
+
+
 public function lower_stmt(ctx: ref[LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
     if lowering_failed(ctx):
         return
     let location = stmt_location(sp)
     ctx.current_line = location.line
     ctx.current_column = location.column
+    emit_async_owned_clears(ctx, output, sp)
     let base = output.len()
     var wrap_kind = 0
     if not ctx.inside_async and not ctx.async_completion_active and not ctx.async_cps_active:

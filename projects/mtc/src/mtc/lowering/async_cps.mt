@@ -17,6 +17,7 @@ import mtc.c_naming as naming
 
 import mtc.lowering.async as async_mod
 import mtc.lowering.format as format
+import mtc.lowering.format_escape as format_escape
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.expressions as expr_mod
 import mtc.lowering.lowering as lowering
@@ -1227,6 +1228,16 @@ function emit_async_cancel_fn(
             line = 0,
             source_path = "",
         ))
+        let cf_clear = lowering.alloc_expr(ir.Expr.expr_member(
+            receiver = frame_exp,
+            member = unsafe: read(cfsp),
+            ty = types.Type.ty_str,
+        ))
+        vcn.push(ir.Stmt.stmt_assignment(
+            target = cf_clear,
+            operator = "=",
+            value = format.format_str_zero_value(),
+        ))
         cfsi += 1
     # Pointer-lowered params (an editable receiver's `this`) are caller-owned
     # and stored verbatim; cancel must not free them.
@@ -2093,6 +2104,61 @@ function async_record_format_str_field(ctx: ref[lowering.LoweringContext], field
     ctx.async_format_str_fields.push(field_name)
 
 
+function async_managed_local_decl(
+    ctx: ref[lowering.LoweringContext],
+    sp: ptr[ast.Stmt],
+    loc_name: str,
+) -> str:
+    if not ctx.inside_async:
+        return ""
+    let found = ctx.format_state.async_ownership.decl_targets.get(
+        unsafe: reinterpret[ptr_uint](sp)
+    ) else:
+        return ""
+    let name = unsafe: read(found)
+    if name == loc_name:
+        return name
+    return ""
+
+
+function async_register_format_owner(
+    ctx: ref[lowering.LoweringContext],
+    local_name: str,
+) -> void:
+    let owner_field = format.async_owner_field_name(local_name)
+    async_register_unused_field(ctx, owner_field, types.Type.ty_str)
+    async_record_format_str_field(ctx, owner_field)
+    ctx.format_state.owned_managed.set(local_name, true)
+
+
+function async_finish_local_storage(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    loc_name: str,
+    field_name: str,
+    hoist_collected: lowering.HoistSaved,
+    managed_candidate: str,
+    ty: types.Type,
+    loc_value: ptr[ast.Expr]?,
+    val_ir: ptr[ir.Expr],
+) -> void:
+    let has_format_release = format.cleanups_have_format_release(hoist_collected)
+    let managed = managed_candidate.len > 0 and type_helpers.is_str_typed(ty)
+    if managed:
+        async_register_format_owner(ctx, managed_candidate)
+        let transfer = has_format_release and format_escape.is_dynamic_format_init(loc_value)
+        format.append_owner_replace(ctx, output, managed_candidate, transfer, val_ir)
+    var local_cleanups = hoist_collected
+    if has_format_release:
+        # In CPS async functions, `collect_format_escapes` runs conservatively
+        # so views returned or reassigned in the frame are retained rather than
+        # freed on task release/cancel (preventing UAF and free-of-literal aborts).
+        if not managed and not ctx.format_state.escaped.contains(loc_name):
+            async_record_format_str_field(ctx, field_name)
+        local_cleanups = format.drop_format_release_cleanups(hoist_collected)
+    lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
+
+
 public function lower_async_local(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -2100,6 +2166,7 @@ public function lower_async_local(
     loc_value: ptr[ast.Expr]?,
     loc_stmt_type: ptr[ast.TypeRef]?,
     line: ptr_uint,
+    sp: ptr[ast.Stmt],
 ) -> void:
     # `let _ = ...`: the host's analysis registers `local_discard_<line>` for the
     # discard and its lowering stores the (awaited) value there — a dead field,
@@ -2160,6 +2227,7 @@ public function lower_async_local(
 
     let field_name = strings.join_two("local_", loc_name)
     let frame_cname = strings.join_two("__mt_frame->", field_name)
+    let managed_candidate = async_managed_local_decl(ctx, sp, loc_name)
 
     let v = loc_value else:
         # No initializer: reserve the frame field with the declared type.
@@ -2167,6 +2235,8 @@ public function lower_async_local(
         if loc_stmt_type != null:
             ty0 = lowering.resolve_type_ref(ctx, loc_stmt_type)
         async_register_local_field(ctx, loc_name, field_name, frame_cname, ty0)
+        if managed_candidate.len > 0:
+            async_register_format_owner(ctx, managed_candidate)
         return
 
     if expr_is_direct_await(v):
@@ -2181,6 +2251,9 @@ public function lower_async_local(
         let task_ty = normalize_awaited_task_type(lowering.ir_expr_type(task_ir))
         let result_ty = extract_task_element_type(ctx, task_ty)
         async_register_local_field(ctx, loc_name, field_name, frame_cname, result_ty)
+        if managed_candidate.len > 0:
+            async_register_format_owner(ctx, managed_candidate)
+            format.append_owner_clear(ctx, output, managed_candidate)
         let target = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_frame",
@@ -2205,6 +2278,9 @@ public function lower_async_local(
         match read(hv):
             ast.Expr.expr_unary_op as u:
                 if u.operator == "?":
+                    if managed_candidate.len > 0:
+                        async_register_format_owner(ctx, managed_candidate)
+                        format.append_owner_clear(ctx, output, managed_candidate)
                     lowering.lower_propagate_let(ctx, output, loc_name, u.operand, line, false, "")
                     return
             _:
@@ -2259,26 +2335,17 @@ public function lower_async_local(
         ty = ty,
     ))
     output.push(ir.Stmt.stmt_assignment(target = target, operator = "=", value = val_ir))
-    # A dynamic format string's result is owned by the frame field: drop the
-    # prepared temp release and register the field for the frame's
-    # release/cancel cleanup (the host's `format_str_fields`).
-    var local_cleanups = hoist_collected
-    var has_format_release = false
-    var fci: ptr_uint = 0
-    while fci < hoist_collected.cleanups.len:
-        let fcp = hoist_collected.cleanups.get(fci) else:
-            break
-        if format.is_format_release_stmt(unsafe: read(fcp)):
-            has_format_release = true
-        fci += 1
-    if has_format_release:
-        # In CPS async functions, `collect_format_escapes` runs conservatively
-        # so views returned or reassigned in the frame are retained rather than
-        # freed on task release/cancel (preventing UAF and free-of-literal aborts).
-        if not ctx.format_state.escaped.contains(loc_name):
-            async_record_format_str_field(ctx, field_name)
-        local_cleanups = format.drop_format_release_cleanups(hoist_collected)
-    lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
+    async_finish_local_storage(
+        ctx,
+        output,
+        loc_name,
+        field_name,
+        hoist_collected,
+        managed_candidate,
+        ty,
+        loc_value,
+        val_ir,
+    )
 
 
 ## Lower an `await` at statement position: lower the task expr, then emit the

@@ -497,6 +497,74 @@ public function lower_propagate_return(
     output.push(ir.Stmt.stmt_return(value = success_val, line = line, source_path = source_path))
 
 
+function async_managed_decl_name(ctx: ref[lowering.LoweringContext], sp: ptr[ast.Stmt]) -> str:
+    if not ctx.inside_async:
+        return ""
+    let found = ctx.format_state.async_ownership.decl_targets.get(
+        unsafe: reinterpret[ptr_uint](sp)
+    ) else:
+        return ""
+    return unsafe: read(found)
+
+
+function async_managed_assign_name(ctx: ref[lowering.LoweringContext], sp: ptr[ast.Stmt]) -> str:
+    if not ctx.inside_async:
+        return ""
+    let found = ctx.format_state.async_ownership.assign_targets.get(
+        unsafe: reinterpret[ptr_uint](sp)
+    ) else:
+        return ""
+    let name = unsafe: read(found)
+    if name.len == 0 or not ctx.format_state.owned_managed.contains(name):
+        return ""
+    return name
+
+
+function plain_prepare_managed_local(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+    loc_name: str,
+    ty: types.Type,
+) -> str:
+    let managed_decl = async_managed_decl_name(ctx, sp)
+    if managed_decl.len == 0 or managed_decl != loc_name or not type_helpers.is_str_typed(ty):
+        return ""
+    let owner_c = lowering.fresh_c_temp_name(ctx, "fmt_owner")
+    output.push(ir.Stmt.stmt_local(
+        name = owner_c,
+        linkage_name = owner_c,
+        ty = types.Type.ty_str,
+        value = format.format_str_zero_value(),
+        line = 0,
+        source_path = "",
+    ))
+    ctx.format_state.owned_plain.set(managed_decl, owner_c)
+    ctx.format_state.owned_managed.set(managed_decl, true)
+    lowering.record_defer(
+        ctx,
+        lowering.single_stmt_span(format.format_str_release_stmt(
+            format.format_owner_named(owner_c)
+        )),
+    )
+    return managed_decl
+
+
+function plain_finish_managed_local(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    managed_name: str,
+    hoist_collected: lowering.HoistSaved,
+    init: ptr[ast.Expr]?,
+    value_expr: ptr[ir.Expr],
+) -> void:
+    if managed_name.len == 0:
+        return
+    let has_release = format.cleanups_have_format_release(hoist_collected)
+    let transfer = has_release and format_escape.is_dynamic_format_init(init)
+    format.append_owner_replace(ctx, output, managed_name, transfer, value_expr)
+
+
 public function lower_plain_local_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -636,6 +704,7 @@ public function lower_plain_local_stmt(
                                 value_expr = lowering.nullable_some_literal(ty, value_expr)
                 let decl_line = if ctx.async_nonawait_body: 0z else: loc.line
                 let decl_path = if ctx.async_nonawait_body: "" else: ctx.analysis.source_path
+                let managed_name = plain_prepare_managed_local(ctx, output, sp, loc.name, ty)
                 if types.is_void(ty):
                     if init != null:
                         output.push(ir.Stmt.stmt_expression(
@@ -654,6 +723,7 @@ public function lower_plain_local_stmt(
                     ))
                 let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
                 lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
+                plain_finish_managed_local(ctx, output, managed_name, hoist_collected, init, value_expr)
                 # A `str`/`cstr` local (or one holding such a field) owns a
                 # dynamic format string's buffer: its release is dropped
                 # (the host's `reject_format_releases_for_assignment`).  The
@@ -704,12 +774,15 @@ public function lower_assignment_stmt(
     unsafe:
         match read(sp):
             ast.Stmt.stmt_assignment as asg:
+                let managed_name = async_managed_assign_name(ctx, sp)
                 # Async CPS: an assignment whose value contains an await.  For a
                 # plain `x = await Y` (operator `=`), assign the awaited result
                 # straight into the target.  For a compound operator (`+=` etc.)
                 # or an embedded await, hoist the await(s) into temp frame locals
                 # first, then emit the (await-free) assignment normally.
                 if ctx.async_cps_active and async_mod.expr_has_await(asg.value):
+                    if managed_name.len > 0:
+                        format.append_owner_clear(ctx, output, managed_name)
                     if asg.operator == "=" and async_cps.expr_is_direct_await(asg.value):
                         let asg_target = lowering.lower_assignment_target(ctx, asg.target)
                         async_cps.lower_async_await_into(
@@ -757,6 +830,8 @@ public function lower_assignment_stmt(
                     match read(asg.value):
                         ast.Expr.expr_unary_op as un:
                             if un.operator == "?":
+                                if managed_name.len > 0:
+                                    format.append_owner_clear(ctx, output, managed_name)
                                 lowering.lower_propagate_assign(ctx, output, asg.target, un.operand)
                                 return
                         _:
@@ -898,6 +973,10 @@ public function lower_assignment_stmt(
                     output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = rhs_ref))
                 else:
                     output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = value))
+                if managed_name.len > 0 and type_helpers.is_str_typed(target_ty):
+                    let has_release = format.cleanups_have_format_release(hoist_collected)
+                    let transfer = has_release and format_escape.is_dynamic_format_init(asg.value)
+                    format.append_owner_replace(ctx, output, managed_name, transfer, value)
                 let assign_cleanups = if format.format_owning_target_type(ctx, target_ty, 0):
                     format.drop_format_release_cleanups(hoist_collected)
                 else:
@@ -1499,7 +1578,7 @@ public function lower_local_stmt(
                 # Async CPS: spill every `let`/`var` to a frame field and, when the
                 # initializer is a direct `await`, split into suspend/resume.
                 if ctx.async_cps_active and loc.destructure_bindings.is_none() and loc.else_body == null:
-                    async_cps.lower_async_local(ctx, output, loc.name, loc.value, loc.stmt_type, loc.line)
+                    async_cps.lower_async_local(ctx, output, loc.name, loc.value, loc.stmt_type, loc.line, sp)
                     return
                 match loc.destructure_bindings:
                     Option.some as binds:

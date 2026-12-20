@@ -23,6 +23,7 @@ import mtc.lowering.include_scan as include_scan
 import mtc.lowering.events as events_mod
 import mtc.lowering.declarations as decl_mod
 import mtc.lowering.foreign as foreign_mod
+import mtc.lowering.format_escape as format_escape
 import mtc.lowering.lowering as lowering
 import mtc.lowering.driver as driver_mod
 import mtc.lowering.tasks as tasks
@@ -262,6 +263,8 @@ function create_lowering_context(
     gen_instances: ptr[map_mod.Map[str, lowering.GenericReceiver]],
     spec_infos: ptr[map_mod.Map[str, lowering.SpecInfo]],
 ) -> lowering.LoweringContext:
+    let identifier_bindings = format_escape.build_binding_table(analysis.identifier_sites.as_span())
+    let declaration_bindings = format_escape.build_binding_table(analysis.declaration_sites.as_span())
     return lowering.LoweringContext(
         module_name = analysis.module_name,
         module_path = loaded_module_path(lod_modules, analysis.module_name),
@@ -271,6 +274,8 @@ function create_lowering_context(
         current_column = 0,
         expected_type = types.Type.ty_error,
         analysis = analysis,
+        identifier_bindings = identifier_bindings,
+        declaration_bindings = declaration_bindings,
         is_root_module = false,
         locals = vec.Vec[lowering.LocalBinding].create(),
         flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create(),
@@ -283,6 +288,9 @@ function create_lowering_context(
             counter_visible = false,
             cstr_backed = map_mod.Map[str, bool].create(),
             escaped = map_mod.Map[str, bool].create(),
+            async_ownership = format_escape.empty_async_format_ownership(),
+            owned_managed = map_mod.Map[str, bool].create(),
+            owned_plain = map_mod.Map[str, str].create(),
         ),
         compiler_temp_allowed = false,
         compiler_temp_used = false,

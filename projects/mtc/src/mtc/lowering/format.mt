@@ -304,6 +304,128 @@ public function is_format_release_stmt(stmt: ir.Stmt) -> bool:
     return false
 
 
+## Zero-initialized `str` value for an owner slot that currently owns no
+## format allocation.
+public function format_str_zero_value() -> ptr[ir.Expr]:
+    return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = types.Type.ty_str))
+
+
+## Companion owner field/slot name for a managed async format local.
+public function async_owner_field_name(local_name: str) -> str:
+    return strings.join_two("owned_local_", local_name)
+
+
+function format_owner_member(ctx: ref[lowering.LoweringContext], owner_field: str) -> ptr[ir.Expr]:
+    return lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = lowering.alloc_expr(ir.Expr.expr_name(
+            name = "__mt_frame",
+            ty = ctx.async_frame_ptr_ty,
+            pointer = Option[bool].some(value = false),
+        )),
+        member = owner_field,
+        ty = types.Type.ty_str,
+    ))
+
+
+public function format_owner_named(c_name: str) -> ptr[ir.Expr]:
+    return lowering.alloc_expr(ir.Expr.expr_name(
+        name = c_name,
+        ty = types.Type.ty_str,
+        pointer = Option[bool].some(value = false),
+    ))
+
+
+## The owner-slot lvalue for a managed async local: a plain C local in a
+## no-await async body, otherwise the frame's companion `owned_local_<name>`.
+public function format_owner_expr(
+    ctx: ref[lowering.LoweringContext],
+    local_name: str,
+) -> Option[ptr[ir.Expr]]:
+    if not ctx.format_state.owned_managed.contains(local_name):
+        return Option[ptr[ir.Expr]].none
+    let plain = ctx.format_state.owned_plain.get(local_name)
+    if plain != null:
+        return Option[ptr[ir.Expr]].some(value = format_owner_named(unsafe: read(plain)))
+    let field = async_owner_field_name(local_name)
+    return Option[ptr[ir.Expr]].some(value = format_owner_member(ctx, field))
+
+
+function clone_format_name_expr(value: ptr[ir.Expr]) -> Option[ptr[ir.Expr]]:
+    unsafe:
+        match read(value):
+            ir.Expr.expr_name as name:
+                return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(
+                    ir.Expr.expr_name(
+                        name = name.name,
+                        ty = name.ty,
+                        pointer = name.pointer,
+                    ),
+                ))
+            _:
+                return Option[ptr[ir.Expr]].none
+
+
+## True when a hoist window carries a dynamic format result release.
+public function cleanups_have_format_release(collected: lowering.HoistSaved) -> bool:
+    var i: ptr_uint = 0
+    while i < collected.cleanups.len:
+        let stmt = collected.cleanups.get(i) else:
+            break
+        if is_format_release_stmt(unsafe: read(stmt)):
+            return true
+        i += 1
+    return false
+
+
+## Replace a managed local's owner slot: release the previous allocation, clear
+## the slot, and optionally store the new format allocation as the new owner.
+public function append_owner_replace(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    local_name: str,
+    transfer: bool,
+    new_value: ptr[ir.Expr],
+) -> void:
+    let release_owner = format_owner_expr(ctx, local_name) else:
+        return
+    output.push(format_str_release_stmt(release_owner))
+    let clear_owner = format_owner_expr(ctx, local_name) else:
+        return
+    output.push(ir.Stmt.stmt_assignment(
+        target = clear_owner,
+        operator = "=",
+        value = format_str_zero_value(),
+    ))
+    if not transfer:
+        return
+    let cloned = clone_format_name_expr(new_value) else:
+        return
+    let set_owner = format_owner_expr(ctx, local_name) else:
+        return
+    output.push(ir.Stmt.stmt_assignment(
+        target = set_owner,
+        operator = "=",
+        value = cloned,
+    ))
+
+
+## Detach ownership without freeing: a view was exposed/escaped, so the frame or
+## defer must no longer release this allocation (it stays alive for the alias).
+public function append_owner_clear(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    local_name: str,
+) -> void:
+    let owner = format_owner_expr(ctx, local_name) else:
+        return
+    output.push(ir.Stmt.stmt_assignment(
+        target = owner,
+        operator = "=",
+        value = format_str_zero_value(),
+    ))
+
+
+##
 ## Drop a window's format-string releases — the host's
 ## `reject_format_releases_for_assignment`: a dynamic format string stored into
 ## a `str`/`cstr` binding (or a struct containing one) transfers ownership of
