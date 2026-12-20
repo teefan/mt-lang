@@ -408,8 +408,8 @@
   "dead_exports": {
     "unused": [],
     "test_only": [
-      "projects/mtc/src/mtc/linter/fix_engine.mt:59:function:is_fixable",
-      "projects/mtc/src/mtc/linter/linter.mt:202:function:lint_source",
+      "projects/mtc/src/mtc/linter/fix_engine.mt:61:function:is_fixable",
+      "projects/mtc/src/mtc/linter/linter.mt:207:function:lint_source",
       "projects/mtc/src/mtc/parser/parser.mt:921:function:parse_reporting",
       "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt:42:function:format_program",
       "projects/mtc/src/mtc/semantic/control_flow/graph.mt:551:function:flow_create",
@@ -419,8 +419,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1408,
-    "duplicated_lines": 9520,
+    "windows": 1409,
+    "duplicated_lines": 9545,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -1250,6 +1250,7 @@
       "9700722bd661c15fcb8a041d5374cac9c20f2d3c",
       "9794c543cf998b3ff6265add9a8bc561e21807f1",
       "97b509f5f29a7463fc637545f53ec20d72aa08c3",
+      "97d4f1f103c577c1a0fb5b8d98e595a5adf82036",
       "97dba8f666b05068cefadc1969d215c7f069b1ef",
       "9858ef3bd98b5fb451a31a3a17c2e4b81f5fd7ec",
       "986355605a501522d8df9cb060569298c3ff4eab",
@@ -1833,7 +1834,7 @@
     ]
   },
   "sizes": {
-    "total_code": 172584,
+    "total_code": 173747,
     "functions_over_limit": 57,
     "files_over_limit": 17,
     "files": {
@@ -2168,14 +2169,14 @@
         "max_function": 116
       },
       "projects/mtc/src/mtc/linter/fix_engine.mt": {
-        "lines": 1361,
-        "code": 1054,
+        "lines": 1377,
+        "code": 1069,
         "max_line": 117,
         "max_function": 91
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
-        "lines": 7144,
-        "code": 5819,
+        "lines": 7167,
+        "code": 5841,
         "max_line": 203,
         "max_function": 194
       },
@@ -2234,8 +2235,8 @@
         "max_function": 219
       },
       "projects/mtc/src/mtc/linter/temp_string_escape.mt": {
-        "lines": 854,
-        "code": 762,
+        "lines": 1164,
+        "code": 1047,
         "max_line": 120,
         "max_function": 147
       },
@@ -2288,8 +2289,8 @@
         "max_function": 63
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "lines": 2898,
-        "code": 2428,
+        "lines": 2965,
+        "code": 2492,
         "max_line": 126,
         "max_function": 372
       },
@@ -2360,16 +2361,16 @@
         "max_function": 143
       },
       "projects/mtc/src/mtc/lowering/format.mt": {
-        "lines": 1767,
-        "code": 1539,
+        "lines": 1889,
+        "code": 1632,
         "max_line": 184,
         "max_function": 279
       },
       "projects/mtc/src/mtc/lowering/format_escape.mt": {
-        "lines": 456,
-        "code": 399,
-        "max_line": 95,
-        "max_function": 93
+        "lines": 1060,
+        "code": 941,
+        "max_line": 109,
+        "max_function": 113
       },
       "projects/mtc/src/mtc/lowering/format_retention.mt": {
         "lines": 1428,
@@ -2402,8 +2403,8 @@
         "max_function": 105
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12872,
-        "code": 9577,
+        "lines": 12943,
+        "code": 9640,
         "max_line": 121,
         "max_function": 179
       },
@@ -2420,8 +2421,8 @@
         "max_function": 285
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 2046,
-        "code": 1724,
+        "lines": 2054,
+        "code": 1732,
         "max_line": 119,
         "max_function": 292
       },
@@ -2444,8 +2445,8 @@
         "max_function": 156
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1882,
-        "code": 1498,
+        "lines": 1961,
+        "code": 1569,
         "max_line": 154,
         "max_function": 295
       },
@@ -3138,6 +3139,6 @@
   "markers": [],
   "tests": {
     "projects": 28,
-    "test_mt": 255
+    "test_mt": 257
   }
 }

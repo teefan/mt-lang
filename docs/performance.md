@@ -306,3 +306,30 @@ explicit): no regression, within run-to-run noise.  The actual
 each of the six dynamic `rl.draw_text(f"...")` statements in
 `main_Game_draw_sidebar` and the paused overlay; static-literal `DrawText` calls
 remain direct.
+
+### Text-ownership re-run (Session 348)
+
+Re-ran both 100,000-frame HUD fixtures on the final `text-ownership` stage2
+compiler (debug and release, three runs each). Checksums match exactly:
+`warmup=14659067648068110604`, `spike=12035420336271678524`,
+`final=12091124616851599113`. Both paths keep `public_used=0`,
+`public_reserved=0`, `compiler_used=0`; `compiler_reserved` moves `65536 ->
+589825` at the one spike with `heap_blocks=1 -> 2` and stays flat through the
+remaining frames (steady-state allocation count unchanged after the spike).
+Teardown is `SCRATCH_TEARDOWN used=0 reserved=0 compiler_used=0
+compiler_reserved=0` in every run. The fixture's `main` returns
+`checksum & 127` = 9 by design; ASan/UBSan/LSan copies of both fixtures exit
+with that same return code and no sanitizer diagnostics.
+
+| path / profile | warm-up ms | spike ms | final ms | shutdown ms | final median (range), ms |
+| --- | ---: | ---: | ---: | ---: | --- |
+| automatic, debug | 0.013 | 1.922 | 70.254 | 70.294 | 70.254 (70.133–70.473) |
+| explicit reset, debug | 0.014 | 1.934 | 73.191 | 73.235 | 73.191 (72.493–73.786) |
+| automatic, release | 0.007 | 0.497 | 16.963 | 16.998 | 16.963 (16.898–17.389) |
+| explicit reset, release | 0.008 | 0.497 | 17.273 | 17.309 | 17.273 (17.226–21.171) |
+
+Paired baseline (`f55b8d90`) runs on the same host had release medians 16.958 ms
+(automatic) and 17.375 ms (explicit), and debug medians 70.254 ms (automatic)
+and 73.369 ms (explicit): no regression; the explicit release range includes
+one host-noise outlier. Memory, checksums, retained block counts and teardown
+were identical between baseline and candidate.

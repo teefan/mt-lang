@@ -11984,3 +11984,134 @@ refusals.
   compared against the untouched starting baseline (`total_code` 172395 ->
   172584 before any refresh, only the line-count ratchet over; no new
   structural failures), then baseline refreshed for the reviewed changes.
+
+### Session 348 — Text ownership and lifetime correctness (text-ownership branch)
+
+- **Base:** branch `text-ownership` from reviewed `f55b8d90`; `main` remains
+  `5988bd7b` at start/end (the reviewed overlap is not merged into main).
+  Design note: `docs/text-ownership-design.md` (options 1/2/3, exact examples,
+  migration costs, inventory counts, preferred decision).
+- **Baseline / candidate identities and tools:** baseline `f55b8d90` compiler
+  built in a detached worktree with the verified stage0 seed (`--no-cache`),
+  sha256 `4551869f321381e656748e48431e11df44ecb15a637e80d49392dc1a20f0ae64`
+  (`mtc 0.40.0`); candidate is the bootstrap stage2 compiler, sha256
+  `311a3758ad1cd87dce0f9c5ac69400ed67d388efd5e43dfa5992e5b12b873221`
+  (`stage2.c == stage3.c`, fixed point). Host: GCC 16.2.1, Clang 23.1.7,
+  Valgrind 3.25.1, Python 3.14.10, Linux 6.18.68 x86_64, i9-9900KF. Probe
+  builds: `mtc build test/mt/fixtures/format_escape_leak_probe.mt -I .
+  --no-cache --keep-c` and `--sanitize`; one process per `MTP_CASE`, with
+  `MTP_N` 1/32/1024. Valgrind:
+  `--leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect
+  --error-exitcode=99`. Each side used clean separate root/cache directories;
+  generated C preserved under `evidence/{base,cand}_ext/probe_c/`.
+- **Async ownership fix (implemented):** `format_escape.mt` now computes
+  binding-id-based async format-local ownership facts (`decl_targets`,
+  `assign_targets`, use-site `clear_sites`) plus lowerer helpers in `format.mt`,
+  `async_cps.mt`, `statements.mt`, `lowering.mt`, `monomorphized.mt`. A
+  companion owner slot (frame `owned_local_<name>` for CPS locals, C local +
+  defer for no-await/plain async blocks) is distinct from the current `str`.
+  Overwriting a managed local evaluates the RHS, stores the new value, then
+  releases the previous owner exactly once and sets the new owner when the RHS
+  is a direct heap format (literal/borrowed/scratch/new format all handled).
+  Proven exposure (alias, slice, return, global/field store, call argument,
+  proc/parallel capture, deferred escape, `=`/`?`/await assignment paths)
+  detaches the owner with a zero assignment without freeing; frame
+  release/cancel and plain-block defers release the surviving owner. Cancel
+  clears the format field after release so a following `task.release` cannot
+  double-free (exercised by the test's `task.cancel` API). `defer` reads the
+  binding's current value at exit; a deferred use that escapes `s` still
+  detaches, while a deferred read of a reassigned literal does not retain the
+  old buffer.
+- **Probe matrix (all values verified by probe exit 0 in live runs; LSan and
+  Valgrind lost bytes/blocks agree in every row; indirectly/possibly/still
+  reachable all 0):**
+
+| Case | Baseline lost N=1 / 32 / 1024 (B/blocks) | Candidate lost N=1 / 32 / 1024 (B/blocks) | Candidate live delta at dropped N=32 (B) | Candidate RSS N=32 (KiB) |
+|---|---|---|---:|---:|
+| `sync_slice` | 7/1 / 246/32 / 9130/1024 | 7/1 / 246/32 / 9130/1024 | 5168 | 2216 |
+| `async_return` | 8/1 / 278/32 / 10154/1024 | 8/1 / 278/32 / 10154/1024 | 7024 | 2216 |
+| `async_reassign` | 8/1 / 278/32 / 10154/1024 | 0/0 / 0/0 / 0/0 | 6000 | 2164 |
+| `sleep_closure` | 0/0 / 0/0 / 0/0 | 0/0 / 0/0 / 0/0 | 5920 | 2216 |
+| `sync_direct_return` | 9/1 / 310/32 / 11178/1024 | 9/1 / 310/32 / 11178/1024 | 5168 | 2096 |
+| `sync_slice_offset` | 8/1 / 278/32 / 10154/1024 | 8/1 / 278/32 / 10154/1024 | 5136 | 2152 |
+| `owned_sync_slice` | 0/0 / 0/0 / 0/0 | 0/0 / 0/0 / 0/0 | 4176 | 2216 |
+| `owned_async_return` | 0/0 / 0/0 / 0/0 | 0/0 / 0/0 / 0/0 | 6048 | 2216 |
+| `owned_async_fmt` | 0/0 / 0/0 / 0/0 | 0/0 / 0/0 / 0/0 | 71856 | 2100 |
+| `async_alias_slice` | 15/2 / 480/64 / 15360/2048 | 7/1 / 224/32 / 7168/1024 | 7376 | 2096 |
+| `async_defer_read` | 16/2 / 512/64 / 16384/2048 | 8/1 / 256/32 / 8192/1024 | 7360 | 2100 |
+| `async_defer_current` | 8/1 / 256/32 / 8192/1024 | 0/0 / 0/0 / 0/0 | 6272 | 2216 |
+
+  Live heap is `mallinfo2` (`uordblks+hblkhd`) at `FORMAT_PROBE` labels; RSS is
+  `/usr/bin/time -v` max RSS. The ~4–6 KiB warm-up component is runtime/libc
+  working set, not lost blocks (Valgrind/LSan report 0). `owned_async_fmt`'s
+  `71856` includes `scratch_reserved=65536`, `scratch_used=0`
+  (`scratch_used/reserved` printed by the probe); shutdown falls to `7104`
+  after main-arena cleanup. Stack attribution: `sync_slice`,
+  `sync_direct_return`, `sync_slice_offset` lost at `mt_format_str_make` from
+  the format-local make sites; `async_return` and baseline `async_reassign`
+  lost at `mt_format_str_make` in the task `__resume`; candidate
+  `async_reassign`/`async_defer_current`/`sleep_closure` have zero lost blocks;
+  candidate `async_alias_slice`/`async_defer_read` retain only the original
+  aliased/sliced base allocation (one 7/8-byte block per call) and do not free
+  churn/current owners; all three owned alternatives are zero lost on both
+  baseline and candidate. Original escaping programs still leak; a rewritten
+  example does not change that.
+- **Tests added:** `test/mt/format_text_ownership_test.mt` (15 tests):
+  async literal reassign; overwrite with literal/format/borrowed; 512-iteration
+  bounded loop; CPS-frame and plain-block loop locals; early return/branch
+  join; Result error propagation; repeated completions; side-effect
+  interpolation exactly once; 256-call live-growth check; cancel cleanup;
+  no-await async reassignment; current-binding defer; owned `String` move/
+  release across async; owned `fmt.format` with scratch mark/reset across
+  async; older-view lifetime across owner replacement. It passes normal and
+  `--sanitize`; the reviewed baseline compiler fails the two live-growth
+  assertions normally and leaks under `--sanitize`.
+  `test/mt/format_text_ownership_views_test.mt` (3 tests) preserves alias/slice
+  and deferred-read correctness normally; under LSan it intentionally reports
+  the conservatively retained aliased base allocations (no UAF) and is tracked
+  as the remaining escaping-view policy cost. Probe fixture gained
+  `sync_direct_return`, `sync_slice_offset`, `owned_sync_slice`,
+  `owned_async_return`, `owned_async_fmt`, `async_alias_slice`,
+  `async_defer_read`, `async_defer_current`; original cases remain intact.
+- **Opt-in lint:** `temp-string-escape` binding warnings now carry the escaping
+  identifier's precise line/column/length; expression statements get an
+  expression column; `Warning`/`Diag` carry optional safe repair span/text.
+  `fix_engine` adds `temp-string-escape` to fixable rules and applies only
+  pure string-literal concatenation folds (`"a" + "b"` -> `"ab"`) in flagged
+  local/global initializer declarations, with parse/analysis validation;
+  `fix_engine_test.mt` covers local and global repairs and `linter_test.mt`
+  checks use-site location plus input-view/static-literal control (returning
+  an input view and `"static-literal"` stay clean; input `+` still warns).
+  Dynamic escapes remain diagnostic-only; no default build diagnostic changes.
+- **Verification (frozen sources):** bootstrap fixed point (`stage2.c ==
+  stage3.c`) + self 28/0; `test/mt` 245/0; compiler self-tests 28/0;
+  conformance 83/83; strict-types 0; split-build full ok; watch soak 100 ok;
+  goldens CLI 285/285, diag 454 files differ=0, lint 581 files differ=0,
+  format 795×3 files differ=0; `format_lint.sh` all 983 tracked sources
+  format and lint clean (after adding the new test files); examples 320/0;
+  strict C `-Werror` ok; tetris Xvfb smoke ok; wasm/docs smoke ok; guard tests
+  15/0; refactor guard ok after reviewed baseline refresh (`total_code`
+  172584 -> 173747, functions >=200 57 unchanged, files >=2000 17 unchanged,
+  duplicated lines 9520 -> 9545 / windows 1408 -> 1409, 0 unused dead exports,
+  same 7 test-only exports). `tools/build_tools.sh` and dev build ok.
+  Targeted normal release/sanitize runs pass for ownership tests, scratch
+  lifetime/shutdown, HUD, format_auto, async memory, C ABI; cancel test
+  passes. `format_ownership_overhaul_test --sanitize` still fails the
+  documented pre-existing format-local retained-allocation category
+  (unchanged; normal run passes, probe isolates it). Host limitation
+  `examples/async_network_lobby.mt` UDP discovery `FAIL: no servers` remains
+  unrelated; `async_stress_test` 32/32 and multithreading tests pass.
+- **HUD:** both 100k fixtures rerun baseline/candidate debug/release three
+  times: checksums identical (`warmup=14659067648068110604`,
+  `spike=12035420336271678524`, `final=12091124616851599113`), live public and
+  compiler used 0, compiler reserved `65536 -> 589825` with 2 heap blocks
+  steady-state, teardown `0/0/0/0`; ASan/UBSan/LSan clean (fixture returns
+  `checksum & 127` = 9 by design). Candidate medians: debug automatic
+  70.254 ms / explicit 73.191 ms; release automatic 16.963 ms / explicit
+  17.273 ms; paired baseline 70.254 / 73.369 and 16.958 / 17.375 ms — no
+  regression (explicit release had one host-noise outlier); details in
+  `docs/performance.md` §9.
+- **Maintainer decisions left open:** accept Option 1 explicit-owner migration
+  for escaping text (or another option), future owned-format return/ownership
+  design, and merge/release/version/seed actions. No public str layout/syntax
+  or accepted-source semantics changed; original escaping programs still leak.

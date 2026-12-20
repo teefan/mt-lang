@@ -143,6 +143,30 @@ release only their own arenas on exit, and wasm/browser builds skip this
 cleanup. Explicit `scratch.release()` remains safe and reusable, and abnormal
 termination does not run cleanup.
 
+## Async formatted locals and escaping text
+
+Async formatted locals are now owned separately from their current `str` view
+when they are proven non-escaping. Overwriting such a local with a literal,
+another formatted value, or borrowed input releases the previous allocation
+exactly once; aliases, slices, returns, stores, call arguments, captures, and
+deferred reads detach the owner without freeing, so existing views stay valid.
+No source change is required for this compatible fix.
+
+Escaping formatted locals in both sync and async code still conservatively
+retain their heap buffers for process lifetime (`sync_slice` and `async_return`
+in `test/mt/fixtures/format_escape_leak_probe.mt` still leak as before). For
+new persistent text use `std.fmt.format(f"...")`/`std.string.String` with an
+explicit `defer: owner.release()`, or caller-owned `string.String`/`str_buffer`
+storage; never return or store a view of a released owner. The full comparison
+of explicit owners, compiler-propagated ownership, and the current retention
+policy is in `docs/text-ownership-design.md`.
+
+The opt-in `temp-string-escape` lint now reports the escaping identifier's line,
+column, and length, and `mtc lint --fix --select temp-string-escape` folds pure
+string-literal concatenations (for example `"a" + "b"` to `"ab"`). Dynamic
+escaping format strings are diagnosed rather than auto-rewritten because a
+correct rewrite changes the owner/return type.
+
 ## Incremental split builds and retention summaries
 
 A split unit that calls a direct dynamic formatted-string argument into an

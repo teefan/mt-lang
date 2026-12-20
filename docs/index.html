@@ -2514,7 +2514,7 @@ ignore:
       <tr><td><code>self-assignment</code></td><td>warning</td><td>&mdash;</td><td>Variable is assigned to itself</td></tr>
       <tr><td><code>self-comparison</code></td><td>warning</td><td>&mdash;</td><td>Value is compared to itself, making the condition constant</td></tr>
       <tr><td><code>shadow</code></td><td>warning</td><td>&mdash;</td><td>Local binding shadows an outer binding with the same name</td></tr>
-      <tr><td><code>temp-string-escape</code></td><td>warning/hint</td><td>&mdash;</td><td>Dynamic <code>f"..."</code> or <code>str + str</code> temporary view escapes through storage/return/proc capture, or is allocated inside a loop</td></tr>
+      <tr><td><code>temp-string-escape</code></td><td>warning/hint</td><td>yes (literal concatenations)</td><td>Dynamic <code>f"..."</code> or <code>str + str</code> temporary view escapes through storage/return/proc capture, or is allocated inside a loop; warnings locate the escaping use; <code>--fix</code> folds pure string-literal concatenations</td></tr>
       <tr><td><code>trailing-list-comma</code></td><td>hint</td><td>yes</td><td>Trailing comma in call argument list is redundant</td></tr>
       <tr><td><code>unreachable-code</code></td><td>warning</td><td>&mdash;</td><td>Code after a guaranteed terminator cannot execute</td></tr>
       <tr><td><code>unused-import</code></td><td>warning</td><td>&mdash;</td><td>Import alias is never referenced (intentionally not auto-fixable: removals can drop extension methods or canonical hooks)</td></tr>

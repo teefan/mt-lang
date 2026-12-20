@@ -25,6 +25,22 @@ static void mt_format_probe_shutdown(void) {
     mt_format_probe_print("shutdown");
 }
 
+static inline void mt_format_probe_print_arena(
+    const char* label,
+    size_t scratch_used,
+    size_t scratch_reserved
+) {
+    fprintf(
+        stdout,
+        "FORMAT_PROBE %s live_bytes=%zu scratch_used=%zu scratch_reserved=%zu\n",
+        label,
+        (size_t)mt_format_probe_live_bytes(),
+        scratch_used,
+        scratch_reserved
+    );
+    fflush(stdout);
+}
+
 static inline void mt_format_probe_register_shutdown(void) {
     static int registered = 0;
     if (!registered) {
