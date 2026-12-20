@@ -330,8 +330,16 @@ function emit_parallel_types(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "typedef struct {")
     c_backend.emit_line(e, "  uv_thread_t thread;")
     c_backend.emit_line(e, "  int started;")
+    c_backend.emit_line(e, "  void (*work)(void*);")
+    c_backend.emit_line(e, "  void* cap;")
     c_backend.emit_line(e, "} mt_detach_handle;")
     c_backend.emit_line(e, "")
+
+
+function emit_worker_scratch_cleanup(e: ref[c_backend.Emitter]) -> void:
+    if e.scratch_runtime or e.scratch_prototypes or e.extern_helpers:
+        c_backend.emit_line(e, "  mt_scratch_release_all();")
+        c_backend.emit_line(e, "  mt_compiler_temp_release_all();")
 
 
 public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
@@ -349,6 +357,19 @@ public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "static void mt_pfor_runner(void* arg) {")
     c_backend.emit_line(e, "  mt_pfor_chunk* chunk = (mt_pfor_chunk*)arg;")
     c_backend.emit_line(e, "  chunk->work(chunk->data, chunk->start, chunk->end);")
+    emit_worker_scratch_cleanup(e)
+    c_backend.emit_line(e, "}")
+    c_backend.emit_line(e, "")
+    c_backend.emit_line(e, "static void mt_spawn_item_runner(void* arg) {")
+    c_backend.emit_line(e, "  mt_spawn_item* item = (mt_spawn_item*)arg;")
+    c_backend.emit_line(e, "  item->work(item->data);")
+    emit_worker_scratch_cleanup(e)
+    c_backend.emit_line(e, "}")
+    c_backend.emit_line(e, "")
+    c_backend.emit_line(e, "static void mt_detach_runner(void* arg) {")
+    c_backend.emit_line(e, "  mt_detach_handle* h = (mt_detach_handle*)arg;")
+    c_backend.emit_line(e, "  h->work(h->cap);")
+    emit_worker_scratch_cleanup(e)
     c_backend.emit_line(e, "}")
     c_backend.emit_line(e, "")
     c_backend.emit_helper_line(
@@ -394,11 +415,6 @@ public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "  }")
     c_backend.emit_line(e, "}")
     c_backend.emit_line(e, "")
-    c_backend.emit_line(e, "static void mt_spawn_item_runner(void* arg) {")
-    c_backend.emit_line(e, "  mt_spawn_item* item = (mt_spawn_item*)arg;")
-    c_backend.emit_line(e, "  item->work(item->data);")
-    c_backend.emit_line(e, "}")
-    c_backend.emit_line(e, "")
     c_backend.emit_helper_line(e, "static void mt_spawn_all(mt_spawn_item* items, int count) {")
     c_backend.emit_line(e, "  if (count <= 0) return;")
     c_backend.emit_line(e, "  if (count > 64) mt_fatal(\"parallel block supports at most 64 statements\");")
@@ -420,7 +436,9 @@ public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_helper_line(e, "static void* mt_detach_run(void (*work)(void*), void* cap) {")
     c_backend.emit_line(e, "  mt_detach_handle* h = (mt_detach_handle*)malloc(sizeof(mt_detach_handle));")
     c_backend.emit_line(e, "  if (h == NULL) mt_fatal(\"detach allocation failed\");")
-    c_backend.emit_line(e, "  if (uv_thread_create(&h->thread, work, cap) == 0) {")
+    c_backend.emit_line(e, "  h->work = work;")
+    c_backend.emit_line(e, "  h->cap = cap;")
+    c_backend.emit_line(e, "  if (uv_thread_create(&h->thread, mt_detach_runner, h) == 0) {")
     c_backend.emit_line(e, "    h->started = 1;")
     c_backend.emit_line(e, "  } else {")
     c_backend.emit_line(e, "    h->started = 0;")

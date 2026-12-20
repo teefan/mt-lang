@@ -2394,12 +2394,12 @@ function test_array_storing_receiver_is_borrowed() -> void:
 @[test]
 function test_dynamic_format_string_hoists_with_the_destination_name() -> void:
     ## A direct format-string temporary hoists into the statement stream (the
-    ## parts' temps first, the capacity, the scratch-backed result and the
-    ## write offset), its result is named after the most recent local
+    ## parts' temps first, the capacity, the compiler-temporary-backed result
+    ## and the write offset), its result is named after the most recent local
     ## declaration (`__fmt_<name>`, `_cap`/`_off` companions, a `_2` suffix for
     ## a destination's repeats), a part whose type already matches its append
     ## argument carries no cast, and no heap release is emitted for the
-    ## statement-scoped scratch temporary.
+    ## statement-scoped temporary.
     let source = <<-SRC
         function consume(text: str) -> void:
             return
@@ -2416,7 +2416,7 @@ function test_dynamic_format_string_hoists_with_the_destination_name() -> void:
     expect(text.contains_substring("(IR::LocalDecl :name \"__mt_fmt_part_1\" :linkage_name \"__mt_fmt_part_1\" :type (Types::Primitive :name \"int\") :value (IR::Name :name \"index\" :type (Types::Primitive :name \"int\") :pointer false)"))
     expect(text.contains_substring("(IR::LocalDecl :name \"__fmt_index_cap\" :linkage_name \"__fmt_index_cap\" :type (Types::Primitive :name \"ptr_uint\") :value (IR::IntegerLiteral :value 4 :type (Types::Primitive :name \"ptr_uint\"))"))
     expect(text.contains_substring("(IR::LocalDecl :name \"__fmt_index_2_cap\""))
-    expect(text.contains_substring(":callee \"mt_format_str_make_scratch\""))
+    expect(text.contains_substring(":callee \"mt_format_str_make_compiler_temp\""))
     expect(not text.contains_substring("mt_format_str_release"))
     expect(not text.contains_substring(":value (IR::Cast :target_type (Types::Primitive :name \"int\") :expression (IR::Name :name \"index\""))
 

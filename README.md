@@ -980,7 +980,7 @@ See module source for full method surface. Iterator forms:
 
 Text categories:
 
-- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values through the per-thread growable scratch allocator shared with `std.mem.scratch`, returning a borrowed `str` valid until the matching `reset`. Frame loops should mark/reset once per frame; for persistent or amortized text, prefer `string.String` or `str_buffer[N]`.
+- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values through the per-thread growable scratch allocator shared with `std.mem.scratch`, returning a borrowed `str` valid until the matching `reset`. `scratch.Mark` carries a thread/lifetime token, so stale, cross-thread, or forward resets trap before touching the arena. Frame loops should mark/reset once per frame; for persistent or amortized text, prefer `string.String` or `str_buffer[N]`.
 - `cstr` -> C ABI string
 - `str_buffer[N]` -> fixed-capacity mutable UTF-8 text buffer
 
@@ -1000,7 +1000,7 @@ Format strings:
 
 - `f"count=#{count}"` has type `str`.
 - Allowed interpolations: `str`, `cstr`, `bool`, numeric primitives, integer-backed enums and flags, plus types implementing `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`.
-- Dynamic `f"..."` expressions build into a heap-backed temporary that the compiler releases after use. A direct `let text = f"..."` local releases its buffer at scope exit when the view is provably non-escaping; returning/storing/passing the view retains the buffer conservatively. `std.fmt.format(f"...")` returns an owned `string.String` when you want explicit owned-text lifetime management.
+- Dynamic `f"..."` expressions build into a heap-backed temporary that the compiler releases after use. A direct `let text = f"..."` local releases its buffer at scope exit when the view is provably non-escaping; returning/storing/passing the view retains the buffer conservatively. A direct statement argument `sink(f"...#{x}")` to a proven non-retaining sync call or borrowed `str as cstr` foreign call uses an automatically reset compiler-temporary arena; retained/unknown/async/indirect/lazy contexts stay on public thread scratch and keep the explicit mark/reset contract. Normal native `main` return releases thread scratch after user defers; see `docs/language-manual.md` §8. `std.fmt.format(f"...")` returns an owned `string.String` when you want explicit owned-text lifetime management.
 - Float and double interpolations support `:.N` precision.
 - Integer primitive and integer-backed enum/flags interpolations support `:x` (lowercase hex) and `:X` (uppercase hex).
 - Integer primitive and integer-backed enum/flags interpolations support `:o` / `:O` (octal) and `:b` / `:B` (binary).

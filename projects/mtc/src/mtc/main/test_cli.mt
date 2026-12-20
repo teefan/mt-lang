@@ -1909,7 +1909,7 @@ function build_runner_file(
         build_region.release_all()
         return Result[bool, string.String].failure(error = message)
 
-    let lowering_outcome = driver_mod.lower_checked(program)
+    let lowering_outcome = driver_mod.lower_checked_for_platform(program, options.platform)
     if lowering_outcome.failed:
         heap_mod.end_region(previous_region)
         let message = string.String.from_str(lowering.lowering_error_text(lowering_outcome.error))

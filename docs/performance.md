@@ -82,7 +82,7 @@ unchanged program is instant (`[cached]`) but any source change recompiles one
 large `-O3`/`-O0` translation unit; its key also includes the local-header
 fingerprint.  Use `--no-cache` in benchmarks, not in the loop.
 
-**Inspect the plan.** `mtc build --explain` prints one `plan:` line per emitted module unit showing `frontend=mti|source`, `lowering=interface|full`, `unit-c=hit|miss`, and `object=hit|miss`, plus the mode/kind/runtime/cache header, optional `--shared-runtime` object line, and object totals; single-file builds print `binary-cache=hit|miss|off`.  `mtc watch --explain` reports the same plan for each rebuild.  Use it to verify which cache layer reused work instead of inferring from object counts.
+**Inspect the plan.** `mtc build --explain` prints one `plan:` line per emitted module unit showing `frontend=mti|source`, `lowering=interface|full`, `unit-c=hit|miss`, and `object=hit|miss`, plus the mode/kind/runtime/cache header, optional `--shared-runtime` object line, and object totals; single-file builds print `binary-cache=hit|miss|off`.  `mtc watch --explain` reports the same plan for each rebuild.  Use it to verify which cache layer reused work instead of inferring from object counts.  Units that pass a direct dynamic formatted-string argument to an imported function include direct-dependency source hashes in their unit key (the automatic non-retention decision consults that callee body even when its interface digest is stable); a root unit whose cached scratch-runtime surface disagrees with a lowered dependency triggers one full-source incremental retry and replaces the cached unit in place, so adding/removing scratch helpers never links against a stale runtime.
 
 **Optional helper deduplication.** `--shared-runtime` moves shared runtime
 helpers (core fatal/index/concat, string slice, format-string, async memory,
@@ -253,3 +253,33 @@ noise and the small generated-C growth from the new hardening code.
   diagnostics and deduplication; the sweeps parallelize instead.
 - **A capped program-binary cache.** It is disk-only growth; `mtc cache purge`
   is the current answer.
+
+
+## 9. Post-0.40.0 formatting and shutdown measurements
+
+Headless 100,000-frame HUD fixtures (`test/mt/fixtures/scratch_hud_automatic.mt`
+and `scratch_hud_explicit.mt`, default debug profile unless noted) compare the
+0.40.0 baseline with the second-overhaul tree.  Both new paths keep live bytes
+at zero for public and compiler storage after every statement; the 512 KiB
+transient spike raises retained capacity once (`65536 -> 589825`, 2 cumulative
+block allocations) and never grows again.  Checksums match the baseline at
+every label (`warmup=14659067648068110604`,
+`spike=12035420336271678524`, `final=12091124616851599113`).  Three-run medians
+(two-run ranges shown in parentheses) on this host:
+
+| path / profile | warm-up ms | spike ms | final ms | shutdown ms | wall median (range) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| automatic, debug | 0.014 | 1.934 (1.895–2.749) | 73.751 (72.723–76.783) | 73.802 (72.772–76.838) | 74.447 ms (73.513–77.470) |
+| explicit reset, debug | 0.016 | 2.041 (1.949–2.513) | 78.135 (75.525–78.826) | 78.181 (75.575–78.874) | 78.924 ms (76.244–79.454) |
+| automatic, release | 0.007 | 0.469 (0.461–0.522) | 15.708 (15.692–15.786) | 15.731 (15.717–15.811) | 16.247 ms (16.126–16.269) |
+| explicit reset, release | 0.007 | 0.508 (0.458–0.514) | 17.186 (16.382–17.331) | 17.216 (16.405–17.355) | 17.636 ms (16.782–17.810) |
+
+Baseline 0.40.0 debug builds were faster per frame (wall median 67.711 ms auto,
+65.528 ms explicit) but the automatic path grew to `public_used=10115721` /
+`public_reserved=10223617` and the explicit path left `reserved=589825` at
+shutdown; both left state behind at `SCRATCH_TEARDOWN`.  The new debug builds
+trade a few milliseconds for lifetime-token validation and statement-scoped
+compiler-temporary marks while bounding memory and releasing both arenas at
+normal exit (`SCRATCH_TEARDOWN used=0 reserved=0 compiler_used=0
+compiler_reserved=0`).  ASan/UBSan/LSan HUD builds also exit clean with the
+same checksums.

@@ -33,10 +33,20 @@ already required; add the missing arms or a `_:` wildcard.
 
 ## Explicit function-pointer and closure types
 
-`proc` (a capturing procedure, 32-byte value) is no longer assignable to `fn`
-(an 8-byte C function pointer). Non-capturing `fn` values can still lift to a
+`proc` (a capturing procedure, a fat closure value) is no longer assignable to
+`fn` (a C function pointer). Non-capturing `fn` values can still lift to a
 matching `proc` type. Change callback types that receive closures to `proc`, or
 pass a plain function where `fn` is required.
+
+The emitted representation is target-C layout, not a host constant:
+`fn` is one pointer (`sizeof=8`, align 8 on 64-bit native; `sizeof=4`, align 4
+on wasm32), and `proc` is the four-pointer closure struct
+`{ env, invoke, release, retain }` (`sizeof=32`, align 8 on 64-bit native;
+`sizeof=16`, align 4 on wasm32). Use `size_of`/`align_of`/`offset_of` or a C
+`sizeof`/`_Alignof` fixture rather than hardcoded 8/32 in cross-platform code.
+Native 64-bit execution and wasm32 compile+node execution are verified for
+the C fixture; wasm32 numbers apply when cross-compiling with
+`--platform wasm` and are not inferred from the host.
 
 ## `char` does not implicitly accept other string-like values
 
@@ -92,3 +102,52 @@ or a boundary wrapper) so ownership transfer is visible.
   upgrading if you want to reclaim their disk space.
 - `mtc test --mem` applies its address-space cap with `prlimit` directly to the
   test runner; the sandbox no longer shells through `bash -c 'ulimit -v ...'`.
+
+## Scratch mark layout and generated-runtime C ABI
+
+`std.mem.scratch.Mark` now includes a `token: ptr_uint` field, and the emitted
+C helpers take it explicitly:
+
+```c
+void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset,
+                           uintptr_t* token);
+void mt_scratch_reset(uintptr_t block_index, uintptr_t offset,
+                      uintptr_t token);
+```
+
+Code that reads/writes `Mark` fields or calls the C helpers directly must
+carry the token. `scratch.mark()`/`scratch.reset(mark)` source call sites are
+unchanged. A mark from before `scratch.release()`, from another thread, or a
+forward mark that would advance the cursor now traps before mutating scratch
+state; regenerate any handwritten C shim or cached unit/runtime objects built
+against the old two-argument signatures.
+
+## Automatic formatting lifetime and normal shutdown
+
+Direct dynamic `f"..."` arguments in simple synchronous statements to a proven
+non-retaining ordinary function or borrowed `str as cstr` foreign call now use
+a separate compiler-temporary arena that is reclaimed at the end of the
+statement. Those views are valid only until the statement completes (for
+example through the call), not until the next public `scratch.reset`. Public
+scratch is still used for `str + str`, stored/retained views, unknown or
+indirect calls, methods/generics, async/proc contexts, lazy `if`/tuple/`and`/
+`or` positions, and interface-only callees; keep explicit marks for those.
+
+Normal native `main` return releases the current thread's scratch and
+compiler-temporary arenas after user defers; runtime-owned worker threads
+release only their own arenas on exit, and wasm/browser builds skip this
+cleanup. Explicit `scratch.release()` remains safe and reusable, and abnormal
+termination does not run cleanup.
+
+## Incremental split builds and retention summaries
+
+A split unit that calls a direct dynamic formatted-string argument into an
+imported function now keys its unit cache on its direct dependencies' source
+hashes, because the non-retention proof depends on the callee body even when
+the `.mti` interface digest is unchanged. A dependency body edit that changes
+only signature-invisible code may therefore rebuild that importer's unit;
+unchanged modules without such calls still reuse their cached units. Split
+builds also detect a cached root unit whose scratch-runtime surface disagrees
+with the lowered program and rebuild from full sources so scratch helpers are
+added or removed with the body that needs them; warm and clean builds produce
+the same observable behavior in both directions.

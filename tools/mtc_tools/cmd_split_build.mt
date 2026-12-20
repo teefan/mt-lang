@@ -744,6 +744,621 @@ function cache_case(root: str, self_bin: str, failures: ref[FailureList]) -> voi
     build_release(ref_of(single_build_two))
 
 
+function expect_program_exit(
+    root: str,
+    program_path: str,
+    expected: long,
+    name: str,
+    failures: ref[FailureList],
+) -> void:
+    let run_command = array[str, 1](program_path)
+    var run_capture = capture_command(root, root, run_command.as_span())
+    if run_capture.status.term_signal != 0 or run_capture.status.exit_code != expected:
+        var message = string.String.create()
+        message.append("exit ")
+        append_exit_status(ref_of(message), run_capture.status.exit_code, run_capture.status.term_signal)
+        message.append(" != ")
+        append_int_value(ref_of(message), int<-expected)
+        if run_capture.stderr.len > 0:
+            message.append(" stderr=")
+            append_inspect(ref_of(message), run_capture.stderr.as_str())
+        failure_add(failures, name, message.as_str())
+        message.release()
+    capture_release(ref_of(run_capture))
+
+
+function check_keep_c_contains(
+    root: str,
+    keep_dir: str,
+    name: str,
+    needle: str,
+    present: bool,
+    failures: ref[FailureList],
+) -> void:
+    var path = path_ops.join(keep_dir, "unit_0.c")
+    defer: path.release()
+    if not fs.is_file(path.as_str()):
+        failure_add(failures, name, "missing unit_0.c")
+        return
+    var text = common_mod.read_text_required(path.as_str())
+    defer: text.release()
+    let found = text.as_str().contains_substring(needle)
+    if found != present:
+        var message = string.String.create()
+        message.append("root unit C ")
+        if present:
+            message.append("missing ")
+        else:
+            message.append("still contains ")
+        append_inspect(ref_of(message), needle)
+        failure_add(failures, name, message.as_str())
+        message.release()
+
+
+## Scratch-runtime requirement changes (add then remove) in a dependency body
+## must invalidate the cached root unit's runtime surface in split builds and
+## the binary cache in single-file builds, matching clean builds both ways.
+function shutdown_nonzero_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
+    var dir = create_temp_dir_or_die("mtc-split-shutdown-nonzero-")
+    defer: remove_temp_directory(dir.as_str())
+    var output = path_ops.join(dir.as_str(), "app")
+    defer: output.release()
+    var source = path_ops.join(root, "test/mt/fixtures/scratch_shutdown_nonzero.mt")
+    defer: source.release()
+    let build_command = array[str, 9](
+        self_bin, "build", "--split", source.as_str(), "-I", root, "-o", output.as_str(), "--no-cache"
+    )
+    var built = run_build(root, build_command.as_span())
+    if not built.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), built.output.as_str(), 8)
+        failure_add(failures, "shutdown-nonzero-build", message.as_str())
+        message.release()
+        build_release(ref_of(built))
+        return
+    build_release(ref_of(built))
+    let run_command = array[str, 1](output.as_str())
+    var run_capture = capture_command(root, root, run_command.as_span())
+    if run_capture.status.term_signal != 0 or run_capture.status.exit_code != 7:
+        var message = string.String.create()
+        message.append("exit ")
+        append_exit_status(ref_of(message), run_capture.status.exit_code, run_capture.status.term_signal)
+        message.append(" != 7")
+        failure_add(failures, "shutdown-nonzero-exit", message.as_str())
+        message.release()
+    if not run_capture.stdout.as_str().contains_substring(
+        "SCRATCH_TEARDOWN used=0 reserved=0 compiler_used=0 compiler_reserved=0"
+    ):
+        var message = string.String.create()
+        message.append("missing zero teardown probe: ")
+        append_inspect(ref_of(message), run_capture.stdout.as_str())
+        failure_add(failures, "shutdown-nonzero-teardown", message.as_str())
+        message.release()
+    capture_release(ref_of(run_capture))
+
+
+function incremental_scratch_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
+    var dir = create_temp_dir_or_die("mtc-split-inc-scratch-")
+    defer: remove_temp_directory(dir.as_str())
+    var lib = path_ops.join(dir.as_str(), "lib.mt")
+    defer: lib.release()
+    var main = path_ops.join(dir.as_str(), "main.mt")
+    defer: main.release()
+    var split_out = path_ops.join(dir.as_str(), "split_app")
+    defer: split_out.release()
+    var split_clean = path_ops.join(dir.as_str(), "split_clean")
+    defer: split_clean.release()
+    var keep_add = path_ops.join(dir.as_str(), "keep_add")
+    defer: keep_add.release()
+    var keep_add_noop = path_ops.join(dir.as_str(), "keep_add_noop")
+    defer: keep_add_noop.release()
+    var keep_remove = path_ops.join(dir.as_str(), "keep_remove")
+    defer: keep_remove.release()
+    var single_out = path_ops.join(dir.as_str(), "single_app")
+    defer: single_out.release()
+    var single_clean = path_ops.join(dir.as_str(), "single_clean")
+    defer: single_clean.release()
+
+    let lib_plain = "public function value() -> int:\n    return 11\n"
+    let lib_scratch = (
+        "public function value() -> int:\n"
+        + "    let label = \"ab\" + \"cd\"\n"
+        + "    return int<-label.len + 8\n"
+    )
+    let lib_after = "public function value() -> int:\n    return 13\n"
+    common_mod.write_text_required(lib.as_str(), lib_plain)
+    common_mod.write_text_required(
+        main.as_str(), "import lib\n\nfunction main() -> int:\n    return lib.value()\n"
+    )
+
+    let split_command = array[str, 9](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(), "--explain"
+    )
+    var first = run_build(root, split_command.as_span())
+    let first_stats = parse_stats(first.output.as_str())
+    if not (first.success and stats_match(first_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-scratch-first", first, first_stats, true, 6)
+        build_release(ref_of(first))
+        return
+    let first_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+    )
+    check_plan(failures, "inc-scratch-first-plan", first.output.as_str(), first_plan.as_span())
+    build_release(ref_of(first))
+    expect_program_exit(root, split_out.as_str(), 11, "inc-scratch-first-run", ref_of(failures))
+
+    var first_noop = run_build(root, split_command.as_span())
+    let first_noop_stats = parse_stats(first_noop.output.as_str())
+    if not (first_noop.success and stats_match(first_noop_stats, 2, 0)):
+        build_stats_failure(ref_of(failures), "inc-scratch-first-noop", first_noop, first_noop_stats, true, 6)
+        build_release(ref_of(first_noop))
+        return
+    let hit_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: unit lib frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: totals objects=2 reused=2 compiled=0",
+    )
+    check_plan(failures, "inc-scratch-first-noop-plan", first_noop.output.as_str(), hit_plan.as_span())
+    build_release(ref_of(first_noop))
+
+    common_mod.write_text_required(lib.as_str(), lib_scratch)
+    let add_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_add.as_str(),
+    )
+    var added = run_build(root, add_command.as_span())
+    let added_stats = parse_stats(added.output.as_str())
+    if not (added.success and stats_match(added_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-scratch-add", added, added_stats, true, 6)
+        build_release(ref_of(added))
+        return
+    let source_miss_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+    )
+    check_plan(failures, "inc-scratch-add-plan", added.output.as_str(), source_miss_plan.as_span())
+    build_release(ref_of(added))
+    expect_program_exit(root, split_out.as_str(), 12, "inc-scratch-add-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_add.as_str(), "inc-scratch-add-runtime", "MT_SCRATCH_DEFAULT_BLOCK_SIZE", true, ref_of(failures)
+    )
+    check_keep_c_contains(
+        root, keep_add.as_str(), "inc-scratch-add-helper", "mt_scratch_alloc", true, ref_of(failures)
+    )
+
+    let add_noop_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_add_noop.as_str(),
+    )
+    var added_noop = run_build(root, add_noop_command.as_span())
+    let added_noop_stats = parse_stats(added_noop.output.as_str())
+    if not (added_noop.success and stats_match(added_noop_stats, 2, 0)):
+        build_stats_failure(ref_of(failures), "inc-scratch-add-noop", added_noop, added_noop_stats, true, 6)
+        build_release(ref_of(added_noop))
+        return
+    check_plan(failures, "inc-scratch-add-noop-plan", added_noop.output.as_str(), hit_plan.as_span())
+    build_release(ref_of(added_noop))
+    check_keep_c_contains(
+        root, keep_add_noop.as_str(), "inc-scratch-add-noop-runtime", "MT_SCRATCH_DEFAULT_BLOCK_SIZE", true, ref_of(failures)
+    )
+
+    let clean_add_command = array[str, 10](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    var clean_added = run_build(root, clean_add_command.as_span())
+    if not clean_added.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), clean_added.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-add-clean", message.as_str())
+        message.release()
+        build_release(ref_of(clean_added))
+        return
+    build_release(ref_of(clean_added))
+    expect_program_exit(root, split_clean.as_str(), 12, "inc-scratch-add-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_after)
+    let remove_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_remove.as_str(),
+    )
+    var removed = run_build(root, remove_command.as_span())
+    let removed_stats = parse_stats(removed.output.as_str())
+    if not (removed.success and stats_match(removed_stats, 1, 1)):
+        build_stats_failure(ref_of(failures), "inc-scratch-remove", removed, removed_stats, true, 6)
+        build_release(ref_of(removed))
+        return
+    let remove_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=hit",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=1 compiled=1",
+    )
+    check_plan(failures, "inc-scratch-remove-plan", removed.output.as_str(), remove_plan.as_span())
+    build_release(ref_of(removed))
+    expect_program_exit(root, split_out.as_str(), 13, "inc-scratch-remove-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_remove.as_str(), "inc-scratch-remove-runtime", "mt_scratch_alloc", false, ref_of(failures)
+    )
+    check_keep_c_contains(
+        root, keep_remove.as_str(), "inc-scratch-remove-marker", "MT_SCRATCH_DEFAULT_BLOCK_SIZE", false, ref_of(failures)
+    )
+
+    var removed_noop = run_build(root, split_command.as_span())
+    let removed_noop_stats = parse_stats(removed_noop.output.as_str())
+    if not (removed_noop.success and stats_match(removed_noop_stats, 2, 0)):
+        build_stats_failure(ref_of(failures), "inc-scratch-remove-noop", removed_noop, removed_noop_stats, true, 6)
+        build_release(ref_of(removed_noop))
+        return
+    check_plan(failures, "inc-scratch-remove-noop-plan", removed_noop.output.as_str(), hit_plan.as_span())
+    build_release(ref_of(removed_noop))
+    expect_program_exit(root, split_out.as_str(), 13, "inc-scratch-remove-noop-run", ref_of(failures))
+
+    let clean_remove_command = array[str, 10](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    var clean_removed = run_build(root, clean_remove_command.as_span())
+    if not clean_removed.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), clean_removed.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-remove-clean", message.as_str())
+        message.release()
+        build_release(ref_of(clean_removed))
+        return
+    build_release(ref_of(clean_removed))
+    expect_program_exit(root, split_clean.as_str(), 13, "inc-scratch-remove-clean-run", ref_of(failures))
+
+    # Single-file builds use the whole-program binary cache instead.
+    common_mod.write_text_required(lib.as_str(), lib_plain)
+    let single_command = array[str, 9](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_out.as_str(), "--explain"
+    )
+    let single_miss_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=miss")
+    let single_hit_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=hit")
+    let single_off_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=off")
+    var single_first = run_build(root, single_command.as_span())
+    if not (single_first.success and single_first.output.as_str().contains_substring("binary-cache=miss")):
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_first.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-first", message.as_str())
+        message.release()
+        build_release(ref_of(single_first))
+        return
+    check_plan(failures, "inc-scratch-single-first-plan", single_first.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_first))
+    expect_program_exit(root, single_out.as_str(), 11, "inc-scratch-single-first-run", ref_of(failures))
+
+    var single_noop = run_build(root, single_command.as_span())
+    if not single_noop.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_noop.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-noop", message.as_str())
+        message.release()
+        build_release(ref_of(single_noop))
+        return
+    check_plan(failures, "inc-scratch-single-noop-plan", single_noop.output.as_str(), single_hit_plan.as_span())
+    build_release(ref_of(single_noop))
+
+    common_mod.write_text_required(lib.as_str(), lib_scratch)
+    var single_add = run_build(root, single_command.as_span())
+    if not single_add.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_add.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-add", message.as_str())
+        message.release()
+        build_release(ref_of(single_add))
+        return
+    check_plan(failures, "inc-scratch-single-add-plan", single_add.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_add))
+    expect_program_exit(root, single_out.as_str(), 12, "inc-scratch-single-add-run", ref_of(failures))
+
+    let single_clean_command = array[str, 10](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    var single_clean_add = run_build(root, single_clean_command.as_span())
+    if not single_clean_add.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_clean_add.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-add-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_clean_add))
+        return
+    check_plan(
+        failures, "inc-scratch-single-add-clean-plan", single_clean_add.output.as_str(), single_off_plan.as_span()
+    )
+    build_release(ref_of(single_clean_add))
+    expect_program_exit(root, single_clean.as_str(), 12, "inc-scratch-single-add-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_after)
+    var single_remove = run_build(root, single_command.as_span())
+    if not single_remove.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_remove.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-remove", message.as_str())
+        message.release()
+        build_release(ref_of(single_remove))
+        return
+    check_plan(failures, "inc-scratch-single-remove-plan", single_remove.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_remove))
+    expect_program_exit(root, single_out.as_str(), 13, "inc-scratch-single-remove-run", ref_of(failures))
+
+    var single_clean_remove = run_build(root, single_clean_command.as_span())
+    if not single_clean_remove.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_clean_remove.output.as_str(), 6)
+        failure_add(failures, "inc-scratch-single-remove-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_clean_remove))
+        return
+    check_plan(
+        failures, "inc-scratch-single-remove-clean-plan", single_clean_remove.output.as_str(), single_off_plan.as_span()
+    )
+    build_release(ref_of(single_clean_remove))
+    expect_program_exit(root, single_clean.as_str(), 13, "inc-scratch-single-remove-clean-run", ref_of(failures))
+
+
+function incremental_retention_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
+    var dir = create_temp_dir_or_die("mtc-split-inc-retention-")
+    defer: remove_temp_directory(dir.as_str())
+    var lib = path_ops.join(dir.as_str(), "lib.mt")
+    defer: lib.release()
+    var main = path_ops.join(dir.as_str(), "main.mt")
+    defer: main.release()
+    var split_out = path_ops.join(dir.as_str(), "split_app")
+    defer: split_out.release()
+    var split_clean = path_ops.join(dir.as_str(), "split_clean")
+    defer: split_clean.release()
+    var keep_retaining = path_ops.join(dir.as_str(), "keep_retaining")
+    defer: keep_retaining.release()
+    var keep_consuming = path_ops.join(dir.as_str(), "keep_consuming")
+    defer: keep_consuming.release()
+    var single_out = path_ops.join(dir.as_str(), "single_app")
+    defer: single_out.release()
+    var single_clean = path_ops.join(dir.as_str(), "single_clean")
+    defer: single_clean.release()
+
+    let lib_consuming = (
+        "var saved: str = \"alpha 111\"\n\n"
+        + "public function consume(s: str) -> int:\n"
+        + "    return int<-s.len\n\n"
+        + "public function scratchy(s: str) -> int:\n"
+        + "    return int<-s.len\n\n"
+        + "public function verify() -> int:\n"
+        + "    if saved == \"alpha 111\":\n"
+        + "        return 1\n"
+        + "    return 0\n"
+    )
+    let lib_retaining = (
+        "var saved: str = \"alpha 111\"\n\n"
+        + "public function consume(s: str) -> int:\n"
+        + "    saved = s\n"
+        + "    return int<-s.len\n\n"
+        + "public function scratchy(s: str) -> int:\n"
+        + "    return int<-s.len\n\n"
+        + "public function verify() -> int:\n"
+        + "    if saved == \"alpha 111\":\n"
+        + "        return 1\n"
+        + "    return 0\n"
+    )
+    let lib_consuming_again = (
+        "var saved: str = \"alpha 111\"\n\n"
+        + "public function consume(s: str) -> int:\n"
+        + "    return int<-s.len + 0\n\n"
+        + "public function scratchy(s: str) -> int:\n"
+        + "    return int<-s.len\n\n"
+        + "public function verify() -> int:\n"
+        + "    if saved == \"alpha 111\":\n"
+        + "        return 1\n"
+        + "    return 0\n"
+    )
+    let main_source = (
+        "import lib\n\n"
+        + "function main() -> int:\n"
+        + "    let first = lib.consume(f\"alpha #{111}\")\n"
+        + "    let second = lib.scratchy(f\"other #{999}\")\n"
+        + "    if lib.verify() != 1:\n"
+        + "        return 99\n"
+        + "    return first + second\n"
+    )
+    common_mod.write_text_required(lib.as_str(), lib_consuming)
+    common_mod.write_text_required(main.as_str(), main_source)
+
+    let split_command = array[str, 9](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(), "--explain"
+    )
+    let source_miss_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+    )
+    let hit_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=interface unit-c=hit object=hit",
+        "plan: unit lib frontend=source lowering=interface unit-c=hit object=hit",
+        "plan: totals objects=2 reused=2 compiled=0",
+    )
+    var first = run_build(root, split_command.as_span())
+    let first_stats = parse_stats(first.output.as_str())
+    if not (first.success and stats_match(first_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-retention-first", first, first_stats, true, 6)
+        build_release(ref_of(first))
+        return
+    check_plan(failures, "inc-retention-first-plan", first.output.as_str(), source_miss_plan.as_span())
+    build_release(ref_of(first))
+    expect_program_exit(root, split_out.as_str(), 18, "inc-retention-first-run", ref_of(failures))
+
+    var first_noop = run_build(root, split_command.as_span())
+    let first_noop_stats = parse_stats(first_noop.output.as_str())
+    if not (first_noop.success and stats_match(first_noop_stats, 2, 0)):
+        build_stats_failure(ref_of(failures), "inc-retention-first-noop", first_noop, first_noop_stats, true, 6)
+        build_release(ref_of(first_noop))
+        return
+    check_plan(failures, "inc-retention-first-noop-plan", first_noop.output.as_str(), hit_plan.as_span())
+    build_release(ref_of(first_noop))
+
+    common_mod.write_text_required(lib.as_str(), lib_retaining)
+    let retaining_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_retaining.as_str(),
+    )
+    var retaining = run_build(root, retaining_command.as_span())
+    let retaining_stats = parse_stats(retaining.output.as_str())
+    if not (retaining.success and stats_match(retaining_stats, 0, 2)):
+        build_stats_failure(ref_of(failures), "inc-retention-retaining", retaining, retaining_stats, true, 6)
+        build_release(ref_of(retaining))
+        return
+    check_plan(failures, "inc-retention-retaining-plan", retaining.output.as_str(), source_miss_plan.as_span())
+    build_release(ref_of(retaining))
+    expect_program_exit(root, split_out.as_str(), 18, "inc-retention-retaining-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_retaining.as_str(), "inc-retention-retaining-public",
+        "mt_format_str_make_scratch(__fmt_first", true, ref_of(failures),
+    )
+    check_keep_c_contains(
+        root, keep_retaining.as_str(), "inc-retention-retaining-no-compiler",
+        "mt_format_str_make_compiler_temp(__fmt_first", false, ref_of(failures),
+    )
+
+    let clean_command = array[str, 10](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    var retaining_clean = run_build(root, clean_command.as_span())
+    if not retaining_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), retaining_clean.output.as_str(), 6)
+        failure_add(failures, "inc-retention-retaining-clean", message.as_str())
+        message.release()
+        build_release(ref_of(retaining_clean))
+        return
+    build_release(ref_of(retaining_clean))
+    expect_program_exit(root, split_clean.as_str(), 18, "inc-retention-retaining-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_consuming_again)
+    let consuming_command = array[str, 11](
+        self_bin, "build", "--split", main.as_str(), "-I", dir.as_str(), "-o", split_out.as_str(),
+        "--explain", "--keep-c", keep_consuming.as_str(),
+    )
+    var consuming_build = run_build(root, consuming_command.as_span())
+    let consuming_stats = parse_stats(consuming_build.output.as_str())
+    if not (consuming_build.success and stats_match(consuming_stats, 1, 1)):
+        build_stats_failure(ref_of(failures), "inc-retention-consuming", consuming_build, consuming_stats, true, 6)
+        build_release(ref_of(consuming_build))
+        return
+    let consuming_plan = array[str, 4](
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=hit",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=1 compiled=1",
+    )
+    check_plan(failures, "inc-retention-consuming-plan", consuming_build.output.as_str(), consuming_plan.as_span())
+    build_release(ref_of(consuming_build))
+    expect_program_exit(root, split_out.as_str(), 18, "inc-retention-consuming-run", ref_of(failures))
+    check_keep_c_contains(
+        root, keep_consuming.as_str(), "inc-retention-consuming-compiler",
+        "mt_format_str_make_compiler_temp(__fmt_first", true, ref_of(failures),
+    )
+
+    var consuming_clean = run_build(root, clean_command.as_span())
+    if not consuming_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), consuming_clean.output.as_str(), 6)
+        failure_add(failures, "inc-retention-consuming-clean", message.as_str())
+        message.release()
+        build_release(ref_of(consuming_clean))
+        return
+    build_release(ref_of(consuming_clean))
+    expect_program_exit(root, split_clean.as_str(), 18, "inc-retention-consuming-clean-run", ref_of(failures))
+
+    # Single-file warm vs clean across the same consuming<->retaining edits.
+    common_mod.write_text_required(lib.as_str(), lib_consuming)
+    let single_command = array[str, 9](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_out.as_str(), "--explain"
+    )
+    let single_clean_command = array[str, 10](
+        self_bin, "build", "--single-file", main.as_str(), "-I", dir.as_str(), "-o", single_clean.as_str(),
+        "--no-cache", "--explain",
+    )
+    let single_miss_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=miss")
+    let single_off_plan = array[str, 1]("plan: mode=single-file kind=executable binary-cache=off")
+    var single_first = run_build(root, single_command.as_span())
+    if not single_first.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_first.output.as_str(), 6)
+        failure_add(failures, "inc-retention-single-first", message.as_str())
+        message.release()
+        build_release(ref_of(single_first))
+        return
+    check_plan(failures, "inc-retention-single-first-plan", single_first.output.as_str(), single_miss_plan.as_span())
+    build_release(ref_of(single_first))
+    expect_program_exit(root, single_out.as_str(), 18, "inc-retention-single-first-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_retaining)
+    var single_retaining = run_build(root, single_command.as_span())
+    if not single_retaining.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_retaining.output.as_str(), 6)
+        failure_add(failures, "inc-retention-single-retaining", message.as_str())
+        message.release()
+        build_release(ref_of(single_retaining))
+        return
+    check_plan(
+        failures, "inc-retention-single-retaining-plan", single_retaining.output.as_str(), single_miss_plan.as_span()
+    )
+    build_release(ref_of(single_retaining))
+    expect_program_exit(root, single_out.as_str(), 18, "inc-retention-single-retaining-run", ref_of(failures))
+
+    var single_retaining_clean = run_build(root, single_clean_command.as_span())
+    if not single_retaining_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_retaining_clean.output.as_str(), 6)
+        failure_add(failures, "inc-retention-single-retaining-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_retaining_clean))
+        return
+    check_plan(
+        failures, "inc-retention-single-retaining-clean-plan",
+        single_retaining_clean.output.as_str(), single_off_plan.as_span(),
+    )
+    build_release(ref_of(single_retaining_clean))
+    expect_program_exit(root, single_clean.as_str(), 18, "inc-retention-single-retaining-clean-run", ref_of(failures))
+
+    common_mod.write_text_required(lib.as_str(), lib_consuming_again)
+    var single_consuming = run_build(root, single_command.as_span())
+    if not single_consuming.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_consuming.output.as_str(), 6)
+        failure_add(failures, "inc-retention-single-consuming", message.as_str())
+        message.release()
+        build_release(ref_of(single_consuming))
+        return
+    check_plan(
+        failures, "inc-retention-single-consuming-plan", single_consuming.output.as_str(), single_miss_plan.as_span()
+    )
+    build_release(ref_of(single_consuming))
+    expect_program_exit(root, single_out.as_str(), 18, "inc-retention-single-consuming-run", ref_of(failures))
+
+    var single_consuming_clean = run_build(root, single_clean_command.as_span())
+    if not single_consuming_clean.success:
+        var message = string.String.create()
+        append_tail_text(ref_of(message), single_consuming_clean.output.as_str(), 6)
+        failure_add(failures, "inc-retention-single-consuming-clean", message.as_str())
+        message.release()
+        build_release(ref_of(single_consuming_clean))
+        return
+    build_release(ref_of(single_consuming_clean))
+    expect_program_exit(root, single_clean.as_str(), 18, "inc-retention-single-consuming-clean-run", ref_of(failures))
+
+
 function late_module_case(root: str, self_bin: str, failures: ref[FailureList]) -> void:
     var dir = create_temp_dir_or_die("mtc-split-late-")
     defer: remove_temp_directory(dir.as_str())
@@ -1737,6 +2352,9 @@ public function run(args: span[str]) -> int:
         root.as_str(), self_path.as_str(), "tuple_literal", "conformance/types/tuple_array_literal.mt", ref_of(failures)
     )
     cache_case(root.as_str(), self_path.as_str(), ref_of(failures))
+    shutdown_nonzero_case(root.as_str(), self_path.as_str(), ref_of(failures))
+    incremental_scratch_case(root.as_str(), self_path.as_str(), ref_of(failures))
+    incremental_retention_case(root.as_str(), self_path.as_str(), ref_of(failures))
     late_module_case(root.as_str(), self_path.as_str(), ref_of(failures))
     isolation_case(root.as_str(), self_path.as_str(), ref_of(failures))
     archive_case(root.as_str(), self_path.as_str(), ref_of(failures))

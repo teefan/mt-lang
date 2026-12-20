@@ -22,6 +22,10 @@ struct StructMeta:
     alignment: long
 
 
+function layout_pointer_size() -> long:
+    return lowering.target_pointer_size()
+
+
 function layout_align_up(value: long, alignment: long) -> long:
     if alignment <= 1:
         return value
@@ -60,26 +64,32 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
             if tp.name == "long" or tp.name == "ulong" or tp.name == "double":
                 return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
             if tp.name == "ptr_int" or tp.name == "ptr_uint" or tp.name == "cstr":
-                return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+                let ps = layout_pointer_size()
+                return Option[LayoutInfo].some(value = LayoutInfo(size = ps, alignment = ps))
             return Option[LayoutInfo].none
         types.Type.ty_str:
             # `Types::StringView`: { ptr[char] data; ptr_uint len; }
-            return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
+            let ps = layout_pointer_size()
+            return Option[LayoutInfo].some(value = LayoutInfo(size = ps * 2, alignment = ps))
         types.Type.ty_function as ft:
             let fpayload = unsafe: read(ft.payload)
+            let ps = layout_pointer_size()
             if fpayload.is_proc:
-                # `proc` is a fat closure struct: { void* env; fn invoke; fn retain; fn release }
-                return Option[LayoutInfo].some(value = LayoutInfo(size = 32, alignment = 8))
-            return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+                # `proc` is a fat closure struct: { void* env; fn invoke; fn release; fn retain }
+                return Option[LayoutInfo].some(value = LayoutInfo(size = ps * 4, alignment = ps))
+            return Option[LayoutInfo].some(value = LayoutInfo(size = ps, alignment = ps))
         types.Type.ty_opaque:
-            return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+            let ps = layout_pointer_size()
+            return Option[LayoutInfo].some(value = LayoutInfo(size = ps, alignment = ps))
         types.Type.ty_dyn:
             # `dyn[Interface]` is { void* data; const vtable* vtable }
-            return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
+            let ps = layout_pointer_size()
+            return Option[LayoutInfo].some(value = LayoutInfo(size = ps * 2, alignment = ps))
         types.Type.ty_nullable as nl:
             let base = unsafe: read(nl.base)
+            let ps = layout_pointer_size()
             if layout_pointer_like(base):
-                return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+                return Option[LayoutInfo].some(value = LayoutInfo(size = ps, alignment = ps))
             let inner = layout_info(ctx, base) else:
                 return Option[LayoutInfo].none
             # struct { bool has_value; base value; }
@@ -92,10 +102,12 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             if g_bp.name == "ptr" or g_bp.name == "const_ptr" or g_bp.name == "own" or g_bp.name == "ref":
-                return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
+                let ps = layout_pointer_size()
+                return Option[LayoutInfo].some(value = LayoutInfo(size = ps, alignment = ps))
             if (g_bp.name == "span" or g_bp.name == "const_span") and g_bp.args.len == 1:
                 # `Types::Span`: { ptr[T] data; ptr_uint len; }
-                return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
+                let ps = layout_pointer_size()
+                return Option[LayoutInfo].some(value = LayoutInfo(size = ps * 2, alignment = ps))
             if g_bp.name == "array" and g_bp.args.len == 2:
                 let element = unsafe: read(g_bp.args.data + 0)
                 var count: long = 0
@@ -118,11 +130,12 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
                     _:
                         return Option[LayoutInfo].none
                 # struct { char data[cap]; ptr_uint len; bool dirty; }
+                let ps = layout_pointer_size()
                 var offset = capacity
-                offset = layout_align_up(offset, 8)
-                offset += 8
+                offset = layout_align_up(offset, ps)
+                offset += ps
                 offset += 1
-                return Option[LayoutInfo].some(value = LayoutInfo(size = layout_align_up(offset, 8), alignment = 8))
+                return Option[LayoutInfo].some(value = LayoutInfo(size = layout_align_up(offset, ps), alignment = ps))
             return Option[LayoutInfo].none
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
@@ -251,7 +264,7 @@ public function layout_offset_of(ctx: ref[lowering.LoweringContext], ty: types.T
                 if field == "data":
                     return Option[long].some(value = 0)
                 if field == "len":
-                    return Option[long].some(value = 8)
+                    return Option[long].some(value = layout_pointer_size())
                 return Option[long].none
             if g_bp.name == "str_buffer" and g_bp.args.len == 1:
                 var capacity: long = 0
@@ -262,11 +275,12 @@ public function layout_offset_of(ctx: ref[lowering.LoweringContext], ty: types.T
                         return Option[long].none
                 if field == "data":
                     return Option[long].some(value = 0)
-                let len_offset = layout_align_up(capacity, 8)
+                let ps = layout_pointer_size()
+                let len_offset = layout_align_up(capacity, ps)
                 if field == "len":
                     return Option[long].some(value = len_offset)
                 if field == "dirty":
-                    return Option[long].some(value = len_offset + 8)
+                    return Option[long].some(value = len_offset + ps)
                 return Option[long].none
             return Option[long].none
         types.Type.ty_imported as im:

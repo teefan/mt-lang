@@ -453,6 +453,35 @@ function build_split(
         ref_of(output),
     )
 
+    # The root unit carries the program's scratch-runtime definitions.  A cached
+    # root unit may predate a dependency body edit that added or removed scratch
+    # helper use (possibly transitively), even though the root unit's own key is
+    # unchanged.  Rebuild from full sources when the cached root's runtime
+    # surface disagrees with the lowered program so the cached root is replaced
+    # under the same key.
+    if not shared_runtime:
+        let root_name = program.root_module_name()
+        let program_needs_scratch = (
+            c_backend.uses_scratch_runtime(ir_program) or unit_cache.force_scratch_runtime
+        )
+        if module_name_in_list(unit_cache.override_modules, root_name):
+            var root_source = ""
+            var ui: ptr_uint = 0
+            while ui < output.units.len():
+                let up = output.units.get(ui) else:
+                    break
+                let unit = unsafe: read(up)
+                if unit.is_root:
+                    root_source = unit.source.as_str()
+                    break
+                ui += 1
+            if root_source.len > 0:
+                let cached_has_runtime = root_source.contains_substring("MT_SCRATCH_DEFAULT_BLOCK_SIZE")
+                if cached_has_runtime != program_needs_scratch:
+                    return Result[string.String, string.String].failure(
+                        error = string.String.from_str("__mtc_incremental_retry__")
+                    )
+
     if not validate_cached_units(ref_of(output), unit_cache, unit_cache.cached_metadata):
         return Result[string.String, string.String].failure(
             error = string.String.from_str("__mtc_incremental_retry__")

@@ -1289,7 +1289,7 @@ function check_one_file(
     # `check --lower`: run the middle-end after a clean semantic pass and report
     # user-reachable lowering errors with the same exit-code contract.
     if file_errors == 0 and lower_after_check:
-        let lowering_outcome = driver_mod.lower_checked(program)
+        let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
         if lowering_outcome.failed:
             if json_report == null:
                 lowering.print_lowering_error(lowering_outcome.error)
@@ -2768,7 +2768,7 @@ function lower_one_path(
         source_root_owner.release()
         return 1
 
-    let lowering_outcome = driver_mod.lower_checked(program)
+    let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         entry_path_owner.release()
@@ -2926,7 +2926,7 @@ function emit_c_one_path(
         source_root_owner.release()
         return 1
 
-    let lowering_outcome = driver_mod.lower_checked(program)
+    let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         entry_path_owner.release()

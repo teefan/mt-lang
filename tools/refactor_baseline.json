@@ -277,6 +277,8 @@
     "lowering.foreign": "foreign_mod",
     "lowering.format": "format",
     "lowering.format_escape": "format_escape",
+    "lowering.format_retention": "format_retention",
+    "lowering.format_temp_scope": "format_temp_scope",
     "lowering.include_scan": "include_scan",
     "lowering.inline": "inline_mod",
     "lowering.layout": "layout_mod",
@@ -417,8 +419,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1402,
-    "duplicated_lines": 9346,
+    "windows": 1408,
+    "duplicated_lines": 9520,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -486,6 +488,7 @@
       "0c6a5cfb1d228803334c4e11d673978c904db5aa",
       "0c8e6704987e2ef41e8cc831972dc88c80651bfc",
       "0cc86b79cc3fd6dd235b5e18f907e95f1d0c5411",
+      "0cd28b7d8d6d8d74ca1bafd673bce4f40f6df90c",
       "0cf9cdc9b69909032fb7685b5a6b33bdb98679d7",
       "0cfdebffc758fff860d6301122c48e769b9e51f8",
       "0d064ee0ef5047efb7ea3c5847506029bec40eb5",
@@ -572,7 +575,6 @@
       "1dcb7e50aafb2c6a07ac32f6d04089aea1427e42",
       "1dd2d6823613b627ab67208d5bf77cda7b239acd",
       "1dedbb5f7f7c25f4ef67942c29ef21e28ef9420b",
-      "1e04b0960e325903117617419f6a15eaf062f38c",
       "1e894e248a5f794ecc581484d8dff1f55272204c",
       "1ebe595c4924953be5b1ca5ed0c65b0d1b24ec7d",
       "1ec4a2b17ad343f83eea8a09a19e31d5816aad86",
@@ -660,6 +662,7 @@
       "2eca380c310f66471e7b7923345bfab16886b80b",
       "2ed0c9ff26509fee0e97b0cc7fea150ac855e50d",
       "2eecfaaf24d1db3ebdeebdd9d26364345ee167b5",
+      "2f1a367d0802abfb210fcbc58eff802f060b8128",
       "2f27f5fdacd6043b35043465b05800309d4ab986",
       "2f3773f8b39c380e26e77f23855e68f95608af64",
       "2f62062b492d2128155ab76d8fdb403c38ba3792",
@@ -872,7 +875,6 @@
       "587615741f54d325d7cf8d4fdb2ec03f196b6ac5",
       "588d52cd294b8c0831375e44332771463dd4a862",
       "58942d2063e672bb7e4fc219c20ead28ce2db344",
-      "590e45c45de69b1307e15fad27163e6c89ec24a7",
       "590f34614bf0945f10613de76eb4d8494cdc76af",
       "592c0478a4c330e4119b98e5534f4cebeb7032b7",
       "594a44b6d592a59595b1c4575439fc1354b0edb6",
@@ -927,6 +929,7 @@
       "600a1675ac8eda0c91518b05e72d5142fca09f71",
       "6010c777619693adc4c616d2dbe6c5c889ebf4bd",
       "60181a05bd8abd4b99a4034166e2c2c351240e40",
+      "601f234e6fac4d740cc0130f4af1fc576dc1954e",
       "60a8536359c5e4560779269abd2b0e4d73ad78c7",
       "60a9b264931a2177ea0e217c4a13afe4af88c403",
       "60b7a91c9b3822da2fbfe119403d4d9a4e180a7b",
@@ -962,6 +965,7 @@
       "66a7ea8a6cd85e0b8c8cf3053a2f7b230060543e",
       "66b5163d812437d3cecc647fa4c4e5faa8646960",
       "66c47536d27b20a6c46b55622b12d37878be4507",
+      "671ecf9c032a5d390f1b0e4d18dd4094bd973922",
       "67431badd17f6aa6c686e0f9e38731a39dca0460",
       "67439a037494cd2ecd4041de3a9f4143c32702e3",
       "679b9c04f14c45a81f018e42d48623852edd4439",
@@ -991,6 +995,7 @@
       "6b67ea26e67dba16f2069c27f5eaaf18a9344235",
       "6b684766b0e933ab2a748ae6f90cf5153f549472",
       "6bcdda5966baa6055786ee918e5a6b4f10a931ba",
+      "6bd0a5f8d6a3ab297712279b55f3c057f697a307",
       "6be17b70d06903a19681ab77c8f434112c326887",
       "6c0f8cfd0ef7eac487102e03902f8e8a7af0c0b9",
       "6c34e4cbf437d0cf79597626ab5b01b90b39fce2",
@@ -1000,6 +1005,7 @@
       "6c830cca34a8512d12088c71a53eac6d0331eace",
       "6cb274fdcf3b92983d291cd4f69f3027973e778b",
       "6cd80dd177266106e635a262d87711ae0030fb69",
+      "6cda1b8bee39de5bd52206bf3b228672fadd266c",
       "6d0cfa3a22b8ffe658ae86f016e65fcaa63070bb",
       "6d2ee72ca8cd5592e3ae9fb7ffd00a157cdd70cd",
       "6d32a3ceb0ae5d161cc37b2429125b2222115132",
@@ -1019,6 +1025,7 @@
       "6fc86b1cc185183683c3c182cd3f165f7fccc868",
       "6ff8b997145ff985d0f898ee8dc0f590b7bcf289",
       "6ffa0813e4293063c903f1b90913af76a8b4aa67",
+      "7062f6cb742b2d7758b4ff508bd14b48407e2835",
       "70730abd32a931a1a964603c52e1016152dbc50f",
       "7132f7163eb578b8117c59f408c4cbdb9ab13a67",
       "71404e6157cd10270af5f3030b5d27c3b24065f9",
@@ -1082,6 +1089,7 @@
       "783d929f711008884dd1db8599d7baccefc4b3a2",
       "7894a16eeb64cd93447e7c83fa2d2a31ab7fc567",
       "78bbc0e7c86383980edfbd9ffbdaf9f0eda7f3c2",
+      "78d413b269e40ce569da81fbd62769c25aaf5469",
       "78f22084a53bbce3529ffad083205931553568bf",
       "7906120197393dc1c993794cca17556c26945584",
       "791ed7a64f45822a571348fea3a4b36b1b3dc9fd",
@@ -1243,6 +1251,7 @@
       "9794c543cf998b3ff6265add9a8bc561e21807f1",
       "97b509f5f29a7463fc637545f53ec20d72aa08c3",
       "97dba8f666b05068cefadc1969d215c7f069b1ef",
+      "9858ef3bd98b5fb451a31a3a17c2e4b81f5fd7ec",
       "986355605a501522d8df9cb060569298c3ff4eab",
       "986498d1ee817403e810b35c9f0d5b97963f2842",
       "987f500357da6d3f5747458c0c27ee532f10703b",
@@ -1323,7 +1332,6 @@
       "a5a3cdc3b4d56551278d15d32d611f284826ecf1",
       "a5bb00240fbd94bd1441184472c9e99b08179c9c",
       "a5c004e6faf0143a500a5f383915c21d969835ff",
-      "a5c0b9035f8c9578b039ef84929a7a1e04315d47",
       "a5fbe3582894134cff2e71b95aa8f99b5d97bc53",
       "a622ad1ae4b9a38c3b04985f84af63fa3993ae72",
       "a634be3849b69bf493854a98a6dc4e20fcb59657",
@@ -1549,7 +1557,6 @@
       "cf29a837eb4729415a04724b12a54e8a0d95b32d",
       "cf4cca954cf9481c78bc994285cdb976bd92cde3",
       "cf71f09f5e8d44b7566d7420df1da84b55cb8428",
-      "cfcb68f2e86ddeae0d426b809fad3eddfead8b84",
       "cfe2b2e1923e6debca2e3a16a71c955694086545",
       "d054a90ae4fc825bc4baa42a8daaccefc993277c",
       "d08f9188754e7b2ad626dd0a7d77c5f2cbc93052",
@@ -1676,6 +1683,7 @@
       "e6fe5a6cc37fa6abe883dc8d3e3b389a03f98299",
       "e6fe62a51c622ec05d4ca4828ab23b60cd8f0a40",
       "e703e514c1fb415489ff6ccc65d8c805dcf4fb5e",
+      "e746ad00e64f377700c46263472c0e5568ba6814",
       "e760c4037c78464e00c458871733251657e16778",
       "e7df005f59215fb9ab964b05e4c301d260ebe84c",
       "e7f0b47c9544a6ad4ee68bc27f00d9ab4c0d6d6f",
@@ -1825,8 +1833,8 @@
     ]
   },
   "sizes": {
-    "total_code": 170572,
-    "functions_over_limit": 55,
+    "total_code": 172395,
+    "functions_over_limit": 57,
     "files_over_limit": 17,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1872,10 +1880,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 4228,
-        "code": 3497,
+        "lines": 4257,
+        "code": 3519,
         "max_line": 121,
-        "max_function": 390
+        "max_function": 419
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 1161,
@@ -1884,14 +1892,14 @@
         "max_function": 102
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 6925,
-        "code": 5625,
+        "lines": 7051,
+        "code": 5748,
         "max_line": 151,
-        "max_function": 180
+        "max_function": 286
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 509,
-        "code": 445,
+        "lines": 510,
+        "code": 446,
         "max_line": 276,
         "max_function": 154
       },
@@ -1908,8 +1916,8 @@
         "max_function": 210
       },
       "projects/mtc/src/mtc/c_backend/format_string.mt": {
-        "lines": 412,
-        "code": 391,
+        "lines": 421,
+        "code": 400,
         "max_line": 179,
         "max_function": 180
       },
@@ -1938,16 +1946,16 @@
         "max_function": 125
       },
       "projects/mtc/src/mtc/c_backend/statement.mt": {
-        "lines": 625,
-        "code": 558,
+        "lines": 640,
+        "code": 568,
         "max_line": 140,
-        "max_function": 248
+        "max_function": 249
       },
       "projects/mtc/src/mtc/c_backend/task.mt": {
-        "lines": 437,
-        "code": 407,
+        "lines": 455,
+        "code": 423,
         "max_line": 121,
-        "max_function": 101
+        "max_function": 111
       },
       "projects/mtc/src/mtc/c_backend/units.mt": {
         "lines": 1130,
@@ -2328,10 +2336,10 @@
         "max_function": 132
       },
       "projects/mtc/src/mtc/lowering/driver.mt": {
-        "lines": 1016,
-        "code": 900,
+        "lines": 1071,
+        "code": 943,
         "max_line": 130,
-        "max_function": 392
+        "max_function": 428
       },
       "projects/mtc/src/mtc/lowering/events.mt": {
         "lines": 2134,
@@ -2340,21 +2348,21 @@
         "max_function": 329
       },
       "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "lines": 1154,
-        "code": 912,
+        "lines": 1173,
+        "code": 928,
         "max_line": 193,
         "max_function": 250
       },
       "projects/mtc/src/mtc/lowering/foreign.mt": {
-        "lines": 1650,
-        "code": 1295,
+        "lines": 1694,
+        "code": 1335,
         "max_line": 156,
         "max_function": 143
       },
       "projects/mtc/src/mtc/lowering/format.mt": {
         "lines": 1767,
         "code": 1539,
-        "max_line": 127,
+        "max_line": 184,
         "max_function": 279
       },
       "projects/mtc/src/mtc/lowering/format_escape.mt": {
@@ -2362,6 +2370,18 @@
         "code": 399,
         "max_line": 95,
         "max_function": 93
+      },
+      "projects/mtc/src/mtc/lowering/format_retention.mt": {
+        "lines": 1255,
+        "code": 1118,
+        "max_line": 133,
+        "max_function": 121
+      },
+      "projects/mtc/src/mtc/lowering/format_temp_scope.mt": {
+        "lines": 312,
+        "code": 282,
+        "max_line": 99,
+        "max_function": 73
       },
       "projects/mtc/src/mtc/lowering/include_scan.mt": {
         "lines": 583,
@@ -2376,14 +2396,14 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/lowering/layout.mt": {
-        "lines": 315,
-        "code": 266,
-        "max_line": 116,
-        "max_function": 96
+        "lines": 329,
+        "code": 278,
+        "max_line": 118,
+        "max_function": 105
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12756,
-        "code": 9495,
+        "lines": 12872,
+        "code": 9577,
         "max_line": 121,
         "max_function": 179
       },
@@ -2400,8 +2420,8 @@
         "max_function": 285
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 2043,
-        "code": 1721,
+        "lines": 2046,
+        "code": 1724,
         "max_line": 119,
         "max_function": 292
       },
@@ -2748,8 +2768,8 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 2350,
-        "code": 2081,
+        "lines": 2406,
+        "code": 2127,
         "max_line": 233,
         "max_function": 265
       },
@@ -3118,6 +3138,6 @@
   "markers": [],
   "tests": {
     "projects": 28,
-    "test_mt": 244
+    "test_mt": 253
   }
 }

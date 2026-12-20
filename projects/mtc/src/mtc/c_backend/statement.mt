@@ -9,6 +9,20 @@ import mtc.strings
 import mtc.c_backend.c_backend as c_backend
 
 
+## Release the current thread's scratch arenas just before a normal return
+## from the generated `main` wrapper. The browser build keeps callbacks alive
+## after `main` returns, so Emscripten/wasm targets skip the cleanup.
+function emit_entry_scratch_cleanup(e: ref[c_backend.Emitter], indent: str) -> void:
+    if not e.current_fn_is_entry:
+        return
+    if not (e.scratch_runtime or e.scratch_prototypes):
+        return
+    c_backend.emit_line(e, "#if !defined(__EMSCRIPTEN__) && !defined(__wasm__)")
+    c_backend.emit_indented(e, indent, "mt_scratch_release_all();")
+    c_backend.emit_indented(e, indent, "mt_compiler_temp_release_all();")
+    c_backend.emit_line(e, "#endif")
+
+
 public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], level: ptr_uint) -> void:
     let indent = c_backend.indent_c(level)
     # Materialize any array-returning call nested in argument position into a
@@ -41,6 +55,7 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
     unsafe:
         match read(sp):
             ir.Stmt.stmt_return as r:
+                emit_entry_scratch_cleanup(e, indent)
                 let value = r.value else:
                     c_backend.emit_indented(e, indent, "return;")
                     return

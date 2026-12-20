@@ -107,6 +107,32 @@ public function lower_foreign_call(
     return result
 
 
+function foreign_return_is_scalar_or_void(ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_primitive as p:
+            return p.name != "cstr"
+        _:
+            return false
+
+
+function foreign_param_is_borrowed_str(param: ast.ForeignParam) -> bool:
+    let mode_ok = (
+        param.param_mode == ast.ForeignParamMode.fmode_plain
+        or param.param_mode == ast.ForeignParamMode.fmode_in
+    )
+    if not mode_ok:
+        return false
+    let boundary = param.boundary_type else:
+        return false
+    if not boundary_is_cstr(boundary):
+        return false
+    let tr = param.param_type
+    if tr.nullable or tr.arguments.len != 0 or tr.name.parts.len != 1:
+        return false
+    unsafe:
+        return read(tr.name.parts.data + 0) == "str"
+
+
 public function lower_foreign_call_direct(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
@@ -126,6 +152,23 @@ public function lower_foreign_call_direct(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
+        let saved_arg_flag = ctx.compiler_temp_arg
+        var allow_compiler_temp = false
+        if (
+            i < info.params.len
+            and ctx.compiler_temp_allowed
+            and not ctx.inside_async
+            and not ctx.async_completion_active
+            and not ctx.async_cps_active
+            and foreign_return_is_scalar_or_void(info.return_ty)
+            and lowering.ast_direct_dynamic_format(arg.arg_value)
+        ):
+            var candidate_param: ast.ForeignParam
+            unsafe:
+                candidate_param = read(info.params.data + i)
+            allow_compiler_temp = foreign_param_is_borrowed_str(candidate_param)
+        if allow_compiler_temp:
+            ctx.compiler_temp_arg = true
         var lowered: ptr[ir.Expr]
         if i < info.params.len:
             var param: ast.ForeignParam
@@ -151,6 +194,7 @@ public function lower_foreign_call_direct(
             lowered = lowering.lower_expr(ctx, arg.arg_value)
             if type_helpers.is_str_typed(lowering.ir_expr_type(lowered)):
                 lowered = lower_cstr_argument(ctx, arg.arg_value, lowered)
+        ctx.compiler_temp_arg = saved_arg_flag
         lowered_args.push(lowered)
         i += 1
     # The host allocates this call's own argument temps only after every

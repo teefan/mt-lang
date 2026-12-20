@@ -284,6 +284,9 @@ function create_lowering_context(
             cstr_backed = map_mod.Map[str, bool].create(),
             escaped = map_mod.Map[str, bool].create(),
         ),
+        compiler_temp_allowed = false,
+        compiler_temp_used = false,
+        compiler_temp_arg = false,
         hoist = lowering.LoweringHoistState(
             mode = lowering.HoistMode.hm_off,
             stmts = vec.Vec[ir.Stmt].create(),

@@ -38,6 +38,19 @@ refreshed reviewed refactor baseline.  See *Session 345* below for the
 implementation and verification record, and `docs/performance.md` §8 for
 before/after benchmarks.
 
+## Post-0.40.0 second overhaul (unreleased)
+
+Focused follow-up on scratch ownership, ordinary HUD formatting, shutdown
+teardown, and verification gaps; no version bump, seed refresh, or release
+artifact.  See *Session 346* for the implementation/verification record.
+The changes are separable: stale-mark lifetime tokens (`std.mem.scratch` and
+generated C helper token ABI), normal native `main`/worker teardown, statement-
+scoped compiler-temporary formatting with conservative retention and sound
+incremental invalidation, async task-root closure ownership, target-aware
+`size_of`/`align_of`/`offset_of` layout (native 64-bit and wasm32), and
+incremental split/ordinary correctness tests; migration notes are in
+`docs/migration-guide.md`.
+
 Release: tag `v0.40.0`; artifact `dist/mtc-0.40.0-linux-x86_64.tar.gz`
 (13,389,598 bytes, sha256
 `a509a5d185f1ae3512aa4ad43effcdfe33e748e89fd6f975aee0436910fa8571`);
@@ -11791,3 +11804,71 @@ refusals.
   documented position-sensitive format/lint exclusion).  Not run locally:
   Windows cross/native (no mingw/zig) and browser UI WASM (only headless
   `wasm_smoke` + wasm build smoke).
+
+### Session 346 — Second overhaul: scratch safety, bounded formatting, shutdown, verification gaps
+
+- **Stale scratch marks (Task 1):** `std.mem.scratch.Mark` gained a `token`
+  field; the runtime mints a process-global atomic lifetime token lazily per
+  thread arena, stores it in TLS, clears it on `release`, and validates
+  token/empty-sentinel/offset/forward-cursor before mutating.  Stale release
+  marks, stale empty marks, cross-thread marks and forward rewinds trap with
+  distinct diagnostics in isolated child processes; nested scopes, empty-mark
+  reuse, alignment, large-block reuse and the 100k HUD test remain valid.
+  C helpers are `mt_scratch_mark_state(block, offset, token)` and
+  `mt_scratch_reset(block, offset, token)` (migration documented).
+- **Normal shutdown (Task 2):** generated native `main` stores the user result
+  first, then releases both thread arenas before returning (skipped under
+  `__EMSCRIPTEN__`/`__wasm__`); the wrapper preserves nonzero exit status,
+  user defers and scratch-free programs (zero scratch symbols emitted).
+  Runtime worker trampolines (`mt_pfor_runner`, `mt_spawn_item_runner`,
+  `mt_detach_runner`) release only newly created worker threads' arenas;
+  main-thread chunks/fallbacks never release caller state.  Tests cover defer
+  formatting, manual release/reuse, repeated release, repeated parallel for /
+  parallel block / detach workers, and a nonzero-return standalone fixture.
+- **Automatic formatting (Task 3):** a separate per-thread compiler-temporary
+  arena uses shared block allocation; direct dynamic `f"..."` arguments are
+  routed there only for simple synchronous statements whose callee is an
+  ordinary non-async non-generic function proven non-retaining by the new
+  intraprocedural analysis (`format_retention.mt`) or a declared foreign
+  `str as cstr` plain/`in` scalar-or-void contract.  Statement marks/resets
+  (`format_temp_scope.mt`) reclaim temporaries while preserving return/discard
+  order; retained/unknown/method/generic/async/proc/lazy `hm_off` paths stay on
+  public scratch and `str + str` keeps its documented lifetime.  Target tests
+  cover saved slice, identity return, outer scratch, callee explicit scratch,
+  nested/reentrant calls, proc capture and async boundaries.  Split unit keys
+  include direct dependency source hashes only for modules with direct dynamic
+  format calls, and a cached root with a stale scratch-runtime surface triggers
+  one full-source incremental retry; new split/ordinary tests verify
+  scratch-required add/remove and consuming↔retaining dependency edits in both
+  warm and clean directions.  HUD table and representative C are recorded in
+  `docs/performance.md` §9 and the final report.
+- **Verification gaps (Task 4):** async task-root direct `Task[T]` expression
+  bridges now release their compiler-generated proc capture env after the
+  synchronous root call; isolated sleep/format/combo probes are Valgrind
+  0 bytes/0 errors and LSan clean (baseline sleep/combo leaked 128 bytes in 8
+  closures; sync format alone was clean before and after), with repeated
+  completions covered in `async_memory_overhaul_test.mt`; public cancellation
+  is not exposed by `std.async`.  Target layout now derives pointer width from
+  platform (64-bit native vs wasm32): `fn` is 8/4 and `proc` is 32/16 with
+  C-fixture `sizeof`/`_Alignof`/offset and callback checks; wasm32 compiles with
+  `--platform wasm` and runs under node, native 64-bit executes directly.
+  `test/mt/c_abi_layout_test.mt` and `docs/migration-guide.md` updated.
+- **Verification (final Tier 2, frozen sources):** `tools/bootstrap.sh`
+  fixed point holds (`stage2.c == stage3.c`), self suite 28 files / 0 failed;
+  `build/stage2/mtc test test/mt -I . --jobs 4` 243 files / 0 failed;
+  conformance 83/83; strict-types census 0; split_build full ok; watch_smoke
+  `--soak 100` ok; golden_cli 285/285; golden_diag/lint/format differ=0;
+  format_lint 968 files clean plus all 11 untracked `.mt` files formatted/lint
+  clean; examples 320/0; wasm_smoke/docs_smoke/guard_tests (15/0) ok;
+  strict_c (-Werror) ok; refactor_guard `--check --strict --ratchet` ok after
+  reviewed baseline refresh (`total_code` 170572 -> 172395, duplicated lines
+  9346 -> 9520, windows 1402 -> 1408, functions >=200 lines 55 -> 57, files
+  17 unchanged, 0 unused dead exports, 7 test-only).  Targeted release tests
+  and sanitizer tests for scratch/shutdown/format/async/ABI/HUD pass;
+  `format_ownership_overhaul_test --sanitize` still reports the documented
+  conservative 9-byte x2 retained heap format-local category (passes without
+  sanitizer; the async sleep/format/combo probes above are leak-free).
+  `examples/multithreading_test.mt` passes; `examples/async_stress_test.mt`
+  32/32; the pre-existing `examples/async_network_lobby.mt` UDP lobby failure
+  (`FAIL: no servers`) reproduces unchanged on final stage2 under equivalent
+  conditions.  Not run locally: Windows native/cross and browser UI WASM.

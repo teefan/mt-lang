@@ -33,6 +33,25 @@ static inline size_t mt_abi_packed_offset_flags(void) { return offsetof(mt_abi_p
 static inline size_t mt_abi_aligned16_size(void) { return sizeof(mt_abi_aligned16); }
 static inline size_t mt_abi_aligned16_align(void) { return _Alignof(mt_abi_aligned16); }
 
+
+typedef int32_t (*mt_abi_fn_cb)(int32_t);
+
+typedef struct mt_abi_proc_cb {
+    void* env;
+    int32_t (*invoke)(void* env, int32_t x);
+    void (*release)(void* env);
+    void (*retain)(void* env);
+} mt_abi_proc_cb;
+
+static inline size_t mt_abi_fn_size(void) { return sizeof(mt_abi_fn_cb); }
+static inline size_t mt_abi_fn_align(void) { return _Alignof(mt_abi_fn_cb); }
+static inline size_t mt_abi_proc_size(void) { return sizeof(mt_abi_proc_cb); }
+static inline size_t mt_abi_proc_align(void) { return _Alignof(mt_abi_proc_cb); }
+static inline size_t mt_abi_proc_offset_env(void) { return offsetof(mt_abi_proc_cb, env); }
+static inline size_t mt_abi_proc_offset_invoke(void) { return offsetof(mt_abi_proc_cb, invoke); }
+static inline size_t mt_abi_proc_offset_release(void) { return offsetof(mt_abi_proc_cb, release); }
+static inline size_t mt_abi_proc_offset_retain(void) { return offsetof(mt_abi_proc_cb, retain); }
+
 static inline int32_t mt_abi_call_cb(int32_t (*cb)(int32_t), int32_t x) {
     return cb(x);
 }

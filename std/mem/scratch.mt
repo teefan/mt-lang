@@ -19,28 +19,35 @@ import std.c.scratch as scratch_c
 const ptr_uint_max: ptr_uint = ~0
 
 ## A position in the current thread's scratch blocks. Save it with `mark` and
-## pass it back to `reset` to reclaim every allocation made after it.
+## pass it back to `reset` to reclaim every allocation made after it. The
+## lifetime token ties the mark to one thread and one allocator lifetime (a
+## `release()` starts a new lifetime), so stale or cross-thread marks trap
+## before touching the arena.
 public struct Mark:
     block: ptr_uint
     offset: ptr_uint
+    token: ptr_uint
 
 
 ## Capture the current scratch position for this thread.
 public function mark() -> Mark:
     var block: ptr_uint = 0
     var offset: ptr_uint = 0
+    var token: ptr_uint = 0
     unsafe:
         scratch_c.mt_scratch_mark_state(
             ptr[ptr_uint]<-ref_of(block),
             ptr[ptr_uint]<-ref_of(offset),
+            ptr[ptr_uint]<-ref_of(token),
         )
-    return Mark(block = block, offset = offset)
+    return Mark(block = block, offset = offset, token = token)
 
 
 ## Reclaim every scratch allocation made after `mark`. Blocks stay allocated
-## for reuse; a mark from a released thread scratch is rejected.
+## for reuse; a stale, cross-thread, or forward mark traps before mutating the
+## arena.
 public function reset(mark: Mark) -> void:
-    scratch_c.mt_scratch_reset(mark.block, mark.offset)
+    scratch_c.mt_scratch_reset(mark.block, mark.offset, mark.token)
 
 
 ## Release every backing block owned by this thread.

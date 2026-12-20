@@ -102,6 +102,7 @@ function create_emitter(
     e.loop_guard_id = 0
     e.loop_guards = map_mod.Map[ptr_uint, str].create()
     e.current_fn_linkage = ""
+    e.current_fn_is_entry = false
     e.array_call_temps = map_mod.Map[ptr_uint, str].create()
     e.array_call_temp_counter = 0
     return e

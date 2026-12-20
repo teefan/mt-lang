@@ -46,6 +46,7 @@ import mtc.lowering.events as events_mod
 import mtc.lowering.expressions as expr_mod
 import mtc.lowering.format as format
 import mtc.lowering.format_escape as format_escape
+import mtc.lowering.format_temp_scope as format_temp_scope
 import mtc.lowering.foreign as foreign_mod
 import mtc.lowering.proc as proc_mod
 import mtc.lowering.include_scan as include_scan
@@ -487,6 +488,15 @@ public struct LoweringContext:
     # results per destination per function (`_2`, `_3` … suffixes).  Both reset
     # at every function body.
     format_state: LoweringFormatState
+    ## True while lowering a simple statement whose direct formatted-string
+    ## arguments may use the compiler-temporary arena when proven non-escaping.
+    compiler_temp_allowed: bool
+    ## Set when a direct formatted-string argument in the current statement
+    ## actually chose the compiler-temporary arena.
+    compiler_temp_used: bool
+    ## One-argument handoff: the argument currently being lowered is a direct
+    ## dynamic format string for a proven non-retaining parameter.
+    compiler_temp_arg: bool
     # Whether the *current env* holds the counter map.  The host creates it
     # lazily (`env[:fmt_counter] ||= {}`) on a `duplicate_env`'d child, so a
     # child's count is invisible to the parent and to sibling blocks — only a
@@ -825,6 +835,40 @@ public function is_raw_module(kind: ast.ModuleKind) -> bool:
 ## installed.
 var raw_module_names: ptr[map_mod.Map[str, bool]]?= null
 
+## Program-wide non-retention bitmasks for direct formatted-string arguments,
+## keyed by qualified C linkage name (computed once per lowering run).
+var format_retention_masks: ptr[map_mod.Map[str, ulong]]?= null
+
+
+public function set_format_retention_masks(value: ptr[map_mod.Map[str, ulong]]?) -> void:
+    format_retention_masks = value
+
+## Target pointer width in bytes: 8 for the 64-bit native platforms, 4 for
+## wasm32. Compile-time layout folding uses this instead of host constants.
+var target_pointer_size_bytes: long = 8
+
+
+public function set_target_pointer_size(value: long) -> void:
+    target_pointer_size_bytes = value
+
+
+public function target_pointer_size() -> long:
+    return target_pointer_size_bytes
+
+
+## True when parameter `param_index` of the function with linkage `c_name` was
+## proven non-retaining for a `str` argument.
+public function param_non_retaining(c_name: str, param_index: ptr_uint) -> bool:
+    let table = format_retention_masks else:
+        return false
+    if param_index >= 62:
+        return false
+    let masks = unsafe: read(table)
+    let found = masks.get(c_name) else:
+        return false
+    let mask = unsafe: read(found)
+    return ((mask >> ulong<-param_index) & 1ul) != 0ul
+
 
 public function set_raw_module_names(value: ptr[map_mod.Map[str, bool]]?) -> void:
     raw_module_names = value
@@ -1154,7 +1198,23 @@ public function append_entry_call_and_return(
         let zero = alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = int_ty))
         body.push(ir.Stmt.stmt_return(value = zero, line = 0, source_path = ""))
     else:
-        body.push(ir.Stmt.stmt_return(value = call, line = 0, source_path = ""))
+        # Store the user result before the wrapper returns so the entry
+        # teardown emitted before `return` runs after user main (and its
+        # defers) completes.
+        body.push(ir.Stmt.stmt_local(
+            name = "__mt_result",
+            linkage_name = "__mt_result",
+            ty = int_ty,
+            value = call,
+            line = 0,
+            source_path = "",
+        ))
+        let result_ref = alloc_expr(ir.Expr.expr_name(
+            name = "__mt_result",
+            ty = int_ty,
+            pointer = Option[bool].some(value = false),
+        ))
+        body.push(ir.Stmt.stmt_return(value = result_ref, line = 0, source_path = ""))
 
 
 ## Append `mt_free_entry_argv_strs(__mt_args_items);` to an entry-point body.
@@ -1796,6 +1856,18 @@ public function lower_stmt(ctx: ref[LoweringContext], output: ref[vec.Vec[ir.Stm
     let location = stmt_location(sp)
     ctx.current_line = location.line
     ctx.current_column = location.column
+    let base = output.len()
+    var wrap_kind = 0
+    if not ctx.inside_async and not ctx.async_completion_active and not ctx.async_cps_active:
+        wrap_kind = format_temp_scope.statement_wrap_kind(sp)
+        if wrap_kind == 2 and is_array_type(ctx.current_fn_return_type):
+            wrap_kind = 0
+    let saved_allowed = ctx.compiler_temp_allowed
+    let saved_used = ctx.compiler_temp_used
+    let saved_arg = ctx.compiler_temp_arg
+    ctx.compiler_temp_allowed = wrap_kind != 0
+    ctx.compiler_temp_used = false
+    ctx.compiler_temp_arg = false
     unsafe:
         match read(sp):
             ast.Stmt.stmt_ret:
@@ -1838,6 +1910,12 @@ public function lower_stmt(ctx: ref[LoweringContext], output: ref[vec.Vec[ir.Stm
                 stmt_mod.lower_emit_stmt(ctx, output, sp)
             _:
                 fatal(c"lowering: unsupported statement")
+    let used_compiler_temp = ctx.compiler_temp_used
+    ctx.compiler_temp_allowed = saved_allowed
+    ctx.compiler_temp_used = saved_used
+    ctx.compiler_temp_arg = saved_arg
+    if wrap_kind != 0 and used_compiler_temp and not lowering_failed(ctx):
+        format_temp_scope.wrap_statement(ctx, output, base, wrap_kind)
 
 
 ## Lower an `emit` declaration into the program's emitted-declaration tail (the
@@ -9249,6 +9327,19 @@ public function lower_call_with_callee_expr(
     return lower_call_with_callee(ctx, "", Option[ptr[ir.Expr]].some(value = callee), args, call_ep, override_ty, sig)
 
 
+## True when an argument expression is itself a dynamic format string (an
+## optional surrounding `unsafe` is transparent to lowering).
+public function ast_direct_dynamic_format(ep: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_format_string as fs:
+                return not format.format_string_all_static(fs.parts)
+            ast.Expr.expr_unsafe as us:
+                return ast_direct_dynamic_format(us.expression)
+            _:
+                return false
+
+
 function lower_call_with_callee(
     ctx: ref[LoweringContext],
     c_name: str,
@@ -9264,10 +9355,34 @@ function lower_call_with_callee(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
+        let saved_arg_flag = ctx.compiler_temp_arg
+        let allow_compiler_temp_arg = (
+            callee_expr.is_none()
+            and ctx.compiler_temp_allowed
+            and not ctx.inside_async
+            and not ctx.async_completion_active
+            and not ctx.async_cps_active
+            and ast_direct_dynamic_format(arg.arg_value)
+            and param_non_retaining(c_name, i)
+        )
+        if allow_compiler_temp_arg:
+            ctx.compiler_temp_arg = true
         var lowered: ptr[ir.Expr]
         match task_root_proc_bridge_proc_type(ctx, sig, i, arg.arg_value):
             Option.some as bridge_proc:
                 lowered = lower_task_expression_as_root_proc(ctx, arg.arg_value, bridge_proc.value)
+                # A direct `Task[T]` expression passed to the async runtime's
+                # task-root parameter is wrapped in a compiler-generated proc.
+                # Its capture env is owned by this temporary; the async root
+                # APIs invoke it synchronously and never retain it, so release
+                # it after the enclosing statement.
+                if c_name.starts_with("std_async_"):
+                    match unsafe: read(lowered):
+                        ir.Expr.expr_name as temp_name:
+                            if is_proc_type(temp_name.ty):
+                                ctx.hoist.cleanups.push(proc_mod.proc_release_stmt(lowered))
+                        _:
+                            pass
             Option.none:
                 # A float/double parameter threads its expected type into an
                 # arithmetic binary argument (the host's
@@ -9307,6 +9422,7 @@ function lower_call_with_callee(
                         lowered = coerce_literal_to_param_type(ctx, s.value.params, i, arg.arg_value, lowered)
                     Option.none:
                         pass
+        ctx.compiler_temp_arg = saved_arg_flag
         unsafe:
             ir_args.push(read(lowered))
         i += 1

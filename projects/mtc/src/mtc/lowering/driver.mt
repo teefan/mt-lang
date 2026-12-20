@@ -18,6 +18,7 @@ import mtc.loader.interface as interface_mod
 import mtc.loader.interface_store as interface_store
 import mtc.loader.path_resolver as resolver
 
+import mtc.lowering.format_retention as format_retention
 import mtc.lowering.include_scan as include_scan
 import mtc.lowering.lowering as lowering
 import mtc.lowering.monomorphized as monomorphized
@@ -26,8 +27,25 @@ import mtc.lowering.proc_renumber as proc_renumber
 import mtc.lowering.type_helpers as type_helpers
 
 
+function platform_pointer_size(platform: resolver.Platform) -> long:
+    match platform:
+        resolver.Platform.wasm:
+            return 4
+        _:
+            return 8
+
+
 public function lower_checked(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_impl(program, null, null, span[string.String]())
+    return lower_checked_impl(program, null, null, span[string.String](), 8)
+
+
+## Whole-program lowering with the target's pointer width selected (4 for
+## wasm32, 8 for the native 64-bit platforms).
+public function lower_checked_for_platform(
+    program: loader.Program,
+    platform: resolver.Platform,
+) -> lowering.LoweringOutcome:
+    return lower_checked_impl(program, null, null, span[string.String](), platform_pointer_size(platform))
 
 
 ## Independent per-module lowering: construct a serialized interface for every
@@ -137,6 +155,7 @@ function lower_checked_with_interfaces_mode(
         ptr_of(interface_analyses),
         ptr_of(interface_modules),
         interface_only_modules,
+        platform_pointer_size(platform),
     )
     interface_analyses.release()
     interface_modules.release()
@@ -482,7 +501,10 @@ function lower_checked_impl(
     interface_analyses: ptr[vec.Vec[analyzer.Analysis]]?,
     interface_modules: ptr[vec.Vec[loader.LoadedModule]]?,
     interface_only_modules: span[string.String],
+    pointer_size: long,
 ) -> lowering.LoweringOutcome:
+    lowering.set_target_pointer_size(pointer_size)
+    defer: lowering.set_target_pointer_size(8)
     let count = program.analyses.len()
     if count == 0:
         return lowering.LoweringOutcome(
@@ -520,6 +542,39 @@ function lower_checked_impl(
         raw_i += 1
     lowering.set_raw_module_names(ptr_of(raw_module_lookup))
     defer: lowering.set_raw_module_names(null)
+
+    # Compute conservative non-retention summaries for direct formatted-string
+    # arguments from full-source module bodies (stubbed interface analyses stay
+    # on the retaining path).
+    var interface_module_names = vec.Vec[str].create()
+    defer: interface_module_names.release()
+    var imi: ptr_uint = 0
+    while imi < program.modules.len():
+        let mp = program.modules.get(imi) else:
+            break
+        let loaded = unsafe: read(mp)
+        if program.module_is_interface_only(loaded.module_name.as_str()):
+            interface_module_names.push(loaded.module_name.as_str())
+        else:
+            interface_module_names.push("")
+        imi += 1
+    # Drop the placeholder entries: only real interface-loaded module names
+    # must suppress summaries.
+    var only_interfaces = vec.Vec[str].create()
+    var oii: ptr_uint = 0
+    while oii < interface_module_names.len():
+        let item = interface_module_names.get(oii) else:
+            break
+        if unsafe: read(item).len > 0:
+            only_interfaces.push(unsafe: read(item))
+        oii += 1
+    var retention = format_retention.compute_retention_table(
+        program.analyses.as_span(), only_interfaces.as_span()
+    )
+    only_interfaces.release()
+    lowering.set_format_retention_masks(ptr_of(retention.masks))
+    defer: lowering.set_format_retention_masks(null)
+    defer: retention.masks.release()
 
     # Shared cross-module function return types, keyed by C linkage name, so a
     # `mod.func(...)` call in one module can resolve the result type of a

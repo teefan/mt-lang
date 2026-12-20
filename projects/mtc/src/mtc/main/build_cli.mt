@@ -5,6 +5,7 @@
 import std.asset_pack as asset_pack
 import std.fs as fs
 import std.libc as libc
+import std.map as map_mod
 import std.fmt as fmt_mod
 import std.parse as parse_mod
 import std.path as path_ops
@@ -18,6 +19,7 @@ import std.time as time
 import std.vec as vec
 
 import mtc.lowering.lowering as lowering
+import mtc.lowering.format_retention as format_retention
 import mtc.lowering.driver as driver_mod
 import mtc.loader.interface as interface_mod
 import mtc.lowering.include_scan as include_scan
@@ -222,6 +224,59 @@ function unit_cache_base_key(
     return base
 
 
+function find_program_analysis(program: loader.Program, module_name: str) -> Option[analyzer.Analysis]:
+    var i: ptr_uint = 0
+    while i < program.analyses.len():
+        let ap = program.analyses.get(i) else:
+            break
+        let analysis = unsafe: read(ap)
+        if analysis.module_name == module_name:
+            return Option[analyzer.Analysis].some(value = analysis)
+        i += 1
+    return Option[analyzer.Analysis].none
+
+
+## Append direct dependency source hashes to a module's unit-cache key when the
+## module contains a call with a direct dynamic formatted-string argument.  The
+## automatic path consults non-retaining callee-body summaries for such calls,
+## so a body-only edit in a direct dependency (consuming <-> retaining) must
+## invalidate the caller unit even when the dependency's interface digest is
+## unchanged.
+function append_direct_dependency_hashes(
+    key: ref[string.String],
+    program: loader.Program,
+    loaded: loader.LoadedModule,
+) -> void:
+    match find_program_analysis(program, loaded.module_name.as_str()):
+        Option.some as analysis_payload:
+            if not format_retention.analysis_uses_direct_dynamic_format_arg(analysis_payload.value):
+                return
+            var dep_names = map_mod.Map[str, bool].create()
+            defer: dep_names.release()
+            var imports_iter = analysis_payload.value.imports.values()
+            while true:
+                let name_ptr = imports_iter.next() else:
+                    break
+                let dep_name = unsafe: read(name_ptr)
+                if dep_name.len > 0 and dep_name != loaded.module_name.as_str():
+                    dep_names.set(dep_name, true)
+            if dep_names.len() > 0:
+                key.append("\ndeps:\n")
+                var mi: ptr_uint = 0
+                while mi < program.modules.len():
+                    let mp = program.modules.get(mi) else:
+                        break
+                    let dep = unsafe: read(mp)
+                    if dep_names.contains(dep.module_name.as_str()):
+                        key.append(dep.module_name.as_str())
+                        key.push_byte('=')
+                        key.append(dep.source_hash.as_str())
+                        key.push_byte('\n')
+                    mi += 1
+        Option.none:
+            pass
+
+
 ## Compute the unit-source cache plan for a split build.  When
 ## `use_cached_units` is true, unchanged modules with matching cached unit
 ## sources become overrides; an interface-only module without a cached unit sets
@@ -251,6 +306,7 @@ function compute_unit_cache_plan(
         key.append("\nsource:")
         key.append(loaded.source_hash.as_str())
         key.push_byte('\n')
+        append_direct_dependency_hashes(ref_of(key), program, loaded)
         let module_name = string.String.from_str(loaded.module_name.as_str())
         let key_copy = string.String.from_str(key.as_str())
         plan.key_modules.push(module_name)
@@ -952,7 +1008,7 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
         else:
             lowering_outcome = driver_mod.lower_checked_with_interfaces(program, run.options.platform)
     else:
-        lowering_outcome = driver_mod.lower_checked(program)
+        lowering_outcome = driver_mod.lower_checked_for_platform(program, run.options.platform)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         return 1
@@ -2096,7 +2152,7 @@ public function run_command(args: span[str]) -> int:
         else:
             lowering_outcome = driver_mod.lower_checked_with_interfaces(program, options.platform)
     else:
-        lowering_outcome = driver_mod.lower_checked(program)
+        lowering_outcome = driver_mod.lower_checked_for_platform(program, options.platform)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         return 1

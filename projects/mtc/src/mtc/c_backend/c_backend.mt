@@ -94,6 +94,10 @@ public struct Emitter:
     # The linkage name of the function currently being emitted, used in the
     # loop-guard abort message.
     current_fn_linkage: str
+    # True while emitting the generated `main` entry wrapper; normal native
+    # return from it releases the thread-owned scratch arenas after user
+    # defers and runtime work have finished.
+    current_fn_is_entry: bool
     # cc-style multi-unit emission: each render is a self-contained C
     # translation unit for one owning module.  Functions from other modules are
     # present only as external prototypes; constants/globals from other modules
@@ -509,12 +513,19 @@ public function uses_scratch_runtime(program: ir.Program) -> bool:
     defer: names.release()
     names.push("mt_str_concat")
     names.push("mt_format_str_make_scratch")
+    names.push("mt_format_str_make_compiler_temp")
     names.push("mt_scratch_alloc")
     names.push("mt_scratch_mark_state")
     names.push("mt_scratch_reset")
     names.push("mt_scratch_release_all")
     names.push("mt_scratch_used_bytes")
     names.push("mt_scratch_reserved_bytes")
+    names.push("mt_compiler_temp_alloc")
+    names.push("mt_compiler_temp_mark_state")
+    names.push("mt_compiler_temp_reset")
+    names.push("mt_compiler_temp_release_all")
+    names.push("mt_compiler_temp_used_bytes")
+    names.push("mt_compiler_temp_reserved_bytes")
     var i: ptr_uint = 0
     while i < program.functions.len:
         unsafe:
@@ -532,11 +543,17 @@ public function uses_scratch_runtime(program: ir.Program) -> bool:
 
 public function emit_scratch_runtime_prototypes(e: ref[Emitter]) -> void:
     emit_line(e, "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment);")
-    emit_line(e, "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset);")
-    emit_line(e, "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset);")
+    emit_line(e, "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token);")
+    emit_line(e, "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token);")
     emit_line(e, "void mt_scratch_release_all(void);")
     emit_line(e, "uintptr_t mt_scratch_used_bytes(void);")
     emit_line(e, "uintptr_t mt_scratch_reserved_bytes(void);")
+    emit_line(e, "void* mt_compiler_temp_alloc(uintptr_t size, uintptr_t alignment);")
+    emit_line(e, "void mt_compiler_temp_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token);")
+    emit_line(e, "void mt_compiler_temp_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token);")
+    emit_line(e, "void mt_compiler_temp_release_all(void);")
+    emit_line(e, "uintptr_t mt_compiler_temp_used_bytes(void);")
+    emit_line(e, "uintptr_t mt_compiler_temp_reserved_bytes(void);")
     emit_line(e, "")
 
 
@@ -560,15 +577,38 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  uintptr_t block_capacity;")
     emit_line(e, "  uintptr_t active_block;")
     emit_line(e, "  uintptr_t active_used;")
+    emit_line(e, "  uintptr_t token;")
     emit_line(e, "} mt_scratch_state;")
-    emit_line(e, "static MT_SCRATCH_THREAD_LOCAL mt_scratch_state mt_scratch_tls = { NULL, 0, 0, 0, 0 };")
+    emit_line(e, "static MT_SCRATCH_THREAD_LOCAL mt_scratch_state mt_scratch_tls = { NULL, 0, 0, 0, 0, 0 };")
+    emit_line(
+        e,
+        "static MT_SCRATCH_THREAD_LOCAL mt_scratch_state mt_compiler_temp_tls = { NULL, 0, 0, 0, 0, 0 };",
+    )
+    emit_line(e, "static uintptr_t mt_scratch_token_counter = 0;")
+    emit_line(e, "#ifdef MT_SCRATCH_TEST_TELEMETRY")
+    emit_line(e, "static uintptr_t mt_scratch_test_block_allocs_count = 0;")
+    emit_line(e, "#endif")
+    emit_line(e, "")
+    emit_line(e, "static uintptr_t mt_scratch_next_token(void) {")
+    emit_line(e, "  for (;;) {")
+    emit_line(e, "    uintptr_t token = __atomic_fetch_add(&mt_scratch_token_counter, 1, __ATOMIC_RELAXED) + 1;")
+    emit_line(e, "    if (token != 0) return token;")
+    emit_line(e, "  }")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, "static uintptr_t mt_scratch_ensure_token(mt_scratch_state* state) {")
+    emit_line(e, "  if (state->token == 0) state->token = mt_scratch_next_token();")
+    emit_line(e, "  return state->token;")
+    emit_line(e, "}")
     emit_line(e, "")
     emit_line(e, "static uintptr_t mt_scratch_align_up(uintptr_t value, uintptr_t alignment) {")
     emit_line(e, "  return (value + alignment - 1) & ~(alignment - 1);")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, "static mt_scratch_block* mt_scratch_new_block(uintptr_t min_capacity, uintptr_t alignment) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(
+        e,
+        "static mt_scratch_block* mt_scratch_new_block_for(mt_scratch_state* state, uintptr_t min_capacity, uintptr_t alignment) {",
+    )
     emit_line(
         e,
         "  uintptr_t capacity = min_capacity > MT_SCRATCH_DEFAULT_BLOCK_SIZE ? min_capacity : MT_SCRATCH_DEFAULT_BLOCK_SIZE;",
@@ -596,17 +636,20 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  block->capacity = capacity;")
     emit_line(e, "  block->used = 0;")
     emit_line(e, "  state->block_count += 1;")
+    emit_line(e, "#ifdef MT_SCRATCH_TEST_TELEMETRY")
+    emit_line(e, "  mt_scratch_test_block_allocs_count += 1;")
+    emit_line(e, "#endif")
     emit_line(e, "  return block;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {")
+    emit_line(e, "static void* mt_scratch_alloc_for(mt_scratch_state* state, uintptr_t size, uintptr_t alignment) {")
     emit_line(e, "  if (alignment == 0 || (alignment & (alignment - 1)) != 0) return NULL;")
     emit_line(e, "  if (alignment < sizeof(void*)) alignment = sizeof(void*);")
     emit_line(e, "  if (size == 0) size = 1;")
     emit_line(e, "  if (size > UINTPTR_MAX - alignment) return NULL;")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, "  (void)mt_scratch_ensure_token(state);")
     emit_line(e, "  if (state->block_count == 0) {")
-    emit_line(e, "    mt_scratch_block* block = mt_scratch_new_block(size, alignment);")
+    emit_line(e, "    mt_scratch_block* block = mt_scratch_new_block_for(state, size, alignment);")
     emit_line(e, "    if (block == NULL) return NULL;")
     emit_line(e, "    state->active_block = 0;")
     emit_line(e, "    state->active_used = size;")
@@ -643,7 +686,7 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "    candidate->used = 0;")
     emit_line(e, "    next++;")
     emit_line(e, "  }")
-    emit_line(e, "  mt_scratch_block* block = mt_scratch_new_block(size, alignment);")
+    emit_line(e, "  mt_scratch_block* block = mt_scratch_new_block_for(state, size, alignment);")
     emit_line(e, "  if (block == NULL) return NULL;")
     emit_line(e, "  state->active_block = state->block_count - 1;")
     emit_line(e, "  state->active_used = size;")
@@ -651,20 +694,35 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  return (void*)block->data;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, storage + "void* mt_scratch_alloc(uintptr_t size, uintptr_t alignment) {")
+    emit_line(e, "  return mt_scratch_alloc_for(&mt_scratch_tls, size, alignment);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(
+        e,
+        "static void mt_scratch_mark_state_for(mt_scratch_state* state, uintptr_t* block_index, uintptr_t* offset, uintptr_t* token) {",
+    )
+    emit_line(e, "  uintptr_t current_token = mt_scratch_ensure_token(state);")
     emit_line(e, "  if (state->block_count == 0) {")
     emit_line(e, "    if (block_index != NULL) *block_index = UINTPTR_MAX;")
     emit_line(e, "    if (offset != NULL) *offset = 0;")
+    emit_line(e, "    if (token != NULL) *token = current_token;")
     emit_line(e, "    return;")
     emit_line(e, "  }")
     emit_line(e, "  if (block_index != NULL) *block_index = state->active_block;")
     emit_line(e, "  if (offset != NULL) *offset = state->active_used;")
+    emit_line(e, "  if (token != NULL) *token = current_token;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(
+        e,
+        "static void mt_scratch_reset_for(mt_scratch_state* state, uintptr_t block_index, uintptr_t offset, uintptr_t token) {",
+    )
+    emit_line(e, "  if (token == 0 || state->token == 0 || token != state->token) {")
+    emit_line(e, "    mt_fatal(\"scratch reset mark is stale\");")
+    emit_line(e, "  }")
     emit_line(e, "  if (block_index == UINTPTR_MAX) {")
+    emit_line(e, "    if (offset != 0) mt_fatal(\"scratch reset mark is out of range\");")
     emit_line(e, "    uintptr_t i = 0;")
     emit_line(e, "    while (i < state->block_count) { state->blocks[i].used = 0; i++; }")
     emit_line(e, "    state->active_block = 0;")
@@ -672,9 +730,17 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "    return;")
     emit_line(e, "  }")
     emit_line(e, "  if (block_index >= state->block_count) mt_fatal(\"scratch reset mark is stale\");")
-    emit_line(
-        e, "  if (offset > state->blocks[block_index].capacity) mt_fatal(\"scratch reset mark is out of range\");"
-    )
+    emit_line(e, "  if (block_index > state->active_block) {")
+    emit_line(e, "    mt_fatal(\"scratch reset mark would advance the cursor\");")
+    emit_line(e, "  }")
+    emit_line(e, "  uintptr_t limit = state->blocks[block_index].used;")
+    emit_line(e, "  if (block_index == state->active_block) limit = state->active_used;")
+    emit_line(e, "  if (offset > limit) {")
+    emit_line(e, "    if (block_index == state->active_block) {")
+    emit_line(e, "      mt_fatal(\"scratch reset mark would advance the cursor\");")
+    emit_line(e, "    }")
+    emit_line(e, "    mt_fatal(\"scratch reset mark is stale\");")
+    emit_line(e, "  }")
     emit_line(e, "  uintptr_t i = block_index + 1;")
     emit_line(e, "  while (i < state->block_count) { state->blocks[i].used = 0; i++; }")
     emit_line(e, "  state->blocks[block_index].used = offset;")
@@ -682,8 +748,36 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  state->active_used = offset;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "uintptr_t mt_scratch_used_bytes(void) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(
+        e,
+        storage + "void mt_scratch_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token) {",
+    )
+    emit_line(e, "  mt_scratch_mark_state_for(&mt_scratch_tls, block_index, offset, token);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_scratch_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token) {")
+    emit_line(e, "  mt_scratch_reset_for(&mt_scratch_tls, block_index, offset, token);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void* mt_compiler_temp_alloc(uintptr_t size, uintptr_t alignment) {")
+    emit_line(e, "  return mt_scratch_alloc_for(&mt_compiler_temp_tls, size, alignment);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(
+        e,
+        storage + "void mt_compiler_temp_mark_state(uintptr_t* block_index, uintptr_t* offset, uintptr_t* token) {",
+    )
+    emit_line(e, "  mt_scratch_mark_state_for(&mt_compiler_temp_tls, block_index, offset, token);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(
+        e,
+        storage + "void mt_compiler_temp_reset(uintptr_t block_index, uintptr_t offset, uintptr_t token) {",
+    )
+    emit_line(e, "  mt_scratch_reset_for(&mt_compiler_temp_tls, block_index, offset, token);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, "static uintptr_t mt_scratch_used_for(mt_scratch_state* state) {")
     emit_line(e, "  if (state->block_count == 0) return 0;")
     emit_line(e, "  uintptr_t total = state->active_used;")
     emit_line(e, "  uintptr_t i = 0;")
@@ -694,8 +788,11 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  return total;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "uintptr_t mt_scratch_reserved_bytes(void) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, storage + "uintptr_t mt_scratch_used_bytes(void) {")
+    emit_line(e, "  return mt_scratch_used_for(&mt_scratch_tls);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, "static uintptr_t mt_scratch_reserved_for(mt_scratch_state* state) {")
     emit_line(e, "  uintptr_t total = 0;")
     emit_line(e, "  uintptr_t i = 0;")
     emit_line(e, "  while (i < state->block_count) {")
@@ -705,8 +802,25 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  return total;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, storage + "void mt_scratch_release_all(void) {")
-    emit_line(e, "  mt_scratch_state* state = &mt_scratch_tls;")
+    emit_line(e, storage + "uintptr_t mt_scratch_reserved_bytes(void) {")
+    emit_line(e, "  return mt_scratch_reserved_for(&mt_scratch_tls);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "uintptr_t mt_compiler_temp_used_bytes(void) {")
+    emit_line(e, "  return mt_scratch_used_for(&mt_compiler_temp_tls);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "uintptr_t mt_compiler_temp_reserved_bytes(void) {")
+    emit_line(e, "  return mt_scratch_reserved_for(&mt_compiler_temp_tls);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, "#ifdef MT_SCRATCH_TEST_TELEMETRY")
+    emit_line(e, storage + "uintptr_t mt_scratch_test_block_allocs(void) {")
+    emit_line(e, "  return mt_scratch_test_block_allocs_count;")
+    emit_line(e, "}")
+    emit_line(e, "#endif")
+    emit_line(e, "")
+    emit_line(e, "static void mt_scratch_release_for(mt_scratch_state* state) {")
     emit_line(e, "  uintptr_t i = 0;")
     emit_line(e, "  while (i < state->block_count) {")
     emit_line(e, "    free(state->blocks[i].raw);")
@@ -718,6 +832,15 @@ public function emit_scratch_runtime_definitions(e: ref[Emitter]) -> void:
     emit_line(e, "  state->block_capacity = 0;")
     emit_line(e, "  state->active_block = 0;")
     emit_line(e, "  state->active_used = 0;")
+    emit_line(e, "  state->token = 0;")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_scratch_release_all(void) {")
+    emit_line(e, "  mt_scratch_release_for(&mt_scratch_tls);")
+    emit_line(e, "}")
+    emit_line(e, "")
+    emit_line(e, storage + "void mt_compiler_temp_release_all(void) {")
+    emit_line(e, "  mt_scratch_release_for(&mt_compiler_temp_tls);")
     emit_line(e, "}")
     emit_line(e, "")
 
@@ -4071,6 +4194,7 @@ public function emit_function(
     collect_used_labels(func.body, ref_of(e.used_labels))
     e.current_fn_return_type = func.return_type
     e.current_fn_linkage = func.linkage_name
+    e.current_fn_is_entry = func.entry_point
     e.array_call_temps = map_mod.Map[ptr_uint, str].create()
     let attr_prefix = function_attribute_suffix(attrs)
     let hidden = function_visibility_hidden(e.unit_mode, export_public, func.public_export, attrs)
@@ -4102,6 +4226,7 @@ public function emit_function(
     emit_line(e, "}")
     e.current_fn_return_type = types.primitive("void")
     e.current_fn_linkage = ""
+    e.current_fn_is_entry = false
     e.loop_guards.clear()
 
 
@@ -5955,6 +6080,7 @@ public function uses_format_helpers(program: ir.Program) -> bool:
     names.push("mt_format_append_bytes")
     names.push("mt_format_str_make")
     names.push("mt_format_str_make_scratch")
+    names.push("mt_format_str_make_compiler_temp")
     names.push("mt_format_str_release")
     names.push("mt_format_cstr_len")
     names.push("mt_format_append_str")

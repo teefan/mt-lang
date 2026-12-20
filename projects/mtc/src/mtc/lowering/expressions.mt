@@ -318,6 +318,11 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 let inner = lower_expr(ctx, aw.expression)
                 return tasks.unwrap_task_value(inner)
             ast.Expr.expr_format_string as fs:
+                # The direct-argument handoff is one-shot: consume it before
+                # lowering interpolation subexpressions so nested strings never
+                # inherit the outer argument's non-retention proof.
+                let request_compiler_temp = ctx.compiler_temp_arg
+                ctx.compiler_temp_arg = false
                 # All-static format strings collapse to a plain literal.  A
                 # dynamic one builds through the host's make/release protocol:
                 # inside a statement's hoisting window the whole build hoists
@@ -332,7 +337,9 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                     # tuples, RHS of `and`/`or`) in thread scratch instead of
                     # leaking a heap `mt_format_str_make` buffer.
                     var fmt_setup = vec.Vec[ir.Stmt].create()
-                    let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(fmt_setup), true)
+                    let fmt_result = format.build_format_string_dynamic(
+                        ctx, fs.parts, ref_of(fmt_setup), "scratch"
+                    )
                     return lowering.alloc_expr(ir.Expr.expr_stmt_expr(
                         setup = fmt_setup.as_span(),
                         result = fmt_result,
@@ -343,17 +350,29 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 # no heap allocation or statement release. A root value bound to
                 # a local, assigned, or returned transfers ownership and stays
                 # heap-backed.
-                let use_scratch = (
+                let is_statement_temp = (
                     ctx.hoist.root_ep != ep
                     or ctx.hoist.mode == lowering.HoistMode.hm_discard
                 )
+                let use_compiler_temp = (
+                    request_compiler_temp
+                    and ctx.compiler_temp_allowed
+                    and is_statement_temp
+                    and not ctx.inside_async
+                    and not ctx.async_completion_active
+                    and not ctx.async_cps_active
+                )
+                let use_scratch = is_statement_temp and not use_compiler_temp
+                let storage_kind = if use_compiler_temp: "compiler_temp" else: if use_scratch: "scratch" else: "heap"
+                if use_compiler_temp:
+                    ctx.compiler_temp_used = true
                 let fmt_result = format.build_format_string_dynamic(
-                    ctx, fs.parts, ref_of(ctx.hoist.stmts), use_scratch
+                    ctx, fs.parts, ref_of(ctx.hoist.stmts), storage_kind
                 )
                 # The result temp owns its buffer (heap-owned for a root value,
-                # scratch-backed for a statement temporary) and outlives the
-                # statement, so a `str as cstr` boundary may pass its `data`
-                # directly.
+                # scratch/compiler-temp-backed for a statement temporary) and
+                # outlives the statement, so a `str as cstr` boundary may pass
+                # its `data` directly.
                 unsafe:
                     match read(fmt_result):
                         ir.Expr.expr_name as nm:
@@ -364,7 +383,7 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 # owns the buffer (`filter_return_format_cleanups`), or to a
                 # local/assignment target (`drop_format_release_cleanups`);
                 # otherwise its release runs after the statement.
-                if not use_scratch:
+                if not use_scratch and not use_compiler_temp:
                     ctx.hoist.cleanups.push(format.format_str_release_stmt(fmt_result))
                 return fmt_result
             ast.Expr.expr_detach as dt:
