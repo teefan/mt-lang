@@ -152,14 +152,42 @@ exactly once; aliases, slices, returns, stores, call arguments, captures, and
 deferred reads detach the owner without freeing, so existing views stay valid.
 No source change is required for this compatible fix.
 
-Escaping formatted locals in both sync and async code still conservatively
-retain their heap buffers for process lifetime (`sync_slice` and `async_return`
-in `test/mt/fixtures/format_escape_leak_probe.mt` still leak as before). For
-new persistent text use `std.fmt.format(f"...")`/`std.string.String` with an
+Option 1 is accepted: keep `str` as a borrowed view and give persistent text
+an explicit owner. During the migration period, escaping formatted locals in
+both sync and async code still conservatively retain their heap buffers for
+process lifetime (`sync_slice` and `async_return` in
+`test/mt/fixtures/format_escape_leak_probe.mt` still leak as before), and
+`temp-string-escape` remains an opt-in diagnostic; making that diagnostic
+mandatory is the follow-up step. The full comparison of explicit owners,
+compiler-propagated ownership, and the migration policy is in
+`docs/text-ownership-design.md`.
+
+For persistent text use `std.fmt.format(f"...")`/`std.string.String` with an
 explicit `defer: owner.release()`, or caller-owned `string.String`/`str_buffer`
-storage; never return or store a view of a released owner. The full comparison
-of explicit owners, compiler-propagated ownership, and the current retention
-policy is in `docs/text-ownership-design.md`.
+storage; never return or store a view of a released owner. The repository's
+definite escape sites are migrated:
+
+```mt
+# Caller-owned response text across awaits (std/http/server.mt style).
+var header = string.String.create()
+defer: header.release()
+header.append("HTTP/1.1 ")
+header.append(code_text.as_str())
+await stream.write_bytes(text.as_byte_span(header.as_str()))
+
+# Borrowed foreign call argument (std/raylib/debug_console.mt style):
+# direct f"..." uses the statement-scoped compiler-temporary arena.
+rl.draw_text(f"FPS: #{fps}", x, y, size, color)
+
+# Persistent return value: return the owner, release it at the caller.
+function format_demo() -> string.String:
+    return fmt.format(f"count=#{count} label=#{label}")
+```
+
+The same migration converted the compiler's non-loop concatenation sites
+(`lsp/debug_ast.mt`, `lsp/hover_docs.mt`, `lsp/navigation.mt`, `sexpr.mt`) and
+the example/stress definite returns and globals to explicit owners, static
+literal folds, or `fmt.format` results with caller release.
 
 The opt-in `temp-string-escape` lint now reports the escaping identifier's line,
 column, and length, and `mtc lint --fix --select temp-string-escape` folds pure

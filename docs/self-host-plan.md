@@ -12115,3 +12115,68 @@ refusals.
   for escaping text (or another option), future owned-format return/ownership
   design, and merge/release/version/seed actions. No public str layout/syntax
   or accepted-source semantics changed; original escaping programs still leak.
+
+### Session 349 — Option 1 text-ownership migration
+
+- **Decision and scope:** maintainer approved Option 1 (keep `str` borrowed;
+  diagnose escaping compiler-owned formatted locals; migrate persistent text to
+  explicit `string.String` or caller storage) and the recommended staged plan:
+  migrate the definite escape sites first and keep the opt-in diagnostic /
+  legacy retention during the migration period. No public `str` layout, syntax,
+  ABI, or escaping codegen rule changed; original leak probes remain intact and
+  still leak for comparison.
+- **Standard library (6 sites):** `std/http/server.mt` `send_error` and
+  `send_file_response` now build bodies/headers in explicit `string.String`
+  owners with `defer: ...release()` and pass `.as_str()` spans across awaits.
+  `std/raylib/debug_console.mt` passes direct `f"..."` arguments to the
+  borrowed `str as cstr` `rl.draw_text` boundary; generated C for the
+  `tracy_profiler` example shows compiler-temporary mark/reset around each call
+  (`mt_compiler_temp_mark_state` + `mt_format_str_make_compiler_temp`), with no
+  per-frame heap format allocation.
+- **Compiler (7 non-loop sites):** `lsp/hover_docs.mt` and
+  `lsp/navigation.mt` fold pure string-literal concatenations to static
+  literals; `lsp/debug_ast.mt` uses explicit `string.String` owners for
+  `constraint_prefix`, `member_cp`, and `scp` prefixes with releases after use;
+  `sexpr.mt` stores synthesized `@lifetime` strings in `SexprContext.owners`
+  until `render_value` completes and releases them before returning.
+  `mtc lint --select temp-string-escape` is clean of definite escapes on all
+  four files; `debug_ast.mt` retains 121 loop hints for scratch-backed `+`
+  temporaries.
+- **Examples and bundled stress:** `examples/comptime.mt` folds
+  `CONCAT_FOLDED`; `examples/language_baseline.mt` folds `str_concat_demo`
+  literals and returns an owned
+  `std.fmt.format(...)` `string.String` from `format_demo`, released in
+  `main`; `examples/option_and_result_surface.mt` maps the error through
+  `fmt.format` and releases the owned error text; `examples/string_test.mt`
+  owns its formatted comparison text; `projects/stress/src/engine/math.mt`
+  returns an owned `string.String` from `format_strings_demo`, released in
+  `projects/stress/src/main.mt`. All changed files are clean of definite
+  `temp-string-escape` warnings (loop hints remain where applicable).
+- **Verification (frozen sources):** bootstrap fixed point (`stage2.c ==
+  stage3.c`; stage2 sha256
+  `c32eca1d031b80f438e66e42cfb191e5eba4b1ac2085e84b685fe86cdbf90b31`) and
+  self-tests 28/0; `test/mt` 245/0; compiler tests 28/0; conformance 83/83;
+  strict-types 0; split-build full ok; watch soak 100 ok; goldens CLI 285/285,
+  diag `452 files changed=78 unrecorded=10 differ=0`, lint `578 files
+  changed=156 unrecorded=22 differ=0`, format `790 files x 3 modes differ=0`;
+  `format_lint.sh` 983 files clean; examples 320/0; strict C `-Werror` ok;
+  tetris Xvfb smoke ok (5 frames); wasm/docs smoke ok; guard tests 15/0.
+  `examples/string_test.mt`, `examples/option_and_result_surface.mt`,
+  `examples/comptime.mt`, `examples/language_baseline.mt` build/run; stress
+  run exits 242 on both baseline and candidate (existing fixture return value).
+  Targeted sanitizer: `format_text_ownership_test` 15/15 clean;
+  `format_text_ownership_views_test` retains the expected alias/slice
+  allocation by policy. `format_ownership_overhaul_test --sanitize` remains
+  the previously documented pre-existing leak category; no lowering/format
+  code changed in this session. HUD performance fixtures were not re-run
+  because no formatting/HUD path changed; Session 348 evidence remains valid.
+- **Refactor baseline:** refreshed for the reviewed migration-only structural
+  change: `total_code` 173747 -> 173773, functions >=200 57 unchanged, files
+  >=2000 17 unchanged, duplication windows 1409 -> 1414 / duplicated lines
+  9545 -> 9546, 0 unused dead exports, same 7 test-only exports (`dump_ir` line
+  shifted 1107 -> 1132).
+- **Remaining follow-up:** make the escaping formatted-local diagnostic
+  mandatory and remove implicit process-lifetime retention for arbitrary
+  escaping formatted locals once the migration period ends; clean up remaining
+  loop-hint scratch temporaries. Merge, publication, version bump, release
+  artifacts, and seed refresh remain with the maintainer.

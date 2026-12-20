@@ -1,8 +1,11 @@
 # Text ownership and escaping formatted strings
 
-Status: **proposal for maintainer decision**. The compatible async reassignment
-and non-escaping local fixes are implemented on `text-ownership`; the options
-below change accepted source semantics or ownership design and are not applied.
+Status: **Option 1 accepted; migration phase implemented on `text-ownership`**.
+The compatible async reassignment, non-escaping local, and explicit-owner
+migration changes are in place. During the migration period the compiler still
+conservatively retains unmigrated escaping formatted locals and the
+`temp-string-escape` diagnostic remains opt-in; making that diagnostic mandatory
+and removing implicit process-lifetime retention is the follow-up step.
 
 ## Problem
 
@@ -221,7 +224,42 @@ temporary and is reported. Existing tests pin this control in
   in Option 1/2; the lint message directs authors to `std.fmt.format` /
   `string.String` / `str_buffer[N]`.
 
-## Recommended decision
+## Option 1 migration implemented
+
+The maintainer accepted Option 1 and the recommended staged migration (start
+with the definite-escape sites, keep the migration period until the diagnostic
+is mandatory). All definite escape sites in the inventory are migrated:
+
+- **Standard library (6 sites in 2 files).**
+  `std/http/server.mt` builds `send_error` and `send_file_response` bodies and
+  headers in explicit `string.String` owners with `defer: ...release()`, and
+  passes `.as_str()` spans across the awaits. `std/raylib/debug_console.mt`
+  passes direct `f"..."` arguments to the borrowed `str as cstr` `rl.draw_text`
+  boundary, so the compiler-temporary arena marks/resets them per statement and
+  no per-frame heap buffer is created.
+- **Compiler (7 non-loop sites in 4 files).** `lsp/hover_docs.mt` and
+  `lsp/navigation.mt` fold pure string-literal concatenations into static
+  literals. `lsp/debug_ast.mt` builds the `constraint_prefix`, `member_cp`, and
+  `scp` prefixes in explicit `string.String` owners released after use.
+  `sexpr.mt` owns synthesized `@lifetime` strings in `SexprContext.owners` until
+  the dump has rendered and releases them before returning.
+- **Examples and bundled stress.** `examples/comptime.mt` folds a global
+  literal concatenation; `examples/language_baseline.mt` returns a
+  `std.fmt.format(...)` `string.String` from `format_demo` (released by its
+  caller) and folds `str_concat_demo` literals;
+  `examples/option_and_result_surface.mt` uses `fmt.format` for the mapped
+  owned error text and releases it; `examples/string_test.mt` owns its formatted
+  comparison text; `projects/stress/src/engine/math.mt` returns an owned
+  `string.String` from `format_strings_demo`, released in `main`.
+- **Remaining diagnostics:** `mtc lint --select temp-string-escape -I .` reports
+  no definite escape warnings in these files; the remaining compiler/examples
+  reports are loop hints for scratch-backed `+` temporaries and direct format
+  arguments. Those are bounded-scratch cleanup work, not persistent
+  compiler-owned formatted locals. The original leak probes remain intact and
+  still compile/leak during the migration period; no public `str` layout,
+  syntax, ABI, or escape-retention codegen rule changed yet.
+
+## Accepted decision and follow-up
 
 Adopt **Option 1** for the next milestone: keep `str` lightweight and borrowed,
 diagnose escaping compiler-owned formatted locals, and migrate persistent text
@@ -232,6 +270,7 @@ for owned text across returns, globals, and FFI. **Compatibility impact example:
 today `make_sync_slice` and `async_return` keep their buffers valid for the
 process lifetime with zero source changes; under Option 1 they are diagnosed and
 must return/own a `string.String` (or copy into caller storage), which changes
-their return/storage API at call sites. Until that decision, escaping programs
-still leak, and `text-ownership` only fixes proven safe reassignments and
-non-escaping locals.
+their return/storage API at call sites. Until the mandatory-diagnostic switch,
+escaping programs still compile and leak during the migration period, and
+`text-ownership` only fixes proven safe reassignments, non-escaping locals, and
+the migrated definite escape sites.
