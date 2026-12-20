@@ -1,5 +1,7 @@
 ## engine/compile.mt — compile-time evaluation, emit, when, inline, reflection
 
+import std.string as string
+
 import engine.types as types
 
 # ---------------------------------------------------------------------------
@@ -156,11 +158,10 @@ public function all_packed_attributes() -> int:
 # Compile-time generic function using reflection
 # ---------------------------------------------------------------------------
 
-public function field_info[T]() -> str:
-    var result: str = ""
+public function field_info[T]() -> string.String:
+    var result = string.String.create()
     inline for field in fields_of (T):
-        let info = f"#{field.name}=#{size_of(field.type)}"
-        var _info = info
+        result.append_format(f"#{field.name}=#{size_of(field.type)}")
     return result
 
 # ---------------------------------------------------------------------------

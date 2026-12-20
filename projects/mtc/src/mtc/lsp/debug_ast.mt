@@ -68,6 +68,42 @@ function ast_line(target: ref[string.String], prefix: str, is_last: bool, text: 
     target.append(text)
 
 
+## Build a child tree prefix into a reusable owned buffer (avoids scratch
+## concatenations inside recursive render loops).
+function join_prefix_2(target: ref[string.String], a: str, b: str) -> str:
+    target.clear()
+    target.append(a)
+    target.append(b)
+    return target.as_str()
+
+
+function join_prefix_3(target: ref[string.String], a: str, b: str, c: str) -> str:
+    target.clear()
+    target.append(a)
+    target.append(b)
+    target.append(c)
+    return target.as_str()
+
+
+function join_prefix_4(target: ref[string.String], a: str, b: str, c: str, d: str) -> str:
+    target.clear()
+    target.append(a)
+    target.append(b)
+    target.append(c)
+    target.append(d)
+    return target.as_str()
+
+
+function join_prefix_5(target: ref[string.String], a: str, b: str, c: str, d: str, e: str) -> str:
+    target.clear()
+    target.append(a)
+    target.append(b)
+    target.append(c)
+    target.append(d)
+    target.append(e)
+    return target.as_str()
+
+
 function ast_leaf(target: ref[string.String], prefix: str, is_last: bool, member: str, value: str) -> void:
     target.append("\n")
     target.append(prefix)
@@ -417,8 +453,10 @@ function render_type_node(target: ref[string.String], t: ast.TypeRef, prefix: st
         if t.arguments.len > 0:
             ast_container_line(target, prefix + cp, last == 0, "element_types", t.arguments.len, true)
             var i: ptr_uint = 0
+            var prefix_buf_420 = string.String.create()
+            defer: prefix_buf_420.release()
             while i < t.arguments.len:
-                render_type_child(target, unsafe: read(t.arguments.data + i), prefix + cp + (if last == 0: "   " else: "│  "), i == t.arguments.len - 1)
+                render_type_child(target, unsafe: read(t.arguments.data + i), join_prefix_3(ref_of(prefix_buf_420), prefix, cp, (if last == 0: "   " else: "│  ")), i == t.arguments.len - 1)
                 i += 1
         if t.nullable:
             render_bool_leaf(target, prefix + cp, true, "nullable", true)
@@ -697,15 +735,41 @@ function render_argument_array(
     ast_container_line(target, prefix, is_last, member, args.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_700 = string.String.create()
+    defer: prefix_buf_700.release()
     while i < args.len:
         let arg = unsafe: read(args.data + i)
         if arg.arg_name.is_some():
             let name = arg.arg_name.unwrap()
-            ast_header(target, prefix + cp, i == args.len - 1, "Argument", true, name, 0z, 0z)
+            ast_header(
+                target,
+                join_prefix_2(ref_of(prefix_buf_700), prefix, cp),
+                i == args.len - 1,
+                "Argument",
+                true,
+                name,
+                0z,
+                0z,
+            )
         else:
-            ast_header(target, prefix + cp, i == args.len - 1, "Argument", false, "", 0z, 0z)
+            ast_header(
+                target,
+                join_prefix_2(ref_of(prefix_buf_700), prefix, cp),
+                i == args.len - 1,
+                "Argument",
+                false,
+                "",
+                0z,
+                0z,
+            )
         let arg_cp = if i == args.len - 1: "   " else: "│  "
-        render_expr_member(target, unsafe: read(arg.arg_value), prefix + cp + arg_cp, true, "value")
+        render_expr_member(
+            target,
+            unsafe: read(arg.arg_value),
+            join_prefix_3(ref_of(prefix_buf_700), prefix, cp, arg_cp),
+            true,
+            "value",
+        )
         i += 1
 
 ## ── Statements ───────────────────────────────────────────────────────────────
@@ -795,8 +859,15 @@ function render_block_array(
             ast_container_line(target, prefix, is_last, member, b.statements.len, true)
             let cp = if is_last: "   " else: "│  "
             var i: ptr_uint = 0
+            var prefix_buf_798 = string.String.create()
+            defer: prefix_buf_798.release()
             while i < b.statements.len:
-                render_stmt(target, unsafe: read(b.statements.data + i), prefix + cp, i == b.statements.len - 1)
+                render_stmt(
+                    target,
+                    unsafe: read(b.statements.data + i),
+                    join_prefix_2(ref_of(prefix_buf_798), prefix, cp),
+                    i == b.statements.len - 1,
+                )
                 i += 1
         else:
             ast_container_line(target, prefix, is_last, member, 1, true)
@@ -817,8 +888,12 @@ function render_decl_array(
     ast_container_line(target, prefix, is_last, member, items.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_820 = string.String.create()
+    defer: prefix_buf_820.release()
     while i < items.len:
-        render_decl(target, unsafe: read(items.data + i), prefix + cp, i == items.len - 1)
+        render_decl(
+            target, unsafe: read(items.data + i), join_prefix_2(ref_of(prefix_buf_820), prefix, cp), i == items.len - 1
+        )
         i += 1
 
 
@@ -1007,18 +1082,33 @@ function render_field_array(
     ast_container_line(target, prefix, is_last, member, fields.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1010 = string.String.create()
+    defer: prefix_buf_1010.release()
     while i < fields.len:
         let f = unsafe: read(fields.data + i)
         let line = if with_location: f.line else: 0z
         let column = if with_location: f.column else: 0z
-        ast_header(target, prefix + cp, i == fields.len - 1, "Field", true, f.name, line, column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1010), prefix, cp),
+            i == fields.len - 1,
+            "Field",
+            true,
+            f.name,
+            line,
+            column,
+        )
         let fcp = if i == fields.len - 1: "   " else: "│  "
         var last: int = 0
         if f.attributes.len > 0:
             last = 1
-        render_type_member(target, f.field_type, prefix + cp + fcp, last == 0, "type")
+        render_type_member(
+            target, f.field_type, join_prefix_3(ref_of(prefix_buf_1010), prefix, cp, fcp), last == 0, "type"
+        )
         if f.attributes.len > 0:
-            render_attr_array(target, f.attributes, prefix + cp + fcp, true, "attributes")
+            render_attr_array(
+                target, f.attributes, join_prefix_3(ref_of(prefix_buf_1010), prefix, cp, fcp), true, "attributes"
+            )
         i += 1
 
 
@@ -1032,17 +1122,36 @@ function render_param_array(
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1035 = string.String.create()
+    defer: prefix_buf_1035.release()
     while i < params.len:
         let p = unsafe: read(params.data + i)
-        ast_header(target, prefix + cp, i == params.len - 1, "Param", true, p.name, p.line, p.column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1035), prefix, cp),
+            i == params.len - 1,
+            "Param",
+            true,
+            p.name,
+            p.line,
+            p.column,
+        )
         let pcp = if i == params.len - 1: "   " else: "│  "
         let default_ptr = p.default_value
         var last: int = 0
         if default_ptr != null:
             last = 1
-        render_type_member(target, p.param_type, prefix + cp + pcp, last == 0, "type")
+        render_type_member(
+            target, p.param_type, join_prefix_3(ref_of(prefix_buf_1035), prefix, cp, pcp), last == 0, "type"
+        )
         if default_ptr != null:
-            render_expr_member(target, unsafe: read(default_ptr), prefix + cp + pcp, true, "default_value")
+            render_expr_member(
+                target,
+                unsafe: read(default_ptr),
+                join_prefix_3(ref_of(prefix_buf_1035), prefix, cp, pcp),
+                true,
+                "default_value",
+            )
         i += 1
 
 
@@ -1056,21 +1165,54 @@ function render_type_param_array(
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1059 = string.String.create()
+    defer: prefix_buf_1059.release()
     while i < params.len:
         let p = unsafe: read(params.data + i)
         if p.is_value:
             # The host has a separate ValueTypeParam node (`N: int`).
-            ast_header(target, prefix + cp, i == params.len - 1, "ValueTypeParam", true, p.name, p.line, p.column)
+            ast_header(
+                target,
+                join_prefix_2(ref_of(prefix_buf_1059), prefix, cp),
+                i == params.len - 1,
+                "ValueTypeParam",
+                true,
+                p.name,
+                p.line,
+                p.column,
+            )
             let vcp = if i == params.len - 1: "   " else: "│  "
             let value_type_ptr = p.value_type
             if value_type_ptr != null:
-                render_type_member(target, unsafe: read(value_type_ptr), prefix + cp + vcp, true, "type")
+                render_type_member(
+                    target,
+                    unsafe: read(value_type_ptr),
+                    join_prefix_3(ref_of(prefix_buf_1059), prefix, cp, vcp),
+                    true,
+                    "type",
+                )
             i += 1
             continue
-        ast_header(target, prefix + cp, i == params.len - 1, "TypeParam", true, p.name, p.line, p.column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1059), prefix, cp),
+            i == params.len - 1,
+            "TypeParam",
+            true,
+            p.name,
+            p.line,
+            p.column,
+        )
         let pcp = if i == params.len - 1: "   " else: "│  "
         if p.constraints.len > 0:
-            ast_container_line(target, prefix + cp + pcp, true, "constraints", p.constraints.len, true)
+            ast_container_line(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1059), prefix, cp, pcp),
+                true,
+                "constraints",
+                p.constraints.len,
+                true,
+            )
             var constraint_prefix = string.String.create()
             constraint_prefix.append(prefix)
             constraint_prefix.append(cp)
@@ -1112,12 +1254,25 @@ function render_variant_arm_array(
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1115 = string.String.create()
+    defer: prefix_buf_1115.release()
     while i < arms.len:
         let arm = unsafe: read(arms.data + i)
-        ast_header(target, prefix + cp, i == arms.len - 1, "VariantArm", true, arm.name, 0z, 0z)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1115), prefix, cp),
+            i == arms.len - 1,
+            "VariantArm",
+            true,
+            arm.name,
+            0z,
+            0z,
+        )
         let acp = if i == arms.len - 1: "   " else: "│  "
         if arm.arm_fields.len > 0:
-            render_field_array(target, arm.arm_fields, prefix + cp + acp, true, "fields", false)
+            render_field_array(
+                target, arm.arm_fields, join_prefix_3(ref_of(prefix_buf_1115), prefix, cp, acp), true, "fields", false
+            )
         i += 1
 
 
@@ -1131,8 +1286,15 @@ function render_method_array(
     ast_container_line(target, prefix, is_last, member, methods.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1134 = string.String.create()
+    defer: prefix_buf_1134.release()
     while i < methods.len:
-        render_method(target, unsafe: read(methods.data + i), prefix + cp, i == methods.len - 1)
+        render_method(
+            target,
+            unsafe: read(methods.data + i),
+            join_prefix_2(ref_of(prefix_buf_1134), prefix, cp),
+            i == methods.len - 1,
+        )
         i += 1
 
 
@@ -1200,9 +1362,20 @@ function render_interface_method_array(
     ast_container_line(target, prefix, is_last, member, methods.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1203 = string.String.create()
+    defer: prefix_buf_1203.release()
     while i < methods.len:
         let m = unsafe: read(methods.data + i)
-        ast_header(target, prefix + cp, i == methods.len - 1, "InterfaceMethodDecl", true, m.name, m.line, m.column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1203), prefix, cp),
+            i == methods.len - 1,
+            "InterfaceMethodDecl",
+            true,
+            m.name,
+            m.line,
+            m.column,
+        )
         let mcp = if i == methods.len - 1: "   " else: "│  "
         let ret_ptr = m.return_type
         var last: int = 3  # `kind` always renders.
@@ -1211,14 +1384,26 @@ function render_interface_method_array(
         if m.attributes.len > 0:
             last = 5
         if m.method_params.len > 0:
-            render_param_array(target, m.method_params, prefix + cp + mcp, last == 1, "params")
+            render_param_array(
+                target, m.method_params, join_prefix_3(ref_of(prefix_buf_1203), prefix, cp, mcp), last == 1, "params"
+            )
         if ret_ptr != null:
-            render_type_member(target, unsafe: read(ret_ptr), prefix + cp + mcp, last == 2, "return_type")
-        render_method_kind_leaf(target, prefix + cp + mcp, last == 3, "kind", m.method_kind)
+            render_type_member(
+                target,
+                unsafe: read(ret_ptr),
+                join_prefix_3(ref_of(prefix_buf_1203), prefix, cp, mcp),
+                last == 2,
+                "return_type",
+            )
+        render_method_kind_leaf(
+            target, join_prefix_3(ref_of(prefix_buf_1203), prefix, cp, mcp), last == 3, "kind", m.method_kind
+        )
         if m.is_async:
-            render_bool_leaf(target, prefix + cp + mcp, last == 4, "async", true)
+            render_bool_leaf(target, join_prefix_3(ref_of(prefix_buf_1203), prefix, cp, mcp), last == 4, "async", true)
         if m.attributes.len > 0:
-            render_attr_array(target, m.attributes, prefix + cp + mcp, last == 5, "attributes")
+            render_attr_array(
+                target, m.attributes, join_prefix_3(ref_of(prefix_buf_1203), prefix, cp, mcp), last == 5, "attributes"
+            )
         i += 1
 
 
@@ -1232,10 +1417,12 @@ function render_qname_array(
     ast_container_line(target, prefix, is_last, member, names.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1235 = string.String.create()
+    defer: prefix_buf_1235.release()
     while i < names.len:
         var repr = compact_qualified_name(unsafe: read(names.data + i))
         defer: repr.release()
-        ast_line(target, prefix + cp, i == names.len - 1, repr.as_str())
+        ast_line(target, join_prefix_2(ref_of(prefix_buf_1235), prefix, cp), i == names.len - 1, repr.as_str())
         i += 1
 
 
@@ -1249,13 +1436,15 @@ function render_attr_array(
     ast_container_line(target, prefix, is_last, member, attrs.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1252 = string.String.create()
+    defer: prefix_buf_1252.release()
     while i < attrs.len:
         let a = unsafe: read(attrs.data + i)
         var name_text = qualified_name_to_s(a.name)
         defer: name_text.release()
         ast_header(
             target,
-            prefix + cp,
+            join_prefix_2(ref_of(prefix_buf_1252), prefix, cp),
             i == attrs.len - 1,
             "AttributeApplication",
             true,
@@ -1265,7 +1454,9 @@ function render_attr_array(
         )
         let acp = if i == attrs.len - 1: "   " else: "│  "
         if a.arguments.len > 0:
-            render_argument_array(target, a.arguments, prefix + cp + acp, true, "arguments")
+            render_argument_array(
+                target, a.arguments, join_prefix_3(ref_of(prefix_buf_1252), prefix, cp, acp), true, "arguments"
+            )
         i += 1
 
 ## ── Remaining declaration kinds ─────────────────────────────────────────────
@@ -1472,18 +1663,32 @@ function render_foreign_param_array(
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1475 = string.String.create()
+    defer: prefix_buf_1475.release()
     while i < params.len:
         let p = unsafe: read(params.data + i)
         let item_last = i == params.len - 1
-        ast_header(target, prefix + cp, item_last, "ForeignParam", true, p.name, 0z, 0z)
+        ast_header(
+            target, join_prefix_2(ref_of(prefix_buf_1475), prefix, cp), item_last, "ForeignParam", true, p.name, 0z, 0z
+        )
         let pcp = if item_last: "   " else: "│  "
         var last: int = 1
         if p.boundary_type.is_some():
             last = 2
-        render_type_member(target, p.param_type, prefix + cp + pcp, last == 0, "type")
-        render_foreign_mode_leaf(target, prefix + cp + pcp, last == 1, "mode", p.param_mode)
+        render_type_member(
+            target, p.param_type, join_prefix_3(ref_of(prefix_buf_1475), prefix, cp, pcp), last == 0, "type"
+        )
+        render_foreign_mode_leaf(
+            target, join_prefix_3(ref_of(prefix_buf_1475), prefix, cp, pcp), last == 1, "mode", p.param_mode
+        )
         if p.boundary_type.is_some():
-            render_type_member(target, p.boundary_type.unwrap(), prefix + cp + pcp, true, "boundary_type")
+            render_type_member(
+                target,
+                p.boundary_type.unwrap(),
+                join_prefix_3(ref_of(prefix_buf_1475), prefix, cp, pcp),
+                true,
+                "boundary_type",
+            )
         i += 1
 
 
@@ -1694,19 +1899,42 @@ function render_if_branch_array(
     ast_container_line(target, prefix, is_last, member, branches.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1697 = string.String.create()
+    defer: prefix_buf_1697.release()
     while i < branches.len:
         let br = unsafe: read(branches.data + i)
         let item_last = i == branches.len - 1
-        ast_header(target, prefix + cp, item_last, "IfBranch", false, "", br.line, br.column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1697), prefix, cp),
+            item_last,
+            "IfBranch",
+            false,
+            "",
+            br.line,
+            br.column,
+        )
         let bcp = if item_last: "   " else: "│  "
         let body_empty = block_is_empty(unsafe: read(br.body))
         var last: int = 0
         last = 1
         if not body_empty:
             last = 2
-        render_expr_member(target, unsafe: read(br.condition), prefix + cp + bcp, last == 1, "condition")
+        render_expr_member(
+            target,
+            unsafe: read(br.condition),
+            join_prefix_3(ref_of(prefix_buf_1697), prefix, cp, bcp),
+            last == 1,
+            "condition",
+        )
         if not body_empty:
-            render_block_array(target, unsafe: read(br.body), prefix + cp + bcp, last == 2, "body")
+            render_block_array(
+                target,
+                unsafe: read(br.body),
+                join_prefix_3(ref_of(prefix_buf_1697), prefix, cp, bcp),
+                last == 2,
+                "body",
+            )
         i += 1
 
 
@@ -1720,9 +1948,20 @@ function render_for_binding_array(
     ast_container_line(target, prefix, is_last, member, bindings.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1723 = string.String.create()
+    defer: prefix_buf_1723.release()
     while i < bindings.len:
         let b = unsafe: read(bindings.data + i)
-        ast_header(target, prefix + cp, i == bindings.len - 1, "ForBinding", true, b.name, b.line, b.column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1723), prefix, cp),
+            i == bindings.len - 1,
+            "ForBinding",
+            true,
+            b.name,
+            b.line,
+            b.column,
+        )
         i += 1
 
 
@@ -1736,6 +1975,8 @@ function render_match_arm_array(
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1739 = string.String.create()
+    defer: prefix_buf_1739.release()
     while i < arms.len:
         let arm = unsafe: read(arms.data + i)
         let item_last = i == arms.len - 1
@@ -1748,7 +1989,16 @@ function render_match_arm_array(
         else:
             arm_line = arm.wildcard_line
             arm_column = arm.wildcard_column
-        ast_header(target, prefix + cp, item_last, "MatchArm", false, "", arm_line, arm_column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1739), prefix, cp),
+            item_last,
+            "MatchArm",
+            false,
+            "",
+            arm_line,
+            arm_column,
+        )
         let acp = if item_last: "   " else: "│  "
         let pattern_ptr = arm.pattern
         let body_ptr = arm.body
@@ -1768,19 +2018,45 @@ function render_match_arm_array(
         if has_body:
             last = 5
         if pattern_ptr != null:
-            render_expr_member(target, unsafe: read(pattern_ptr), prefix + cp + acp, last == 1, "pattern")
+            render_expr_member(
+                target,
+                unsafe: read(pattern_ptr),
+                join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp),
+                last == 1,
+                "pattern",
+            )
         else if arm.wildcard_line > 0:
-            ast_leaf(target, prefix + cp + acp, last == 1, "pattern", "id:_")
+            ast_leaf(target, join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp), last == 1, "pattern", "id:_")
         if arm.binding_name.is_some():
-            render_str_leaf(target, prefix + cp + acp, last == 2, "binding_name", arm.binding_name.unwrap())
+            render_str_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp),
+                last == 2,
+                "binding_name",
+                arm.binding_name.unwrap(),
+            )
         if arm.binding_line > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 3, "binding_line", arm.binding_line)
+            render_int_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp),
+                last == 3,
+                "binding_line",
+                arm.binding_line,
+            )
         if arm.binding_column > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 4, "binding_column", arm.binding_column)
+            render_int_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp),
+                last == 4,
+                "binding_column",
+                arm.binding_column,
+            )
         if has_body:
             let bp = body_ptr
             if bp != null:
-                render_block_array(target, unsafe: read(bp), prefix + cp + acp, last == 5, "body")
+                render_block_array(
+                    target, unsafe: read(bp), join_prefix_3(ref_of(prefix_buf_1739), prefix, cp, acp), last == 5, "body"
+                )
         i += 1
 
 
@@ -1841,13 +2117,15 @@ function render_when_decl_stmt(
         ast_container_line(target, prefix + cp, last == 2, "branches", branches.len, true)
         let bcp = if last == 2: "   " else: "│  "
         var i: ptr_uint = 0
+        var prefix_buf_1844 = string.String.create()
+        defer: prefix_buf_1844.release()
         while i < branches.len:
             let br = unsafe: read(branches.data + i)
             let item_last = i == branches.len - 1
             let br_pat = unsafe: read(br.pattern)
             ast_header(
                 target,
-                prefix + cp + bcp,
+                join_prefix_3(ref_of(prefix_buf_1844), prefix, cp, bcp),
                 item_last,
                 "WhenBranch",
                 false,
@@ -1865,22 +2143,51 @@ function render_when_decl_stmt(
                 br_last = 4
             if br.body.len > 0:
                 br_last = 5
-            render_expr_member(target, br_pat, prefix + cp + bcp + wcp, br_last == 1, "pattern")
+            render_expr_member(
+                target, br_pat, join_prefix_4(ref_of(prefix_buf_1844), prefix, cp, bcp, wcp), br_last == 1, "pattern"
+            )
             if br.binding_name.is_some():
-                render_str_leaf(target, prefix + cp + bcp + wcp, br_last == 2, "binding_name", br.binding_name.unwrap())
+                render_str_leaf(
+                    target,
+                    join_prefix_4(ref_of(prefix_buf_1844), prefix, cp, bcp, wcp),
+                    br_last == 2,
+                    "binding_name",
+                    br.binding_name.unwrap(),
+                )
             if br.binding_line > 0:
-                render_int_leaf(target, prefix + cp + bcp + wcp, br_last == 3, "binding_line", br.binding_line)
+                render_int_leaf(
+                    target,
+                    join_prefix_4(ref_of(prefix_buf_1844), prefix, cp, bcp, wcp),
+                    br_last == 3,
+                    "binding_line",
+                    br.binding_line,
+                )
             if br.binding_column > 0:
-                render_int_leaf(target, prefix + cp + bcp + wcp, br_last == 4, "binding_column", br.binding_column)
+                render_int_leaf(
+                    target,
+                    join_prefix_4(ref_of(prefix_buf_1844), prefix, cp, bcp, wcp),
+                    br_last == 4,
+                    "binding_column",
+                    br.binding_column,
+                )
             if br.body.len > 0:
-                ast_container_line(target, prefix + cp + bcp + wcp, br_last == 5, "body", br.body.len, true)
+                ast_container_line(
+                    target,
+                    join_prefix_4(ref_of(prefix_buf_1844), prefix, cp, bcp, wcp),
+                    br_last == 5,
+                    "body",
+                    br.body.len,
+                    true,
+                )
                 let body_cp = if br_last == 5: "   " else: "│  "
                 var j: ptr_uint = 0
+                var prefix_buf_1879 = string.String.create()
+                defer: prefix_buf_1879.release()
                 while j < br.body.len:
                     render_decl(
                         target,
                         unsafe: read(br.body.data + j),
-                        prefix + cp + bcp + wcp + body_cp,
+                        join_prefix_5(ref_of(prefix_buf_1879), prefix, cp, bcp, wcp, body_cp),
                         j == br.body.len - 1,
                     )
                     j += 1
@@ -1889,8 +2196,15 @@ function render_when_decl_stmt(
         ast_container_line(target, prefix + cp, last == 3, "else_body", else_body.len, true)
         let ecp = if last == 3: "   " else: "│  "
         var k: ptr_uint = 0
+        var prefix_buf_1892 = string.String.create()
+        defer: prefix_buf_1892.release()
         while k < else_body.len:
-            render_decl(target, unsafe: read(else_body.data + k), prefix + cp + ecp, k == else_body.len - 1)
+            render_decl(
+                target,
+                unsafe: read(else_body.data + k),
+                join_prefix_3(ref_of(prefix_buf_1892), prefix, cp, ecp),
+                k == else_body.len - 1,
+            )
             k += 1
 
 
@@ -1905,11 +2219,22 @@ function render_when_match_arm_array(
     ast_container_line(target, prefix, is_last, member, branches.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1908 = string.String.create()
+    defer: prefix_buf_1908.release()
     while i < branches.len:
         let br = unsafe: read(branches.data + i)
         let item_last = i == branches.len - 1
         let arm_pat = unsafe: read(br.pattern)
-        ast_header(target, prefix + cp, item_last, "MatchArm", false, "", expr_line(arm_pat), expr_column(arm_pat))
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_1908), prefix, cp),
+            item_last,
+            "MatchArm",
+            false,
+            "",
+            expr_line(arm_pat),
+            expr_column(arm_pat),
+        )
         let acp = if item_last: "   " else: "│  "
         var last: int = 1
         if br.binding_name.is_some():
@@ -1920,19 +2245,48 @@ function render_when_match_arm_array(
             last = 4
         if br.body.len > 0:
             last = 5
-        render_expr_member(target, arm_pat, prefix + cp + acp, last == 1, "pattern")
+        render_expr_member(
+            target, arm_pat, join_prefix_3(ref_of(prefix_buf_1908), prefix, cp, acp), last == 1, "pattern"
+        )
         if br.binding_name.is_some():
-            render_str_leaf(target, prefix + cp + acp, last == 2, "binding_name", br.binding_name.unwrap())
+            render_str_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1908), prefix, cp, acp),
+                last == 2,
+                "binding_name",
+                br.binding_name.unwrap(),
+            )
         if br.binding_line > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 3, "binding_line", br.binding_line)
+            render_int_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1908), prefix, cp, acp),
+                last == 3,
+                "binding_line",
+                br.binding_line,
+            )
         if br.binding_column > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 4, "binding_column", br.binding_column)
+            render_int_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_1908), prefix, cp, acp),
+                last == 4,
+                "binding_column",
+                br.binding_column,
+            )
         if br.body.len > 0:
-            ast_container_line(target, prefix + cp + acp, last == 5, "body", br.body.len, true)
+            ast_container_line(
+                target, join_prefix_3(ref_of(prefix_buf_1908), prefix, cp, acp), last == 5, "body", br.body.len, true
+            )
             let body_cp = if last == 5: "   " else: "│  "
             var j: ptr_uint = 0
+            var prefix_buf_1934 = string.String.create()
+            defer: prefix_buf_1934.release()
             while j < br.body.len:
-                render_stmt(target, unsafe: read(br.body.data + j), prefix + cp + acp + body_cp, j == br.body.len - 1)
+                render_stmt(
+                    target,
+                    unsafe: read(br.body.data + j),
+                    join_prefix_4(ref_of(prefix_buf_1934), prefix, cp, acp, body_cp),
+                    j == br.body.len - 1,
+                )
                 j += 1
         i += 1
 
@@ -1948,8 +2302,12 @@ function render_expr_array(
     ast_container_line(target, prefix, is_last, member, items.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1951 = string.String.create()
+    defer: prefix_buf_1951.release()
     while i < items.len:
-        render_expr(target, unsafe: read(items.data + i), prefix + cp, i == items.len - 1)
+        render_expr(
+            target, unsafe: read(items.data + i), join_prefix_2(ref_of(prefix_buf_1951), prefix, cp), i == items.len - 1
+        )
         i += 1
 
 
@@ -1963,10 +2321,12 @@ function render_type_argument_array(
     ast_container_line(target, prefix, is_last, member, args.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_1966 = string.String.create()
+    defer: prefix_buf_1966.release()
     while i < args.len:
         var repr = compact_type_argument(unsafe: read(args.data + i))
         defer: repr.release()
-        ast_line(target, prefix + cp, i == args.len - 1, repr.as_str())
+        ast_line(target, join_prefix_2(ref_of(prefix_buf_1966), prefix, cp), i == args.len - 1, repr.as_str())
         i += 1
 
 
@@ -2110,6 +2470,8 @@ function render_match_expr_arm_array(
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "
     var i: ptr_uint = 0
+    var prefix_buf_2113 = string.String.create()
+    defer: prefix_buf_2113.release()
     while i < arms.len:
         let arm = unsafe: read(arms.data + i)
         let item_last = i == arms.len - 1
@@ -2122,20 +2484,51 @@ function render_match_expr_arm_array(
         else:
             arm_line = arm.wildcard_line
             arm_column = arm.wildcard_column
-        ast_header(target, prefix + cp, item_last, "MatchExprArm", false, "", arm_line, arm_column)
+        ast_header(
+            target,
+            join_prefix_2(ref_of(prefix_buf_2113), prefix, cp),
+            item_last,
+            "MatchExprArm",
+            false,
+            "",
+            arm_line,
+            arm_column,
+        )
         let acp = if item_last: "   " else: "│  "
         let pattern_ptr = arm.pattern
         if pattern_ptr != null:
-            render_expr_member(target, unsafe: read(pattern_ptr), prefix + cp + acp, false, "pattern")
+            render_expr_member(
+                target,
+                unsafe: read(pattern_ptr),
+                join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp),
+                false,
+                "pattern",
+            )
         else if arm.wildcard_line > 0:
-            ast_leaf(target, prefix + cp + acp, false, "pattern", "id:_")
+            ast_leaf(target, join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp), false, "pattern", "id:_")
         if arm.binding_name.is_some():
-            render_str_leaf(target, prefix + cp + acp, false, "binding_name", arm.binding_name.unwrap())
+            render_str_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp),
+                false,
+                "binding_name",
+                arm.binding_name.unwrap(),
+            )
         if arm.binding_line > 0:
-            render_int_leaf(target, prefix + cp + acp, false, "binding_line", arm.binding_line)
+            render_int_leaf(
+                target, join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp), false, "binding_line", arm.binding_line
+            )
         if arm.binding_column > 0:
-            render_int_leaf(target, prefix + cp + acp, false, "binding_column", arm.binding_column)
-        render_expr_member(target, unsafe: read(arm.value), prefix + cp + acp, true, "value")
+            render_int_leaf(
+                target,
+                join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp),
+                false,
+                "binding_column",
+                arm.binding_column,
+            )
+        render_expr_member(
+            target, unsafe: read(arm.value), join_prefix_3(ref_of(prefix_buf_2113), prefix, cp, acp), true, "value"
+        )
         i += 1
 
 ## ── Node counting (`assign_node_ids` semantics) ─────────────────────────────

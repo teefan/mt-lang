@@ -32,7 +32,7 @@ public function pack_command(args: span[str]) -> int:
             break
         if arg == "-o" or arg == "--output":
             if ai + 1 >= args.len:
-                return fail("missing value for " + arg)
+                return fail_detail("missing value for ", arg)
             output_path = args[ai + 1]
             ai += 2
             continue
@@ -46,7 +46,7 @@ public function pack_command(args: span[str]) -> int:
             continue
         if arg == "--ignore" or arg == "--include":
             if ai + 1 >= args.len:
-                return fail("missing value for " + arg)
+                return fail_detail("missing value for ", arg)
             if arg == "--ignore":
                 add_patterns(ref_of(cli_ignore), args[ai + 1])
             else:

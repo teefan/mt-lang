@@ -368,10 +368,24 @@ function fetch_locked(path: str) -> Result[bool, string.String]:
             Result.success as fetch_payload:
                 var result = fetch_payload.value
                 defer: result.release()
+                let package_name = result.package_name.as_str()
+                let cached_path = result.path.as_str()
                 if result.present:
-                    stdio.print_line(f"kept #{result.package_name.as_str()} -> #{result.path.as_str()}")
+                    let _ = stdio.print_format(
+                        c"kept %.*s -> %.*s\n",
+                        int<-package_name.len,
+                        package_name.data,
+                        int<-cached_path.len,
+                        cached_path.data,
+                    )
                 else:
-                    stdio.print_line(f"materialized #{result.package_name.as_str()} -> #{result.path.as_str()}")
+                    let _ = stdio.print_format(
+                        c"materialized %.*s -> %.*s\n",
+                        int<-package_name.len,
+                        package_name.data,
+                        int<-cached_path.len,
+                        cached_path.data,
+                    )
                 printed = true
         i += 1
 
