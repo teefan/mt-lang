@@ -1,7 +1,7 @@
 # Text ownership and escaping formatted strings
 
-Status: **Option 1 implemented on `text-ownership`; mandatory diagnostic and
-no implicit retention**.
+Status: **Option 1 implemented; mandatory diagnostic and no implicit retention
+(released in 0.41.0)**.
 Escaping compiler-owned formatted text is now rejected at compile time with
 `error[temp-string-escape]`. The compiler no longer retains escaping formatted
 locals for process lifetime, persistent text uses explicit owners or caller
@@ -322,5 +322,5 @@ stored a view of an escaping `let s = f"..."` buffer and relied on implicit
 process-lifetime retention must now return/own a `string.String`, copy into
 caller storage, or keep the owner alive while views are used; their
 return/storage API changes at call sites. Public `str` layout, syntax, and ABI
-are unchanged. Merge, publication, version bump, release artifacts, and seed
-refresh remain with the maintainer.
+are unchanged. Released as mtc 0.41.0 (tag `v0.41.0`); release details are in
+`docs/self-host-plan.md` Session 351.

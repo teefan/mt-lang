@@ -1000,7 +1000,7 @@ Format strings:
 
 - `f"count=#{count}"` has type `str`.
 - Allowed interpolations: `str`, `cstr`, `bool`, numeric primitives, integer-backed enums and flags, plus types implementing `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`.
-- Dynamic `f"..."` expressions build into a heap-backed temporary that the compiler releases after use. A direct `let text = f"..."` local releases its buffer at scope exit when the view is provably non-escaping; returning/storing/passing the view retains the buffer conservatively. A direct statement argument `sink(f"...#{x}")` to a proven non-retaining sync call or borrowed `str as cstr` foreign call uses an automatically reset compiler-temporary arena; retained/unknown/async/indirect/lazy contexts stay on public thread scratch and keep the explicit mark/reset contract. Normal native `main` return releases thread scratch after user defers; see `docs/language-manual.md` §8. `std.fmt.format(f"...")` returns an owned `string.String` when you want explicit owned-text lifetime management.
+- Dynamic `f"..."` expressions build into a heap-backed temporary that the compiler releases after use. A direct `let text = f"..."` local releases its buffer at scope or async frame exit when the borrowed view stays non-escaping; returning, storing, passing to an unknown/retaining call, or capturing that escaping view is rejected with `error[temp-string-escape]`. Use `std.fmt.format(f"...")` for an owned `string.String` or caller-owned storage for persistent text. A direct statement argument `sink(f"...#{x}")` to a proven non-retaining sync call or borrowed `str as cstr` foreign call uses an automatically reset compiler-temporary arena; retained/unknown/async/indirect/lazy contexts stay on public thread scratch and keep the explicit mark/reset contract. Normal native `main` return releases thread scratch after user defers; see `docs/language-manual.md` §8.
 - Float and double interpolations support `:.N` precision.
 - Integer primitive and integer-backed enum/flags interpolations support `:x` (lowercase hex) and `:X` (uppercase hex).
 - Integer primitive and integer-backed enum/flags interpolations support `:o` / `:O` (octal) and `:b` / `:B` (binary).
@@ -1375,7 +1375,7 @@ mtc check --format json src/main.mt
 ```
 
 ```json
-{"schema":"mtc.check.v1","version":"0.40.0","ok":false,"files":1,
+{"schema":"mtc.check.v1","version":"0.41.0","ok":false,"files":1,
  "summary":{"errors":1,"warnings":0,"notes":0},
  "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
    "severity":"error","code":"sema/error","message":"unknown type floa"}]}

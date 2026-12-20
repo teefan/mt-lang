@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.40.0, released** (`main`).  The newest tag is
-`v0.40.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.41.0, released** (`main`).  The newest tag is
+`v0.41.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.40.0 section is current.
+  historical; the 0.41.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -18,6 +18,24 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **0.41.0 (sessions 346–351) — second overhaul and mandatory text ownership**:
+  scratch lifetime tokens, normal native `main`/worker teardown, statement-
+  scoped compiler-temporary formatting and incremental invalidation, async
+  task-root closure ownership, target-aware layout; mandatory
+  `error[temp-string-escape]`, removed implicit formatted-local retention,
+  explicit `string.String`/caller-owned persistent text, and clean loop-hint
+  inventory across compiler, examples, stress and tools.  Artifact
+  `dist/mtc-0.41.0-linux-x86_64.tar.gz` (13,457,890 bytes, sha256
+  `07fee49c51716ba68406af9455acd0ece48dc05e0a52570e0dfebd11ec3a7ca5`);
+  seed `vendor/bootstrap/linux-x86_64/mtc` (8,494,488 bytes, sha256
+  `6899e759ca4fa62fc72ed1b8f0575600881dc29dab8865b4972da9854fdb4ff5`);
+  golden_cli 285/285 (20 version-bearing rows re-recorded); deterministic
+  packaging, release smoke and Ubuntu 24.04/Arch container smokes green;
+  installed locally as `mtc 0.41.0`; tagged `v0.41.0`.  Verification:
+  bootstrap fixed point with refreshed seed, `test/mt` 245/0, projects 28/0,
+  conformance 87/87, strict-types 0, split-build full, golden oracles
+  differ=0, format_lint 983 clean, tools gate green, tetris smoke ok.  See
+  Sessions 346–351 in `docs/self-host-plan.md` and `docs/text-ownership-design.md`.
 - **0.40.0 (session 345) — foundation overhaul**: hardened compiler, stdlib
   and tooling without starting M4: control-flow, defer/error and ownership
   fixes; immutable destructured `let` and stricter `char`/`proc`/`fn`

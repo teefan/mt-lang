@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,35 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.41.0 (released) — Second overhaul and mandatory text ownership
+
+Feature release combining the post-0.40.0 runtime/formatting hardening with
+the text-ownership Option 1 implementation:
+
+- **Scratch, HUD and shutdown:** stale-mark lifetime tokens, normal native
+  `main`/worker arena teardown, statement-scoped compiler-temporary formatting
+  with conservative retention proofs and sound incremental split invalidation,
+  async task-root closure ownership, target-aware `size_of`/`align_of`/
+  `offset_of` layout, and expanded split/ordinary verification.
+- **Text ownership:** mandatory compiler `error[temp-string-escape]` for
+  escaping compiler-owned formatted locals, implicit process-lifetime retention
+  removed, explicit `string.String`/caller-owned persistent text, and cleanup
+  of the remaining loop-hint scratch temporaries across compiler, examples,
+  stress and developer tools. See `docs/text-ownership-design.md`.
+
+See *Sessions 346–350* for the implementation and verification records and
+*Session 351* for the merge, tooling cleanup, and release.
+
+Release: tag `v0.41.0`; artifact `dist/mtc-0.41.0-linux-x86_64.tar.gz`
+(13,457,890 bytes, sha256
+`07fee49c51716ba68406af9455acd0ece48dc05e0a52570e0dfebd11ec3a7ca5`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,494,488 bytes,
+sha256 `6899e759ca4fa62fc72ed1b8f0575600881dc29dab8865b4972da9854fdb4ff5`);
+golden_cli 285/285 (20 version-bearing rows re-recorded for 0.41.0);
+deterministic repackaging checksum matched; clean-path release smoke and
+Ubuntu 24.04/Arch container smokes green; bootstrap fixed point holds with the
+refreshed seed; installed locally as `mtc 0.41.0`.
 
 ## 0.40.0 (released) — Foundation overhaul
 
@@ -37,19 +66,6 @@ fingerprints and incremental body-edit fix; docs, tests, CI wasm job and
 refreshed reviewed refactor baseline.  See *Session 345* below for the
 implementation and verification record, and `docs/performance.md` §8 for
 before/after benchmarks.
-
-## Post-0.40.0 second overhaul (unreleased)
-
-Focused follow-up on scratch ownership, ordinary HUD formatting, shutdown
-teardown, and verification gaps; no version bump, seed refresh, or release
-artifact.  See *Session 346* for the implementation/verification record.
-The changes are separable: stale-mark lifetime tokens (`std.mem.scratch` and
-generated C helper token ABI), normal native `main`/worker teardown, statement-
-scoped compiler-temporary formatting with conservative retention and sound
-incremental invalidation, async task-root closure ownership, target-aware
-`size_of`/`align_of`/`offset_of` layout (native 64-bit and wasm32), and
-incremental split/ordinary correctness tests; migration notes are in
-`docs/migration-guide.md`.
 
 Release: tag `v0.40.0`; artifact `dist/mtc-0.40.0-linux-x86_64.tar.gz`
 (13,389,598 bytes, sha256
@@ -12251,3 +12267,39 @@ refusals.
   etc.) and the gate commands themselves passed.
 - **Maintainer decisions left open:** merge, publication, version bump, release
   artifacts, and seed refresh. No public `str` layout, syntax, or C ABI change.
+
+### Session 351 — Release 0.41.0
+
+- **Merge:** fast-forwarded `main` from `5988bd7b` (`v0.40.0`) to
+  `66c4906a` (`text-ownership`), incorporating Sessions 346–350.
+- **Version and docs:** bumped `cli_help.VERSION` and help banner to
+  **0.41.0**, plus version-bearing README, language manual, LSP plan, Docker
+  references, and `docs/index.html`; corrected the remaining README/index
+  ownership prose to mandatory `error[temp-string-escape]` with no implicit
+  process-lifetime retention. Re-recorded the 20 version-bearing CLI golden
+  rows (`golden_cli` 285/285; all other rows unchanged).
+- **Tool harness cleanup:** after refreshing the seed, the 0.41.0 mandatory
+  diagnostic rejected 10 escaping compile-time literal concatenations in
+  `tools/mtc_tools/cmd_split_build.mt` (9) and `cmd_wasm_smoke.mt` (1);
+  folded them to adjacent string-literal continuations. Added explicit
+  `scratch.mark()`/`reset` scopes to the two remaining loop-hint sites in
+  `tools/mtc_tools/common.mt` and `cmd_golden_cli.mt`. `mtc lint --select
+  temp-string-escape -I . tools` is clean and `mtc-tools` rebuilds with the
+  refreshed seed.
+- **Release:** `tools/release.sh --version 0.41.0 --refresh-seed --install`.
+  Artifact `dist/mtc-0.41.0-linux-x86_64.tar.gz` (13,457,890 bytes, sha256
+  `07fee49c51716ba68406af9455acd0ece48dc05e0a52570e0dfebd11ec3a7ca5`);
+  seed `vendor/bootstrap/linux-x86_64/mtc` (8,494,488 bytes, sha256
+  `6899e759ca4fa62fc72ed1b8f0575600881dc29dab8865b4972da9854fdb4ff5`);
+  deterministic second packaging matched the checksum; clean-path release
+  smoke and Ubuntu 24.04/Arch container smokes green; installed locally as
+  `mtc 0.41.0`; tagged **v0.41.0**.
+- **Verification (frozen sources + refreshed seed):** bootstrap fixed point
+  holds (`stage2.c == stage3.c`) and self-tests 28/0; `test/mt` 245/0;
+  compiler tests 28/0; conformance 87/87; strict-types 0; split-build full ok;
+  golden CLI 285/285; golden diag/lint/format `differ=0`; `format_lint` 983
+  files clean; examples 320/0; tools gate (dev build, tools rebuild, guard
+  tests 15/0, strict refactor guard) green; tetris Xvfb smoke 5 frames;
+  wasm/docs smokes ok. The known pre-existing host limitation remains
+  `async_network_lobby` UDP broadcast discovery; Windows and browser UI WASM
+  remain unverified locally.
