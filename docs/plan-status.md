@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.38.0, released** (`main`).  The newest tag is
-`v0.38.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.40.0, released** (`main`).  The newest tag is
+`v0.40.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.38.0 section is current.
+  historical; the 0.40.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -18,15 +18,21 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
-- **Foundation overhaul (session 345, uncommitted working tree)** — audited
-  and hardened M0–M3 compiler/stdlib/tooling without starting M4: control-flow,
-  defer/error and ownership fixes; immutable destructured `let` and stricter
-  `char`/`proc`/`fn` conversions (migration in `docs/migration-guide.md`);
-  stdlib bug fixes; diagnostic spans/messages and parser EOF recovery;
-  path-qualified, compiler/platform/dependency-validated `.mti` cache with
-  canonical cycle-member digests; build-cache header/sanitizer keys and
-  incremental body-edit fix; API/text/benchmark docs.  Verification: bootstrap
-  fixed point holds, `test/mt` 239/0, projects 28/0, conformance 83/83,
+- **0.40.0 (session 345) — foundation overhaul**: hardened compiler, stdlib
+  and tooling without starting M4: control-flow, defer/error and ownership
+  fixes; immutable destructured `let` and stricter `char`/`proc`/`fn`
+  conversions (migration in `docs/migration-guide.md`); stdlib bug fixes;
+  diagnostic spans/messages and parser EOF recovery; path-qualified,
+  compiler/platform/dependency-validated `.mti` cache with canonical
+  cycle-member digests; build-cache header/sanitizer/platform keys and
+  incremental body-edit fix; API/text/benchmark docs.  Artifact
+  `dist/mtc-0.40.0-linux-x86_64.tar.gz` (13,389,598 bytes, sha256
+  `a509a5d185f1ae3512aa4ad43effcdfe33e748e89fd6f975aee0436910fa8571`);
+  seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,384,848 bytes,
+  sha256 `bd583625fed924e535337c39b6a4f6388ab8dc7a58aa2585bdc7c7cf000ed3ed`);
+  golden_cli 285/285; release smoke and local install green; tagged
+  `v0.40.0`.  Verification: bootstrap fixed point holds (including with
+  refreshed seed), `test/mt` 239/0, projects 28/0, conformance 83/83,
   strict-types 0, LSP 40/40, split/watch/wasm smokes ok, golden oracles
   differ=0, format_lint clean, examples 320/0, docs/tool smokes ok.  Known
   pre-existing host failure: `async_network_lobby` UDP broadcast discovery;

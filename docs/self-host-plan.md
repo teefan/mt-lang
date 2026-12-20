@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,28 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.40.0 (released) — Foundation overhaul
+
+Feature/hardening release covering W0–W6: control-flow, defer/error and
+ownership fixes; immutable destructured `let` and stricter `char`/`proc`/`fn`
+conversions (migration in `docs/migration-guide.md`); stdlib correctness and
+release helpers; source-accurate diagnostics and parser EOF recovery;
+path-qualified, compiler/platform/dependency-validated `.mti` cache with
+canonical cycle-member digests; build-cache platform/sanitizer/header
+fingerprints and incremental body-edit fix; docs, tests, CI wasm job and
+refreshed reviewed refactor baseline.  See *Session 345* below for the
+implementation and verification record, and `docs/performance.md` §8 for
+before/after benchmarks.
+
+Release: tag `v0.40.0`; artifact `dist/mtc-0.40.0-linux-x86_64.tar.gz`
+(13,389,598 bytes, sha256
+`a509a5d185f1ae3512aa4ad43effcdfe33e748e89fd6f975aee0436910fa8571`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,384,848 bytes,
+sha256 `bd583625fed924e535337c39b6a4f6388ab8dc7a58aa2585bdc7c7cf000ed3ed`);
+golden_cli 285/285 (20 version-bearing rows re-recorded for 0.40.0);
+bootstrap fixed point holds with the refreshed seed; clean-path release smoke
+green; installed locally as `mtc 0.40.0`.
 
 ## 0.39.1 (released) — LSP package dependency source-root resolution
 

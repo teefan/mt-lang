@@ -8,17 +8,17 @@ usual first host user).
 ## Build
 
 ```sh
-docker build -t milk-tea:0.39.1 docker/
+docker build -t milk-tea:0.40.0 docker/
 ```
 
-`MTC_VERSION` defaults to `0.39.1`; override it with
+`MTC_VERSION` defaults to `0.40.0`; override it with
 `--build-arg MTC_VERSION=<version>`. On ARM hosts, build for the published
 x86_64 archive with `--platform linux/amd64`.
 
 ## Start building
 
 ```sh
-docker run --rm -it -v "$PWD:/work" milk-tea:0.39.1
+docker run --rm -it -v "$PWD:/work" milk-tea:0.40.0
 ```
 
 Inside the container, build and run a first program:

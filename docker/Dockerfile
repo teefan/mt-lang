@@ -1,17 +1,17 @@
 # Milk Tea (mtc) newcomer development image.
 #
 # Build (context is docker/, no repository checkout is sent):
-#   docker build -t milk-tea:0.39.1 docker/
+#   docker build -t milk-tea:0.40.0 docker/
 #
 # Run with a host project directory mounted at /work:
-#   docker run --rm -it -v "$PWD:/work" milk-tea:0.39.1
+#   docker run --rm -it -v "$PWD:/work" milk-tea:0.40.0
 #
 # The image follows the documented release install: fetch the published
 # linux-x86_64 archive from GitHub, verify its checksum, and run its
 # install.sh.  It targets linux/amd64, the only published archive.
 FROM ubuntu:24.04
 
-ARG MTC_VERSION=0.39.1
+ARG MTC_VERSION=0.40.0
 ARG DEBIAN_FRONTEND=noninteractive
 
 # Runtime contract (docs/build-guide.md section 10): glibc >= 2.38 (Ubuntu
