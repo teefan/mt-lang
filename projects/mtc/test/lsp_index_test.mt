@@ -144,7 +144,7 @@ function test_reference_index_stamps() -> void:
 
 
 # A file whose parse produces diagnostics used to abort the whole server:
-# `collect_file_symbols_with_source` allocated `parse_diags` inside the parse
+# `collect_file_symbols_with_source_with_mode` allocated `parse_diags` inside the parse
 # region, ended the region, and then released the Vec anyway.  `end_region`
 # unlinks the region, so `heap.release_bytes`'s live-region guard no longer
 # recognised the pointer and passed a region-owned block to `free()`, giving
@@ -172,7 +172,7 @@ function test_index_file_with_parse_diagnostics_does_not_double_free() -> void:
     var roots = vec.Vec[string.String].create()
     defer:
         roots.release()
-    var index = wsidx.build_index(ref_of(walk), ref_of(roots))
+    var index = wsidx.build_index_with_mode(ref_of(walk), ref_of(roots), "")
     defer:
         wsidx.release_index(ref_of(index))
     # The file is still indexed: the fix must not trade the crash for skipping.
@@ -197,7 +197,7 @@ function test_index_file_without_diagnostics_still_indexed() -> void:
     var roots = vec.Vec[string.String].create()
     defer:
         roots.release()
-    var index = wsidx.build_index(ref_of(walk), ref_of(roots))
+    var index = wsidx.build_index_with_mode(ref_of(walk), ref_of(roots), "")
     defer:
         wsidx.release_index(ref_of(index))
     expect_eq(int<-index.files.len(), 1)

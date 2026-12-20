@@ -261,7 +261,7 @@ function test_workspace_index_resolves_nested_package_imports() -> void:
     defer: release_owned_paths(ref_of(module_roots))
     module_roots.push(string.String.from_str(root.as_str()))
 
-    var index = idx.build_index(ref_of(walk_roots), ref_of(module_roots))
+    var index = idx.build_index_with_mode(ref_of(walk_roots), ref_of(module_roots), "")
     defer: idx.release_index(ref_of(index))
 
     var util_path = path_ops.join(root.as_str(), "demo/src/demo/util.mt")

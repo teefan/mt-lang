@@ -11650,3 +11650,20 @@ refusals.
   `systems.mt` diagnostics 0 with definition resolving
   `engine/src/teaengine/game_api.mt`; `refactor_guard --check` ok; modified
   files `format --check` and `lint` clean.
+
+### Session 344 — Refresh refactor baseline after LSP package resolution
+
+- Removed the three obsolete no-mode wrappers from
+  `projects/mtc/src/mtc/lsp/workspace_index.mt` (`build_index`,
+  `collect_file_symbols_with_source`, `collect_file_symbols_from_ast`);
+  production already called the `*_with_mode` variants after Session 343.
+  Updated the three test call sites to `build_index_with_mode(..., "")`.
+- Refreshed `tools/refactor_baseline.json` for the Session 343 LSP
+  package-resolution code: `total_code` 168816 -> 169283, `duplicated_lines`
+  9334 -> 9376 (windows 1407 -> 1409), `functions_over_limit` 55 and
+  `files_over_limit` 17 unchanged, dead exports unchanged at 0 unused / 7
+  test-only; new `lsp -> packages` edge and `lsp.package_resolution` alias.
+- Validation: dev build with the verified stage0 seed; `tmp/mtc-dev test
+  projects/mtc -I . --timeout 120` 28 files / 0 failed;
+  `tools/mtc-tools refactor_guard --check --strict --ratchet -q` ok; modified
+  files `format --check` and `lint` clean.

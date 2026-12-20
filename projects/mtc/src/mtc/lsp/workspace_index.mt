@@ -42,13 +42,6 @@ public struct Index:
 ## is the (wider) set used to resolve each file's imports — the host's
 ## `index_workspace` walks the workspace root while imports still resolve
 ## through every module root.
-public function build_index(
-    walk_roots: ref[vec.Vec[string_mod.String]],
-    module_roots: ref[vec.Vec[string_mod.String]],
-) -> Index:
-    return build_index_with_mode(walk_roots, module_roots, "")
-
-
 public function build_index_with_mode(
     walk_roots: ref[vec.Vec[string_mod.String]],
     module_roots: ref[vec.Vec[string_mod.String]],
@@ -262,24 +255,6 @@ function collect_file_symbols_cached(
 
 ## Index one file, optionally from an in-memory buffer (`source_override`) rather
 ## than disk — an editor's unsaved text is what its symbols and imports are.
-public function collect_file_symbols_with_source(
-    path: str,
-    index: ref[Index],
-    roots: ref[vec.Vec[string_mod.String]],
-    source_override: str,
-) -> void:
-    var package_cache = package_resolution.create_cache()
-    defer: package_resolution.release_cache(ref_of(package_cache))
-    collect_file_symbols_with_source_cached(
-        path,
-        index,
-        roots,
-        "",
-        ref_of(package_cache),
-        source_override,
-    )
-
-
 public function collect_file_symbols_with_source_with_mode(
     path: str,
     index: ref[Index],
@@ -345,24 +320,6 @@ function collect_file_symbols_with_source_cached(
 
 ## Index one already-parsed file — the dirty re-index path hands in the loader's
 ## cached raw tree, so an edited file is not parsed a second time.
-public function collect_file_symbols_from_ast(
-    canonical_path: str,
-    index: ref[Index],
-    roots: ref[vec.Vec[string_mod.String]],
-    ast_file: ast.SourceFile,
-) -> void:
-    var package_cache = package_resolution.create_cache()
-    defer: package_resolution.release_cache(ref_of(package_cache))
-    collect_file_symbols_from_ast_cached(
-        canonical_path,
-        index,
-        roots,
-        "",
-        ref_of(package_cache),
-        ast_file,
-    )
-
-
 public function collect_file_symbols_from_ast_with_mode(
     canonical_path: str,
     index: ref[Index],

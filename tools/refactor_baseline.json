@@ -118,6 +118,7 @@
       "lsp -> linter",
       "lsp -> loader",
       "lsp -> lsp",
+      "lsp -> packages",
       "lsp -> parser",
       "lsp -> pretty_printer",
       "lsp -> semantic",
@@ -314,6 +315,7 @@
     "lsp.linked_editing_range": "linked_range",
     "lsp.navigation": "navigation",
     "lsp.on_type_formatting": "on_type",
+    "lsp.package_resolution": "package_resolution",
     "lsp.protocol": "proto",
     "lsp.pull_diagnostics": "pull_diag",
     "lsp.reference_index": "refidx",
@@ -414,8 +416,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1407,
-    "duplicated_lines": 9334,
+    "windows": 1409,
+    "duplicated_lines": 9376,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -773,6 +775,7 @@
       "45f09c8595593faf3e5ca99f0ebb4c02de534854",
       "45ff183f8c864c367e99428d79329a79a45c798b",
       "46197c043462dd34915a04f39aea9c97611a7307",
+      "463cfe6b74d0fd3d91cb0debabe11bbb0b809cd9",
       "465b5c5c6f203eef015e028a0d3feeae07f9d002",
       "4694b130576e348554d39002ebd87e0cbb361d67",
       "46b5b42c23ca2e9ca4fb46855edcf126e4f61702",
@@ -1369,6 +1372,7 @@
       "ac38e71028ed92b414a993339ffa091776731898",
       "ac39f5a3f44af50780e84bb3a708c85c15f4fb87",
       "ac4c563c74146d8b4029bbdd88e3a0e7dec41164",
+      "ac73f4c2cf7aab9a1ecac918284d345628e883a1",
       "ac8d14cae5387d4a3e401adcefdb7f861c926441",
       "acebfa8908d22ddd1a7f8f48c7af0fe03fd21d24",
       "ad1021d347e1a2b85da6cfb669fb321cf9dc4b91",
@@ -1827,7 +1831,7 @@
     ]
   },
   "sizes": {
-    "total_code": 168816,
+    "total_code": 169283,
     "functions_over_limit": 55,
     "files_over_limit": 17,
     "files": {
@@ -2516,8 +2520,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/lsp/diagnostics.mt": {
-        "lines": 500,
-        "code": 364,
+        "lines": 550,
+        "code": 408,
         "max_line": 119,
         "max_function": 95
       },
@@ -2599,6 +2603,12 @@
         "max_line": 103,
         "max_function": 74
       },
+      "projects/mtc/src/mtc/lsp/package_resolution.mt": {
+        "lines": 272,
+        "code": 223,
+        "max_line": 91,
+        "max_function": 52
+      },
       "projects/mtc/src/mtc/lsp/protocol.mt": {
         "lines": 500,
         "code": 381,
@@ -2654,9 +2664,9 @@
         "max_function": 185
       },
       "projects/mtc/src/mtc/lsp/server.mt": {
-        "lines": 701,
-        "code": 545,
-        "max_line": 199,
+        "lines": 700,
+        "code": 544,
+        "max_line": 253,
         "max_function": 187
       },
       "projects/mtc/src/mtc/lsp/signature_help.mt": {
@@ -2702,20 +2712,20 @@
         "max_function": 30
       },
       "projects/mtc/src/mtc/lsp/workspace.mt": {
-        "lines": 1679,
-        "code": 1255,
+        "lines": 1738,
+        "code": 1310,
         "max_line": 122,
         "max_function": 63
       },
       "projects/mtc/src/mtc/lsp/workspace_index.mt": {
-        "lines": 467,
-        "code": 373,
+        "lines": 593,
+        "code": 494,
         "max_line": 138,
-        "max_function": 57
+        "max_function": 90
       },
       "projects/mtc/src/mtc/lsp/workspace_notifications.mt": {
-        "lines": 526,
-        "code": 427,
+        "lines": 558,
+        "code": 452,
         "max_line": 117,
         "max_function": 73
       },

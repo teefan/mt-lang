@@ -504,3 +504,13 @@ normalized away), `functions_over_limit` 55 and `files_over_limit` 17
 unchanged, dead exports unchanged, test files 27 -> 28 (`projects`) and
 224 -> 225 (`test/mt`).  No layering, naming, vocabulary, or marker
 violations.
+
+Session 343 added `lsp/package_resolution.mt` and dependency source-root
+resolution across `workspace`, `workspace_index`, `workspace_notifications`,
+and `diagnostics`, but did not refresh the baseline.  Session 344 removed the
+three obsolete no-mode wrappers in `lsp/workspace_index.mt` and refreshed it:
+`total_code` 168816 -> 169283, `duplicated_lines` 9334 -> 9376 (windows 1407
+-> 1409), `functions_over_limit` 55 and `files_over_limit` 17 unchanged, dead
+exports unchanged at 0 unused / 7 test-only; new `lsp -> packages` edge and
+`lsp.package_resolution` alias.  No layering, naming, vocabulary, or marker
+violations.
