@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,54 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.42.0 (released) — Live inspection, strict JSON, durable filesystem and typed JSON
+
+Feature release combining the four Milestone 1–4 deliverables:
+
+- **Live compiler inspection:** `mtc inspect PATH|PACKAGE --format json`
+  emits deterministic neutral `mtc.inspect.v1` (reachable modules/imports,
+  declarations, structured types, visibility, validated typed attribute
+  arguments, documentation and real ranges) from the checked program without
+  lowering, linking, executing or writing user artifacts.  See
+  `docs/compiler-inspect.md`, `docs/handoff-m1.md` and `test/inspect/`.
+- **Native strict JSON and numeric fidelity:** `std.json.strict` adds exact
+  int64/binary64 parsing, decoded duplicate-key rejection, UTF-8/surrogate/NUL
+  validation, configurable limits, structured line/column/offset errors,
+  partial-tree cleanup and deterministic shortest-round-trip/locale-independent
+  rendering; existing `std.json`/`std.fmt` behavior is preserved.  See
+  `docs/strict-json.md` and `docs/handoff-m2.md`.
+- **Durable filesystem and advisory locks:** `std.fs.durable` adds exclusive
+  same-directory atomic replacement with durable/uncertain outcome states,
+  durable writes, directory sync/creation, blocking/nonblocking shared and
+  exclusive `flock` locks with explicit release, caller-owned stage hooks and
+  explicit `unsupported` fallback on non-Linux.  The compiler package-lock
+  writer uses it.  See `docs/durable-fs.md` and `docs/handoff-m3.md`.
+- **Typed JSON serialization:** `std.json.codec` adds explicit composable
+  `Codec[T]` encode/decode over `std.json.strict` for primitives, owned
+  strings, options, vectors, reflection-based structs, enums, tagged variants
+  and custom codecs, with policies for unknown/missing/rename/default/skipped
+  fields, precise paths, range checks, cleanup and reference-counted contexts.
+  See `docs/typed-json.md` and `docs/handoff-m4.md`.
+- **Boba downstream integration and measurements:** Boba consumed the live
+  inspection contract and added staged compatibility/migration paths for
+  strict JSON, shared durable fs/locks and typed `ResolvedResource` transfer;
+  Milestone 5 same-host baseline/candidate measurements found no material
+  regressions and byte-identical normalized C and Boba outputs.  See
+  `docs/handoff-m5.md` and `BobaEngine/docs/handoff-m*.md`.
+
+See *Sessions 356–360* for implementation, verification and measurement
+records.  Release: tag `v0.42.0`; artifact
+`dist/mtc-0.42.0-linux-x86_64.tar.gz` (13,609,000 bytes, sha256
+`349f218b07fb2aebd5f230667b95fdd0d8ad1f6840420b92a5e771f302fbe9e1`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,704,504 bytes,
+sha256 `395e5fa53b20f1accc0093dd061ba00580fba1163a09358c7f5a64c9e0a5fa7b`);
+golden_cli 285/285 (20 version-bearing rows re-recorded for 0.42.0);
+deterministic repackaging checksum matched; clean-path release smoke passed;
+installed locally as `mtc 0.42.0`; bootstrap fixed point holds with the
+refreshed seed; `test/mt` 248/0, `projects/mtc/test` 29/0, inspect smoke,
+conformance 87/87, strict-types 0, golden diag/lint/format differ=0,
+format_lint 1002 clean, refactor guard ok.
 
 ## 0.41.0 (released) — Second overhaul and mandatory text ownership
 
@@ -12611,3 +12659,28 @@ refusals.
   `m5_extra_bench.json` in both repos.  M4/session 359 test/gate counts remain
   the final code verification; M5 added no source files.  Hosted CI remains
   unrun; Windows/WASM not measured in M5.
+
+
+### Session 361 — Release 0.42.0
+
+- **Version/release:** bumped `cli_help.VERSION` and general help banner plus
+  active README/language-manual/LSP-plan/compiler-inspect/docker version
+  references and `test/inspect/example.inspect.json` to 0.42.0; re-recorded the
+  20 version-bearing golden CLI rows (285/285 review: only version strings
+  changed).  `tools/release.sh --version 0.42.0 --refresh-seed --install`
+  built the release compiler, produced deterministic archive
+  `dist/mtc-0.42.0-linux-x86_64.tar.gz` (13,609,000 bytes, sha256
+  `349f218b07fb2aebd5f230667b95fdd0d8ad1f6840420b92a5e771f302fbe9e1`),
+  passed release smoke, refreshed `vendor/bootstrap/linux-x86_64/mtc`
+  (8,704,504 bytes, sha256
+  `395e5fa53b20f1accc0093dd061ba00580fba1163a09358c7f5a64c9e0a5fa7b`) and
+  installed `mtc 0.42.0` locally.  A second `--skip-build` packaging produced
+  the same checksum.
+- **Verification:** bootstrap fixed point holds with the refreshed seed;
+  `test/mt` 248/248; `projects/mtc/test` 29/29; `tools/inspect_smoke.sh` OK;
+  conformance 87/87; strict-types 0; golden CLI 285/285, diag/lint/format
+  differ=0; format_lint 1002 clean; strict refactor guard ok.  M4/M5 handoff
+  test/gate evidence remains current.
+- **Repository flow:** work branch merged to `main`; release tag `v0.42.0`
+  and release artifacts published; branch/history pushed; hosted CI run status
+  tracked in the release handoff.

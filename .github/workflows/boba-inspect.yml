@@ -40,7 +40,7 @@ jobs:
           repository: ${{ vars.BOBA_INSPECT_REPOSITORY || 'teefan/boba-engine' }}
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.boba_ref || vars.BOBA_INSPECT_SHA }}
           path: boba
-          token: ${{ secrets.BOBA_INSPECT_TOKEN }}
+          token: ${{ secrets.BOBA_INSPECT_TOKEN || github.token }}
       - name: Install Boba native dependencies
         run: |
           sudo apt-get install -y -qq --no-install-recommends \
@@ -71,7 +71,7 @@ jobs:
           repository: ${{ vars.BOBA_INSPECT_REPOSITORY || 'teefan/boba-engine' }}
           ref: main
           path: boba
-          token: ${{ secrets.BOBA_INSPECT_TOKEN }}
+          token: ${{ secrets.BOBA_INSPECT_TOKEN || github.token }}
       - name: Install Boba native dependencies
         run: |
           sudo apt-get install -y -qq --no-install-recommends \

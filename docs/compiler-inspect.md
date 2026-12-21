@@ -73,7 +73,7 @@ inspection leaves stdout empty and exits `1`.
 
 - `schema` is exactly `mtc.inspect.v1`.  Consumers reject every other value.
 - `compiler.version` is the compiler CLI version
-  (`mtc version`, currently `0.41.0`).
+  (`mtc version`, currently `0.42.0`).
 - `compiler.commit` is the toolchain identity from `MT_LANG_COMMIT` when set,
   otherwise `"unknown"`.  It is never read from a source-tree path or the
   filesystem.
