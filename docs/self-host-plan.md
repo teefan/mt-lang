@@ -12496,3 +12496,38 @@ refusals.
   `./tools/verify.sh` green (`verification OK`, runtime 8/dev 6/example 1 each/
   cross 1 files, sanitizer/Valgrind clean, all case suites/demo passed).
   Handoff: `docs/handoff-m2.md`.  Hosted CI remains unrun.
+
+### Session 358 — durable filesystem and advisory-lock primitives
+
+- **Shared module:** added `std.fs.durable` (`std/fs/durable.linux.mt`,
+  `std/fs/durable.mt` explicit-unsupported fallback, `std/c/durable.mt`,
+  `std/c/durable_support.h`) with exclusive same-directory temp creation,
+  complete writes/EINTR handling, fsync/checked close, atomic rename,
+  parent-directory sync, durable directory creation, blocking/nonblocking
+  shared/exclusive `flock` locks, explicit `FileLock.release()`, staged
+  `WriteOutcome` states (`durable` vs `replaced_uncertain`), and generic
+  caller-owned `StageHook`/`hook_context` fault injection.  Documented
+  Linux/POSIX guarantees, advisory/network-FS caveats and non-atomic
+  `write_*_durable` semantics in `docs/durable-fs.md`.
+- **Tests/consumer:** added `test/mt/fs_durable_test.mt` (4 tests covering
+  injected failures before/after rename, cleanup, durable write/dir creation,
+  same-process lock contention/shared/exclusive/release) and
+  `tools/fs_durable_smoke.sh` (nonblocking/blocking contention, process-exit
+  release, concurrent readers/writers).  Migrated compiler
+  `projects/mtc/src/mtc/packages/lock.mt` to `durable.write_text_atomic`.
+- **Boba M3:** added candidate `packages/dev/candidate/boba/dev/io_util.mt`
+  wrapping shared primitives while keeping `BOBA_TEST_IO_FAIL_POINT`/
+  `BOBA_TEST_SHARED_LOCK_PROBE`, `BOBA_IO`/`ATOMIC_POST_RENAME_CODE` mapping
+  and all journal/recovery/undo policy in Boba; added
+  `tools/durable_shared_migration_test.py`, which overlaid the candidate and
+  ran Boba's full verification with candidate compiler (`verification OK`,
+  crash matrix/reader isolation/retries/sanitizers/Valgrind all green).  Boba
+  commit `2609c5fb3b816aa53c620c824ad38b0575acf7ba` plus docs follow-up;
+  evidence `tmp/durable_shared_migration_evidence.json`.
+- **Verification:** bootstrap fixed point holds; `test/mt` 247/247;
+  `projects/mtc/test` 29/29; fs_durable 4/4 normal and `--sanitize`; smoke OK;
+  conformance 87/87; strict-types 0; strict C `-Werror` self-build ok;
+  golden CLI 285/285 differ=0 (2 reviewed `std list` rows), diag/lint/format
+  differ=0; format_lint 1000 files clean; strict refactor guard, split-build
+  full, watch soak 100, docs smoke ok.  Boba pinned and shared-candidate full
+  verifications green.  Handoff: `docs/handoff-m3.md`.  Hosted CI unrun.
