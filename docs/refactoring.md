@@ -514,3 +514,13 @@ three obsolete no-mode wrappers in `lsp/workspace_index.mt` and refreshed it:
 exports unchanged at 0 unused / 7 test-only; new `lsp -> packages` edge and
 `lsp.package_resolution` alias.  No layering, naming, vocabulary, or marker
 violations.
+
+Session 355 added the fast closed-file workspace diagnostic path
+(`collect_diagnostics_fast` and cached lex/parse diagnostics in
+`ParseCacheEntry`) and the generated-directory index exclusions from Session
+353.  The baseline was refreshed: `total_code` 173908 -> 174037 (the Session
+353 `workspace_index.mt` change had already pushed it 1 line over),
+`duplicated_lines` 9530 (windows 1406), `functions_over_limit` 57,
+`files_over_limit` 18, dead exports 0 unused / 7 test-only, and test files 28
+(`projects`) / 257 (`test/mt`) all unchanged.  No layering, naming,
+vocabulary, or marker violations.

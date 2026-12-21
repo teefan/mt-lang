@@ -1832,7 +1832,7 @@
     ]
   },
   "sizes": {
-    "total_code": 173908,
+    "total_code": 174037,
     "functions_over_limit": 57,
     "files_over_limit": 18,
     "files": {
@@ -2533,8 +2533,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/lsp/diagnostics.mt": {
-        "lines": 550,
-        "code": 408,
+        "lines": 676,
+        "code": 517,
         "max_line": 119,
         "max_function": 95
       },
@@ -2629,8 +2629,8 @@
         "max_function": 133
       },
       "projects/mtc/src/mtc/lsp/pull_diagnostics.mt": {
-        "lines": 411,
-        "code": 332,
+        "lines": 416,
+        "code": 334,
         "max_line": 109,
         "max_function": 69
       },
@@ -2725,14 +2725,14 @@
         "max_function": 30
       },
       "projects/mtc/src/mtc/lsp/workspace.mt": {
-        "lines": 1738,
-        "code": 1310,
+        "lines": 1764,
+        "code": 1327,
         "max_line": 122,
         "max_function": 63
       },
       "projects/mtc/src/mtc/lsp/workspace_index.mt": {
-        "lines": 593,
-        "code": 494,
+        "lines": 594,
+        "code": 495,
         "max_line": 138,
         "max_function": 90
       },

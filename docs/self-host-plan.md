@@ -12415,7 +12415,9 @@ refusals.
   bumped to `0.2.4`.
 - **Verification:** `tmp/mtc-dev test projects/mtc -I . --timeout 120`
   28 files / 0 failed; `tools/mtc-tools lsp_conformance --bin tmp/mtc-dev`
-  40/40; `tools/mtc-tools refactor_guard --check` ok; `tools/bootstrap.sh`
-  fixed point holds (`stage2.c == stage3.c`) and self suite 28/0; changed `.mt`
-  files format-check and lint clean; closed-file fast diagnostics verified to
-  report the `sema/error` on both open and unopened fixtures.
+  40/40; `tools/bootstrap.sh` fixed point holds (`stage2.c == stage3.c`) and
+  self suite 28/0; changed `.mt` files format-check and lint clean;
+  closed-file fast diagnostics verified to report the `sema/error` on both
+  open and unopened fixtures.  Refreshed `tools/refactor_baseline.json` for
+  the reviewed LSP changes: `total_code` 173908 -> 174037, other structural
+  metrics unchanged; `refactor_guard --check --strict --ratchet -q` ok.
