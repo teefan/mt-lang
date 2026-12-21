@@ -275,8 +275,14 @@ function test_async_interpolation_side_effect_once() -> void:
 @[test]
 function test_async_reassign_loop_no_heap_growth() -> void:
     scratch.release()
-    let r0 = aio.wait[str](async_reassign_format_to_literal(0))
-    expect_eq(r0, "static-literal")
+    # Warm past allocator cache fill: glibc before 2.41 allocates calloc
+    # chunks outside tcache, and mallinfo2 counts the freed tcache entries
+    # as live until the per-size bins saturate.
+    var warm = 0
+    while warm < 16:
+        let r = aio.wait[str](async_reassign_format_to_literal(warm))
+        expect_eq(r, "static-literal")
+        warm += 1
     let live_warm = probe.mt_format_probe_live_bytes()
     var i = 0
     var last: str = ""

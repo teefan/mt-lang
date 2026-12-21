@@ -12303,3 +12303,21 @@ refusals.
   wasm/docs smokes ok. The known pre-existing host limitation remains
   `async_network_lobby` UDP broadcast discovery; Windows and browser UI WASM
   remain unverified locally.
+
+### Session 352 — CI tcache-fill calibration for async heap-growth test
+
+- **Failure:** CI on Ubuntu 24.04 failed
+  `test_async_reassign_loop_no_heap_growth` in
+  `test/mt/format_text_ownership_test.mt`, both in the `tests` job and the
+  split-build test run.
+- **Root cause:** glibc before 2.41 allocates `calloc` chunks outside tcache;
+  repeated libuv runtime creation/free fills the per-size tcache bins, and
+  `mallinfo2` counts those freed tcache entries as live until the bins
+  saturate (7 entries on glibc 2.39). One warm call left ~9.3 KiB of
+  one-time allocator accounting against a 2048-byte bound. Valgrind confirmed
+  0 leaks (2058 allocs, 2058 frees).
+- **Fix:** warm 16 iterations before sampling the baseline.
+- **Verification:** full test file and equivalent Ubuntu 24.04 glibc 2.39
+  binary pass (delta 0); local `test/mt` 245/0; changed file lint and golden
+  format clean; conformance 87/87; strict-types 0; imported bindings 29/29;
+  docs smoke and strict refactor guard green.
