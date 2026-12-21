@@ -12421,3 +12421,42 @@ refusals.
   open and unopened fixtures.  Refreshed `tools/refactor_baseline.json` for
   the reviewed LSP changes: `total_code` 173908 -> 174037, other structural
   metrics unchanged; `refactor_guard --check --strict --ratchet -q` ok.
+
+### Session 356 — `mtc inspect` v1 and Boba live compiler integration
+
+- **Compiler surface:** added `mtc inspect PATH|PACKAGE --format json` using the
+  checked loader/package/dependency/platform resolution without lowering,
+  linking or executing user code, and without writing project artifacts.
+  New modules `projects/mtc/src/mtc/inspect.mt` and
+  `projects/mtc/src/mtc/inspect/{json,source,context,types,attributes,declarations}.mt`,
+  CLI dispatch in `projects/mtc/src/mtc/main/inspect_cli.mt`, help/discovery
+  wiring, docs `docs/compiler-inspect.md`, checked example
+  `test/inspect/{example.mt,example.inspect.json}`, focused tests
+  `projects/mtc/test/inspect_test.mt` (5/5), and smoke
+  `tools/inspect_smoke.sh`.
+- **Contract:** deterministic neutral `mtc.inspect.v1` with `modules`/
+  `declarations`, structured types (aliases, generics, references, external
+  targets, literals), validated typed attribute arguments, documentation,
+  POSIX relative paths and real half-open ranges; sorted unordered metadata
+  while preserving declaration/field/parameter/member source order;
+  `MT_LANG_COMMIT`-based identity (never checkout paths); structured
+  `inspect/*` diagnostics and empty stdout/exit 1 on failure.  The Boba
+  adapter commit consumes the new frozen shape (the old mock-only
+  `components` fixture shape is rejected).
+- **Boba downstream integration:** `tools/boba_inspect_ci.sh` builds/verifies
+  a candidate compiler and runs Boba's live inspection suite with matching
+  `std`; `.github/workflows/boba-inspect.yml` defines the local/gated CI path
+  (unrun hosted; candidate adapter commit local).  Boba commit
+  `34e8f5e36873ab6ed6ef6dd4ce6ed9fa6d7f99c5` on
+  `work/compiler-inspect-adapter` contains the adapter, tests and docs;
+  candidate evidence lives in `tmp/boba_inspect_evidence.json`.
+- **Verification:** bootstrap fixed point holds; self suite 29 files/0 failed;
+  `test/mt` 245/245; projects 28/28; `inspect_test` 5/5; smoke OK; golden CLI
+  `285/285` differ=0 (reviewed re-record), golden diag/lint/format differ=0;
+  conformance 87/87; strict-types 0; split-build full, watch soak 100,
+  strict-c, format lint (993 files) and strict refactor guard ok.  Boba pinned
+  verification green (8 dev files/0 failed, cross-package 1/1, sanitizers/
+  Valgrind) and all 15 live-inspection integration evidence lines passed
+  (Lantern/Orchard/Workshop runners built/run, clean vs incremental
+  byte-identical, imported edits stale/regen, attribute removal, broken-source
+  preservation, no `parse` invocation).  Handoff: `docs/handoff-m1.md`.
