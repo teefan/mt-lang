@@ -93,11 +93,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   updateLastMilkTeaProgramPath(vscode.window.activeTextEditor);
 
   // ── LSP client + status bar ────────────────────────────────────────────
-  const lspStatusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  const lspStatusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 10000);
   lspStatusItem.command = 'milkTea.viewLspLogs';
   context.subscriptions.push(lspStatusItem);
 
   const updateLspStatus = (status: LspStatus): void => {
+    lspLogger?.info(`LSP status: ${status.state}${status.detail.length > 0 ? ` (${status.detail})` : ''}`);
     switch (status.state) {
       case 'disabled':
         lspStatusItem.text = '$(circle-slash) Milk Tea LSP: Disabled';

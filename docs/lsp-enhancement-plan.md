@@ -373,8 +373,13 @@ paths.  The suite is **28/30**; only phase 4 remains.
   document that they are refreshed on request only.
 
 Landed: `workspace/diagnostic` now reports the indexed workspace (bounded to
-500 files, plus open documents the index has not seen), reusing the
+100 files, plus open documents the index has not seen), reusing the
 per-document fingerprint cache and emitting versions for open documents.
+Session 355 tightened that scan: open documents are reported first, closed
+files use the cached single-file parse/check (lex, parse and semantic
+diagnostics) instead of a full loader closure analysis, and the bound is 100
+files; initial debug-build workspace pull dropped from ~34.6 s to ~2.7 s
+(~6 ms on repeat polls).
 `initialize` reads `workspace.diagnostics.refreshSupport`;
 `workspace/diagnostic/refresh` is sent after `didChange`, configuration
 changes, workspace-folder changes and watched-file changes when that support

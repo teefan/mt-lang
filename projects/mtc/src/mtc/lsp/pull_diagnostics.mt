@@ -17,9 +17,11 @@ import mtc.lsp.uri as uri_ops
 import mtc.lsp.workspace as workspace
 
 ## The workspace report is bounded: indexed files in workspace order, plus any
-## open document the index has not seen yet.  A larger workspace gets the first
-## 500 files (the client can still pull individual documents).
-const MAX_WORKSPACE_DIAGNOSTIC_FILES: ptr_uint = 500
+## open document the index has not seen yet.  VS Code pulls workspace
+## diagnostics automatically on startup and every couple of seconds, so the
+## scan is capped tightly (100 files); the client can still pull individual
+## documents with textDocument/diagnostic.
+const MAX_WORKSPACE_DIAGNOSTIC_FILES: ptr_uint = 100
 
 
 ## Handle textDocument/diagnostic.  Computes diagnostics for a single
@@ -169,23 +171,24 @@ public function handle_workspace_diagnostic(
             pass
 
 
-## The indexed `.mt` files plus any open document the index has not seen.
+## The open documents first (so the visible editor is always in the report),
+## then indexed `.mt` files in workspace order up to the bound.
 function workspace_diagnostic_paths(ws: ref[workspace.Workspace]) -> vec.Vec[string.String]:
     var paths = vec.Vec[string.String].create()
+    let open_paths = ws.open_paths_in_order()
+    var oi: ptr_uint = 0
+    while oi < open_paths.len and paths.len() < MAX_WORKSPACE_DIAGNOSTIC_FILES:
+        let path = unsafe: read(open_paths.data + oi).as_str()
+        oi += 1
+        if not diagnostic_path_present(ref_of(paths), path):
+            paths.push(string.String.from_str(path))
+
     var i: ptr_uint = 0
     while i < ws.index.files.len() and paths.len() < MAX_WORKSPACE_DIAGNOSTIC_FILES:
         let file_ptr = ws.index.files.get(i) else:
             break
         i += 1
         let path = unsafe: read(file_ptr).path.as_str()
-        if not diagnostic_path_present(ref_of(paths), path):
-            paths.push(string.String.from_str(path))
-
-    let open_paths = ws.open_paths_in_order()
-    var oi: ptr_uint = 0
-    while oi < open_paths.len and paths.len() < MAX_WORKSPACE_DIAGNOSTIC_FILES:
-        let path = unsafe: read(open_paths.data + oi).as_str()
-        oi += 1
         if not diagnostic_path_present(ref_of(paths), path):
             paths.push(string.String.from_str(path))
     return paths
@@ -220,14 +223,13 @@ function append_workspace_document_report(
     result_json: ref[string.String],
     first: ref[bool],
 ) -> void:
-    var content = ws.document_source(path) else:
+    let doc_text = ws.document_text(path) else:
         return
-    defer: content.release()
-    let source = content.as_str()
+    let source = doc_text.text
     if source.len == 0:
         return
 
-    let current_hash = strings.fnv1a_hash(source)
+    let current_hash = doc_text.hash
     let previous_id = previous_result_id_for(params, path)
     var hit = false
     var cached_id = string.String.create()
@@ -258,7 +260,10 @@ function append_workspace_document_report(
         result_json.append("}")
         return
 
-    let diagnostics = diag.collect_diagnostics(ws, doc_uri.as_str(), path, source)
+    let diagnostics = if ws.is_open_path(path):
+        diag.collect_diagnostics(ws, doc_uri.as_str(), path, source)
+    else:
+        diag.collect_diagnostics_fast(ws, doc_uri.as_str(), path, source)
     var diag_json = string.String.create()
     defer: diag_json.release()
     append_json_value_into(ref_of(diag_json), diagnostics)

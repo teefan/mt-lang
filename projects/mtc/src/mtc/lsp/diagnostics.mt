@@ -132,6 +132,132 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
     return diag_array
 
 
+## Fast single-file diagnostics for the workspace/diagnostic scan.  Closed
+## workspace files do not need the whole import closure analyzed; the cached
+## single-file parse/check reports lex, parse and semantic diagnostics cheaply,
+## while open documents still go through the full loader-backed
+## `collect_diagnostics` (including lint).  This keeps VS Code's automatic
+## workspace pull from blocking the server for tens of seconds.
+public function collect_diagnostics_fast(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    root_path: str,
+    source: str,
+) -> json.Value:
+    let diag_array = json.create_array_value()
+    let array_ptr = diag_array.as_array() else:
+        return diag_array
+    let entry_opt = workspace.parsed_analysis_entry_for(ws, root_path, source)
+    let entry_ptr = entry_opt else:
+        return diag_array
+    let entry = unsafe: read(entry_ptr)
+
+    var li: ptr_uint = 0
+    while li < entry.lex_diagnostics.len():
+        let lp = entry.lex_diagnostics.get(li) else:
+            break
+        let d = unsafe: read(lp)
+        append_fast_diagnostic(
+            ws,
+            array_ptr,
+            root_path,
+            source,
+            uri,
+            d.line,
+            d.column,
+            1z,
+            str.cstr_as_str(d.message),
+            "error",
+            "lex/error",
+            "",
+        )
+        li += 1
+
+    var pi: ptr_uint = 0
+    while pi < entry.parse_diagnostics.len():
+        let pp = entry.parse_diagnostics.get(pi) else:
+            break
+        let d = unsafe: read(pp)
+        append_fast_diagnostic(
+            ws,
+            array_ptr,
+            root_path,
+            source,
+            uri,
+            d.line,
+            d.column,
+            d.lexeme.len,
+            str.cstr_as_str(d.message),
+            "error",
+            "parse/error",
+            "",
+        )
+        pi += 1
+
+    var si: ptr_uint = 0
+    while si < entry.analysis.diagnostics.len():
+        let sp = entry.analysis.diagnostics.get(si) else:
+            break
+        let d = unsafe: read(sp)
+        append_fast_diagnostic(
+            ws,
+            array_ptr,
+            root_path,
+            source,
+            uri,
+            d.line,
+            d.column,
+            d.length,
+            d.message,
+            d.severity,
+            d.code,
+            "",
+        )
+        si += 1
+
+    match ws.package_resolution_error_for(root_path):
+        Option.some as resolution_error:
+            let resolution_diag = package_resolution_diagnostic(resolution_error.value)
+            if not resolution_diag.is_null():
+                unsafe: read(array_ptr).push(resolution_diag)
+        Option.none:
+            pass
+
+    return diag_array
+
+
+## Convert one diagnostic triple from the fast path through the same LSP
+## diagnostic builder the loader path uses, so shapes and codes match.
+function append_fast_diagnostic(
+    ws: ref[workspace.Workspace],
+    array_ptr: ptr[json.Array],
+    root_path: str,
+    source: str,
+    uri: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    message: str,
+    severity: str,
+    code: str,
+    symbol_name: str,
+) -> void:
+    var d = loader.LoadDiagnostic(
+        path = string.String.from_str(root_path),
+        line = line,
+        column = column,
+        length = length,
+        message = string.String.from_str(message),
+        severity = severity,
+        code = code,
+        symbol_name = string.String.from_str(symbol_name),
+    )
+    let diag = diagnostic_from_load_diagnostic(ws, d, source, uri)
+    d.release()
+    if not diag.is_null():
+        unsafe: read(array_ptr).push(diag)
+
+
 ## A package dependency/lockfile resolution error at the top of the document.
 function package_resolution_diagnostic(message: str) -> json.Value:
     let diag = json.create_object_value()

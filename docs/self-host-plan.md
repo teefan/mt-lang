@@ -12386,3 +12386,36 @@ refusals.
   `.github/workflows/ci.yml` running `npm ci && npm run package`.
 - **Docs:** documented the tag/version release flow in
   `bindings/vscode/README.md`.
+
+### Session 355 — Workspace pull-diagnostic latency and status bar visibility
+
+- **Follow-up report:** VS Code was still slow after the Session 353 index
+  fix, and the status bar appeared empty.  The latest LSP log showed the real
+  remaining blocker: VS Code's automatic `workspace/diagnostic` pull took
+  **34,638 ms** (it ran after `initialized`, before the open document was
+  serviced).
+- **Root cause:** `workspace/diagnostic` scanned up to 500 indexed files and
+  called the full loader-backed `collect_diagnostics` for every one, loading
+  and analyzing each file's complete import closure.  VS Code pulls workspace
+  diagnostics on startup and re-polls every ~2 s because the server advertises
+  `workspaceDiagnostics: true`; each poll also re-read every file from disk.
+- **Fix (LSP):** closed workspace files now use a fast cached single-file
+  diagnostic path (`parsed_analysis_for` keeps lex/parse diagnostics and
+  `collect_diagnostics_fast` reports lex/parse/semantic items) while open
+  documents keep the full loader + lint path.  Open documents are listed first
+  in `workspace_diagnostic_paths`, the workspace scan bound is 100 files, and
+  `append_workspace_document_report` uses `Workspace.document_text` (stat-cached
+  hash and text) instead of re-reading each file.  Measured on the repo root
+  with the rebuilt debug `build/stage2/mtc`: first `workspace/diagnostic`
+  2,665 ms (down from 34,638 ms), repeat poll 6.7 ms; the repo index build
+  remains ~2.3 s.
+- **Fix (VS Code extension):** status bar item priority raised to 10000 so it
+  is not hidden by status-bar overflow, and status transitions are logged
+  (`LSP status: ...`) to the Milk Tea LSP output channel.  Extension version
+  bumped to `0.2.4`.
+- **Verification:** `tmp/mtc-dev test projects/mtc -I . --timeout 120`
+  28 files / 0 failed; `tools/mtc-tools lsp_conformance --bin tmp/mtc-dev`
+  40/40; `tools/mtc-tools refactor_guard --check` ok; `tools/bootstrap.sh`
+  fixed point holds (`stage2.c == stage3.c`) and self suite 28/0; changed `.mt`
+  files format-check and lint clean; closed-file fast diagnostics verified to
+  report the `sema/error` on both open and unopened fixtures.

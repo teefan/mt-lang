@@ -46,6 +46,12 @@ public struct ParseCacheEntry:
     source: string.String
     ast_file: ast.SourceFile
     analysis: analyzer.Analysis
+    ## The parse's diagnostics, kept with the tree so the fast workspace
+    ## diagnostic path can report lex/parse errors without re-parsing.  Their
+    ## buffers are owned by `region` like the AST, so they are not released
+    ## individually.
+    parse_diagnostics: vec.Vec[pstate.ParseDiagnostic]
+    lex_diagnostics: vec.Vec[token_mod.LexDiagnostic]
     ## The region that owns the AST's and the single-file analysis' internals
     ## (nodes, vectors, strings); freed when the entry is replaced.
     region: heap.Region
@@ -1406,14 +1412,15 @@ public function parsed_analysis_for(ws: ref[Workspace], path: str, source: str) 
     let source_owner = string.String.from_str(source)
     let owned_source = source_owner.as_str()
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
     # The parse's and single-file check's allocations — AST nodes and vectors,
-    # synthesized strings, the diagnostics buffer, the analysis' internals —
+    # synthesized strings, the diagnostics buffers, the analysis' internals —
     # belong to this region, which the entry owns and releases (or retires) on
-    # replacement.  `parse_diags`' buffer is region-owned, so it is not
-    # released here.
+    # replacement.  The diagnostic vectors' buffers are region-owned, so they
+    # are not released here.
     var region = heap.create_region()
     let previous = heap.begin_region(ptr_of(region))
-    let ast_file = parser.parse_source(owned_source, ref_of(parse_diags))
+    let ast_file = parser.parse_source_reporting(owned_source, ref_of(parse_diags), ref_of(lex_diags))
     let analysis = analyzer.check_source_file(ast_file)
     let parse_error_count = parse_diags.len()
     heap.end_region(previous)
@@ -1424,6 +1431,8 @@ public function parsed_analysis_for(ws: ref[Workspace], path: str, source: str) 
         source = source_owner,
         ast_file = ast_file,
         analysis = analysis,
+        parse_diagnostics = parse_diags,
+        lex_diagnostics = lex_diags,
         region = region,
     )
     # Replace any stale entry for this path; `set` owns the key.  The stale
@@ -1439,6 +1448,23 @@ public function parsed_analysis_for(ws: ref[Workspace], path: str, source: str) 
         ws.parse_cache.remove(cache_key)
     ws.parse_cache.set(string.String.from_str(path), entry)
     return Option[ParseCacheEntry].some(value = entry)
+
+
+## Pointer form of `parsed_analysis_for` for callers that need the cache entry
+## (and its analysis) address, not a struct copy.  The pointer addresses the
+## map's storage and stays valid for the rest of the request.
+public function parsed_analysis_entry_for(
+    ws: ref[Workspace],
+    path: str,
+    source: str,
+) -> Option[ptr[ParseCacheEntry]]:
+    let _ = parsed_analysis_for(ws, path, source) else:
+        return Option[ptr[ParseCacheEntry]].none
+    var cache_key = string.String.from_str(path)
+    defer: cache_key.release()
+    let cached_ptr = ws.parse_cache.get(cache_key) else:
+        return Option[ptr[ParseCacheEntry]].none
+    return Option[ptr[ParseCacheEntry]].some(value = cached_ptr)
 
 ## The AST and analysis for a document's current text, from one tree:
 ## the loader-backed pair when the file loads (imports bound, shared with every
