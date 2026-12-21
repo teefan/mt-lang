@@ -12531,3 +12531,44 @@ refusals.
   differ=0; format_lint 1000 files clean; strict refactor guard, split-build
   full, watch soak 100, docs smoke ok.  Boba pinned and shared-candidate full
   verifications green.  Handoff: `docs/handoff-m3.md`.  Hosted CI unrun.
+
+### Session 359 — typed JSON serialization layer
+
+- **Shared module:** added `std.json.codec` (`std/json/codec.mt`) over
+  `std.json.strict` with explicit composable `Codec[T]` values for booleans,
+  range-checked integers, bounded int64, finite doubles, owned strings,
+  `Option[T]`, `vec.Vec[T]`, reflection-based structs, reflected enums,
+  tagged variants and custom codec callbacks.  Struct codecs use
+  `fields_of(T)`/`offset_of(T, field)`, validate field-spec coverage/duplicates
+  and per-specialization codec type tags, and support unknown/missing
+  policies, JSON rename, defaults and skipped fields.  Errors carry
+  deterministic paths (`$`, `.name`, `[index]`, bracket-quoted keys) and
+  line/column/offset for strict JSON failures; partial encode/decode cleanup
+  and recursive ownership release are explicit with reference-counted codec
+  contexts.  Captured-proc leaks are avoided with `fn` callbacks.
+- **Docs/tests:** added `test/mt/json_codec_test.mt` (6 tests covering neutral
+  fixtures, ranges, nested structs/strings/options/vectors, policies, enums,
+  tagged variants, custom codecs, error paths and cleanup) and
+  `docs/typed-json.md`; documented the current `when T == named/generic type`
+  compiler limitation with a minimal reproducer and why no compiler extension
+  was needed.  Reviewed re-record of the two `std list` golden rows for
+  `json.codec`.
+- **Boba M4:** added candidate `packages/runtime/candidate/boba/runtime/typed_transfer.mt`
+  implementing a staged `ResolvedResource` transfer codec plus a Boba-owned
+  `FieldValue` wire codec, `tools/typed_json_transfer_test.mt` (3 tests) and
+  `tools/typed_json_migration_test.py` (isolated overlay, normal and
+  `--sanitize` runs, evidence `tmp/typed_json_migration_evidence.json`);
+  added `BobaEngine/docs/typed-json.md` and updated docs/toolchain/README.
+  Gameplay save versions/migrations remain in Boba; default pin unchanged.
+  Boba commits: implementation `f480f3e464f73c2faddd4774f79fda3a0a9b42e5`
+  plus handoff follow-up; Milk Tea implementation
+  `3fbc16641a7ffd121a37570ff0f9ce9aad5c27bf`.
+- **Verification:** focused json_codec 6/6 normal and 6/6 `--sanitize`;
+  bootstrap fixed point holds; `test/mt` 248/248; `projects/mtc/test` 29/29;
+  conformance 87/87; strict-types 0; golden CLI 285/285 differ=0 (2 reviewed
+  `std list` rows), diag/lint/format differ=0; format_lint 1002 files clean;
+  strict refactor guard, strict_c self-build, split-build full, watch soak 100,
+  docs smoke ok.  Boba pinned `./tools/verify.sh` green (`verification OK`,
+  runtime 8/dev 6/cross 1/example 1 each files, sanitizers/Valgrind/case
+  suites/demo passed).  Boba candidate migration script green with 3/3 normal
+  and 3/3 sanitize cases.  Handoff: `docs/handoff-m4.md`.  Hosted CI unrun.
