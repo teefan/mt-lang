@@ -2,9 +2,12 @@
 
 This manual documents the Milk Tea language as implemented today (0.43.0) in the lexer, parser, semantic checker, and compiler tests.
 
-Package manifests and build or run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
+See the [build guide](build-guide.md) for package resolution and the [migration guide](migration-guide.md) for upgrade instructions. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
 
 ## 1. Source Files And Modules
+
+For package inputs, `mtc check`, `mtc build` and `mtc inspect` share dependency and platform resolution. Use `--platform linux|windows|wasm` to select a different platform. From the package root, `mtc inspect --format json` reports checked declarations, types, attributes and source ranges in [mtc.inspect.v1](compiler-inspect.md) without running the program.
+
 
 Milk Tea source files use the `.mt` extension.
 
@@ -1553,9 +1556,13 @@ Format strings have type `str` and are valid anywhere a `str` value is accepted.
 
 Introducing a `let` local changes cost and validity for dynamic `f"..."`: a direct argument `sink(f"#{x}")` to a call proven not to retain the view uses the compiler-temporary arena and is reclaimed at the end of the statement, whereas `let t = f"#{x}"; sink(t)` uses a heap `mt_format_str_make` buffer (automatically freed at scope/frame exit when non-escaping). Passing that local to an unknown/retaining call, returning it, storing it, or capturing it is rejected with `temp-string-escape`.
 
-In async functions a formatted local keeps its allocation identity separate from the current `str` view. When the binding is overwritten with a literal, another formatted value, or a borrowed input, the previous owned allocation is released exactly once if no earlier alias, slice, return, global/field store, call argument, proc/parallel capture, or deferred escape exposed that view; an exposing use detaches the owner without freeing, so the borrowed bytes remain valid. Proven non-escaping async locals are released at task completion/cancel (CPS frame locals) or block exit (no-await plain locals). Escaping compiler-owned formatted locals are rejected at compile time with `error[temp-string-escape]` in both sync and async code; there is no implicit process-lifetime retention. Use an explicit `string.String` owner or caller-owned storage for persistent text (`docs/text-ownership-design.md`). The standard library, compiler, examples, and bundled stress are migrated, and the original leak probes remain intact as mandatory-diagnostic fixtures.
+In async functions a formatted local keeps its allocation identity separate from the current `str` view. When the binding is overwritten with a literal, another formatted value, or a borrowed input, the previous owned allocation is released exactly once if no earlier alias, slice, return, global/field store, call argument, proc/parallel capture, or deferred escape exposed that view; an exposing use detaches the owner without freeing, so the borrowed bytes remain valid. Proven non-escaping async locals are released at task completion/cancel (CPS frame locals) or block exit (no-await plain locals). Escaping compiler-owned formatted locals are rejected at compile time with `error[temp-string-escape]` in both sync and async code; there is no implicit process-lifetime retention. Use an explicit `string.String` owner or caller-owned storage for persistent text (`docs/text-ownership-design.md`). Returning a static literal or a borrowed input whose owner outlives the result remains valid. A slice of a formatted local still depends on that local.
 
-The compiler-temporary optimization is deliberately narrow: it applies only to a direct dynamic `f"..."` argument in a simple synchronous statement, when the callee is an ordinary non-async non-generic function whose body is proven not to retain any `str` parameter, or a declared foreign function with a plain/`in` `str as cstr` parameter and scalar/void return. The retention proof tracks resolved analyzer bindings (so a same-named local in a sibling block never disguises a global store), treats stores through `ref`/pointer/span/collection/nested member or index targets as escaping because they can reach caller-owned or aliased storage, and uses the same verified `str as cstr` boundary contract for direct foreign calls and Milk Tea wrappers. Unsupported expression/statement forms disable the summary conservatively. Ordinary methods, generic specializations, async functions, callbacks, `proc` captures, interface-loaded bodies, unknown/indirect calls, lazy `if`/tuple/`and`/`or` positions, and any argument whose view may be saved or returned stay on the public thread-local scratch arena. Foreign named arguments are reordered to declaration parameter order before lowering and mask checks so argument positions match resolved parameters. `str + str`, lazy `hm_off` dynamic f-strings, and these conservative temporary f-strings share the block-growing thread-local allocator exposed by `std.mem.scratch`:
+The compiler decides separately for each argument. The compiler-temporary optimization is deliberately narrow: it applies only to a direct dynamic `f"..."` argument in a simple synchronous statement, when the callee is an ordinary non-async non-generic function whose body is proven not to retain the corresponding `str` parameter, or a declared foreign function with a plain/`in` `str as cstr` parameter and scalar/void return.
+
+The retention proof tracks resolved analyzer bindings (so a same-named local in a sibling block never disguises a global store), treats stores through `ref`/pointer/span/collection/nested member or index targets as escaping because they can reach caller-owned or aliased storage, and uses the same verified `str as cstr` boundary contract for direct foreign calls and Milk Tea wrappers. Unsupported expression/statement forms disable the summary conservatively.
+
+Ordinary methods, generic specializations, async functions, callbacks, `proc` captures, interface-loaded bodies, unknown/indirect calls, lazy `if`/tuple/`and`/`or` positions, and any argument whose view may be saved or returned stay on the public thread-local scratch arena. Foreign named arguments are reordered to declaration parameter order before lowering and mask checks so argument positions match resolved parameters. `str + str`, lazy `hm_off` dynamic f-strings, and these conservative temporary f-strings share the block-growing thread-local allocator exposed by `std.mem.scratch`:
 
 ```mt
 import std.mem.scratch as scratch
@@ -1564,9 +1571,26 @@ let frame = scratch.mark()
 defer: scratch.reset(frame)
 ```
 
-You can omit per-frame `mark`/`reset` only for loops whose text operations are exclusively those proven non-retaining direct `f"..."` arguments. Keep explicit mark/reset (or use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`) whenever the loop also uses `str + str`, stores or returns a view, calls an unknown/retaining/async/indirect target, or formats in a lazy `hm_off` position. Top-level native programs can omit manual `defer: scratch.release()` for automatic formatting because normal return from generated `main` releases the current thread's arenas, but explicit scratch allocations, `str + str` views, and non-optimized paths still follow the explicit mark/reset ownership contract.
+Use a frame mark when the frame allocates from public scratch, including via `str + str` or fallback format temporaries. Rewind only after the last use of those views. A reset cannot make an escaping view valid. Proven statement temporaries and explicitly owned formatting alone require no public scratch mark.
 
-`scratch.used_bytes()` reports live bytes allocated in the current thread's arena and `scratch.reserved_bytes()` reports total retained backing capacity (blocks are reused across `reset` calls until `scratch.release()`). Scratch views in any module on the same thread remain valid until the matching `reset`. Frame loops should mark before the frame and reset after it; for persistent or bounded-copy text use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`. The `temp-string-escape` diagnostic fires when an f-string or concatenation view escapes through storage, a return, a proc capture, a derived slice, or a loop without a `scratch.reset`; escaping-local diagnostics point at the escaping use's line/column/length. The compiler loader treats the warning-severity diagnostics as mandatory `error[temp-string-escape]` compile errors; loop hints remain advisory in `mtc lint --select temp-string-escape`, which also safely folds pure string-literal concatenations with `--fix` (for example `"a" + "b"` to `"ab"`). Dynamic escaping f-strings are diagnosed, not auto-rewritten, because a correct rewrite requires an explicit owner type change.
+**Returning formatted text.** Return the owner when the caller needs the bytes after the function returns. The view passed to `print_line` stays valid until the owner is released.
+
+```mt
+import std.fmt as fmt
+import std.stdio as io
+import std.string as string
+
+function score_label(score: int) -> string.String:
+    return fmt.format(f"Score #{score}")
+
+function main() -> int:
+    var label = score_label(42)
+    defer: label.release()
+    io.print_line(label.as_str())
+    return 0
+```
+
+`scratch.used_bytes()` reports live bytes allocated in the current thread's arena and `scratch.reserved_bytes()` reports total retained backing capacity (blocks are reused across `reset` calls until `scratch.release()`). Scratch views in any module on the same thread remain valid until the matching `reset`. For persistent or bounded-copy text use `str_buffer[N]`, `string.String`, or `std.fmt.format(f"...")`. The `temp-string-escape` diagnostic covers escaping temporary views, including derived slices. A loop without a reset can also produce an advisory hint. Escaping-local diagnostics point at the escaping use's line/column/length. The compiler loader treats the warning-severity diagnostics as mandatory `error[temp-string-escape]` compile errors; loop hints remain advisory in `mtc lint --select temp-string-escape`, which also safely folds pure string-literal concatenations with `--fix` (for example `"a" + "b"` to `"ab"`). Dynamic escaping f-strings are diagnosed, not auto-rewritten, because a correct rewrite requires an explicit owner type change.
 
 A `scratch.Mark` includes a lifetime token for the current thread arena. `scratch.release()` starts a new allocator lifetime, so marks from before the release are stale; resetting a stale mark (including a previously saved empty mark), a mark from another thread, or a forward mark that would advance the cursor traps before mutating the arena. Resetting a fresh empty mark within its own lifetime, repeated `release()` calls, nested valid scopes, and later blocks remain valid. The emitted C helpers carry the token too under versioned names: `mt_scratch_mark_state_v2(block_index, offset, token)` and `mt_scratch_reset_v2(block_index, offset, token)`, so precompiled old-signature shims fail to link instead of calling the new ABI.
 

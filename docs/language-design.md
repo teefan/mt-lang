@@ -38,7 +38,14 @@ If code allocates, takes an address, dereferences a raw pointer, performs an FFI
 
 FFI visibility belongs at the declaration site. Raw `external` files expose exact ABI types. Imported foreign declarations may project those raw types into ordinary Milk Tea types, but the projection rule, temporary-storage rule, and ownership rule must be declared there instead of repeated at every call site.
 
-The same rule applies to text construction. Plain string literals are borrowed `str` values. A root `let text = f"..."` local owns a heap buffer that the compiler releases at scope exit; returning, storing, capturing, or otherwise escaping that borrowed view is a mandatory `error[temp-string-escape]` compile error rather than an implicit process-lifetime allocation. Persistent text uses an explicit `string.String` owner, caller-owned storage, or `std.fmt.format(f"...")` with explicit release. In async functions a formatted local tracks its allocation identity separately from the current `str` view: overwriting a proven-owned allocation with a literal, another formatted value, or a borrowed input releases the old buffer exactly once, and a view exposure (alias, slice, return, store, call argument, capture, or deferred escape) detaches ownership instead of freeing; remaining async locals are released at task completion/cancel or block exit. A direct statement temporary such as an argument `sink(f"...#{x}")` to a callee proven non-retaining (an ordinary synchronous body summary or the borrowed `str as cstr` foreign contract, shared by direct calls and Milk Tea wrappers with the same resolved-binding, caller-storage, and walker conservatism rules) lives in a separate compiler-temporary arena that is marked and reset around the enclosing statement, so it needs neither heap release nor user `scratch.reset`; retained, unknown, indirect, async, `proc`, and lazy `hm_off` temporaries stay on public thread scratch. The `+` operator on `str` concatenates through the same per-thread, block-growing scratch allocator exposed by `std.mem.scratch`; the result is a borrowed `str` valid until the matching `reset`, with no fixed byte cap. Frame loops mark before the frame and reset after it. Normal native `main` return releases thread-owned scratch arenas after user defers; worker entry points release only their own arena, and browser/main-return cleanup is skipped. For loops or amortized building, and whenever ownership should stay explicit and controllable, `string.String`, `str_buffer[N]`, and `std.fmt.format(f"...")` (returning a `string.String`) remain the explicit owned-text surfaces. The `temp-string-escape` compiler diagnostic rejects escaping temporary views, while `mtc lint --select temp-string-escape` reports the same rule with advisory loop hints, use-site locations, and a safe literal-concatenation `--fix` repair.
+A `str` is a view. Copying a view does not extend the storage lifetime. Choose storage by how long the text must remain valid.
+
+- **One statement.** A direct dynamic format argument to a proven non-retaining synchronous consumer can use a separate compiler arena. The compiler resets it after the statement. A borrowed `str as cstr` boundary can qualify under the same contract.
+- **Local use.** A dynamic formatted local borrows a compiler-managed heap buffer. The compiler tracks the allocation separately from the current view across async suspension. Escaping a formatted local is a compile error (`temp-string-escape`).
+- **Explicit scratch scope.** String concatenation and fallback temporary arguments use per-thread public scratch. Reset a saved mark only after the last use of every intervening allocation. Native shutdown cleanup cannot bound growth inside a running loop.
+- **Persistent use.** Return an owner from `std.fmt.format`, or write into caller-owned storage. A slice still borrows the original bytes. Release an owner only after its last view is no longer needed.
+
+See [manual §8](language-manual.md#8-strings-c-strings-and-format-strings) for the exact storage rules and [migration examples](migration-guide.md#async-formatted-locals-and-escaping-text).
 
 ### 2. C is the ABI ground truth
 
@@ -726,6 +733,8 @@ type FileHandle = ptr[libc.FILE]
 
 ### Generics
 
+Compile-time comparisons use resolved type identity, including the defining module and generic arguments. This lets a specialization distinguish `vec.Vec[int]` from `vec.Vec[float]` without a runtime type test. Declaration attributes follow the same principle of checking early. A literal must fit the declared parameter type before reflection or `mtc inspect` exposes it.
+
 Generics are useful, but they must stay boring. The compile-time surface is documented in the [language manual](language-manual.md); generic bodies participate in that surface by using `when`, `inline for`, `type`-returning functions, `const function`, and block-bodied `const` initializers (`const X -> T: ...`) at the lexical positions where the compile-time rules allow them.
 
 Allowed in v1:
@@ -916,7 +925,7 @@ Recommended standard memory surfaces:
 - `std.mem.pool` for fixed-size object pools
 - `std.mem.stack` for explicit temporary allocators
 
-Typed allocation helpers live on the module surface where generic methods are not available yet. For example, `heap.must_alloc[Enemy](1)`, `arena.alloc[Enemy](ref_of(scratch), 4)`, `pool.alloc[Enemy](ref_of(objects))`, and `stack.alloc[Enemy](ref_of(temp), 2)` all stay explicit about allocator choice, while raw byte APIs remain available for lower-level storage work.
+Milk Tea supports generic methods. Module-level allocation helpers keep the allocator and element type visible at each call. For example, `heap.must_alloc[Enemy](1)`, `arena.alloc[Enemy](ref_of(scratch), 4)`, `pool.alloc[Enemy](ref_of(objects))`, and `stack.alloc[Enemy](ref_of(temp), 2)` all stay explicit about allocator choice, while raw byte APIs remain available for lower-level storage work.
 
 ### Pointers and references
 
@@ -1105,7 +1114,7 @@ No implicit exception paths. Every failure path is visible in the type or the co
 
 ## Modules and packaging
 
-Source files should map directly to modules.
+Source files map directly to modules. Checking, building and inspecting a package share dependency and platform resolution so tools see the same declarations as the compiler. Schema 3 lockfiles keep relative local paths portable across checkouts. See the [build guide](build-guide.md) for package layout and lockfile migration.
 
 ```mt
 import std.raylib as rl

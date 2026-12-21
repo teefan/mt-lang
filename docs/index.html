@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiB2aWV3Qm94PSIwIDAgMTI4IDEyOCIgZmlsbD0ibm9uZSI+CiAgPHBhdGggZD0iTTc4IDEwbDE2IDgtMTggMzUtMTYtOCAxOC0zNXoiIGZpbGw9IiNkOTc3MDYiLz4KCiAgPHBhdGggZD0iTTMxIDMzaDY2YzQgMCA4IDQgOCA4djJIMjN2LTJjMC00IDQtOCA4LTh6IiBmaWxsPSIjZTBmMmZlIi8+CiAgPHBhdGggZD0iTTI3IDQ0aDc0IiBzdHJva2U9IiM3ZGQzZmMiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CgogIDxwYXRoIGQ9Ik0zNCA0M2g2MGwtOCA3MEg0MmwtOC03MHoiIGZpbGw9IiNhMTYyMDciLz4KICA8cGF0aCBkPSJNMzggNDNoNTJsLTcgNzBINDVsLTctNzB6IiBmaWxsPSIjZDZhNTZiIi8+CgogIDxjaXJjbGUgY3g9IjQ5IiBjeT0iOTYiIHI9IjYiIGZpbGw9IiMyYTE1MGQiLz4KICA8Y2lyY2xlIGN4PSI2MyIgY3k9Ijk4IiByPSI2IiBmaWxsPSIjMmExNTBkIi8+CiAgPGNpcmNsZSBjeD0iNzciIGN5PSI5NiIgcj0iNiIgZmlsbD0iIzJhMTUwZCIvPgogIDxjaXJjbGUgY3g9IjU2IiBjeT0iODYiIHI9IjUiIGZpbGw9IiMyYTE1MGQiLz4KICA8Y2lyY2xlIGN4PSI3MCIgY3k9Ijg2IiByPSI1IiBmaWxsPSIjMmExNTBkIi8+CgogIDxwYXRoIGQ9Ik00NyAxMTZoMzQiIHN0cm9rZT0iI2I0NTMwOSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==">
-  <title>Milk Tea &mdash; Language Reference</title>
+  <title>Milk Tea 0.43.0 · Language Reference</title>
 <meta name="description" content="Milk Tea is a statically typed, indentation-based systems language for games. It targets beautiful C.">
 <style>
 /* ── Reset ────────────────────────────────────────────────────────────────── */
@@ -106,7 +106,9 @@ p + p{margin-top:-.25rem}
 .code-wrap{position:relative;margin:1rem 0 1.5rem;border-radius:var(--radius);overflow:hidden;border:1px solid var(--border);background:var(--code-bg);box-shadow:var(--shadow)}
 .code-wrap .code-label{position:absolute;top:0;right:0;display:flex;gap:.15rem;padding:.3rem .5rem}
 .code-wrap .copy-btn{background:var(--raised);border:1px solid var(--border);color:var(--fg-dim);font-size:.7rem;cursor:pointer;padding:.15rem .45rem;border-radius:var(--radius-sm);opacity:0;transition:opacity .2s}
-.code-wrap:hover .copy-btn{opacity:1}
+.code-wrap .copy-btn{display:block;margin:.4rem .55rem 0 auto;opacity:1;font-size:.78rem;padding:.22rem .65rem}
+.code-wrap .copy-btn:hover,.code-wrap .copy-btn:focus-visible{background:var(--primary-bg);border-color:var(--primary)}
+.code-wrap .copy-btn+pre{padding-top:.35rem}
 .code-wrap .copy-btn.copied{color:var(--accent);border-color:var(--accent)}
 .code-wrap pre{margin:0;padding:1.1rem 1.25rem;overflow-x:auto;line-height:1.55;color:var(--code-fg);tab-size:4;-moz-tab-size:4}
 .code-wrap pre code{font-size:.85rem;white-space:pre}
@@ -170,6 +172,29 @@ p + p{margin-top:-.25rem}
 /* ── Utility ───────────────────────────────────────────────────────────────── */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .flex{display:flex;gap:.5rem;flex-wrap:wrap}
+
+/* Reference navigation and mobile reading */
+.main{width:100%;max-width:62rem;overflow-wrap:anywhere}
+.hero{padding-top:1.25rem}
+.release-line{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;font-size:.82rem;font-weight:650;margin-bottom:1.1rem;color:var(--fg-dim)}
+.release-line b{background:var(--accent-bg);color:var(--fg);border:1px solid var(--border);padding:.2rem .65rem;border-radius:2rem}
+.hero .routes{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;margin-top:1.35rem}
+.routes a{display:block;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:.8rem 1rem;font-weight:650;text-decoration:none;color:var(--fg)}
+.routes a:hover,.routes a:focus-visible{border-color:var(--primary);background:var(--primary-bg)}
+.routes small{display:block;font-size:.81rem;color:var(--fg-dim);font-weight:400;margin-top:.2rem}
+#matches{display:block;font-size:.8rem;margin:.35rem 0;color:var(--fg-dim)}
+#matches:empty{display:none}
+.sidebar-nav a[hidden],.sidebar-nav details[hidden]{display:none}
+.sidebar-footer{gap:.35rem;flex-wrap:wrap}
+pre{overflow-wrap:normal}
+@media(max-width:767px){
+ body{display:block}
+ .hero .routes{grid-template-columns:1fr;gap:.45rem}
+ .routes a{padding:.6rem .85rem}
+ .hero h1{font-size:1.9rem}
+ .overlay.visible{z-index:100}
+ .sidebar{z-index:101}
+}
 </style>
 </head>
 <body>
@@ -186,7 +211,7 @@ p + p{margin-top:-.25rem}
     </a>
   </div>
   <div class="sidebar-search">
-    <input type="text" id="search" placeholder="Search reference&hellip;" autocomplete="off">
+    <input type="search" id="search" aria-label="Search reference" placeholder="Search reference  /" autocomplete="off"><output id="matches" aria-live="polite"></output>
   </div>
   <nav class="sidebar-nav" id="sidebar-nav">
 <details open><summary>Introduction</summary>
@@ -254,14 +279,14 @@ p + p{margin-top:-.25rem}
     </button>
     <span style="font-size:.75rem">
       <a href="https://github.com/teefan/mt-lang" style="color:inherit;text-decoration:none" title="Source code on GitHub">&#9757; GitHub</a>
-      &nbsp;&middot;&nbsp; v0.38.0
+      &nbsp;&middot;&nbsp; v0.43.0
     </span>
   </div>
 </aside>
 
 <!-- ─── Topbar (mobile) ────────────────────────────────────────────────────── -->
 <div class="topbar">
-  <button class="menu-btn" id="menu-btn" aria-label="Toggle menu">&#9776;</button>
+  <button class="menu-btn" id="menu-btn" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle menu">&#9776;</button>
   <span class="logo-text">&#127861; Milk Tea</span>
   <button class="theme-btn" id="theme-toggle-mbl" aria-label="Toggle theme">&#127769;</button>
 </div>
@@ -271,32 +296,19 @@ p + p{margin-top:-.25rem}
 
 <!-- ── Hero ────────────────────────────────────────────────────────────────── -->
 <div class="hero">
+  <div class="release-line"><b>mtc 0.43.0</b> Language reference <a href="https://github.com/teefan/mt-lang/blob/main/docs/migration-guide.md">Migration guide</a></div>
   <h1>Milk Tea <span>Reference</span></h1>
-  <p class="tagline">A statically typed, indentation-based systems language for games. Safe by default, explicit by design, compiling to <strong>beautiful C</strong>.</p>
-  <div class="code-wrap" style="margin-bottom:1rem">
-    <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-    <pre><code>$ tar xzf mtc-&lt;version&gt;-&lt;platform&gt;.tar.gz
-$ export PATH="$PWD/mtc-&lt;version&gt;-&lt;platform&gt;/bin:$PATH"
-$ mtc run hello.mt</code></pre>
-  </div>
-  <div class="badges">
-    <span class="badge">&#128230; Install: <code>mtc-&lt;version&gt;-&lt;platform&gt;</code> archive</span>
-    <span class="badge ac"><a href="https://marketplace.visualstudio.com/items?itemName=teefan.milk-tea-lang" style="color:inherit;text-decoration:none">&#128187; VS Code Extension</a></span>
-  </div>
-  <div class="badges" style="margin-top:.5rem">
-    <span class="badge">&#9889; Statically Typed</span>
-    <span class="badge">&#127758; Compiles to C</span>
-    <span class="badge ac">&#128274; Safe by Default</span>
-    <span class="badge">&#128295; Data-Oriented</span>
-    <span class="badge">&#9752; No GC</span>
-    <span class="badge ac">&#128279; First-Class C FFI</span>
-  </div>
+  <p class="tagline">A statically typed systems language for games and tools. Write indentation-based code, control memory layout and compile to readable C.</p>
+  <nav class="routes" aria-label="Reference shortcuts">
+    <a href="#getting-started">First package →<small>Install, scaffold and run</small></a>
+    <a href="#full-example">Language tour →<small>Read a complete program</small></a>
+    <a href="#cli">CLI reference →<small>Check, inspect and watch</small></a>
+  </nav>
 </div>
 
-<!-- ────────────────────────────────────────────────────────────────────────── -->
 <section id="overview">
   <h2>Overview</h2>
-  <p>Milk Tea code looks like code, not punctuation. It uses indentation for blocks, words over symbols, and explicit surface for allocation and unsafe operations. The compiler <code class="code-inline">mtc</code> checks, builds, and runs <code class="code-inline">.mt</code> source files, emitting readable C that a human can debug.</p>
+  <p>Save this program as <code>hello.mt</code> and run <code>mtc run hello.mt</code>. Use <code>mtc emit-c hello.mt</code> to see the generated C.</p>
 
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
@@ -325,32 +337,43 @@ function main() -> int:
 <section id="getting-started">
   <h2>Getting Started</h2>
 
-  <h3>Hello World</h3>
-<div class="code-wrap">
-<button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre><code>function main() -> int:
-    return 0</code></pre>
-</div>
-  <p>Save as <code class="code-inline">hello.mt</code> and run:</p>
-<div class="code-wrap">
-<button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre><code>mtc run hello.mt</code></pre>
-</div>
+  <h3>Install and run on Linux x86-64</h3>
+  <p>Download the 0.43.0 archive from <a href="https://github.com/teefan/mt-lang/releases">GitHub Releases</a>. Use a directory with no existing <code>hello</code> package. You need <code>cc</code> with libc headers, glibc 2.38+, OpenSSL 3 and zlib. The installer leaves shell startup files untouched.</p>
+<div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<pre class="shell"><code>tar xzf mtc-0.43.0-linux-x86_64.tar.gz
+./mtc-0.43.0-linux-x86_64/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+mtc --version
+mtc new hello
+cd hello
+mtc run</code></pre></div>
+  <p>The default app prints <code>Hello, Milk Tea!</code>. Inside the package, run <code>mtc check</code> or open the local reference with <code>mtc docs --open</code>.</p>
+  <h3>Choose a template</h3>
+  <p>Use <code>mtc new NAME --template TEMPLATE</code> for a new directory or <code>mtc init --template TEMPLATE</code> in the current one. Scaffolding is offline. <code>new</code> refuses nonempty destinations and <code>init</code> preserves unrelated files. Both reject collisions.</p>
+  <div class="table-wrap"><table><tr><th>Template</th><th>Starting point</th></tr>
+  <tr><td><code>app</code></td><td>Default greeting program</td></tr>
+  <tr><td><code>empty</code></td><td>Minimal entry point returning zero</td></tr>
+  <tr><td><code>lib</code></td><td>Library module and a passing test</td></tr>
+  <tr><td><code>cli</code></td><td>Arguments, help and exit codes</td></tr>
+  <tr><td><code>game2d</code></td><td>Raylib Lantern Walk with separate logic tests</td></tr>
+  </table></div>
 
   <h3>Essential CLI</h3>
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Command</th><th>Description</th></tr>
-      <tr><td><code>mtc check &lt;path&gt; [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
-      <tr><td><code>mtc run &lt;path&gt;</code></td><td>Build and execute</td></tr>
-      <tr><td><code>mtc build &lt;path&gt;</code></td><td>Build only (emit C, compile, link)</td></tr>
+      <tr><td><code>mtc check [path] [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
+      <tr><td><code>mtc run [path]</code></td><td>Build and execute</td></tr>
+      <tr><td><code>mtc build [path]</code></td><td>Build only (emit C, compile, link)</td></tr>
       <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies; <code>--tidy</code> is the default)</td></tr>
-      <tr><td><code>mtc lint &lt;path&gt;</code></td><td>Run linter (<code>--fix</code> to apply fixes)</td></tr>
+      <tr><td><code>mtc lint [path]</code></td><td>Run linter (<code>--fix</code> to apply fixes)</td></tr>
       <tr><td><code>mtc test &lt;path&gt;</code></td><td>Discover and run <code>@[test]</code> functions</td></tr>
-      <tr><td><code>mtc new &lt;name&gt;</code></td><td>Scaffold a new package</td></tr>
+      <tr><td><code>mtc new NAME [--template NAME]</code></td><td>Create a package. List templates with <code>mtc new --list --json</code>.</td></tr>
+      <tr><td><code>mtc init [--template NAME]</code></td><td>Initialize the current directory.</td></tr>
+      <tr><td><code>mtc inspect [path] --format json</code></td><td>Read checked declarations, types, attributes and source ranges as <code>mtc.inspect.v1</code> without running the program.</td></tr>
     </table>
   </div>
-  <p>See <a href="#cli">CLI Reference</a> for the full command surface.</p>
+  <p>See <a href="#cli">CLI Reference</a> or run <code>mtc help</code> for all commands.</p>
 </section>
 
 <!-- ────────────────────────────────────────────────────────────────────────── -->
@@ -1238,7 +1261,7 @@ opaque ma_engine</code></pre>
 </div>
 
   <h3>Attributes</h3>
-  <p>User-defined attributes target specific declaration kinds: <code>attribute[field]</code>, <code>attribute[callable]</code>, <code>attribute[const]</code>, <code>attribute[event]</code>, <code>attribute[enum]</code>, <code>attribute[flags]</code>, <code>attribute[union]</code>, <code>attribute[variant]</code>, <code>attribute[struct]</code>. Multiple targets may be combined: <code>attribute[const, event]</code>. Built-in attributes: <code>packed</code>, <code>align(bytes)</code>, <code>deprecated(message)</code>.</p>
+  <p>Attribute literals must fit the declared parameter type. For example, <code>256</code> is invalid for <code>ubyte</code>. User-defined attributes target specific declaration kinds: <code>attribute[field]</code>, <code>attribute[callable]</code>, <code>attribute[const]</code>, <code>attribute[event]</code>, <code>attribute[enum]</code>, <code>attribute[flags]</code>, <code>attribute[union]</code>, <code>attribute[variant]</code>, <code>attribute[struct]</code>. Multiple targets may be combined: <code>attribute[const, event]</code>. Built-in attributes: <code>packed</code>, <code>align(bytes)</code>, <code>deprecated(message)</code>.</p>
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>attribute[field] rename(name: str)
@@ -1760,7 +1783,7 @@ const AREA: int = R.area()   ## folded to 200 at compile time</code></pre>
 </div>
 
   <h3>when</h3>
-  <p>Evaluates discriminant at compile time; only the chosen branch is type-checked and emitted. <code>when</code> may also appear at module level to conditionally include declarations, imports, or type definitions.</p>
+  <p>Type comparisons such as <code>T == vec.Vec[int]</code> use the defining module and generic arguments. Only the branch selected at compile time is checked and emitted. <code>when</code> may also appear at module level to conditionally include declarations, imports, or type definitions.</p>
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>when TARGET_OS:
@@ -1960,7 +1983,7 @@ function field_equal[T](a: const_ptr[T], b: const_ptr[T]) -&gt; bool:
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Type</th><th>Ownership</th><th>Use Case</th></tr>
-      <tr><td><code>str</code></td><td>Borrowed</td><td>Read-only UTF-8 view (literals, format strings, slicing, <code>x[start..stop]</code>); a stored or returned dynamic format string carries its own heap buffer</td></tr>
+      <tr><td><code>str</code></td><td>Borrowed</td><td>Read-only UTF-8 view (literals, format strings, slicing, <code>x[start..stop]</code>); copying the view never transfers ownership</td></tr>
       <tr><td><code>cstr</code></td><td>Borrowed</td><td>NUL-terminated C ABI string (<code>c"hello"</code>)</td></tr>
       <tr><td><code>str_buffer[N]</code></td><td>Owned (stack)</td><td>Fixed-capacity mutable UTF-8 builder</td></tr>
       <tr><td><code>std.string.String</code></td><td>Owned (heap)</td><td>Growable owned text via <code>fmt.format(f"...")</code></td></tr>
@@ -1985,6 +2008,26 @@ let owned = fmt.format(f"count=#{count}")  ## -> string.String (call .release())
   <p>Interpolated expressions must be <code>str</code>, <code>cstr</code>, <code>bool</code>, a numeric primitive, an integer-backed enum or flags type, or a type implementing <code>format_len()</code> and <code>append_format()</code> (custom formatting hooks). The compiler lowers <code>fmt.format(f"...")</code>, <code>str_buffer.append_format(f"...")</code>, and <code>string.String.append_format(f"...")</code> directly to the formatted output without an intermediate allocation.</p>
   <p><code>String.append_format</code> and <code>String.assign_format</code> seed <code>std.fmt</code> automatically; an explicit <code>import std.fmt</code> is only needed for direct <code>fmt.*</code> calls.</p>
   <p>A direct <code>let text = f"..."</code> local releases its heap buffer at scope or async frame exit when the borrowed view stays non-escaping; returning, storing, passing to an unknown/retaining call, or capturing that view is rejected with <code>error[temp-string-escape]</code>. Use <code>fmt.format(f"...")</code> for an owning <code>string.String</code> or caller-owned storage for persistent text; the standard library, compiler, and bundled examples use explicit owners or caller storage.</p>
+
+  <h3>How long does formatted text live?</h3>
+  <p>A direct argument such as <code>sink(f"Score #{n}")</code> can use a separate compiler arena if the synchronous consumer provably keeps no view. That storage is reclaimed after the statement. Eligible borrowed <code>str as cstr</code> calls follow the same rule.</p>
+  <p>Concatenation and fallback format temporaries use public thread scratch. In loops that allocate there, save a mark and reset it after the last use of the iteration’s views. A reset cannot rescue an escaping view. Marks from another thread or a released arena and forward resets trap.</p>
+  <p>Generated native <code>main</code> releases both arenas on normal return after user defers. Browser builds skip this cleanup because callbacks can continue. Native shutdown cleanup does not bound a running loop.</p>
+  <h3>Return an owner</h3>
+  <p>Return <code>string.String</code> when the caller needs the bytes. Borrow from that owner while it is alive.</p>
+<div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<pre><code>import std.fmt as fmt
+import std.stdio as io
+import std.string as string
+
+function score_label(score: int) -&gt; string.String:
+    return fmt.format(f"Score #{score}")
+
+function main() -&gt; int:
+    var label = score_label(42)
+    defer: label.release()
+    io.print_line(label.as_str())
+    return 0</code></pre></div>
 
   <h3>Format Specifiers</h3>
   <div class="table-wrap">
@@ -2329,7 +2372,9 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>std.cli</code></td><td>Command line interface</td></tr>
       <tr><td><code>std.stdio</code></td><td>Standard I/O: <code>print_line</code>, <code>print_format</code>, <code>file_open</code>, <code>file_read_line</code></td></tr>
       <tr><td><code>std.terminal</code></td><td>Terminal control</td></tr>
-      <tr><td><code>std.json</code> <code>std.toml</code></td><td>Serialization</td></tr>
+      <tr><td><code>std.json</code> / <code>std.toml</code></td><td>JSON and TOML support</td></tr>
+      <tr><td><code>std.json.strict</code></td><td>Strict parsing, duplicate-key rejection and deterministic rendering</td></tr>
+      <tr><td><code>std.json.codec</code></td><td>Typed JSON. Both <code>encode_text</code> and <code>decode_text</code> default to 32 MiB, 64 levels and 65,536 items per container. Pass matching <code>strict.Limits</code> to <code>encode_text_with_limits</code> and <code>decode_text_with_limits</code> to change the policy.</td></tr>
       <tr><td><code>std.uri</code></td><td>URI parsing</td></tr>
       <tr><td><code>std.http</code> <code>std.tls</code> <code>std.net</code></td><td>Networking</td></tr>
       <tr><td><code>std.gzip</code> <code>std.tar</code></td><td>Compression</td></tr>
@@ -2346,30 +2391,37 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
   <h2>CLI Reference</h2>
   <p>The <code>mtc</code> CLI is the primary tool for checking, building, and running Milk Tea programs.</p>
 
+  <p>At a package root, omit the path for <code>build</code>, <code>run</code>, <code>check</code>, <code>lint</code>, <code>format --check</code>, <code>inspect</code>, <code>watch</code> and <code>assets</code>. Use <code>mtc check .</code> for a directory sweep. Check, build and inspect share package resolution and accept <code>--platform linux|windows|wasm</code>.</p>
+  <h3>Run and rebuild</h3>
+  <p><code>mtc run</code> sends build messages to stderr, leaving stdout for the program. Forward arguments after <code>--</code>. Watch installs successful builds atomically. A failed build leaves the previous child running. With <code>--run</code> a replacement waits for the child to exit. Add <code>--restart</code> to replace it after a successful rebuild.</p>
+  <p>Watch outputs default to <code>&lt;source-dir&gt;/build/&lt;stem&gt;</code> for raw files or <code>build/bin/&lt;platform&gt;/&lt;profile&gt;/&lt;name&gt;</code> for packages. Override with <code>-o</code>.</p>
   <h3>Essential Commands</h3>
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Command</th><th>Description</th></tr>
-      <tr><td><code>mtc check &lt;path&gt; [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
-      <tr><td><code>mtc run &lt;path&gt;</code></td><td>Build and execute</td></tr>
-      <tr><td><code>mtc build &lt;path&gt;</code></td><td>Build only (emit C, compile, link)</td></tr>
+      <tr><td><code>mtc check [path] [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
+      <tr><td><code>mtc run [path]</code></td><td>Build and execute</td></tr>
+      <tr><td><code>mtc build [path]</code></td><td>Build only (emit C, compile, link)</td></tr>
       <tr><td><code>mtc lex &lt;file.mt&gt;</code></td><td>Print lexer token stream</td></tr>
       <tr><td><code>mtc parse &lt;path&gt;</code></td><td>Print parsed AST</td></tr>
       <tr><td><code>mtc lower &lt;path&gt;</code></td><td>Print lowered IR</td></tr>
       <tr><td><code>mtc debug &lt;file.mt&gt;</code></td><td>Print debug info (tokens, AST, facts, bindings, diagnostics)</td></tr>
       <tr><td><code>mtc emit-c &lt;path&gt;</code></td><td>Emit generated C to stdout</td></tr>
       <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies; <code>--tidy</code> is the default)</td></tr>
-      <tr><td><code>mtc lint &lt;path&gt;</code></td><td>Run linter (<code>--fix</code>, <code>--select</code>, <code>--ignore</code>)</td></tr>
+      <tr><td><code>mtc lint [path]</code></td><td>Run linter (<code>--fix</code>, <code>--select</code>, <code>--ignore</code>)</td></tr>
       <tr><td><code>mtc test &lt;path&gt;</code></td><td>Discover and run <code>@[test]</code> functions</td></tr>
-      <tr><td><code>mtc watch &lt;path&gt;</code></td><td>Poll source files and rebuild on change (<code>--run</code>, <code>--interval MS</code>, <code>--split</code>)</td></tr>
-      <tr><td><code>mtc assets &lt;path&gt;</code></td><td>Cook a package's <code>build.assets</code> into an MTAP pack</td></tr>
+      <tr><td><code>mtc watch [path] [--run [--restart]]</code></td><td>Poll sources and assets (500 ms by default, <code>--interval MS</code>, <code>--split</code>)</td></tr>
+      <tr><td><code>mtc assets [path]</code></td><td>Cook a package's <code>build.assets</code> into an MTAP pack</td></tr>
       <tr><td><code>mtc imported-bindings --all --check</code></td><td>Verify imported bindings against their headers</td></tr>
-      <tr><td><code>mtc new &lt;name&gt;</code></td><td>Scaffold a new package (<code>package.toml</code> + <code>src/main.mt</code>)</td></tr>
+      <tr><td><code>mtc new NAME [--template NAME]</code></td><td>Create a package. List templates with <code>mtc new --list --json</code>.</td></tr>
+      <tr><td><code>mtc init [--template NAME]</code></td><td>Initialize the current directory.</td></tr>
+      <tr><td><code>mtc inspect [path] --format json</code></td><td>Read checked declarations, types, attributes and source ranges as <code>mtc.inspect.v1</code> without running the program.</td></tr>
       <tr><td><code>mtc run-module &lt;module&gt;</code></td><td>Resolve a module by name, build it, and run it</td></tr>
       <tr><td><code>mtc std list [--json]</code></td><td>List hand-written standard library modules grouped by category (<code>--json</code> for machine-readable output)</td></tr>
       <tr><td><code>mtc std show &lt;module&gt;</code></td><td>Print a standard library module's source (dotted or slashed names; platform variants resolve to the active platform)</td></tr>
       <tr><td><code>mtc std doc &lt;module&gt; [symbol] [--json]</code></td><td>Print declaration signatures and <code>##</code> doc comments only, without function bodies</td></tr>
       <tr><td><code>mtc std search &lt;query&gt; [--json]</code></td><td>Search std module names, declarations, signatures, and doc comments</td></tr>
+      <tr><td><code>mtc docs --open</code></td><td>Serve this reference locally and open it in a browser.</td></tr>
       <tr><td><code>mtc docs --list [--json]</code></td><td>List language-manual topics with stable slugs, byte sizes, and titles</td></tr>
       <tr><td><code>mtc docs --print &lt;topic&gt;</code></td><td>Print one manual section as Markdown (topic slug or section number)</td></tr>
       <tr><td><code>mtc docs --search &lt;query&gt; [--json]</code></td><td>Search the manual and print matching topics with their first matching line</td></tr>
@@ -2382,16 +2434,17 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
   </div>
 
   <h3>Package Commands</h3>
+  <p>Schema 3 of <code>package.lock</code> keeps relative local dependencies portable. Explicit absolute paths stay absolute. Regenerate older schema 1/2 locks with <code>mtc deps lock .</code> and review remote pins. Neither <code>--locked</code> nor <code>--frozen</code> rewrites the lock. Use <code>mtc deps add --help</code> for nested command help.</p>
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Command</th><th>Description</th></tr>
-      <tr><td><code>mtc deps tree &lt;path&gt;</code></td><td>Print the dependency graph</td></tr>
-      <tr><td><code>mtc deps lock &lt;path&gt;</code></td><td>Write/refresh <code>package.lock</code></td></tr>
-      <tr><td><code>mtc deps add &lt;path&gt; &lt;name&gt;</code></td><td>Add a dependency</td></tr>
-      <tr><td><code>mtc deps remove &lt;path&gt; &lt;name&gt;</code></td><td>Remove a dependency</td></tr>
-      <tr><td><code>mtc deps update &lt;path&gt;</code></td><td>Update dependencies</td></tr>
-      <tr><td><code>mtc deps publish &lt;path&gt;</code></td><td>Publish a package to the local registry</td></tr>
-      <tr><td><code>mtc deps fetch &lt;path&gt;</code></td><td>Materialize cache-backed sources</td></tr>
+      <tr><td><code>mtc deps tree [path]</code></td><td>Print the dependency graph</td></tr>
+      <tr><td><code>mtc deps lock [path]</code></td><td>Write/refresh <code>package.lock</code></td></tr>
+      <tr><td><code>mtc deps add [path] &lt;name&gt;</code></td><td>Add a dependency</td></tr>
+      <tr><td><code>mtc deps remove [path] &lt;name&gt;</code></td><td>Remove a dependency</td></tr>
+      <tr><td><code>mtc deps update [path]</code></td><td>Update dependencies</td></tr>
+      <tr><td><code>mtc deps publish [path]</code></td><td>Publish a package to the local registry</td></tr>
+      <tr><td><code>mtc deps fetch [path]</code></td><td>Materialize cache-backed sources</td></tr>
     </table>
   </div>
 
@@ -2633,8 +2686,8 @@ const overlay = document.getElementById('overlay')
 const menuBtn = document.getElementById('menu-btn')
 const main = document.getElementById('main')
 
-function openSidebar() { sidebar.classList.add('open'); overlay.classList.add('visible') }
-function closeSidebar() { sidebar.classList.remove('open'); overlay.classList.remove('visible') }
+function openSidebar() { menuBtn.setAttribute('aria-expanded','true'); sidebar.classList.add('open'); overlay.classList.add('visible') }
+function closeSidebar() { menuBtn.setAttribute('aria-expanded','false'); sidebar.classList.remove('open'); overlay.classList.remove('visible') }
 
 menuBtn.addEventListener('click', openSidebar)
 overlay.addEventListener('click', closeSidebar)
@@ -2661,8 +2714,12 @@ function updateActiveLink() {
 
   /* Ensure active link is visible in sidebar scroll */
   const active = document.querySelector('.sidebar-nav a.active')
-  if (active) {
-    active.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  if (active && !active.hidden && document.activeElement?.id !== 'search') {
+    const group = active.closest('details')
+    if (group) group.open = true
+    const nav = document.getElementById('sidebar-nav')
+    const rect = active.getBoundingClientRect(), box = nav.getBoundingClientRect()
+    if (rect.top < box.top || rect.bottom > box.bottom) nav.scrollTop += rect.top - box.top - box.height / 2
   }
 }
 
@@ -2680,27 +2737,25 @@ function updateProgress() {
 window.addEventListener('scroll', updateProgress, { passive: true })
 
 /* ── Copy Button ───────────────────────────────────────────────────────────── */
-function copyCode(btn) {
-  const pre = btn.closest('.code-wrap').querySelector('pre')
-  const text = pre.textContent
-  navigator.clipboard.writeText(text).then(() => {
-    btn.textContent = 'Copied!'
-    btn.classList.add('copied')
-    setTimeout(() => {
-      btn.textContent = 'Copy'
-      btn.classList.remove('copied')
-    }, 1800)
-  }).catch(() => {
-    /* Fallback */
+async function copyCode(btn) {
+  const text = btn.closest('.code-wrap').querySelector('pre').textContent
+  let ok = false
+  try {
+    await navigator.clipboard.writeText(text)
+    ok = true
+  } catch {
     const ta = document.createElement('textarea')
-    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
-    document.body.appendChild(ta); ta.select()
-    try { document.execCommand('copy') } catch (_) {}
-    document.body.removeChild(ta)
-    btn.textContent = 'Copied!'
-    btn.classList.add('copied')
-    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied') }, 1800)
-  })
+    ta.value = text
+    ta.style.cssText = 'position:fixed;opacity:0'
+    document.body.appendChild(ta)
+    ta.select()
+    try { ok = document.execCommand('copy') } catch {}
+    ta.remove()
+    btn.focus({preventScroll:true})
+  }
+  btn.textContent = ok ? 'Copied!' : 'Select text'
+  btn.classList.toggle('copied', ok)
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied') }, 1800)
 }
 
 /* ── Syntax Highlighting ──────────────────────────────────────────────────── */
@@ -2892,6 +2947,7 @@ function esc(s) {
 
 /* Apply to all code blocks */
 document.querySelectorAll('.code-wrap pre').forEach(pre => {
+  if (pre.classList.contains('shell')) return
   pre.innerHTML = '<code>' + highlight(pre.textContent) + '</code>'
 })
 
@@ -2899,71 +2955,47 @@ document.querySelectorAll('.code-wrap pre').forEach(pre => {
 const searchInput = document.getElementById('search')
 const allSections = document.querySelectorAll('section')
 
+const matchCount = document.getElementById('matches')
+const sectionIndex = Array.from(allSections, section => ({
+  section, text: section.textContent.toLowerCase(),
+  link: Array.from(navLinks).find(a => a.hash === '#' + section.id)
+}))
+const groups = Array.from(document.querySelectorAll('.sidebar-nav details'))
+let expanded = null
 searchInput.addEventListener('input', function() {
   const q = this.value.trim().toLowerCase()
-
-  /* Clear previous highlights */
-  document.querySelectorAll('.search-highlight').forEach(el => {
-    el.replaceWith(el.textContent)
+  if (q && !expanded) expanded = groups.map(group => group.open)
+  let count = 0
+  for (const {section, text, link} of sectionIndex) {
+    const hit = !q || text.includes(q)
+    section.classList.toggle('section-hidden', !hit)
+    if (link) link.hidden = !hit
+    if (hit) count++
+  }
+  groups.forEach((group, i) => {
+    group.hidden = !!q && !group.querySelector('a:not([hidden])')
+    group.open = q ? !group.hidden : (expanded?.[i] ?? group.open)
   })
-
-  allSections.forEach(s => s.classList.remove('section-hidden'))
-
-  if (!q) return
-
-  /* Simple filter: show/hide sections based on text match */
-  allSections.forEach(s => {
-    const text = s.textContent.toLowerCase()
-    const h2 = s.querySelector('h2')
-    const h3s = Array.from(s.querySelectorAll('h3'))
-    const headingMatch = (h2 && h2.textContent.toLowerCase().includes(q)) ||
-                         h3s.some(h => h.textContent.toLowerCase().includes(q))
-    const contentMatch = text.includes(q)
-
-    if (!headingMatch && !contentMatch) {
-      s.classList.add('section-hidden')
-    } else if (headingMatch) {
-      /* Highlight matching text in headings */
-      highlightText(s, q)
-    }
-  })
-
-  /* Expand all open details in sidebar */
-  document.querySelectorAll('.sidebar-nav details').forEach(d => d.open = true)
+  if (!q) expanded = null
+  matchCount.textContent = q ? (count ? count + (count === 1 ? ' section' : ' sections') : 'No matches. Try another term.') : ''
+  updateProgress()
 })
-
-function highlightText(container, q) {
-  const walk = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
-  })
-
-  const nodes = []
-  while (walk.nextNode()) nodes.push(walk.currentNode)
-
-  nodes.forEach(node => {
-    const parent = node.parentNode
-    if (parent.classList.contains('syn-cmt') ||
-        parent.classList.contains('syn-doc') ||
-        parent.classList.contains('syn-str') ||
-        parent.classList.contains('syn-num') ||
-        parent.closest('pre')) return
-
-    const text = node.textContent
-    const idx = text.toLowerCase().indexOf(q)
-    if (idx === -1) return
-
-    const span = document.createElement('span')
-    span.className = 'search-highlight'
-    span.textContent = text.slice(idx, idx + q.length)
-
-    const frag = document.createDocumentFragment()
-    if (idx > 0) frag.appendChild(document.createTextNode(text.slice(0, idx)))
-    frag.appendChild(span)
-    if (idx + q.length < text.length) frag.appendChild(document.createTextNode(text.slice(idx + q.length)))
-
-    parent.replaceChild(frag, node)
-  })
+function clearFilter() {
+  if (!searchInput.value) return
+  searchInput.value = ''
+  searchInput.dispatchEvent(new Event('input'))
 }
+document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', clearFilter))
+window.addEventListener('hashchange', clearFilter)
+searchInput.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !searchInput.value.trim()) return
+  const first = sectionIndex.find(item => !item.section.classList.contains('section-hidden'))
+  if (!first) return
+  clearFilter()
+  closeSidebar()
+  location.hash = first.section.id
+  first.section.scrollIntoView()
+})
 
 /* Clear search on Escape */
 document.addEventListener('keydown', e => {
@@ -2971,11 +3003,13 @@ document.addEventListener('keydown', e => {
     searchInput.value = ''
     searchInput.dispatchEvent(new Event('input'))
     searchInput.blur()
+    closeSidebar()
   }
   /* Focus search on / or Ctrl+K */
   if ((e.key === '/' || (e.key === 'k' && (e.ctrlKey || e.metaKey))) &&
       document.activeElement !== searchInput) {
     e.preventDefault()
+    if (window.innerWidth < 768) openSidebar()
     searchInput.focus()
   }
 })
