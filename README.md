@@ -1250,6 +1250,7 @@ mtc build  <path>             # Build only (emit C, compile, link, --no-cache to
 mtc run    <path>             # Build and execute (--no-cache to build and run without cache)
 mtc watch  <path>             # Poll source files and rebuild on change (--run, --interval MS, --shared-runtime)
 mtc debug  <file.mt>          # Print debug info (tokens, AST, facts, bindings, diagnostics)
+mtc inspect <path|package>    # Check and print mtc.inspect.v1 JSON declarations/attributes/docs/ranges
 mtc emit-c <path>             # Emit generated C to stdout
 mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies; --tidy is the default)
 mtc lint   <path>             # Run linter (--fix to apply fixes, --select/--ignore to filter)
@@ -1352,6 +1353,13 @@ Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc
 `mtc build --explain` (and `mtc watch --explain`) prints a line-oriented per-unit build plan to stdout without changing the build: a `plan: mode=split kind=... runtime=... unit-cache=... object-cache=...` header, one `plan: unit <module> frontend=mti|source lowering=interface|full unit-c=hit|miss object=hit|miss` line per emitted module unit, an optional `plan: runtime object=hit|miss` line with `--shared-runtime`, and a `plan: totals objects=... reused=... compiled=...` line. Single-file builds print `plan: mode=single-file kind=... binary-cache=hit|miss|off` instead. Plan lines describe the final successful attempt (discarded incremental retries are not reported) and print even under `--quiet`.
 
 `mtc watch PATH` polls the entry's directory and every `-I` root for `.mt` changes (default 500 ms). The watcher keeps a loader `ModuleCache`, so a leaf edit re-parses and re-analyzes only the changed module and dependents whose imported interface digest changed; an implementation-only edit leaves dependents cached. It forks a build child for lowering/C/link, keeping the watcher's memory and file descriptors flat. Module object mode is the default, so unchanged modules reuse their persisted generated C units and per-TU objects while changed units are rebuilt in parallel; the watcher's cached compiler identity avoids re-reading the executable on every edit. `--run` executes the rebuilt binary after each successful build.
+
+`mtc inspect PATH|PACKAGE --format json` prints the checked declaration surface
+as a deterministic `mtc.inspect.v1` document (modules, imports, declarations,
+structured types, validated typed attribute arguments, doc comments, and source
+ranges) without lowering, linking, executing code, or reading `mtc parse`
+output.  See `docs/compiler-inspect.md` for the versioned contract and checked
+example.
 
 Global options work with any command (before or after the subcommand, up to a `--` separator): `-h`/`--help` (also `mtc help <command>` for command-specific help), `-V`/`--version`, `-q`/`--quiet` (suppress informational output), `-v`/`--verbose` (per-file progress), and `--color auto|always|never`. `mtc help --json` (or `mtc help <command> --json`) emits the command index with summaries and usage lines; the text help stays the detailed option reference. Generate shell completions with `mtc completions bash|zsh|fish`. Timing breakdowns use `--timings` (on `format` and `lint`); `lint` reports warnings with per-file progress.
 

@@ -1,0 +1,93 @@
+name: Boba live inspection integration
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      boba_ref:
+        description: Immutable Boba Engine ref/SHA containing the inspect adapter
+        required: true
+        type: string
+  schedule:
+    # Separate full verification against the latest Boba development head.
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boba-inspect-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Boba immutable-SHA smoke
+    # Enabled once the maintainer lands the compatible Boba commit and sets
+    # repository variable BOBA_INSPECT_SHA (plus BOBA_INSPECT_TOKEN when the
+    # Boba repository is private).  No commit is referenced before it exists.
+    if: >-
+      (github.event_name == 'push' && vars.BOBA_INSPECT_SHA != '') ||
+      (github.event_name == 'workflow_dispatch' && inputs.boba_ref != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Check out Boba at immutable ref
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.BOBA_INSPECT_REPOSITORY || 'teefan/boba-engine' }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.boba_ref || vars.BOBA_INSPECT_SHA }}
+          path: boba
+          token: ${{ secrets.BOBA_INSPECT_TOKEN }}
+      - name: Install Boba native dependencies
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends \
+            libzstd-dev libbrotli-dev valgrind
+      - name: Build candidate compiler and run Boba live inspection smoke
+        env:
+          BOBA_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.boba_ref || vars.BOBA_INSPECT_SHA }}
+        run: tools/boba_inspect_ci.sh --boba-checkout boba --boba-ref "$BOBA_REF"
+      - name: Upload integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boba-inspect-smoke-evidence
+          path: tmp/boba_inspect_evidence.json
+          if-no-files-found: ignore
+
+  scheduled-full:
+    name: Boba latest-head full verification
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Check out latest Boba development head
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.BOBA_INSPECT_REPOSITORY || 'teefan/boba-engine' }}
+          ref: main
+          path: boba
+          token: ${{ secrets.BOBA_INSPECT_TOKEN }}
+      - name: Install Boba native dependencies
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends \
+            libzstd-dev libbrotli-dev valgrind python3
+      - name: Bootstrap candidate fixed point
+        run: tools/bootstrap.sh --fast
+      - name: Run live inspection integration and Boba pinned verification
+        run: |
+          tools/boba_inspect_ci.sh \
+            --boba-checkout boba \
+            --candidate-bin build/stage2/mtc \
+            --full-verify
+      - name: Upload integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boba-inspect-full-evidence
+          path: tmp/boba_inspect_evidence.json
+          if-no-files-found: ignore

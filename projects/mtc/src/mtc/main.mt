@@ -70,6 +70,7 @@ import mtc.main.assets_cli as assets_cli
 import mtc.main.check_report as check_report
 import mtc.main.help_cli as help_cli
 import mtc.main.pack_cli as pack_cli
+import mtc.main.inspect_cli as inspect_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -118,7 +119,7 @@ function eprint_unknown_option(flag: str, command: str) -> void:
 
 ## Commands that accept module-root flags (host: `command_supports_include_paths?`).
 function command_supports_include_paths(command: str) -> bool:
-    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug"
+    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect"
 
 
 function main(args: span[str]) -> int:
@@ -249,7 +250,15 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     # The compiler pipeline never reads the LSP-only analyzer facts; skipping
     # their collection avoids paying for them on compiler-sized modules.  The
     # LSP and the in-language semantic tests keep the default (enabled).
-    if cmd == "check" or cmd == "lower" or cmd == "emit-c" or cmd == "build" or cmd == "run" or cmd == "lint":
+    if (
+        cmd == "check"
+        or cmd == "lower"
+        or cmd == "emit-c"
+        or cmd == "build"
+        or cmd == "run"
+        or cmd == "lint"
+        or cmd == "inspect"
+    ):
         analyzer.set_tooling_facts(false)
 
     if cmd == "version" or cmd == "--version" or cmd == "-V":
@@ -311,6 +320,9 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
 
     if cmd == "parse":
         return parse_command(args)
+
+    if cmd == "inspect":
+        return inspect_cli.inspect_command(args)
 
     if cmd == "check":
         if args.len < 2:

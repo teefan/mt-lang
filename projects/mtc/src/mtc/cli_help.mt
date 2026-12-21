@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 27
+    return 28
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -78,11 +78,13 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
         return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
     if index == 25:
         return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
+    if index == 26:
+        return CommandSummary(name = "inspect", summary = "Inspect checked declarations and attributes as JSON")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 40
+    return 41
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -208,6 +210,11 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
     if index == 38:
         return UsageEntry(command = "dap", text = "       mtc dap [--backend KIND] [--adapter-path PATH]")
+    if index == 39:
+        return UsageEntry(
+            command = "inspect",
+            text = "       mtc inspect PATH|PACKAGE [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
+        )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
 
@@ -674,6 +681,21 @@ function print_source_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "")
         emit_line(to_err, "  Print debug information for a source file: tokens, AST, semantic facts,")
         emit_line(to_err, "  binding resolution, and diagnostics.")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "inspect":
+        emit_line(
+            to_err,
+            "Usage: mtc inspect PATH|PACKAGE [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
+        )
+        emit_line(to_err, "")
+        emit_line(to_err, "  Type-check a source file or package and print its checked declarations,")
+        emit_line(to_err, "  import edges, validated attributes, documentation comments and source")
+        emit_line(to_err, "  ranges as one deterministic `mtc.inspect.v1` JSON document on stdout.")
+        emit_line(to_err, "  Does not lower, link, execute user code, or query the AST text dump.")
+        emit_line(to_err, "  Import roots, package manifests, lockfiles and generated artifacts are")
+        emit_line(to_err, "  never modified; failures print diagnostics on stderr and exit nonzero.")
         if to_err:
             let _ = terminal.flush_stderr()
         return true
