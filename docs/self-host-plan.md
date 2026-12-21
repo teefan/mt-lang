@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,45 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.43.0 (released) — Compiler and CLI assignment A–D
+
+Feature release covering the A–D language, package, CLI and template work:
+
+- **Language correctness:** `std.json.strict` rendering and `std.json.codec`
+  encoding/decoding share finite defaults (65,536 items/container, depth 64,
+  32 MiB) with explicit-limit APIs and pre-write failure guarantees; compile-time
+  type comparisons resolve module-qualified and generic identities with
+  actionable unresolved diagnostics; declared-type attribute range validation is
+  shared across semantic analysis, reflection and inspection.  See
+  `docs/strict-json.md`, `docs/typed-json.md`, `docs/compiler-inspect.md` and
+  `docs/language-manual.md`.
+- **Packages and locks:** `package.lock` schema 3 stores portable relative local
+  paths anchored to the root manifest, preserves absolute paths and git/registry
+  pins, and rejects legacy schema 1/2 with a `mtc deps lock` migration hint;
+  `mtc check` unifies package graph/platform resolution with build/inspect and
+  adds `--platform`.
+- **CLI, run and watch:** `mtc run` keeps application stdout pure with build
+  chatter and diagnostics on stderr; `mtc watch` supervises children, builds
+  atomically to `build/` defaults, moves debug metadata, watches assets and
+  include roots, and supports `--run --restart`; help/completions/nested help
+  and package-root defaults are unified.
+- **Templates:** offline deterministic `mtc new`/`mtc init` templates (`app`,
+  `empty`, `lib`, `cli`, `game2d`), `--template`, `--list [--json]`,
+  validation, exclusive creation, collision refusal and invocation-only
+  rollback.
+
+See *Sessions 362–363* for implementation and release records.  Release: tag
+`v0.43.0`; artifact `dist/mtc-0.43.0-linux-x86_64.tar.gz` (13,655,453 bytes,
+sha256 `6b0ac5ab1837e6a0adb5b2758415da8db1833375b42f88b1b7d82a802f7be523`);
+seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (8,808,672 bytes,
+sha256 `749faf9fc6e145948e64ce532eb90c799e33ad279892997f4a9bd5677bddb09e`);
+golden_cli 292/292 (20 version-bearing rows re-recorded for 0.43.0);
+deterministic repackaging checksum matched; clean-path release smoke and
+Ubuntu 24.04/Arch container smokes passed; installed locally as `mtc 0.43.0`;
+bootstrap fixed point holds with the refreshed seed; `test/mt` 249/0,
+`projects/mtc/test` 30/0, conformance 87/87, strict-types 0, inspect smoke OK,
+golden diag/lint/format differ=0, format_lint 1005 clean, refactor guard ok.
 
 ## 0.42.0 (released) — Live inspection, strict JSON, durable filesystem and typed JSON
 
@@ -12685,7 +12724,7 @@ refusals.
   and release artifacts published; branch/history pushed; hosted CI run status
   tracked in the release handoff.
 
-### Session 362 — Compiler/CLI assignment A–D (unreleased)
+### Session 362 — Compiler/CLI assignment A–D (implementation)
 
 - **A1 typed save limits:** `std.json.strict` renders with the shared `Limits`
   policy (depth, per-container items, post-escape UTF-8 bytes); `std.json.codec`
@@ -12769,4 +12808,29 @@ refusals.
   found while running it were fixed). Boba inspection integration OK (15/15
   lines). Audit probe 0 unmet expectations; original `mt042-review` 4/5 groups
   with the documented A1 default-limit policy difference. No release, tag, push,
-  or hosted CI run in this assignment.
+  or hosted CI run in this implementation session; release followed in Session
+  363.
+
+### Session 363 — Release 0.43.0
+
+- **Version/release:** bumped `cli_help.VERSION` and general help banner plus
+  active README/language-manual/LSP-plan/compiler-inspect/docker version
+  references and `test/inspect/example.inspect.json` to 0.43.0; re-recorded the
+  20 version-bearing golden CLI rows (292/292 review: only version strings
+  changed).  `tools/release.sh --version 0.43.0 --refresh-seed --install`
+  built the release compiler, produced deterministic archive
+  `dist/mtc-0.43.0-linux-x86_64.tar.gz` (13,655,453 bytes, sha256
+  `6b0ac5ab1837e6a0adb5b2758415da8db1833375b42f88b1b7d82a802f7be523`),
+  passed release smoke, refreshed `vendor/bootstrap/linux-x86_64/mtc`
+  (8,808,672 bytes, sha256
+  `749faf9fc6e145948e64ce532eb90c799e33ad279892997f4a9bd5677bddb09e`) and
+  installed `mtc 0.43.0` locally.  A second `--skip-build` packaging produced
+  the same checksum; Ubuntu 24.04 and Arch container release smokes passed.
+- **Verification:** bootstrap fixed point holds with the refreshed seed;
+  `test/mt` 249/249; `projects/mtc/test` 30/30; `tools/inspect_smoke.sh` OK;
+  conformance 87/87; strict-types 0; golden CLI 292/292; golden diag/lint/format
+  differ=0; format_lint 1005 clean; strict refactor guard ok.  A–D feature
+  tests, sanitizer and runtime evidence remain current from Session 362.
+- **Repository flow:** release commit tagged `v0.43.0`; `main` and the tag
+  pushed to `origin`; GitHub release `v0.43.0` published with the archive and
+  checksum sidecar; hosted CI triggered by the `main` push.
