@@ -12572,3 +12572,42 @@ refusals.
   runtime 8/dev 6/cross 1/example 1 each files, sanitizers/Valgrind/case
   suites/demo passed).  Boba candidate migration script green with 3/3 normal
   and 3/3 sanitize cases.  Handoff: `docs/handoff-m4.md`.  Hosted CI unrun.
+
+### Session 360 — Milestone 5 measurements and close-out
+
+- **Measurement setup:** compared released `mtc 0.41.0` baseline
+  (`shipped binary` copied beside its own std/third_party, cache isolated,
+  sha256 `6899e759...`, 8,494,488 bytes) against a fresh release-profile
+  candidate built from the M4 worktree with the verified stage0 seed
+  (`sha256 cf22f0ce...`, 8,704,504 bytes, +2.47% from inspect modules), both
+  `mtc 0.41.0`, env pinned to 0.41.0/d5b7b743, target build profile debug,
+  back-to-back alternating samples on the same Linux x86_64 host (loadavg
+  ~3.1–3.9).  No production source/semantics changed in M5; only reports/ledger.
+- **Compiler workload (v0.41.0 source snapshot):** cold (n=6 each, `--no-cache`
+  + cache root cleared) baseline median 21.6253 s vs candidate 21.1994 s
+  (RSS 1,738,928 vs 1,740,950 KiB); warm unchanged (n=3) 5.5356 vs 5.8837 s
+  (RSS 1,148,356 vs 1,149,860 KiB); incremental `strings.mt` body edit (n=3)
+  7.4156 vs 7.5359 s (RSS 1,226,960 vs 1,227,564 KiB); built-compiler check
+  (n=5) 0.0448 vs 0.0429 s median.  244 generated `.c` files: 43,124,252 vs
+  43,141,545 raw bytes, normalized tree SHA-256 identical
+  `0c46c2c9...`; target executable 24,160,056 vs 24,160,304 bytes (+248 from
+  embedded compiler-root path in debug info); raw C diff is only `#line`
+  compiler-root paths.
+- **Boba workload:** CLI cold n=5 baseline median 3.9672 s vs candidate 4.1112 s
+  (means 4.0035 vs 4.0074; RSS 355,364 vs 357,516 KiB); warm n=5 2.4670 vs
+  2.4336 s; incremental n=5 2.5083 vs 2.4843 s; runner cold n=3 1.1552 vs
+  1.1694 s; scenario runtime n=5 0.0911 vs 0.0929 s with all outputs
+  byte-identical (`2941ac7c...`); generated Workshop descriptor/adapter/manifest
+  byte-identical; CLI generated C 47 files 9,174,516 vs 9,176,928 raw bytes
+  with identical normalized tree hash `88616d27...` and +56-byte debug-path
+  executable difference.  Runtime probe (n=5 each): bench_1000 checksum 15000,
+  composition/resource/stress checksums identical; initial noisy
+  entity_destroy median resolved by 10 extra paired samples (23.6208 vs
+  23.3595 ms); both probe binaries Valgrind-clean (`0 errors`, all heap blocks
+  freed).  No material regressions; minor timing differences within shared-host
+  noise, peak RSS +0.1–0.6% (runner +1.7%).
+- **Evidence/docs:** `docs/handoff-m5.md` and Boba `docs/handoff-m5.md`;
+  ignored raw evidence `tmp/m5_measurements.json`, `m5_measure.py`,
+  `m5_extra_bench.json` in both repos.  M4/session 359 test/gate counts remain
+  the final code verification; M5 added no source files.  Hosted CI remains
+  unrun; Windows/WASM not measured in M5.
