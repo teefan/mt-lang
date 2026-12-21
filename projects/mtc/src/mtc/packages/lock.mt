@@ -6,6 +6,7 @@
 import std.crypto as crypto
 import std.fmt as fmt
 import std.fs as fs
+import std.fs.durable as durable
 import std.path as path_ops
 import std.str as text_ops
 import std.string as string
@@ -351,47 +352,23 @@ function lock_path_for(loaded: ref[graph.PackageGraph]) -> string.String:
 
 
 function write_atomic(path: str, content: str) -> Result[bool, string.String]:
-    let directory = path_ops.dirname(path)
-    match fs.create_directories(directory):
-        Result.failure as dir_failure:
-            var dir_error = dir_failure.error
-            let message = string.String.from_str(dir_error.message.as_str())
-            dir_error.release()
+    match durable.write_text_atomic(path, content):
+        Result.failure as failure:
+            var durable_error = failure.error
+            let message = string.String.from_str(durable_error.message.as_str())
+            durable_error.release()
             return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-
-    var temp_path: string.String
-    match fs.create_temporary_file(directory, "milk-tea-package-lock", ".tmp"):
-        Result.failure as temp_failure:
-            var temp_error = temp_failure.error
-            let message = string.String.from_str(temp_error.message.as_str())
-            temp_error.release()
-            return Result[bool, string.String].failure(error = message)
-        Result.success as temp_payload:
-            temp_path = temp_payload.value
-    defer: temp_path.release()
-
-    match fs.write_text(temp_path.as_str(), content):
-        Result.failure as write_failure:
-            var write_error = write_failure.error
-            let message = string.String.from_str(write_error.message.as_str())
-            write_error.release()
-            let _ = fs.remove(temp_path.as_str())
-            return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-
-    match fs.rename(temp_path.as_str(), path):
-        Result.failure as rename_failure:
-            var rename_error = rename_failure.error
-            let message = string.String.from_str(rename_error.message.as_str())
-            rename_error.release()
-            let _ = fs.remove(temp_path.as_str())
-            return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-    return Result[bool, string.String].success(value = true)
+        Result.success as payload:
+            var outcome = payload.value
+            if outcome.is_uncertain():
+                var message = string.String.from_str(
+                    "package.lock was replaced but durability is unconfirmed: ",
+                )
+                message.append(outcome.detail.as_str())
+                outcome.release()
+                return Result[bool, string.String].failure(error = message)
+            outcome.release()
+            return Result[bool, string.String].success(value = true)
 
 # =============================================================================
 #  Instance identity

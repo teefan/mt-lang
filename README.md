@@ -960,7 +960,7 @@ Core modules in `std/`:
 
 **Serialization**: `std.json` (existing cJSON-backed facade), `std.json.strict` (native strict parser/deterministic renderer: exact int64, decoded duplicate-key rejection, limits, UTF-8/surrogate validation, locale-independent numbers; see `docs/strict-json.md`), `std.toml`, `std.uri`, `std.serialize` (raw POD structs opt in with `@[ser.serializable]` after `import std.serialize as ser`)
 
-**System**: `std.time`, `std.fs`, `std.path`, `std.process`, `std.cli`, `std.stdio`, `std.terminal`
+**System**: `std.time`, `std.fs`, `std.fs.durable` (atomic durable replacement, directory sync/creation and advisory locks; explicit unsupported fallback on non-Linux; see `docs/durable-fs.md`), `std.path`, `std.process`, `std.cli`, `std.stdio`, `std.terminal`
 
 **Concurrency**: `std.sync`, `std.thread`, `std.jobs`
 
