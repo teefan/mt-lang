@@ -1,0 +1,82 @@
+name: Publish VS Code extension
+
+on:
+  push:
+    tags:
+      - 'extension-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Extension version to publish (must match bindings/vscode/package.json)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-vscode-extension
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to Visual Studio Marketplace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: bindings/vscode
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bindings/vscode/package-lock.json
+
+      - name: Resolve and verify version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$REQUESTED_VERSION"
+          else
+            version="${GITHUB_REF_NAME#extension-v}"
+          fi
+          package_version="$(node -p "require('./package.json').version")"
+          if [ -z "$version" ] || [ "$version" != "$package_version" ]; then
+            echo "::error::Requested version '$version' does not match bindings/vscode/package.json version '$package_version'"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and bundle
+        run: npm run compile
+
+      - name: Package VSIX
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npx --no-install vsce package --out "milk-tea-lang-${VERSION}.vsix"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: milk-tea-lang-vsix
+          path: bindings/vscode/milk-tea-lang-${{ steps.version.outputs.version }}.vsix
+          if-no-files-found: error
+
+      - name: Publish to Visual Studio Marketplace
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npx --no-install vsce publish --oidc --packagePath "milk-tea-lang-${VERSION}.vsix"

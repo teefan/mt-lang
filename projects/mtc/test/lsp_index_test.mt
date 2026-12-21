@@ -204,6 +204,60 @@ function test_index_file_without_diagnostics_still_indexed() -> void:
     expect(index.entries.len() > 0u)
 
 
+@[test]
+function test_index_skips_generated_output_directories() -> void:
+    # Workspaces accumulate unpacked release trees (`dist/`), build output and
+    # tool caches; the index walk must not parse their `.mt` copies.  A repo
+    # with 89 extracted releases had 18,776 `.mt` files under `dist/`, making
+    # the first index-triggering request block for minutes.
+    var root = fs.create_temporary_directory_in_system_temp("mtc_lsp_idx_") else:
+        expect(false, "could not create temp dir")
+    defer:
+        release_test_dir(ref_of(root))
+    let source = "function main() -> int:\n    return 0\n"
+    var good = string.String.from_str(root.as_str())
+    defer:
+        good.release()
+    good.append("/good.mt")
+    expect(write_test_file(good.as_str(), source))
+
+    let skipped_dirs = array[str, 10](
+        "dist", "out", "temp", "build", "tmp", "node_modules",
+        "third_party", "coverage", "target", ".hidden",
+    )
+    var si: ptr_uint = 0
+    while si < 10:
+        var skipped = string.String.from_str(root.as_str())
+        skipped.append("/")
+        skipped.append(skipped_dirs[si])
+        skipped.append("/generated.mt")
+        expect(write_test_file(skipped.as_str(), source))
+        skipped.release()
+        si += 1
+
+    var nested = string.String.from_str(root.as_str())
+    defer:
+        nested.release()
+    nested.append("/src/dist/nested.mt")
+    expect(write_test_file(nested.as_str(), source))
+
+    var walk = vec.Vec[string.String].create()
+    defer:
+        walk.release()
+    walk.push(string.String.from_str(root.as_str()))
+    var roots = vec.Vec[string.String].create()
+    defer:
+        roots.release()
+    var index = wsidx.build_index_with_mode(ref_of(walk), ref_of(roots), "")
+    defer:
+        wsidx.release_index(ref_of(index))
+    expect_eq(int<-index.files.len(), 1)
+    let only = index.files.get(0) else:
+        expect(false, "missing indexed file")
+        return
+    expect(unsafe: read(only).path.as_str().ends_with("/good.mt"))
+
+
 function write_test_file(path: str, content: str) -> bool:
     match fs.create_directories(path_ops.dirname(path)):
         Result.failure as f:

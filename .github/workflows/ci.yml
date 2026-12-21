@@ -37,6 +37,25 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  extension:
+    name: VS Code extension build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bindings/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bindings/vscode/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck, bundle, and package VSIX
+        run: npm run package
+
   tests:
     name: Tests and static gates
     needs: bootstrap

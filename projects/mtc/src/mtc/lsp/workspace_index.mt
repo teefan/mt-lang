@@ -561,9 +561,10 @@ function decl_name_and_line(d: ast.Decl) -> DeclInfo:
 
 
 function skip_entry(name: str) -> bool:
-    return name.starts_with(".") or name.equal("build") or name.equal("tmp") or
-        name.equal("third_party") or name.equal("node_modules") or name.equal("coverage") or
-        name.equal("target")
+    return name.starts_with(".") or name.equal("build") or name.equal("dist") or
+        name.equal("out") or name.equal("tmp") or name.equal("temp") or
+        name.equal("third_party") or name.equal("node_modules") or
+        name.equal("coverage") or name.equal("target")
 
 
 function contains_case_insensitive(text: str, needle: str) -> bool:

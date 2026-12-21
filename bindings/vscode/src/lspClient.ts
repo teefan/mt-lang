@@ -15,6 +15,22 @@ interface RetryEvents {
   onExhausted?: (maxAttempts: number, error: unknown) => void;
 }
 
+export type LspStatusState =
+  | 'disabled'
+  | 'starting'
+  | 'retrying'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'failed';
+
+export interface LspStatus {
+  state: LspStatusState;
+  detail: string;
+}
+
+export type LspStatusListener = (status: LspStatus) => void;
+
 function delayMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -25,12 +41,18 @@ export class MilkTeaLspClient {
   private client: LanguageClient | undefined;
   private readonly log: Logger;
   private readonly traceChannel: vscode.OutputChannel;
+  private readonly statusListener: LspStatusListener | undefined;
   private startPromise: Promise<void> | undefined;
   private readonly documentContextDisposables: vscode.Disposable[] = [];
 
-  constructor(log: Logger, traceChannel: vscode.OutputChannel) {
+  constructor(log: Logger, traceChannel: vscode.OutputChannel, statusListener?: LspStatusListener) {
     this.log          = log;
     this.traceChannel = traceChannel;
+    this.statusListener = statusListener;
+  }
+
+  private setStatus(state: LspStatusState, detail = ''): void {
+    this.statusListener?.({ state, detail });
   }
 
   // Write server stderr to the output channel, stripping trailing blank lines.
@@ -54,11 +76,13 @@ export class MilkTeaLspClient {
     const cfg = getConfig().lsp;
     if (!cfg.enabled) {
       this.log.info('LSP is disabled in settings (milkTea.lsp.enabled = false).');
+      this.setStatus('disabled', 'milkTea.lsp.enabled = false');
       return;
     }
 
     const args = ['lsp', '--log-level', cfg.logLevel, ...cfg.extraArgs];
     this.log.info(`Starting LSP server: ${cfg.serverPath} ${args.join(' ')}`);
+    this.setStatus('starting', cfg.serverPath);
 
     const serverOptions: ServerOptions = {
       command: cfg.serverPath,
@@ -119,10 +143,12 @@ export class MilkTeaLspClient {
       this.installDocumentContextObservers();
       this.scheduleTrackedDocumentContextSync();
       this.log.info('LSP server started successfully.');
+      this.setStatus('running');
     } catch (err) {
       this.log.error(`Failed to start LSP server: ${err}`);
       this.disposeDocumentContextObservers();
       this.client = undefined;
+      this.setStatus('failed', this.describeError(err));
       throw err;
     }
 
@@ -134,6 +160,7 @@ export class MilkTeaLspClient {
     const cfg = getConfig().lsp;
     if (!cfg.enabled) {
       this.log.info('LSP is disabled in settings (milkTea.lsp.enabled = false).');
+      this.setStatus('disabled', 'milkTea.lsp.enabled = false');
       return;
     }
 
@@ -154,12 +181,14 @@ export class MilkTeaLspClient {
           break;
         }
 
+        this.setStatus('retrying', `${attempt + 1}/${maxAttempts} in ${delaySeconds}s`);
         events?.onRetrying?.(attempt + 1, maxAttempts, delaySeconds, error);
         await delayMs(delaySeconds * 1000);
       }
     }
 
     if (lastError !== undefined) {
+      this.setStatus('failed', `after ${maxAttempts} attempt${maxAttempts === 1 ? '' : 's'}: ${this.describeError(lastError)}`);
       events?.onExhausted?.(maxAttempts, lastError);
       throw lastError;
     }
@@ -168,6 +197,7 @@ export class MilkTeaLspClient {
   async stop(): Promise<void> {
     if (!this.client) { return; }
     this.log.info('Stopping LSP server…');
+    this.setStatus('stopping');
     try {
       await this.client.stop();
       this.log.info('LSP server stopped.');
@@ -176,6 +206,7 @@ export class MilkTeaLspClient {
     } finally {
       this.disposeDocumentContextObservers();
       this.client = undefined;
+      this.setStatus('stopped');
     }
   }
 

@@ -5,7 +5,7 @@ Syntax highlighting, IntelliSense, and debugging for the [Milk Tea](https://teef
 ## Features
 
 - **Syntax highlighting** for `.mt` files with embedded GLSL, JSON, JSONC, SQL, HTML, and ASM heredocs
-- **Language server** — diagnostics, hover, completion, go-to-definition, semantic tokens, document symbols, formatting
+- **Language server** — diagnostics, hover, completion, go-to-definition, semantic tokens, document symbols, formatting, and a status bar indicator showing starting/running/retrying/failed state
 - **Debugger** — launch and attach via lldb-dap with breakpoints, stepping, variable inspection, and LLDB command hooks
 - **Formatter** — format-on-save with configurable mode (tidy, preserve, safe/canonical)
 
@@ -90,3 +90,14 @@ npm run watch         # watch mode
 npm run vsix:build    # package as .vsix
 npm run vscode:install   # install into VS Code
 ```
+
+## Releasing
+
+1. Bump `version` in `bindings/vscode/package.json` (and `package-lock.json`).
+2. Commit and push the tag `extension-vX.Y.Z`.
+3. The **Publish VS Code extension** GitHub Actions workflow
+   (`.github/workflows/publish-vscode.yml`) verifies the tag matches
+   `package.json`, builds the VSIX, uploads it as a workflow artifact, and
+   publishes it to the Visual Studio Marketplace with OIDC Trusted Publishing.
+   It can also be run manually with `workflow_dispatch` and the matching
+   version string. No Marketplace PAT is stored in the repository.

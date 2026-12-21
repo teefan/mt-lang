@@ -13,6 +13,8 @@ memory errors.  Sessions 269–272 changed semantics/lowering only.
 Session 343 added package dependency source-root resolution for the LSP
 (`milkTea.lsp.dependencyResolution = auto|live|locked|frozen`), cache-backed
 lookup without fetching, config/watcher invalidation, and lockfile diagnostics.
+Session 353 excludes generated output directories (`dist`, `out`, `temp`) from
+the workspace-index walk and adds a VS Code LSP lifecycle status bar item.
 Conformance is 40/40.
 Baseline: **LSP 3.18.0** (2026-06-04); 3.19 is upcoming.
 Implementation: `projects/mtc/src/mtc/lsp` — 45 `.mt` files, ~36.0k lines,

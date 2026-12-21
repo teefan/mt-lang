@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { getConfig }                from './config';
 import { Logger }                   from './log';
 import { MilkTeaLspClient }         from './lspClient';
+import type { LspStatus }           from './lspClient';
 import { MilkTeaDebugAdapterFactory, MilkTeaDapSessionTracker } from './dapClient';
 
 // ---------------------------------------------------------------------------
@@ -91,8 +92,46 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   lspLogger.info('Milk Tea extension activating…');
   updateLastMilkTeaProgramPath(vscode.window.activeTextEditor);
 
-  // ── LSP client ─────────────────────────────────────────────────────────
-  const lspClient = new MilkTeaLspClient(lspLogger, traceChannel);
+  // ── LSP client + status bar ────────────────────────────────────────────
+  const lspStatusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  lspStatusItem.command = 'milkTea.viewLspLogs';
+  context.subscriptions.push(lspStatusItem);
+
+  const updateLspStatus = (status: LspStatus): void => {
+    switch (status.state) {
+      case 'disabled':
+        lspStatusItem.text = '$(circle-slash) Milk Tea LSP: Disabled';
+        lspStatusItem.tooltip = 'Milk Tea LSP is disabled (milkTea.lsp.enabled = false).';
+        break;
+      case 'starting':
+        lspStatusItem.text = '$(sync~spin) Milk Tea LSP: Starting…';
+        lspStatusItem.tooltip = `Milk Tea LSP is starting${status.detail.length > 0 ? ` (${status.detail})` : ''}. Click to view logs.`;
+        break;
+      case 'retrying':
+        lspStatusItem.text = '$(sync~spin) Milk Tea LSP: Retrying…';
+        lspStatusItem.tooltip = `Milk Tea LSP startup failed; retrying ${status.detail}. Click to view logs.`;
+        break;
+      case 'running':
+        lspStatusItem.text = '$(check) Milk Tea LSP: Running';
+        lspStatusItem.tooltip = 'Milk Tea LSP is running. Click to view logs.';
+        break;
+      case 'stopping':
+        lspStatusItem.text = '$(sync~spin) Milk Tea LSP: Stopping…';
+        lspStatusItem.tooltip = 'Milk Tea LSP is stopping.';
+        break;
+      case 'stopped':
+        lspStatusItem.text = '$(circle-slash) Milk Tea LSP: Stopped';
+        lspStatusItem.tooltip = 'Milk Tea LSP is stopped. Click to view logs.';
+        break;
+      case 'failed':
+        lspStatusItem.text = '$(error) Milk Tea LSP: Failed';
+        lspStatusItem.tooltip = `Milk Tea LSP failed${status.detail.length > 0 ? `: ${status.detail}` : ''}. Click to view logs.`;
+        break;
+    }
+    lspStatusItem.show();
+  };
+
+  const lspClient = new MilkTeaLspClient(lspLogger, traceChannel, updateLspStatus);
   context.subscriptions.push({ dispose: () => void lspClient.stop() });
 
   // ── DAP factory + session tracker ──────────────────────────────────────
@@ -150,6 +189,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         `Check milkTea.lsp.serverPath and try "Milk Tea: Restart LSP".`,
       );
     });
+  } else {
+    updateLspStatus({ state: 'disabled', detail: 'milkTea.lsp.enabled = false' });
   }
 
   if (cfg.dap.enabled) {

@@ -12321,3 +12321,68 @@ refusals.
   binary pass (delta 0); local `test/mt` 245/0; changed file lint and golden
   format clean; conformance 87/87; strict-types 0; imported bindings 29/29;
   docs smoke and strict refactor guard green.
+
+### Session 353 — LSP workspace-index walk and VS Code LSP status bar
+
+- **Reported timing:** `mtc lsp` inside VS Code became extremely slow to answer
+  after opening a `.mt` file, while it had taken a few seconds in earlier
+  releases.  Multi-root support (`eab64fef`) was not the cause: the measured
+  workspace is single-root and `workspace_index_roots` returns the same root
+  before and after that commit.
+- **Root cause:** the workspace symbol-index walk (`lsp/workspace_index.mt`)
+  skipped `build`, `tmp`, `third_party`, `node_modules`, `coverage`, `target`
+  and hidden directories, but not `dist`.  The repo's gitignored `dist/`
+  holds 89 unpacked release trees with 18,776 `.mt` files (mostly duplicated
+  `std/`); `codeLens/resolve`, `workspace/symbol`, completion resolve and
+  cross-file references trigger the synchronous index build, so the first such
+  request blocked the single-threaded server while parsing all of them.  On
+  the 0.41.0 release binary `codeLens/resolve` took 13,987 ms on the repo root
+  vs 706 ms on the same tree without `dist/`; the debug `build/stage2/mtc`
+  binary that VS Code launches timed out the 20 s probe and was 3–5x slower
+  than the release build on the same workload.
+- **Fix (LSP):** `skip_entry` now also skips `dist`, `out` and `temp` (matching
+  `pack/collect.mt`'s default output/cache exclusions).  Added
+  `test_index_skips_generated_output_directories` in
+  `projects/mtc/test/lsp_index_test.mt` covering root-level and nested skipped
+  directories.  After the fix the repo index build is ~2.3 s on the debug
+  `build/stage2/mtc` binary (measured `codeLens/resolve` 2,314 ms on the full
+  repo; the release build's no-`dist` equivalent is ~0.7 s) for ~1.2k real
+  `.mt` files instead of scanning 18,776.
+- **Fix (VS Code extension):** `MilkTeaLspClient` now reports lifecycle state
+  (`disabled`, `starting`, `retrying`, `running`, `stopping`, `stopped`,
+  `failed`) to the extension; `extension.ts` owns a status bar item showing
+  the current state with a spinner while starting/retrying/stopping and click
+  through to the Milk Tea LSP output channel.  Extension typecheck, bundle,
+  `.vsix` packaging, and local install pass.
+- **Verification:** `tmp/mtc-dev test projects/mtc/test/lsp_index_test.mt -I .
+  --timeout 120` 8/8; `tmp/mtc-dev test projects/mtc -I . --timeout 120`
+  28 files / 0 failed; `tmp/mtc-dev test test/mt -I . --timeout 120` 245/0;
+  `tools/mtc-tools lsp_conformance --bin build/stage2/mtc` 40/40;
+  `tools/mtc-tools refactor_guard --check` ok; `tools/bootstrap.sh` fixed
+  point holds (`stage2.c == stage3.c`) and self suite 28/0; changed `.mt`
+  files format-check and lint clean; `tools/gates.sh --areas lsp --only
+  valgrind_lsp,soak --run` reports 0 valgrind memory errors and soak 253.0
+  KB/cycle (full mode, 200 cycles).  The valgrind gate's definite-leak budget
+  is red at 619,848 bytes (the same 0.41.0 release binary reports 619,884
+  bytes in the interface/ast_formatter path; pre-existing and unrelated to
+  this change).
+
+### Session 354 — Automatic VS Code extension publishing
+
+- **Marketplace setup:** configured the `teefan` publisher Trusted Publishing
+  policy for GitHub Actions (`teefan/mt-lang`, workflow
+  `publish-vscode.yml`), so publishing uses GitHub OIDC and stores no PAT.
+- **Tooling:** upgraded `bindings/vscode` from `@vscode/vsce` `^2.24.0` to
+  `^4.1.1` (supports `vsce publish --oidc`), added the MIT `LICENSE` file to
+  the extension package, removed `--skip-license` from `npm run package`, and
+  bumped the extension version to `0.2.3` (status bar lifecycle indicator
+  included).
+- **Workflow:** added `.github/workflows/publish-vscode.yml`: triggered by
+  tags `extension-v*` or `workflow_dispatch` with a matching version input;
+  verifies the tag/input equals `bindings/vscode/package.json`, runs
+  `npm ci`, `npm run compile`, packages `milk-tea-lang-<version>.vsix`,
+  uploads it as an artifact, and publishes with
+  `vsce publish --oidc --packagePath`. Added a normal CI `extension` job in
+  `.github/workflows/ci.yml` running `npm ci && npm run package`.
+- **Docs:** documented the tag/version release flow in
+  `bindings/vscode/README.md`.
