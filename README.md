@@ -1,13 +1,36 @@
-# Milk Tea (Simple Game) Programming Language
+# Milk Tea
 
-A statically typed, indentation-based systems language for games.
-Compiles to readable C. Safe by default, explicit by design.
+Milk Tea is a statically typed, indentation-based systems language for games and tools.
+It compiles to readable C and gives you direct control over data layout, allocation and C interop.
 
-```bash
-tar xzf mtc-<version>-linux-x86_64.tar.gz
-./mtc-<version>-linux-x86_64/install.sh
-mtc run hello.mt
+**[Language reference](https://teefan.github.io/mt-lang/)** · [Manual](docs/language-manual.md) · [Design](docs/language-design.md) · [Build guide](docs/build-guide.md) · [Migration guide](docs/migration-guide.md)
+
+### Run your first package on Linux x86-64
+
+Download the 0.43.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
+In the download directory, choose an unused package name such as `hello`.
+
+```sh
+tar xzf mtc-0.43.0-linux-x86_64.tar.gz
+./mtc-0.43.0-linux-x86_64/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+mtc --version
+mtc new hello
+cd hello
+mtc run
 ```
+
+The default app prints `Hello, Milk Tea!`. Try `mtc check` and `mtc inspect --format json`
+inside the package. Run `mtc docs --open` for the local reference.
+
+| To start with | Run in the parent directory |
+| --- | --- |
+| A minimal entry point | `mtc new demo --template empty` |
+| A library and a test | `mtc new geometry --template lib` |
+| A command-line app | `mtc new converter --template cli` |
+| A Raylib game with testable logic | `mtc new lantern --template game2d` |
+
+Use `mtc init` inside an existing directory. Scaffolding runs offline. Building a template can require native libraries.
 
 The release archive ships the compiler, the standard library, and the docs site.
 A C compiler (`cc`) with libc headers is required to compile programs; the
@@ -21,26 +44,20 @@ Building the toolchain from source needs the same libraries — see
 points `~/.local/opt/mtc/current` at it, and links `~/.local/bin/mtc`. Use
 `--prefix`/`--bin-dir` to change the locations and `--uninstall` to remove the
 version; it prints a PATH line when needed and never edits shell startup files.
-From a source checkout or an older archive, `./install.sh latest` resolves the
+From a source checkout use `bash tools/install.sh latest`. In an extracted
+archive, `./install.sh latest` resolves the
 newest published release and installs it, and `./install.sh X.Y.Z` installs that
 release; downloads are checksum-verified. The `mt-lang` gem is retired; the
 native archives are the only distribution.
 
 [VS Code extension](https://marketplace.visualstudio.com/items?itemName=teefan.milk-tea-lang) &mdash; syntax highlighting, IntelliSense, debugging
 
-[Language Reference](https://teefan.github.io/mt-lang/) &mdash; full syntax, types, and standard library
-
 [Agent skill](skills/milk-tea/SKILL.md) &mdash; retrieval workflow, syntax orientation, and common mistakes for coding agents
 
 ---
 
-This README is the primary, implementation-focused language reference for the project.
-It is the preferred first entry point for getting to know the language.
-
-If this file conflicts with `docs/language-manual.md`, the manual wins.
-`docs/language-design.md` is for design direction and rationale, not the authoritative implementation spec.
-
-Package manifests, build workflow, and run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`. Build/test/CI performance, the `--split --jobs` path, and profiling are covered in `docs/performance.md`.
+The [manual](docs/language-manual.md) defines current behavior if references disagree.
+See [testing](docs/testing.md) for `@[test]` and [performance](docs/performance.md) for build profiling.
 
 ## 1. File Kinds And Layout
 
@@ -338,6 +355,7 @@ Rules:
 - `struct` and `opaque` may declare nominal interface conformance with `implements`.
 - Struct fields are public by default; `private` makes a field module-local. Private fields are excluded from imported construction and member access. Methods without `public` are module-local; `public` exports them.
 - Methods are declared in `extending` blocks; inline method declarations inside struct bodies are rejected.
+- Attribute literals must fit their declared parameter types. For example, `256` is outside the range of `ubyte`.
 - `attribute[target, ...]` declares reusable declaration attributes for `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, and `variant` targets.
 - Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function/storage attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, `@[align(N)]`, `@[used]`, `@[export]`, and `@[link_name("name")]`; storage `var`/`const` declarations accept `@[section]`, `@[align]`, `@[used]`, `@[export]`, and `@[link_name]` (see the language manual's attributes section).
 - `variant` arms may carry named payload fields.
@@ -727,7 +745,7 @@ inline for field in fields_of(Particle):
 
 - The iterable must be a compile-time-known array (from reflection builtins or a literal array).
 
-`when` can branch on a compile-time boolean or type comparison:
+A `when` statement can branch on a compile-time boolean or type comparison. Type identity includes the defining module and generic arguments, so `T == vec.Vec[int]` distinguishes specializations.
 
 ```mt
 const DEBUG_RENDER: bool = false
@@ -736,6 +754,8 @@ function draw() -> void:
     when DEBUG_RENDER:
         true:
             debug_overlay()
+        else:
+            pass
 ```
 
 - `when` type-checks and emits only the chosen branch; the dead branch may reference types and symbols that do not exist.
@@ -958,7 +978,9 @@ Core modules in `std/`:
 
 **Collections**: `std.vec.Vec[T]`, `std.deque.Deque[T]`, `std.map.Map[K,V]`, `std.set.Set[T]`, `std.ordered_map.OrderedMap[K,V]`, `std.ordered_set.OrderedSet[T]`, `std.binary_heap.BinaryHeap[T]`, `std.priority_queue.PriorityQueue[T]`, `std.linked_map.LinkedMap[K,V]`, `std.linked_set.LinkedSet[T]`, `std.counter.Counter[T]`, `std.multiset.MultiSet[T]`, `std.queue.Queue[T]`, `std.stack.Stack[T]`, `std.bitset.Bitset`, `std.spatial.SpatialGrid[T]`, `std.ring_buffer.RingBuffer[T]`, `std.sparse_set.SparseSet[T]`, `std.lru_cache.LruCache[K,V]`
 
-**Serialization**: `std.json` (existing cJSON-backed facade), `std.json.strict` (native strict parser/deterministic renderer: exact int64, decoded duplicate-key rejection, limits, UTF-8/surrogate validation, locale-independent numbers; see `docs/strict-json.md`), `std.json.codec` (typed encode/decode over explicit codecs with compile-time struct/enum reflection, field policies, error paths and owned cleanup; see `docs/typed-json.md`), `std.toml`, `std.uri`, `std.serialize` (raw POD structs opt in with `@[ser.serializable]` after `import std.serialize as ser`)
+**Serialization**: `std.json` (existing cJSON-backed facade), `std.json.strict` (native strict parser/deterministic renderer: exact int64, decoded duplicate-key rejection, limits, UTF-8/surrogate validation, locale-independent numbers; see [strict JSON](docs/strict-json.md)), `std.json.codec` (typed encode/decode over explicit codecs with compile-time struct/enum reflection, field policies, error paths and owned cleanup; see [typed JSON](docs/typed-json.md)), `std.toml`, `std.uri`, `std.serialize` (raw POD structs opt in with `@[ser.serializable]` after `import std.serialize as ser`)
+
+Typed JSON codecs apply the same default limits to `encode_text` and `decode_text` (32 MiB, 64 levels, 65,536 items per container). Pass the same `strict.Limits` to `encode_text_with_limits` and `decode_text_with_limits` for larger saves. Check the encode result before replacing the previous save.
 
 **System**: `std.time`, `std.fs`, `std.fs.durable` (atomic durable replacement, directory sync/creation and advisory locks; explicit unsupported fallback on non-Linux; see `docs/durable-fs.md`), `std.path`, `std.process`, `std.cli`, `std.stdio`, `std.terminal`
 
@@ -980,7 +1002,7 @@ See module source for full method surface. Iterator forms:
 
 Text categories:
 
-- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values through the per-thread growable scratch allocator shared with `std.mem.scratch`, returning a borrowed `str` valid until the matching `reset`. `scratch.Mark` carries a thread/lifetime token, so stale, cross-thread, or forward resets trap before touching the arena. Frame loops should mark/reset once per frame; for persistent or amortized text, prefer `string.String` or `str_buffer[N]`.
+- `str` -> string view. `s[i]` reads the byte at `i` as `ubyte` (bounds-checked). `s[start..stop]` returns a borrowed `str` view using byte offsets; bounds must be UTF-8 code-unit boundaries or the slice traps. The `+` operator concatenates two `str` values through the per-thread growable scratch allocator shared with `std.mem.scratch`, returning a borrowed `str` valid until the matching `reset`. `scratch.Mark` carries a thread/lifetime token, so stale, cross-thread, or forward resets trap before touching the arena. Mark and reset per frame when using public scratch. For persistent or amortized text, prefer `string.String` or `str_buffer[N]`.
 - `cstr` -> C ABI string
 - `str_buffer[N]` -> fixed-capacity mutable UTF-8 text buffer
 
@@ -1000,7 +1022,23 @@ Format strings:
 
 - `f"count=#{count}"` has type `str`.
 - Allowed interpolations: `str`, `cstr`, `bool`, numeric primitives, integer-backed enums and flags, plus types implementing `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`.
-- Dynamic `f"..."` expressions build into a heap-backed temporary that the compiler releases after use. A direct `let text = f"..."` local releases its buffer at scope or async frame exit when the borrowed view stays non-escaping; returning, storing, passing to an unknown/retaining call, or capturing that escaping view is rejected with `error[temp-string-escape]`. Use `std.fmt.format(f"...")` for an owned `string.String` or caller-owned storage for persistent text. A direct statement argument `sink(f"...#{x}")` to a proven non-retaining sync call or borrowed `str as cstr` foreign call uses an automatically reset compiler-temporary arena; retained/unknown/async/indirect/lazy contexts stay on public thread scratch and keep the explicit mark/reset contract. Normal native `main` return releases thread scratch after user defers; see `docs/language-manual.md` §8.
+- A direct formatted argument to a proven non-retaining synchronous call can use compiler-managed storage reclaimed after the statement. Other direct arguments can use public scratch. See [text lifetimes](docs/language-manual.md#8-strings-c-strings-and-format-strings).
+- A dynamic formatted local has a borrowed `str` view. Letting it escape can trigger `error[temp-string-escape]`. To return persistent text, return the owner and release it after the last read.
+
+```mt
+import std.fmt as fmt
+import std.stdio as io
+import std.string as string
+
+function score_label(score: int) -> string.String:
+    return fmt.format(f"Score #{score}")
+
+function main() -> int:
+    var label = score_label(42)
+    defer: label.release()
+    io.print_line(label.as_str())
+    return 0
+```
 - Float and double interpolations support `:.N` precision.
 - Integer primitive and integer-backed enum/flags interpolations support `:x` (lowercase hex) and `:X` (uppercase hex).
 - Integer primitive and integer-backed enum/flags interpolations support `:o` / `:O` (octal) and `:b` / `:B` (binary).
@@ -1245,18 +1283,18 @@ The `mtc` CLI is the primary tool for checking, building, and running Milk Tea p
 Essential commands:
 
 ```
-mtc check  <path>             # Type-check + lint; --format json for machine-readable output
-mtc build  <path>             # Build only (emit C, compile, link, --no-cache to build without cache)
-mtc run    <path>             # Build and execute (--no-cache to build and run without cache)
+mtc check  [path]             # Type-check + lint; --format json for machine-readable output
+mtc build  [path]             # Build only (emit C, compile, link, --no-cache to build without cache)
+mtc run    [path]             # Build and execute (--no-cache to build and run without cache)
 mtc watch  [path]             # Poll source/asset files and rebuild (--run, --restart, --interval MS; package root defaults to .)
 mtc debug  <file.mt>          # Print debug info (tokens, AST, facts, bindings, diagnostics)
-mtc inspect <path|package>    # Check and print mtc.inspect.v1 JSON declarations/attributes/docs/ranges
+mtc inspect [path|package]    # Check and print mtc.inspect.v1 JSON declarations/attributes/docs/ranges
 mtc emit-c <path>             # Emit generated C to stdout
 mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies; --tidy is the default)
-mtc lint   <path>             # Run linter (--fix to apply fixes, --select/--ignore to filter)
+mtc lint   [path]             # Run linter (--fix to apply fixes, --select/--ignore to filter)
 mtc test   <path>             # Discover and run @[test] functions (--timeout, --mem, --jobs)
 mtc new    <name>             # Scaffold a package (--template app|empty|lib|cli|game2d, --list [--json])
-mtc init                      # Initialize a package in the current directory
+mtc init [--template NAME]    # Initialize the current directory
 mtc cache status              # Show build cache stats
 mtc cache purge               # Remove the entire build cache
 mtc lex    <file.mt>          # Print lexer token stream
@@ -1267,13 +1305,13 @@ mtc lower  <path>             # Print lowered IR
 Package management:
 
 ```
-mtc deps tree <path>          # Print the dependency graph
-mtc deps lock <path>          # Write/refresh package.lock
-mtc deps add <path> <name>    # Add a dependency
-mtc deps remove <path> <name> # Remove a dependency
-mtc deps update <path>        # Update dependencies
-mtc deps publish <path>       # Publish a package to the local registry
-mtc deps fetch <path>         # Materialize cache-backed sources
+mtc deps tree [path]          # Print the dependency graph
+mtc deps lock [path]          # Write/refresh package.lock
+mtc deps add [path] <name>    # Add a dependency
+mtc deps remove [path] <name> # Remove a dependency
+mtc deps update [path]        # Update dependencies
+mtc deps publish [path]       # Publish a package to the local registry
+mtc deps fetch [path]         # Materialize cache-backed sources
 ```
 
 Resolve a module by name, build it, and run it:
@@ -1314,7 +1352,7 @@ mtc toolchain tools           # List available native tools
 Tooling and editors:
 
 ```
-mtc assets <path>             # Cook a package's build.assets into an MTAP pack
+mtc assets [path]             # Cook a package's build.assets into an MTAP pack
 mtc pack <path>               # Pack a project tree into one file for an AI review (--style xml|markdown, --ignore, --include)
 mtc imported-bindings --all --check # Verify imported bindings against their headers
 mtc bindgen <module> <header.h> # Generate an external binding module from a C header
@@ -1347,17 +1385,22 @@ mtc bindgen mylib.mt mylib.h --nullable-policy nullable_policy.json --nullable-r
 
 Types must match what bindgen would otherwise emit for the symbol (minus the `?`). Bindgen rejects policy entries for unknown symbols, so a stale policy fails loudly instead of silently drifting.
 
-Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc`, `--keep-c PATH`, `--bundle`, `--archive`, `--split`, `--single-file`, `--shared-runtime`, `--jobs N`, `--verify-ir`, `--no-cache`, `--clean`, `--debug-guards`/`--no-debug-guards`, `--locked`, `--frozen`, and `-I` include paths. Native builds default to cc-style module compilation (`--split`): each owning module becomes one self-contained C translation unit containing only its closed set of referenced declarations/types, compiled to a per-TU object and linked (or archived for `--kind static`) with no shared generated header or data unit. Data attributes, globals, and library `public` constants/vars are defined once in the owning unit and declared `extern` in consumers; shared builds hide private symbols; cache keys are per-unit source so unrelated edits do not recompile dependents. Per-module `.mti` interfaces (ABI signatures, computed layouts/field offsets, constants, imports, and generic/comptime bodies) are serialized under the cache root's `interfaces/` directory as `<module>-<module-path-hash>.mti`, with compiler identity, target platform, path, source hash, and dependency digests/source hashes validated before reuse; they drive independent per-module lowering, while ordinary implementation bodies are stubbed so body-only edits keep the interface digest stable and do not invalidate dependent frontend analyses. On cache-enabled builds a fresh process loads unchanged dependency modules from their `.mti` interface declarations instead of parsing/checking their full source bodies, and generated module-unit C is persisted under `<cache root>/unit-sources/` so unchanged units are reused after body edits while changed modules (and their direct dependents when an interface-visible fact changes) are regenerated and validated against cached symbol sets. Object and binary cache keys include platform, sanitizer mode, and a content fingerprint of included local C headers; cached objects record a (size, mtime) stamp and fall back to their content hash when it changes. WASM builds also use module-object compilation by default (Emscripten compiles each unit to an object and links them together). `--shared-runtime` emits runtime helpers (core fatal/index/concat, string slicing, format-string, async memory, builtin, foreign-cstr, entry-argv, string equality, and parallel/task helpers) once in a shared runtime object instead of duplicating them in every unit; type-specialized helpers such as span-slice and struct/variant equality remain unit-local inline functions. `--jobs N` bounds how many objects compile at once (default: CPU count, up to 8) and `--no-cache` disables object reuse and interface-cache reads. The cache stores one compact key per unit plus one shared base blob, so a full build fits well inside the 512 MB cap and unchanged units are hard-linked into place. `--single-file` selects the monolithic translation-unit path used for the fixed-point proof and single-C debugging. Dependency-locked flows support `--locked` (use package.lock) and `--frozen` (require current package.lock).
+Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc`, `--keep-c PATH`, `--bundle`, `--archive`, `--split`, `--single-file`, `--shared-runtime`, `--jobs N`, `--verify-ir`, `--no-cache`, `--clean`, `--debug-guards`/`--no-debug-guards`, `--locked`, `--frozen`, and `-I` include paths. Native builds default to cc-style module compilation (`--split`): each owning module becomes one self-contained C translation unit containing only its closed set of referenced declarations/types, compiled to a per-TU object and linked (or archived for `--kind static`) with no shared generated header or data unit. Data attributes, globals, and library `public` constants/vars are defined once in the owning unit and declared `extern` in consumers; shared builds hide private symbols; cache keys are per-unit source so unrelated edits do not recompile dependents. Per-module `.mti` interfaces (ABI signatures, computed layouts/field offsets, constants, imports, and generic/comptime bodies) are serialized under the cache root's `interfaces/` directory as `<module>-<module-path-hash>.mti`, with compiler identity, target platform, path, source hash, and dependency digests/source hashes validated before reuse; they drive independent per-module lowering, while ordinary implementation bodies are stubbed so body-only edits keep the interface digest stable and can reuse dependent frontend analyses. A caller with direct dynamic format arguments also tracks dependency source hashes because retention can change without a signature change. On cache-enabled builds a fresh process loads unchanged dependency modules from their `.mti` interface declarations instead of parsing/checking their full source bodies, and generated module-unit C is persisted under `<cache root>/unit-sources/` so unchanged units are reused after body edits while changed modules (and their direct dependents when an interface-visible fact changes) are regenerated and validated against cached symbol sets. Object and binary cache keys include platform, sanitizer mode, and a content fingerprint of included local C headers; cached objects record a (size, mtime) stamp and fall back to their content hash when it changes. WASM builds also use module-object compilation by default (Emscripten compiles each unit to an object and links them together). `--shared-runtime` emits runtime helpers (core fatal/index/concat, string slicing, format-string, async memory, builtin, foreign-cstr, entry-argv, string equality, and parallel/task helpers) once in a shared runtime object instead of duplicating them in every unit; type-specialized helpers such as span-slice and struct/variant equality remain unit-local inline functions. `--jobs N` bounds how many objects compile at once (default: CPU count, up to 8) and `--no-cache` disables object reuse and interface-cache reads. The cache stores one compact key per unit plus one shared base blob, so a full build fits well inside the 512 MB cap and unchanged units are hard-linked into place. `--single-file` selects the monolithic translation-unit path used for the fixed-point proof and single-C debugging. Dependency-locked flows support `--locked` (use package.lock) and `--frozen` (require current package.lock).
 
 `mtc build`, `mtc run`, `mtc lower`, and `mtc emit-c` accept `--verify-ir`, which checks the lowered IR for structural invariants before code generation. `mtc build --verify-ir` is the dev path; the `dev_build` gate also verifies the compiler IR after a rebuild.
 
 `mtc build --explain` (and `mtc watch --explain`) prints a line-oriented per-unit build plan to stdout without changing the build: a `plan: mode=split kind=... runtime=... unit-cache=... object-cache=...` header, one `plan: unit <module> frontend=mti|source lowering=interface|full unit-c=hit|miss object=hit|miss` line per emitted module unit, an optional `plan: runtime object=hit|miss` line with `--shared-runtime`, and a `plan: totals objects=... reused=... compiled=...` line. Single-file builds print `plan: mode=single-file kind=... binary-cache=hit|miss|off` instead. Plan lines describe the final successful attempt (discarded incremental retries are not reported) and print even under `--quiet`.
 
-`mtc watch [PATH]` polls the entry's directory, every `-I` root, and package assets for changes (default 500 ms; a package root defaults to `.`). Snapshots are collected before the first child launches and after every rebuild, so edits during long-running children or builds are not missed. The watcher keeps a loader `ModuleCache`, so a leaf edit re-parses and re-analyzes only the changed module and dependents whose imported interface digest changed; an implementation-only edit leaves dependents cached. It forks a build child for lowering/C/link, keeping the watcher's memory and file descriptors flat. Module object mode is the default, so unchanged modules reuse their persisted generated C units and per-TU objects while changed units are rebuilt in parallel; the watcher's cached compiler identity avoids re-reading the executable on every edit. Builds go to temporary outputs and switch atomically on success; default executables and matching `.mtdbg.json` maps live under `build/` (raw files: `<source-dir>/build/<stem>`; packages: `build/bin/<platform>/<profile>/<name>`), and explicit `-o` is honored. `--run` streams the supervised child's output; a failed rebuild leaves the previous child alive. Plain `--run` starts a rebuilt child after the previous one exits, while `--run --restart` stops and reaps the managed child before starting the new binary. SIGINT/SIGTERM stop/reap the child and clean temporary artifacts. Build chatter goes to stderr, keeping cold/warm `mtc run` application stdout byte-for-byte identical and diagnostic failures on stderr.
+### Edit, run and inspect
 
-`mtc new NAME [--template NAME]` and `mtc init` generate offline, deterministic starter packages from `app` (default), `empty`, `lib`, `cli`, and `game2d`; `--list [--json]` discovers templates. Names are normalized from the resolved directory basename before any write, invalid identifiers/keywords are rejected clearly, files are created exclusively, existing nonempty `new` directories and colliding `init` files are refused, and injected/IO failures roll back only files and directories created by that invocation. `cli_help` metadata drives `help`, `help --json`, nested help (`deps add --help`, `toolchain doctor --help`), and Bash/Zsh/Fish completions, which include `inspect`, `new`, and `init`; unknown commands/topics/options fail concisely with a usage hint. At a package root `check`, `lint`, `format --check`, `inspect`, `watch`, and `assets` default to the package directory. `mtc check` shares the build/inspect package graph and platform resolution, supports `--platform`, filters incompatible directory variants, and still checks raw files/arbitrary directories. `package.lock` schema 3 stores portable relative local paths with stable instance IDs; legacy schema 1/2 lockfiles are rejected with a `mtc deps lock <package>` migration hint, and `--locked`/`--frozen` never rewrite the lock.
+- From a package root, `build`, `run`, `check`, `lint`, `format --check`, `inspect`, `watch` and `assets` can omit the path. Use `mtc check .` to include compatible files beyond the entry point.
+- `check`, `build` and `inspect` resolve the same package graph and platform. Override it with `--platform linux|windows|wasm`.
+- `mtc run` sends build messages to stderr so a pipe receives application stdout. Pass program arguments after `--`.
+- `mtc watch --run --restart` installs a successful rebuild atomically and restarts the child. A failed build leaves it running. Without `--restart`, the replacement waits for the running child to exit. Polling defaults to 500 ms. Raw files build to `<source-dir>/build/<stem>` and packages to `build/bin/<platform>/<profile>/<name>` unless overridden with `-o`.
+- Discover templates with `mtc new --list --json`. Both `new` and `init` normalize the directory name, reject collisions and roll back files created by a failed invocation. Use nested help such as `mtc deps add --help`.
+- Schema 3 of `package.lock` keeps relative local dependencies portable. Explicit absolute paths stay absolute. For schema 1 or 2, run `mtc deps lock .` and review re-resolved Git and registry pins. Neither `--locked` nor `--frozen` rewrites the lock.
 
-`mtc inspect PATH|PACKAGE --format json` prints the checked declaration surface
+`mtc inspect [PATH|PACKAGE] --format json` prints the checked declaration surface
 as a deterministic `mtc.inspect.v1` document (modules, imports, declarations,
 structured types, validated typed attribute arguments, doc comments, and source
 ranges) without lowering, linking, executing code, or reading `mtc parse`
