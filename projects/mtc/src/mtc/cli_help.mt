@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 28
+    return 29
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -43,48 +43,50 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
     if index == 7:
         return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
     if index == 8:
-        return CommandSummary(name = "new", summary = "Scaffold a new package")
+        return CommandSummary(name = "new", summary = "Scaffold a new package from a template")
     if index == 9:
-        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
+        return CommandSummary(name = "init", summary = "Initialize a package in the current directory")
     if index == 10:
-        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
+        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
     if index == 11:
-        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
+        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
     if index == 12:
-        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
+        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
     if index == 13:
-        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
+        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
     if index == 14:
-        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
+        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
     if index == 15:
-        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
+        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
     if index == 16:
-        return CommandSummary(name = "deps", summary = "Manage package dependencies")
+        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
     if index == 17:
-        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
+        return CommandSummary(name = "deps", summary = "Manage package dependencies")
     if index == 18:
-        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
+        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
     if index == 19:
-        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
+        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
     if index == 20:
-        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
+        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
     if index == 21:
-        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
+        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
     if index == 22:
-        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
+        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
     if index == 23:
-        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
+        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
     if index == 24:
-        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
     if index == 25:
-        return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
+        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
     if index == 26:
+        return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
+    if index == 27:
         return CommandSummary(name = "inspect", summary = "Inspect checked declarations and attributes as JSON")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 41
+    return 42
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -109,7 +111,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 5:
         return UsageEntry(
             command = "check",
-            text = "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+            text = "       mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
         )
     if index == 6:
         return UsageEntry(command = "debug", text = "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
@@ -129,91 +131,99 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
             text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
         )
     if index == 10:
-        return UsageEntry(command = "new", text = "       mtc new NAME")
+        return UsageEntry(
+            command = "new",
+            text = "       mtc new NAME [--template NAME] | mtc new --list [--json]",
+        )
     if index == 11:
+        return UsageEntry(
+            command = "init",
+            text = "       mtc init [--template NAME] | mtc init --list [--json]",
+        )
+    if index == 12:
         return UsageEntry(
             command = "run",
             text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--locked] [--frozen] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
         )
-    if index == 12:
+    if index == 13:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch PATH [--run] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+            text = "       mtc watch [PATH] [--run [--restart]] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
         )
-    if index == 13:
-        return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     if index == 14:
+        return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
+    if index == 15:
         return UsageEntry(
             command = "pack",
             text = "       mtc pack [PATH] [-o OUTPUT] [--style xml|markdown] [--ignore GLOBS] [--include GLOBS]",
         )
-    if index == 15:
+    if index == 16:
         return UsageEntry(
             command = "test",
             text = "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
         )
-    if index == 16:
+    if index == 17:
         return UsageEntry(
             command = "run-module",
             text = "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
         )
-    if index == 17:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
     if index == 18:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain doctor")
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
     if index == 19:
-        return UsageEntry(command = "toolchain", text = "       mtc toolchain tools")
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain doctor")
     if index == 20:
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain tools")
+    if index == 21:
         return UsageEntry(
             command = "deps",
             text = "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
         )
-    if index == 21:
-        return UsageEntry(command = "deps", text = "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     if index == 22:
-        return UsageEntry(command = "deps", text = "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
+        return UsageEntry(command = "deps", text = "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     if index == 23:
-        return UsageEntry(command = "deps", text = "       mtc deps tree [PATH_OR_PACKAGE]")
+        return UsageEntry(command = "deps", text = "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
     if index == 24:
-        return UsageEntry(command = "deps", text = "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
+        return UsageEntry(command = "deps", text = "       mtc deps tree [PATH_OR_PACKAGE]")
     if index == 25:
-        return UsageEntry(command = "deps", text = "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
+        return UsageEntry(command = "deps", text = "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
     if index == 26:
-        return UsageEntry(command = "deps", text = "       mtc deps fetch [PATH_OR_PACKAGE]")
+        return UsageEntry(command = "deps", text = "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
     if index == 27:
+        return UsageEntry(command = "deps", text = "       mtc deps fetch [PATH_OR_PACKAGE]")
+    if index == 28:
         return UsageEntry(
             command = "bindgen",
             text = "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
         )
-    if index == 28:
-        return UsageEntry(command = "cache", text = "       mtc cache purge|status")
     if index == 29:
+        return UsageEntry(command = "cache", text = "       mtc cache purge|status")
+    if index == 30:
         return UsageEntry(
             command = "docs",
             text = "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]",
         )
-    if index == 30:
-        return UsageEntry(command = "std", text = "       mtc std list [--json]")
     if index == 31:
-        return UsageEntry(command = "std", text = "       mtc std show MODULE")
+        return UsageEntry(command = "std", text = "       mtc std list [--json]")
     if index == 32:
-        return UsageEntry(command = "std", text = "       mtc std doc MODULE [SYMBOL] [--json]")
+        return UsageEntry(command = "std", text = "       mtc std show MODULE")
     if index == 33:
-        return UsageEntry(command = "std", text = "       mtc std search QUERY [--json]")
+        return UsageEntry(command = "std", text = "       mtc std doc MODULE [SYMBOL] [--json]")
     if index == 34:
-        return UsageEntry(command = "examples", text = "       mtc examples list [--json]")
+        return UsageEntry(command = "std", text = "       mtc std search QUERY [--json]")
     if index == 35:
-        return UsageEntry(command = "examples", text = "       mtc examples show SECTION")
+        return UsageEntry(command = "examples", text = "       mtc examples list [--json]")
     if index == 36:
-        return UsageEntry(command = "snapshot", text = "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
+        return UsageEntry(command = "examples", text = "       mtc examples show SECTION")
     if index == 37:
-        return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
+        return UsageEntry(command = "snapshot", text = "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
     if index == 38:
-        return UsageEntry(command = "dap", text = "       mtc dap [--backend KIND] [--adapter-path PATH]")
+        return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
     if index == 39:
+        return UsageEntry(command = "dap", text = "       mtc dap [--backend KIND] [--adapter-path PATH]")
+    if index == 40:
         return UsageEntry(
             command = "inspect",
-            text = "       mtc inspect PATH|PACKAGE [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
+            text = "       mtc inspect [PATH|PACKAGE] [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -338,12 +348,17 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
     if command == "check":
         emit_line(
             to_err,
-            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Run semantic analysis on one or more source files and report errors.")
+        emit_line(to_err, "  Directories expand to platform-compatible .mt files.  Use `check .` for a")
+        emit_line(to_err, "  package root, or name test and additional source files explicitly.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
+        emit_line(
+            to_err, "    --platform PLATFORM         linux (default) | windows | wasm; overrides package default."
+        )
         emit_line(to_err, "    -Werror                     Treat warnings as errors.")
         emit_line(to_err, "    --format human|json         Human diagnostics (default) or one JSON document.")
         emit_line(to_err, "    --lower                     Lower the checked program and report lowering errors.")
@@ -490,12 +505,19 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "watch":
-        emit_line(to_err, "Usage: mtc watch PATH [OPTIONS]")
+        emit_line(to_err, "Usage: mtc watch [PATH] [OPTIONS]")
         emit_line(to_err, "")
-        emit_line(to_err, "  Poll the entry's source tree and rebuild when a .mt file changes.")
+        emit_line(to_err, "  Poll source, include and asset files and rebuild when they change.")
+        emit_line(to_err, "  Without PATH, a package root defaults to `.`.  Default outputs and debug")
+        emit_line(to_err, "  metadata are placed under build/ (or the package build path).")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
-        emit_line(to_err, "    --run                        Run the rebuilt program after each successful build.")
+        emit_line(to_err, "    --run                        Supervise the rebuilt program and stream its output.")
+        emit_line(to_err, "                                 A failed rebuild leaves the previous child running;")
+        emit_line(to_err, "                                 without --restart the child is replaced after it exits.")
+        emit_line(
+            to_err, "    --restart                    With --run, stop and reap the child before starting a new build."
+        )
         emit_line(to_err, "    --interval MS                Poll interval in milliseconds (default: 500).")
         emit_line(
             to_err,
@@ -580,12 +602,25 @@ function print_project_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "new":
-        emit_line(to_err, "Usage: mtc new NAME")
+        emit_line(to_err, "Usage: mtc new NAME [--template NAME]")
+        emit_line(to_err, "       mtc new --list [--json]")
         emit_line(to_err, "")
-        emit_line(to_err, "  Create a new application package scaffold with package.toml and src/main.mt.")
-        emit_line(to_err, "  NAME selects the target directory, and its basename is normalized to")
-        emit_line(to_err, "  snake_case for package.name and the generated module declaration.")
+        emit_line(to_err, "  Create a new package from a starter template.")
+        emit_line(to_err, "  NAME selects the target directory (or `.` for the current empty directory).")
+        emit_line(to_err, "  The directory basename is normalized to a snake_case package name.")
+        emit_line(to_err, "  Templates: app (default), empty, lib, cli, game2d.")
         emit_line(to_err, "  The target may be a new directory or an existing empty directory.")
+        emit_line(to_err, "  --list prints available templates; --json emits machine-readable metadata.")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "init":
+        emit_line(to_err, "Usage: mtc init [--template NAME]")
+        emit_line(to_err, "       mtc init --list [--json]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Initialize a package in the current directory from a starter template.")
+        emit_line(to_err, "  Existing unrelated files are preserved; colliding target files are refused.")
+        emit_line(to_err, "  Templates: app (default), empty, lib, cli, game2d.")
         if to_err:
             let _ = terminal.flush_stderr()
         return true

@@ -32,6 +32,10 @@ public struct PackageDependency:
     git_rev: Option[string.String]
     git_subdir: Option[string.String]
     path: Option[string.String]
+    ## True when the manifest declared an explicitly absolute `path` source;
+    ## relative paths stay anchored to the declaring manifest and portable in
+    ## package.lock, while absolute external roots keep their exact path.
+    path_absolute: bool
 
 public struct PackageManifest:
     root_dir: string.String
@@ -614,7 +618,9 @@ function resolve_source_path(
                 message.append(source_path.as_str())
                 message.append(")")
                 source_path.release()
+                declared_entry.value.release()
                 return Result[OptionalPath, string.String].failure(error = message)
+            declared_entry.value.release()
             return Result[OptionalPath, string.String].success(
                 value = Option[string.String].some(value = source_path)
             )
@@ -1074,6 +1080,7 @@ function parse_dependency_object(
             git_rev = Option[string.String].none,
             git_subdir = Option[string.String].none,
             path = Option[string.String].some(value = resolved),
+            path_absolute = path_ops.is_absolute(declared_path.as_str()),
         )
         declared_path.release()
         release_option_string(ref_of(git_value))
@@ -1096,6 +1103,7 @@ function parse_dependency_object(
                 git_rev = git_rev_value,
                 git_subdir = git_subdir_value,
                 path = Option[string.String].none,
+                path_absolute = false,
             ),
         )
 
@@ -1197,5 +1205,6 @@ function dependency_from_requirement(
             git_rev = Option[string.String].none,
             git_subdir = Option[string.String].none,
             path = Option[string.String].none,
+            path_absolute = false,
         ),
     )

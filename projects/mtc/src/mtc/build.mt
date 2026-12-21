@@ -714,11 +714,10 @@ function build_split(
                 kind,
             )
         if announce_split:
-            stdio.print_format(
-                c"split: %zu object(s) reused, %zu compiled\n",
-                reused,
-                compiled,
-            )
+            var split_line = string.String.create()
+            defer: split_line.release()
+            split_line.append_format(f"split: #{reused} object(s) reused, #{compiled} compiled")
+            stdio.print_err_line(split_line.as_str())
         return Result[string.String, string.String].success(value = string.String.from_str(output_path))
 
     var owned_args = vec.Vec[string.String].create()
@@ -817,11 +816,10 @@ function build_split(
             kind,
         )
     if announce_split:
-        stdio.print_format(
-            c"split: %zu object(s) reused, %zu compiled\n",
-            reused,
-            compiled,
-        )
+        var split_line = string.String.create()
+        defer: split_line.release()
+        split_line.append_format(f"split: #{reused} object(s) reused, #{compiled} compiled")
+        stdio.print_err_line(split_line.as_str())
     if kind == BuildKind.executable:
         write_debug_map(ir_program, output_path)
     return Result[string.String, string.String].success(value = string.String.from_str(output_path))

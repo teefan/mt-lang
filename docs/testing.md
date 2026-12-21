@@ -122,9 +122,24 @@ recompiles one object for a leaf/core edit and zero for a no-op, and that a
 parse/analysis in-process and forks the lowering/C/link child, so per-build IR
 memory is released by process exit.
 
+The same harness also runs an asset-change check and a supervised `--run
+--restart` scenario: it starts marker A, edits to B while A is alive, injects a
+compile error and verifies B survives, repairs to C and verifies B stops and C
+starts once, triggers rebuilds via an asset edit, an `-I` include-root edit, and
+fast consecutive edits, then sends SIGINT and verifies no managed child remains.
+Default outputs are asserted under `build/`.
+
 ```sh
 tools/mtc-tools watch_smoke --self build/stage2/mtc --soak 100
 ```
+
+Native regression files for the compiler/std fixes include
+`test/mt/json_strict_test.mt`, `test/mt/json_codec_test.mt`,
+`test/mt/type_comparison_test.mt`, `test/mt/attribute_test.mt`,
+`projects/mtc/test/packages_test.mt` (portable schema-3 lock paths, moved and
+simultaneous clones, legacy migration, absolute external paths and pins), and
+`projects/mtc/test/scaffold_test.mt` (name normalization, templates, refusal
+rules, init preservation and injected rollback).
 
 ## 7. IR verification
 

@@ -16,7 +16,7 @@ function assets_error(message: str) -> int:
     var text = string.String.create()
     text.append("assets: ")
     text.append(message)
-    stdio.print_line(text.as_str())
+    stdio.print_err_line(text.as_str())
     text.release()
     return 1
 
@@ -43,7 +43,10 @@ public function assets_command(args: span[str]) -> int:
             operand = arg
         ai += 1
     if operand.len == 0:
-        return assets_error("missing package or entry path")
+        if fs.is_file("package.toml"):
+            operand = "."
+        else:
+            return assets_error("missing package or entry path")
 
     var absolute = loader.absolute_path(operand)
     defer: absolute.release()
@@ -54,7 +57,12 @@ public function assets_command(args: span[str]) -> int:
                     var package = package_payload.value
                     defer: package.release()
                     if package.assets.len() == 0:
-                        return assets_error("package has no build.assets")
+                        var message = string.String.create()
+                        defer: message.release()
+                        message.append("package ")
+                        message.append(package.name.as_str())
+                        message.append(" declares no build.assets; add a build.assets entry to package.toml")
+                        return assets_error(message.as_str())
                     if output.len == 0:
                         var build_dir = path_ops.join(package.root_dir.as_str(), "build")
                         defer: build_dir.release()

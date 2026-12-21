@@ -3351,6 +3351,79 @@
       "cwd": "",
       "isolate": false,
       "ignore_rc": false
+    },
+    {
+      "name": "new-list-json",
+      "argv": [
+        "new",
+        "--list",
+        "--json"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "new-template-unknown",
+      "argv": [
+        "new",
+        "--template",
+        "nope",
+        "nope_target"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "init-help",
+      "argv": [
+        "init",
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-package-default",
+      "argv": [
+        "check"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lint-package-default",
+      "argv": [
+        "lint"
+      ],
+      "cwd": "pkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "deps-add-help",
+      "argv": [
+        "deps",
+        "add",
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "toolchain-doctor-help",
+      "argv": [
+        "toolchain",
+        "doctor",
+        "--help"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
     }
   ]
 }

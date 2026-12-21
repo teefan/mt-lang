@@ -216,3 +216,36 @@ builds also detect a cached root unit whose scratch-runtime surface disagrees
 with the lowered program and rebuild from full sources so scratch helpers are
 added or removed with the body that needs them; warm and clean builds produce
 the same observable behavior in both directions.
+
+## Package lock schema 3 and portable local paths
+
+`package.lock` schema 3 stores local path dependencies relative to the root
+manifest and derives stable package instance IDs from those portable paths.
+Identical projects in different directories produce identical lockfiles, and a
+moved or copied checkout resolves its own local dependency instead of a stale
+absolute path. Dependencies explicitly declared with an absolute `path` keep
+that absolute identity; git revisions and registry pins are unchanged.
+
+Legacy schema 1/2 lockfiles are rejected with a migration hint because their
+absolute records could silently point at another checkout. Regenerate them
+from the current manifests with `mtc deps lock <package>` (remote git/registry
+pins are preserved from `package.toml`); `--locked`/`--frozen` never rewrite a
+lockfile.
+
+## CLI output, watch supervision and templates
+
+`mtc run` reserves stdout for the application byte-for-byte on cold and cached
+runs; build chatter and failure diagnostics go to stderr. `mtc watch` compiles
+to temporary outputs, watches before launching the first child, streams
+supervised output, and supports `--run --restart` to stop/reap the managed
+child before starting a rebuilt binary (plain `--run` waits for the previous
+child to exit). Default watch outputs and `.mtdbg.json` maps live under
+`build/`.
+
+`mtc new NAME [--template app|empty|lib|cli|game2d]`, `mtc new --list
+[--json]`, and `mtc init` replace the old single empty scaffold: the default
+`app` prints `Hello, Milk Tea!`, `empty` keeps the original return-0 entry, and
+`lib`/`cli`/`game2d` provide starter code and tests. Names that normalize to
+invalid identifiers or keywords are rejected before touching disk; existing
+nonempty targets and colliding files are refused, and failures roll back only
+files created by that invocation.

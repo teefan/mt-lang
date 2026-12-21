@@ -12684,3 +12684,89 @@ refusals.
 - **Repository flow:** work branch merged to `main`; release tag `v0.42.0`
   and release artifacts published; branch/history pushed; hosted CI run status
   tracked in the release handoff.
+
+### Session 362 — Compiler/CLI assignment A–D (unreleased)
+
+- **A1 typed save limits:** `std.json.strict` renders with the shared `Limits`
+  policy (depth, per-container items, post-escape UTF-8 bytes); `std.json.codec`
+  `encode_text`/`decode_text` share finite defaults (65,536 items/container,
+  64 depth, 32 MiB) and add `encode_text_with_limits`/
+  `decode_text_with_limits`. Oversized values fail with a structured encode error
+  before publication, preserving an existing save byte-for-byte and its atomic
+  replacement/uncertain-durability distinction. Tests cover 65,535/65,536/65,537,
+  nested containers, multibyte/escaped byte quotas, explicit larger-limit round
+  trip and old-save preservation. The original probe's default 65,537 round trip
+  fails by design (`FAIL - test_65537: encode failed`); the documented policy
+  and native pre-write/explicit-limit tests supersede that expectation.
+- **A2 compile-time type comparisons:** lowering/comptime and semantic
+  specialization resolve local, imported and constructed type identities with
+  module qualification and active generic substitutions; comparisons use shared
+  resolved equality and report unsupported/unresolved operands instead of
+  silently selecting false. `test/mt/type_comparison_test.mt` covers Box,
+  `string.String`, `Option[int]`, `vec.Vec[int]`, nested arguments, primitives,
+  distinct arguments and same-short-name imports in debug/release.
+- **A3 attribute validation:** semantic analysis, reflection and inspection share
+  one declared-type range rule; diagnostics name attribute (`spawn`), argument
+  (`count`), declared type (`ubyte`) and source location, and reject before
+  narrowing/publication. Signed/unsigned and target-width boundaries are tested
+  in `test/mt/attribute_test.mt`, `projects/mtc/test/semantic_test.mt` and
+  `inspect_test.mt`; the probe reports 44/255 agreement and rejects 300 with no
+  JSON or binary. Boba inspection adapter passes all 15 integration lines.
+- **B1 portable lockfiles:** `package.lock` schema 3 stores relative local paths
+  anchored to the root manifest, derives stable instance IDs from portable
+  attributes, preserves absolute external-path declarations and git/registry
+  pins, and rejects legacy schema 1/2 with a `mtc deps lock` migration hint;
+  frozen/locked flows never rewrite locks. `packages_test.mt` covers identical
+  lockfiles across directories, moved checkouts, simultaneous clones with
+  divergent sources, legacy migration, manifest invalidation and absolute
+  external deps. `projects/tetris/package.lock` regenerated without workstation
+  paths.
+- **B2 check/build/inspect unification:** `mtc check` resolves each input's
+  package graph and platform default like build/inspect, supports `--platform`,
+  filters incompatible directory variants, preserves raw-file/arbitrary-dir
+  checking and reports resolution errors in human/JSON modes. Local dependency,
+  locked/frozen, multi-platform, conflicting-target, missing-platform-module and
+  `projects/tetris` checks were verified; `docs/build-guide.md` documents
+  checking tests/additional sources.
+- **C CLI and watch:** `mtc run` keeps application stdout byte-identical on cold
+  and cached runs; build/status chatter and failure diagnostics go to stderr;
+  `mtc watch` snapshots before the first child, streams supervised output, builds
+  atomically to temp outputs, moves matching `.mtdbg.json` metadata, defaults
+  outputs under `build/` (raw file `<dir>/build/<stem>`, package build path),
+  preserves assets and `-I` roots, keeps children alive across compile failures,
+  and supports `--run --restart` with stop/reap and signal cleanup while plain
+  `--run` replaces after child exit. `watch_smoke` gained the deterministic
+  A→B→compile-error→C, asset/include-root, fast-edit and SIGINT/orphan scenario
+  and passes with the 100-rebuild soak. Unified help/help --json/completions
+  include inspect/new/init; nested deps/toolchain help succeeds without side
+  effects; unknown commands/topics/flags fail concisely; package-root defaults
+  work for check/lint/format --check/inspect/watch/assets. All 10 `cli-review`
+  audit checks pass.
+- **D templates:** added `projects/mtc/src/mtc/main/scaffold_cli.mt` and
+  `projects/mtc/test/scaffold_test.mt`: `new`, `new .`, `init`, `--template`
+  (`app`, `empty`, `lib`, `cli`, `game2d`), `--list [--json]`, name resolution
+  from normalized directory basename, identifier/keyword rejection,
+  exclusive creation via `std.fs.create_text_exclusive`, collision refusal,
+  init sentinel preservation, and invocation-only rollback with
+  `MTC_SCAFFOLD_FAIL_AFTER` fault injection. Installed-style toolchain smoke
+  outside the checkout passed check/lint/format/build/test/run for all five
+  templates, lib external consumer, CLI help/error exit paths, and game2d
+  debug plus release bundle real Xvfb runs (5 bounded frames, no audio device
+  required). Raylib tetris 5-frame and audio-bank smokes remain green.
+- **Verification (unreleased):** bootstrap fixed point holds (stage2.c ==
+  stage3.c); `test/mt` 249/0; `projects/mtc/test` 30/0; conformance 87/87;
+  strict-types 0; golden CLI 292/292 (reviewed re-record: help/init/completions,
+  stderr build chatter, package defaults, check --platform, new usage hints,
+  plus 7 new template/default/help cases; diag/lint/format differ=0 with
+  digest-keyed changed/unrecorded skips); format_lint 1002 clean; refactor guard
+  strict invariant pass with reviewed baseline refresh (scaffold_cli module,
+  inspect->semantic edge, duplication/code/size ratchet figures); strict C
+  `-Werror` self-build ok; split_build full ok; examples 320/320; LSP
+  conformance 40/40; watch_smoke with 100-rebuild soak + supervision ok;
+  box2d/tetris/audio-bank runtime gates ok; targeted A tests and scaffold test
+  pass ASan/UBSan. `packages_test --sanitize` still reports pre-existing solver
+  state-clone allocations (normal suite passes; paths/manifest entry leaks
+  found while running it were fixed). Boba inspection integration OK (15/15
+  lines). Audit probe 0 unmet expectations; original `mt042-review` 4/5 groups
+  with the documented A1 default-limit policy difference. No release, tag, push,
+  or hosted CI run in this assignment.

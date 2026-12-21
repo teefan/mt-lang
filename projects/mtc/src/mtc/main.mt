@@ -71,6 +71,7 @@ import mtc.main.check_report as check_report
 import mtc.main.help_cli as help_cli
 import mtc.main.pack_cli as pack_cli
 import mtc.main.inspect_cli as inspect_cli
+import mtc.main.scaffold_cli as scaffold_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -325,17 +326,9 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
         return inspect_cli.inspect_command(args)
 
     if cmd == "check":
-        if args.len < 2:
-            eprint_line("missing source file path")
-            cli_help.print_usage(true)
-            return 1
         return check_command(args)
 
     if cmd == "lint":
-        if args.len < 2:
-            eprint_line("missing source file path")
-            cli_help.print_usage(true)
-            return 1
         return lint_command(args)
 
     if cmd == "lower":
@@ -371,7 +364,10 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
         return build_cli.run_module_command(args)
 
     if cmd == "new":
-        return scaffold_command(args)
+        return scaffold_cli.scaffold_command(args)
+
+    if cmd == "init":
+        return scaffold_cli.init_command(args)
 
     if cmd == "completions":
         return completions_command(args)
@@ -422,8 +418,13 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     if cmd == "debug":
         return snapshot_debug_cli.debug_command(args)
 
-    # Unknown command: the host prints its usage block to stderr and exits 1.
-    cli_help.print_usage(true)
+    # Unknown command: fail concisely with a relevant usage hint.
+    var unknown_cmd = string.String.create()
+    defer: unknown_cmd.release()
+    unknown_cmd.append("unknown command ")
+    unknown_cmd.append(cmd)
+    eprint_line(unknown_cmd.as_str())
+    eprint_line("Run `mtc help` to see available commands.")
     return 1
 
 
@@ -1086,7 +1087,6 @@ function check_one_file(
     roots: ref[vec.Vec[str]],
     owned_roots: ref[vec.Vec[string.String]],
     platform: resolver.Platform,
-    resolution: ResolutionFlags,
     lower_after_check: bool,
     json_report: ptr[check_report.CheckReport]?,
     source_files: ref[vec.Vec[string.String]],
@@ -1127,26 +1127,6 @@ function check_one_file(
         return Option[CheckFileResult].some(value = CheckFileResult(
             errors = 0, warnings = 0, notes = 0, fatal = true
         ))
-
-    var file_owned = vec.Vec[string.String].create()
-    defer: file_owned.release()
-    if resolution.locked:
-        match apply_package_resolution_result(effective, true, false, ref_of(file_roots), ref_of(file_owned)):
-            Result.failure as resolution_failure:
-                var message = resolution_failure.error
-                if json_report == null:
-                    eprint_line(message.as_str())
-                else:
-                    unsafe:
-                        check_report.append(
-                            read(json_report), effective, 0, 0, 0, "error", "cli/error", message.as_str()
-                        )
-                message.release()
-                return Option[CheckFileResult].some(value = CheckFileResult(
-                    errors = 1, warnings = 0, notes = 0, fatal = false
-                ))
-            Result.success:
-                pass
 
     # Ruby's `roots_for_path` always appends the discovered project root, so
     # `mtc check examples/x.mt` resolves `std.*` without an explicit `-I`.
@@ -1359,15 +1339,12 @@ function check_command(args: span[str]) -> int:
     defer: owned_roots.release()
     var input_paths = vec.Vec[str].create()
     defer: input_paths.release()
-    let platform = resolver.Platform.linux
+    var platform = resolver.Platform.linux
+    var platform_explicit = false
 
     var stripped = vec.Vec[str].create()
     defer: stripped.release()
     split_include_pairs(unsafe: span[str](data = args.data + 1, len = args.len - 1), ref_of(roots), ref_of(stripped))
-    if stripped.is_empty():
-        eprint_line("missing source file path")
-        cli_help.print_usage(true)
-        return 1
     # `--lower` is a check-only flag; extract it before the shared resolution
     # flags so build/run/lower do not grow an ignored option.  A literal `--`
     # stops flag interpretation, as elsewhere.
@@ -1383,6 +1360,27 @@ function check_command(args: span[str]) -> int:
         let check_arg = unsafe: read(check_arg_ptr)
         if not seen_separator and check_arg == "--lower":
             lower_after_check = true
+        else if not seen_separator and (check_arg == "--platform" or check_arg.starts_with("--platform=")):
+            var platform_value = ""
+            if check_arg == "--platform":
+                if ci + 1 >= stripped.len():
+                    eprint_line("--platform requires a value")
+                    return 1
+                let value_ptr = stripped.get(ci + 1) else:
+                    eprint_line("--platform requires a value")
+                    return 1
+                platform_value = unsafe: read(value_ptr)
+                ci += 2
+            else:
+                platform_value = check_arg.slice(11, check_arg.len - 11)
+                ci += 1
+            match parse_platform_name(platform_value):
+                Option.some as parsed_platform:
+                    platform = parsed_platform.value
+                    platform_explicit = true
+                Option.none:
+                    return 1
+            continue
         else if not seen_separator and check_arg == "--format":
             if ci + 1 >= stripped.len():
                 eprint_line("--format must be human or json")
@@ -1417,17 +1415,59 @@ function check_command(args: span[str]) -> int:
     analyzer.set_strict_inference(resolution.strict_inference)
     let warnings_as_errors = resolution.warnings_as_errors
     if input_paths.is_empty():
-        eprint_line("missing source file path")
-        cli_help.print_usage(true)
-        return 1
+        if fs.is_file("package.toml"):
+            input_paths.push(".")
+        else:
+            eprint_line("missing source file path")
+            cli_help.print_usage(true)
+            return 1
     if validate_source_operands("check", input_paths.as_span()) != 0:
         return 1
 
-    # Expand directories to their .mt files.  Paths are copied into owned
-    # Strings so they do not dangle when a directory listing is released.
+    # Resolve package platform defaults before expanding directories so only
+    # platform-compatible source variants are checked.  This matches the
+    # build/inspect platform selection and still checks explicit files so a
+    # conflicting target is reported by the loader.
+    if not platform_explicit:
+        var package_platform: Option[str] = Option[str].none
+        var ppi: ptr_uint = 0
+        while ppi < input_paths.len():
+            let input_ptr = input_paths.get(ppi) else:
+                break
+            let input_text = unsafe: read(input_ptr)
+            var abs_input = loader.absolute_path(input_text)
+            defer: abs_input.release()
+            match manifest.load(abs_input.as_str()):
+                Result.success as loaded:
+                    var pkg_manifest = loaded.value
+                    let found_platform = pkg_manifest.platform
+                    pkg_manifest.release()
+                    match package_platform:
+                        Option.none:
+                            package_platform = Option[str].some(value = found_platform)
+                        Option.some as existing:
+                            if existing.value != found_platform:
+                                eprint_line("conflicting package platform defaults; pass --platform")
+                                return 1
+                Result.failure as failure:
+                    var ignored = failure.error
+                    ignored.release()
+            ppi += 1
+        match package_platform:
+            Option.some as chosen_platform:
+                match parse_platform_name(chosen_platform.value):
+                    Option.some as parsed_default:
+                        platform = parsed_default.value
+                    Option.none:
+                        return 1
+            Option.none:
+                pass
+
+    # Expand directories to their compatible .mt files.  Paths are copied into
+    # owned Strings so they do not dangle when a directory listing is released.
     var source_files = vec.Vec[string.String].create()
     defer: source_files.release()
-    if not collect_lint_source_files(input_paths.as_span(), ref_of(source_files)):
+    if not collect_lint_source_files(input_paths.as_span(), platform, ref_of(source_files)):
         return 1
 
     if source_files.is_empty():
@@ -1443,20 +1483,49 @@ function check_command(args: span[str]) -> int:
         stdio.print_line(msg.as_str())
         return 0
 
-    # The host's `ensure_current_lockfiles!`: every expanded path must belong to
-    # a package whose lock is current.
-    if resolution.frozen:
-        var ffi: ptr_uint = 0
-        while ffi < source_files.len():
-            let fp = source_files.get(ffi) else:
-                break
-            if ensure_current_lockfile_at(unsafe: read(fp).as_str()) != 0:
-                return 1
-            ffi += 1
-
     var total_errors: ptr_uint = 0
     var total_warnings: ptr_uint = 0
     var total_notes: ptr_uint = 0
+    var resolution_failed = false
+    var ri: ptr_uint = 0
+    while ri < input_paths.len():
+        let input_ptr = input_paths.get(ri) else:
+            break
+        let input_text = unsafe: read(input_ptr)
+        match apply_package_resolution_result(
+            input_text,
+            resolution.locked,
+            resolution.frozen,
+            ref_of(roots),
+            ref_of(owned_roots),
+        ):
+            Result.failure as resolution_failure:
+                var resolution_message = resolution_failure.error
+                resolution_failed = true
+                if json_mode:
+                    check_report.append(
+                        ref_of(report),
+                        input_text,
+                        0,
+                        0,
+                        0,
+                        "error",
+                        "cli/error",
+                        resolution_message.as_str(),
+                    )
+                else:
+                    eprint_line(resolution_message.as_str())
+                    total_errors += 1
+                resolution_message.release()
+            Result.success:
+                pass
+        ri += 1
+    if resolution_failed:
+        if json_mode:
+            check_report.emit_json(ref_of(report), source_files.len(), warnings_as_errors)
+            return 1
+        report_check_summary(total_errors, total_warnings, total_notes, warnings_as_errors)
+        return 1
     # Modules imported by several operands are analysed once per root; a bool
     # per operand records which file's error was already printed.  The loader
     # reports absolute paths, so the lookup list is canonicalized up front and
@@ -1489,7 +1558,6 @@ function check_command(args: span[str]) -> int:
             ref_of(roots),
             ref_of(owned_roots),
             platform,
-            resolution,
             lower_after_check,
             report_ptr,
             ref_of(source_files_abs),
@@ -2112,7 +2180,11 @@ function parse_lint_options(
 ## Expand directory operands into their `.mt` files (sorted, skipping
 ## synthesized runner sidecars) and copy file operands into owned strings.
 ## Returns false after printing a listing error.
-function collect_lint_source_files(input_paths: span[str], source_files: ref[vec.Vec[string.String]]) -> bool:
+function collect_lint_source_files(
+    input_paths: span[str],
+    platform: resolver.Platform,
+    source_files: ref[vec.Vec[string.String]],
+) -> bool:
     var si: ptr_uint = 0
     while si < input_paths.len:
         let path = input_paths[si]
@@ -2127,7 +2199,15 @@ function collect_lint_source_files(input_paths: span[str], source_files: ref[vec
                             Option.some as name_payload:
                                 let entry_name = name_payload.value
                                 if entry_name.ends_with(".mt") and not entry_name.starts_with("__mt_test_runner_"):
-                                    read(source_files).push(string.String.from_str(entry_name))
+                                    var compatible = true
+                                    match resolver.platform_suffix_for_path(entry_name):
+                                        Option.some as pinned:
+                                            if pinned.value != platform:
+                                                compatible = false
+                                        Option.none:
+                                            pass
+                                    if compatible:
+                                        read(source_files).push(string.String.from_str(entry_name))
                             Option.none:
                                 pass
                         ei += 1
@@ -2400,15 +2480,18 @@ function lint_command(args: span[str]) -> int:
         return init_lint_config()
 
     if input_paths.is_empty():
-        eprint_line("missing source file path")
-        cli_help.print_usage(true)
-        return 1
+        if fs.is_file("package.toml"):
+            input_paths.push(".")
+        else:
+            eprint_line("missing source file path")
+            cli_help.print_usage(true)
+            return 1
 
     # Collect .mt files.  Paths are copied into owned Strings so they do not
     # dangle when a directory listing's Entries buffer is released.
     var source_files = vec.Vec[string.String].create()
     defer: source_files.release()
-    if not collect_lint_source_files(input_paths.as_span(), ref_of(source_files)):
+    if not collect_lint_source_files(input_paths.as_span(), platform, ref_of(source_files)):
         return 1
 
     if source_files.is_empty():
@@ -3489,157 +3572,19 @@ function contains_root(roots: ref[vec.Vec[str]], candidate: str) -> bool:
     return false
 
 
-## Scaffold a new application package (`mtc new my-project`): package.toml with
-## a snake_case package name derived from the directory basename, plus an
-## `src/main.mt` entry — mirroring Ruby's ProjectScaffold.
-function scaffold_command(args: span[str]) -> int:
-    if args.len < 2:
-        eprint_line("missing project name")
-        cli_help.print_usage(true)
-        return 1
-    if args.len > 2:
-        let extra = args[2]
-        var extra_msg = string.String.create()
-        defer: extra_msg.release()
-        extra_msg.append("unknown new option ")
-        extra_msg.append(extra)
-        eprint_line(extra_msg.as_str())
-        return 1
-
-    let target = args[1]
-    var absolute = string.String.create()
-    defer: absolute.release()
-    if path_ops.is_absolute(target):
-        absolute.append(target)
-    else:
-        match fs.current_directory():
-            Result.success as dir_payload:
-                var cwd = dir_payload.value
-                var joined = path_ops.join(cwd.as_str(), target)
-                cwd.release()
-                absolute.append(joined.as_str())
-                joined.release()
-            Result.failure as dir_failure:
-                var dir_error = dir_failure.error
-                dir_error.release()
-                absolute.append(target)
-
-    let abs_path = absolute.as_str()
-    if fs.exists(abs_path) and not fs.is_directory(abs_path):
-        var not_dir_msg = string.String.create()
-        defer: not_dir_msg.release()
-        not_dir_msg.append("project path is not a directory: ")
-        not_dir_msg.append(abs_path)
-        eprint_line(not_dir_msg.as_str())
-        return 1
-    if fs.is_directory(abs_path):
-        match fs.list_entries(abs_path):
-            Result.success as entries_payload:
-                var entries = entries_payload.value
-                let count = entries.len()
-                entries.release()
-                if count > 0:
-                    var exists_msg = string.String.create()
-                    defer: exists_msg.release()
-                    exists_msg.append("project directory already exists and is not empty: ")
-                    exists_msg.append(abs_path)
-                    eprint_line(exists_msg.as_str())
-                    return 1
-            Result.failure as list_failure:
-                var list_error = list_failure.error
-                list_error.release()
-
-    var entry_dir = path_ops.join(abs_path, "src")
-    defer: entry_dir.release()
-    match fs.create_directories(entry_dir.as_str()):
-        Result.failure as dir_failure:
-            var dir_error = dir_failure.error
-            dir_error.release()
-            stdio.print_format(c"could not create project directory: %.*s\n", int<-abs_path.len, abs_path.data)
-            return 1
-        Result.success:
-            pass
-
-    var package_name = snake_case_identifier(path_ops.basename(abs_path))
-    defer: package_name.release()
-
-    var manifest_text = string.String.create()
-    defer: manifest_text.release()
-    manifest_text.append("[package]\nname = \"")
-    manifest_text.append(package_name.as_str())
-    manifest_text.append("\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n")
-
-    var manifest_path = path_ops.join(abs_path, "package.toml")
-    defer: manifest_path.release()
-    match fs.write_text(manifest_path.as_str(), manifest_text.as_str()):
-        Result.failure as write_failure:
-            var write_error = write_failure.error
-            write_error.release()
-            stdio.print_line("could not write package.toml")
-            return 1
-        Result.success:
-            pass
-
-    var entry_path = path_ops.join(entry_dir.as_str(), "main.mt")
-    defer: entry_path.release()
-    match fs.write_text(entry_path.as_str(), "function main() -> int:\n    return 0\n"):
-        Result.failure as entry_failure:
-            var entry_error = entry_failure.error
-            entry_error.release()
-            stdio.print_line("could not write src/main.mt")
-            return 1
-        Result.success:
-            pass
-
-    stdio.print_format(c"created %.*s\n", int<-abs_path.len, abs_path.data)
-    return 0
-
-
-## Normalize a directory basename to a snake_case package identifier, matching
-## Ruby's PackageManifest.snake_case_identifier: camelCase boundaries become
-## underscores, `-` and spaces map to `_`, runs of `_` collapse, and the result
-## is lowercased (`MyProject` → `my_project`, `demo-app` → `demo_app`).
-function snake_case_identifier(name: str) -> string.String:
-    var result = string.String.create()
-    var i: ptr_uint = 0
-    while i < name.len:
-        let b = name.byte_at(i)
-        var mapped = b
-        var boundary = false
-        if b == '-' or b == ' ':
-            mapped = '_'
-        else if b >= 'A' and b <= 'Z':
-            mapped = b + 32
-            if i > 0:
-                let prev = name.byte_at(i - 1)
-                let prev_lower_or_digit = (prev >= 'a' and prev <= 'z') or (prev >= '0' and prev <= '9')
-                let prev_upper_or_digit = (prev >= 'A' and prev <= 'Z') or (prev >= '0' and prev <= '9')
-                var next_is_lower = false
-                if i + 1 < name.len:
-                    let next = name.byte_at(i + 1)
-                    next_is_lower = next >= 'a' and next <= 'z'
-                if prev_lower_or_digit:
-                    boundary = true
-                else if prev_upper_or_digit and next_is_lower:
-                    boundary = true
-        if boundary:
-            result.push_byte('_')
-        # Collapse runs of underscores (including pre-existing ones).
-        if mapped == '_':
-            if result.len() > 0 and result.as_str().byte_at(result.len() - 1) == '_':
-                i += 1
-                continue
-        result.push_byte(mapped)
-        i += 1
-    return result
-
-
 ## Print a shell completion script (`mtc completions bash|zsh|fish`), mirroring
 ## Ruby's completions_command for the self-host's implemented command set.
 function completions_command(args: span[str]) -> int:
     if args.len < 2:
         eprint_line("completions: shell must be bash, zsh, or fish")
         let _ = cli_help.print_command_help("completions", true)
+        return 1
+    if args.len > 2:
+        var extra = string.String.create()
+        defer: extra.release()
+        extra.append("completions: unexpected argument ")
+        extra.append(args[2])
+        eprint_line(extra.as_str())
         return 1
     let shell = args[1]
     if shell == "bash":
@@ -3648,7 +3593,18 @@ function completions_command(args: span[str]) -> int:
         stdio.print_line("_mtc() {")
         stdio.print_line("  local cur=\"${COMP_WORDS[COMP_CWORD]}\"")
         stdio.print_line("  if [ \"${COMP_CWORD}\" -eq 1 ]; then")
-        stdio.print_line("    COMPREPLY=( $(compgen -W \"check build run watch assets pack run-module test new format lint lex parse lower emit-c debug deps toolchain bindgen cache docs std examples snapshot lsp dap completions help version\" -- \"${cur}\") )")
+        var commands = string.String.create()
+        defer: commands.release()
+        var bi: ptr_uint = 0
+        while bi < cli_help.command_summary_count():
+            if bi > 0:
+                commands.push_byte(' ')
+            let entry = cli_help.command_summary_at(bi)
+            commands.append(entry.name)
+            bi += 1
+        stdio.print("    COMPREPLY=( $(compgen -W \"")
+        stdio.print(commands.as_str())
+        stdio.print("\" -- \"${cur}\") )\n")
         stdio.print_line("  fi")
         stdio.print_line("}")
         stdio.print_line("complete -F _mtc mtc")

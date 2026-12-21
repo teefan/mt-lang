@@ -56,9 +56,11 @@ public function absolute_path(path: str) -> string.String:
     while si < segments.len():
         if si > 0:
             result.push_byte('/')
-        let segment = segments.get(si) else:
+        let segment_ptr = segments.get(si) else:
             break
-        result.append(unsafe: read(segment).as_str())
+        var segment = unsafe: read(segment_ptr)
+        result.append(segment.as_str())
+        segment.release()
         si += 1
     return result
 

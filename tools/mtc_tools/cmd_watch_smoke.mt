@@ -1155,6 +1155,245 @@ function run_asset_gate(root: str, self_bin: str, failures: ref[FailureList]) ->
         log_text.release()
 
 
+function spawn_supervision_watcher(
+    root: str,
+    self_bin: str,
+    include_dir: str,
+    log_path: str,
+) -> int:
+    var args = vec.Vec[string.String].create()
+    args.push(string.String.from_str("bash"))
+    args.push(string.String.from_str("-c"))
+    args.push(string.String.from_str("log=\"$1\"; shift; exec >\"$log\" 2>&1; exec \"$@\""))
+    args.push(string.String.from_str("bash"))
+    args.push(string.String.from_str(log_path))
+    args.push(string.String.from_str(self_bin))
+    args.push(string.String.from_str("watch"))
+    args.push(string.String.from_str("--run"))
+    args.push(string.String.from_str("--restart"))
+    args.push(string.String.from_str("--interval"))
+    args.push(string.String.from_str("50"))
+    args.push(string.String.from_str("-I"))
+    args.push(string.String.from_str(include_dir))
+    var views = vec.Vec[str].create()
+    var index: ptr_uint = 0
+    while index < args.len():
+        let item = args.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    var pid: int = -1
+    match process_mod.spawn_detached_in(views.as_span(), root):
+        Result.success as payload:
+            pid = payload.value
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    views.release()
+    common_mod.release_arg_strings(ref_of(args))
+    return pid
+
+
+function interrupt_watcher(pid: int) -> bool:
+    let _ = sys_ops.kill(pid, 2)
+    var status: int = 0
+    var waited: ptr_uint = 0
+    while waited < 6000:
+        let result = libc.wait_process(pid, ptr_of(status), 1)
+        if result != 0:
+            return true
+        let _ = time.sleep_milliseconds(POLL_INTERVAL_MS)
+        waited += POLL_INTERVAL_MS
+    let _ = sys_ops.kill(pid, SIGKILL)
+    var final_status: int = 0
+    let _ = libc.wait_process(pid, ptr_of(final_status), 0)
+    return false
+
+
+function write_marker_source(path: str, marker: str) -> void:
+    var source = string.String.create()
+    defer: source.release()
+    source.append("import std.stdio as stdio\nimport std.time as time\n\n\n")
+    source.append("function main() -> int:\n")
+    source.append("    stdio.print_line(\"START_")
+    source.append(marker)
+    source.append("\")\n    let _ = stdio.file_flush(null)\n")
+    source.append("    var frame: ptr_uint = 0\n")
+    source.append("    while frame < 10000:\n")
+    source.append("        stdio.print_line(\"TICK_")
+    source.append(marker)
+    source.append("\")\n        let _ = stdio.file_flush(null)\n")
+    source.append("        time.sleep_milliseconds(100)\n        frame += 1\n")
+    source.append("    return 0\n")
+    common_mod.write_text_required(path, source.as_str())
+
+
+function wait_for_log_count(log_path: str, needle: str, wanted: ptr_uint, timeout_ms: int) -> bool:
+    let deadline = monotonic_ms() + double<-timeout_ms
+    while monotonic_ms() < deadline:
+        var log_text = read_log(log_path)
+        let count = count_substring(log_text.as_str(), needle)
+        log_text.release()
+        if count >= wanted:
+            return true
+        let _ = time.sleep_milliseconds(POLL_INTERVAL_MS)
+    return false
+
+
+function log_count_now(log_path: str, needle: str) -> ptr_uint:
+    var log_text = read_log(log_path)
+    let count = count_substring(log_text.as_str(), needle)
+    log_text.release()
+    return count
+
+
+function wait_for_executable(path: str, timeout_ms: int) -> bool:
+    let deadline = monotonic_ms() + double<-timeout_ms
+    while monotonic_ms() < deadline:
+        if file_executable(path):
+            return true
+        let _ = time.sleep_milliseconds(POLL_INTERVAL_MS)
+    return false
+
+
+function run_supervision_gate(root: str, self_bin: str, failures: ref[FailureList]) -> void:
+    var dir = create_temp_dir_or_die("mtc-watch-supervision-")
+    defer: remove_temp_directory(dir.as_str())
+    var src = path_ops.join(dir.as_str(), "src")
+    defer: src.release()
+    var assets = path_ops.join(dir.as_str(), "assets")
+    defer: assets.release()
+    var include_dir = path_ops.join(dir.as_str(), "include_dir")
+    defer: include_dir.release()
+    ensure_directory(src.as_str())
+    ensure_directory(assets.as_str())
+    ensure_directory(include_dir.as_str())
+    var main_path = path_ops.join(src.as_str(), "main.mt")
+    defer: main_path.release()
+    var asset_path = path_ops.join(assets.as_str(), "data.txt")
+    defer: asset_path.release()
+    var include_path = path_ops.join(include_dir.as_str(), "extra.mt")
+    defer: include_path.release()
+    var package_path = path_ops.join(dir.as_str(), "package.toml")
+    defer: package_path.release()
+    var output_path = path_ops.join(dir.as_str(), "build/bin/linux/debug/watch_supervision")
+    defer: output_path.release()
+    var log_path = path_ops.join(dir.as_str(), "watch.log")
+    defer: log_path.release()
+    common_mod.write_text_required(package_path.as_str(), <<-TOML
+        [package]
+        name = "watch_supervision"
+        version = "0.1.0"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+        assets = "assets"
+    TOML
+    )
+    common_mod.write_text_required(asset_path.as_str(), "one\n")
+    common_mod.write_text_required(include_path.as_str(), "public function extra() -> int:\n    return 1\n")
+    write_marker_source(main_path.as_str(), "A")
+    common_mod.write_text_required(log_path.as_str(), "")
+
+    let pid = spawn_supervision_watcher(dir.as_str(), self_bin, include_dir.as_str(), log_path.as_str())
+    if pid < 0:
+        failure_add(failures, "watch supervision: failed to spawn watcher")
+        return
+    var timed_out = false
+    if not wait_for_executable(output_path.as_str(), WAIT_TIMEOUT_MS):
+        failure_add(failures, "watch supervision: timed out waiting for default build output under build/")
+        timed_out = true
+    if not timed_out and not wait_for_log_count(log_path.as_str(), "START_A", 1, WAIT_TIMEOUT_MS):
+        failure_add(failures, "watch supervision: initial child START_A not observed")
+        timed_out = true
+    if not timed_out:
+        let a_ticks_before = log_count_now(log_path.as_str(), "TICK_A")
+        if a_ticks_before == 0:
+            failure_add(failures, "watch supervision: initial child produced no ticks")
+        # Edit while A is alive; restarted watcher must replace A with B once.
+        write_marker_source(main_path.as_str(), "B")
+        if not wait_for_log_count(log_path.as_str(), "START_B", 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: START_B not observed after edit")
+            timed_out = true
+    if not timed_out:
+        let _ = time.sleep_milliseconds(300)
+        let a_count = log_count_now(log_path.as_str(), "TICK_A")
+        let _ = time.sleep_milliseconds(300)
+        let a_count_later = log_count_now(log_path.as_str(), "TICK_A")
+        if a_count_later != a_count:
+            failure_add(failures, "watch supervision: old child A kept running after restart")
+        if log_count_now(log_path.as_str(), "START_B") != 1:
+            failure_add(failures, "watch supervision: B started more than once")
+        # Compile error: previous child B must stay alive.
+        common_mod.write_text_required(main_path.as_str(), "function main() -> int:\n    return \"bad\"\n")
+        if not wait_for_log_count(log_path.as_str(), "error[sema/error]", 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: compile error not reported")
+            timed_out = true
+    if not timed_out:
+        let b_before = log_count_now(log_path.as_str(), "TICK_B")
+        let _ = time.sleep_milliseconds(500)
+        let b_after = log_count_now(log_path.as_str(), "TICK_B")
+        if b_after <= b_before:
+            failure_add(failures, "watch supervision: previous child did not survive compile failure")
+        if log_count_now(log_path.as_str(), "START_B") != 1:
+            failure_add(failures, "watch supervision: B restarted during compile failure")
+        # Repair to C: B must stop and C start exactly once.
+        write_marker_source(main_path.as_str(), "C")
+        if not wait_for_log_count(log_path.as_str(), "START_C", 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: START_C not observed after repair")
+            timed_out = true
+    if not timed_out:
+        let _ = time.sleep_milliseconds(300)
+        let b_count = log_count_now(log_path.as_str(), "TICK_B")
+        let _ = time.sleep_milliseconds(300)
+        let b_count_later = log_count_now(log_path.as_str(), "TICK_B")
+        if b_count_later != b_count:
+            failure_add(failures, "watch supervision: B kept running after repair to C")
+        if log_count_now(log_path.as_str(), "START_C") != 1:
+            failure_add(failures, "watch supervision: C started more than once")
+        # Asset change rebuilds and restarts the child once.
+        let ready_before_asset = log_count_now(log_path.as_str(), "watch: ready")
+        common_mod.write_text_required(asset_path.as_str(), "two\n")
+        if not wait_for_log_count(log_path.as_str(), "watch: ready", ready_before_asset + 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: asset change did not rebuild")
+        if not wait_for_log_count(log_path.as_str(), "START_C", 2, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: asset rebuild did not restart child")
+        # Include-root edit triggers a rebuild too.
+        let ready_before_include = log_count_now(log_path.as_str(), "watch: ready")
+        common_mod.write_text_required(include_path.as_str(), "public function extra() -> int:\n    return 2\n")
+        if not wait_for_log_count(log_path.as_str(), "watch: ready", ready_before_include + 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: include-root edit did not rebuild")
+        # Fast consecutive edits settle on the last version.
+        write_marker_source(main_path.as_str(), "D")
+        write_marker_source(main_path.as_str(), "E")
+        if not wait_for_log_count(log_path.as_str(), "START_E", 1, WAIT_TIMEOUT_MS):
+            failure_add(failures, "watch supervision: fast edit did not settle on E")
+        else:
+            let e_count = log_count_now(log_path.as_str(), "TICK_E")
+            let _ = time.sleep_milliseconds(300)
+            if log_count_now(log_path.as_str(), "TICK_E") <= e_count:
+                failure_add(failures, "watch supervision: final child E not ticking")
+        if log_count_now(log_path.as_str(), "START_D") > 1:
+            failure_add(failures, "watch supervision: fast edit restarted D repeatedly")
+    if not interrupt_watcher(pid):
+        failure_add(failures, "watch supervision: watcher did not exit on SIGINT")
+    let _ = time.sleep_milliseconds(200)
+    var stale = live_watchers(output_path.as_str())
+    if stale.len() > 0:
+        failure_add(failures, "watch supervision: managed child remained after interrupt")
+    release_string_list(ref_of(stale))
+    if failures.items.len() > 0:
+        var log_text = read_log(log_path.as_str())
+        var message = string.String.create()
+        message.append("watch supervision log (tail):\n")
+        let tail_start = if log_text.as_str().len > 3000: log_text.as_str().len - 3000 else: 0
+        message.append(log_text.as_str().slice(tail_start, log_text.as_str().len - tail_start))
+        failure_add(failures, message.as_str())
+        message.release()
+        log_text.release()
+
+
 function default_self_bin() -> str:
     return "build/stage2/mtc"
 
@@ -1230,6 +1469,7 @@ public function run(args: span[str]) -> int:
     var leaf = LeafLatency(set = false, value = 0)
     run_watch_gate(root.as_str(), self_path.as_str(), soak, ref_of(failures), ref_of(leaf))
     run_asset_gate(root.as_str(), self_path.as_str(), ref_of(failures))
+    run_supervision_gate(root.as_str(), self_path.as_str(), ref_of(failures))
     if failures.items.len() == 0:
         var summary = string.String.create()
         summary.append("watch smoke: initial + leaf + core + no-op + ")

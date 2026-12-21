@@ -9,14 +9,42 @@ Milk Tea builds either a single source file or a package directory.
 - A source build compiles one `.mt` file directly.
 - A package build reads `package.toml` from the target directory.
 
-Create a new application package scaffold with:
+Create a new package from a starter template with:
 
 ```sh
-mtc new my-project
+mtc new my-project                 # default app template
+mtc new my-lib --template lib
+mtc new .                          # empty current directory
+mtc init                           # initialize the current directory
+mtc new --list [--json]            # discover templates (also `mtc init --list`)
 ```
 
-This writes `package.toml` and `src/main.mt` into `my-project/`. The scaffold uses an explicit `build.entry = "src/main.mt"`, normalizes the directory basename to snake_case for `package.name`, and generates a headerless entry file. For example, both `mtc new my-project` and `mtc new MyProject` generate `package.name = "my_project"` and `src/main.mt` with just the entry `function main() -> int:` returning `0`.
-The generated manifest also writes `package.source_root = "src"` explicitly so imports resolve from `src/` without requiring a `src.` prefix.
+Templates are `app` (default: visible `Hello, Milk Tea!`), `empty` (minimal
+`return 0`), `lib` (library module, passing test, normalized import), `cli`
+(argument parsing, help, success/error exit codes), and `game2d` (Raylib
+Lantern Walk with pure logic tests and an optional `MT_GAME2D_SMOKE_FRAMES`
+bounded-frame hook). Generation is offline and deterministic: no dependency
+downloads, Git initialization, or machine-specific lockfiles are created.
+
+The directory basename is resolved after lexical path normalization (`.`,
+trailing separators, nested/absolute paths) and normalized to a snake_case
+identifier for `package.name`; invalid identifiers, reserved keywords, unknown
+templates/options, and normalization collisions are rejected before any file
+is touched. Template files use exclusive creation. Existing nonempty `new`
+targets and existing empty directories are handled separately: `new` refuses a
+nonempty directory, allows an existing empty directory, and `init` preserves
+unrelated files while refusing colliding target files. Any failure rolls back
+only files/directories created by that invocation and leaves existing
+directories (and their sentinel files) intact. `MTC_SCAFFOLD_FAIL_AFTER=N` is a
+test-only fault-injection hook used by the native rollback tests. Quiet mode
+(`mtc -q new ...`) suppresses creation and next-step text.
+
+The scaffold uses an explicit `build.entry = "src/main.mt"`, normalizes the
+directory basename to snake_case for `package.name`, and writes
+`package.source_root = "src"` explicitly so imports resolve from `src/`
+without requiring a `src.` prefix. For example, both `mtc new my-project` and
+`mtc new MyProject` generate `package.name = "my_project"` with the default
+`app` template.
 
 Minimal package example:
 
@@ -92,6 +120,10 @@ The importer never spells the platform in the import path. `tetris.rules.scoring
 Only the canonical suffixes `linux`, `windows`, and `wasm` are valid in source filenames. CLI and manifest aliases such as `web` and `browser` still normalize to `wasm`, but source files should use `*.wasm.mt`.
 
 If you directly target a suffixed source file such as `src/main.windows.mt`, that file pins the target platform. Passing a conflicting explicit platform is an error.
+
+Directory checking expands to platform-compatible `.mt` files: `mtc check .`
+skips `*.windows.mt`/`*.wasm.mt` when the active platform is Linux, while an
+explicitly named incompatible file still reports the platform-pin error.
 
 ## 2. Library Packages, Version Requirements, And Dependency Commands
 
@@ -278,12 +310,40 @@ For pinned git or registry dependencies, `mtc deps lock` and `mtc deps lock --ch
 
 The current lockfile records:
 
-- the schema version
+- schema version 3
 - the root package name
 - the root package instance id used to identify the root node inside the locked graph
-- each resolved package's name, kind, version when present, stable package instance id, manifest path, source root, source kind, source identity fields (`source_path` for path dependencies, `git_url` and `git_rev` plus optional `git_subdir` for git dependencies, `registry_package` and `registry_version` for registry dependencies), direct dependency names for readability, and dependency edges by package instance id
+- each resolved package's name, kind, version when present, stable package instance id, portable manifest path and source root, source kind, source identity fields (`source_path` for path dependencies, `git_url` and `git_rev` plus optional `git_subdir` for git dependencies, `registry_package` and `registry_version` for registry dependencies), direct dependency names for readability, and dependency edges by package instance id
 
-The current lockfile is generated deterministically from local `path` dependencies, pinned git dependencies, and solved registry dependencies. It is safe to regenerate; cache-backed dependency-management commands may also refresh the shared source cache while resolving manifests.
+Relative local dependency paths are stored relative to the root manifest/lock
+root (including transitive and nested packages), and package instance IDs are
+derived from those portable paths. Identical projects in different directories
+therefore generate identical lockfiles, a moved checkout resolves its own
+local sources, and simultaneous clones stay isolated instead of reading a
+stale absolute path. A dependency whose manifest explicitly declared an
+absolute `path` keeps that exact absolute path and identity. Pinned git
+revisions and registry versions are preserved unchanged.
+
+Legacy schema 1/2 lockfiles stored absolute paths and are rejected with a
+precise migration message; regenerate them with `mtc deps lock <package>`
+(remote git/registry pins are re-resolved from `package.toml`). `--frozen` and
+`--locked` never rewrite the lockfile. The lockfile is generated
+deterministically from local `path` dependencies, pinned git dependencies, and
+solved registry dependencies; cache-backed dependency-management commands may
+refresh the shared source cache while resolving manifests.
+
+`mtc check` resolves the package dependency graph and platform default for
+each input operand, sharing the same graph/source-root/platform rules as
+`build` and `inspect`. It accepts `--platform linux|windows|wasm` to override
+the package default, respects `-I` include paths and `--locked`/`--frozen`,
+and still works for raw files and arbitrary directories. At a package root,
+`check`, `lint`, `format --check`, `inspect`, `watch`, and `assets` default to
+the package directory (`check .` is unnecessary). To check test files or
+additional sources beyond the main entry, name them explicitly (`mtc check .`
+already expands directories to all compatible `.mt` files, including tests; use
+`mtc check src/main.mt tests/foo_test.mt` for selected files). Type checking a
+platform does not claim executable support for that platform: Windows/browser
+execution still requires their build/runtime toolchains.
 
 You can opt into locked dependency resolution for the current compiler path with:
 
@@ -329,6 +389,33 @@ Planned registry and source-cache model:
 - locked loading now expects cache-backed entries to be materialized already; if the cached `package.toml` is missing, loading fails fast instead of silently constructing unusable package roots
 - `package.lock` should record that exact resolved source identity so `--locked` and `--frozen` can rebuild the graph from cached sources without re-solving or re-fetching
 - compiler and LSP analysis should keep operating on local source roots only; fetch, update, and cache-population behavior should stay in explicit tooling commands instead of being hidden inside `check`, `build`, or editor requests
+
+## 2.1 Watch Mode, Output And CLI Behavior
+
+`mtc watch [PATH] [--run [--restart]] [--interval MS] [BUILD OPTIONS]` polls
+source files, `-I` include roots, and configured package assets (default
+500 ms; package root defaults to `.`). Snapshots are taken before the first
+build and again after every build, so edits made during a long-running child
+or during a rebuild are observed and the build loop stabilizes before a child
+is replaced. Builds compile to a temporary output and switch to the final
+binary only on success; default raw-file executables and matching
+`.mtdbg.json` debug maps live under `<source-dir>/build/<stem>`, while package
+defaults use the normal package `build/bin/<platform>/<profile>/<name>` path.
+An explicit `-o` is honored.
+
+`--run` streams the supervised child's stdout/stderr. A failed rebuild leaves
+the previous child alive. Plain `--run` keeps the running child and starts the
+new binary after it exits; `--run --restart` stops and reaps the managed child
+before starting each new successful build. SIGINT/SIGTERM stop/reap the child
+and remove temporary watch artifacts. Build chatter (`built ...`, `split: ...`,
+`watch: ready`, `watch: cache ...`, rebuild notices) goes to stderr; application
+stdout is byte-for-byte identical on cold and cached `mtc run` executions.
+Diagnostic failures are routed to stderr consistently.
+
+The command/help/completion surface shares `cli_help` metadata: `help`,
+`help --json`, nested help (`deps add --help`, `toolchain doctor --help`), and
+Bash/Zsh/Fish completions agree and include `inspect`, `new`, and `init`.
+Unknown commands/topics/options fail concisely with a relevant usage hint.
 
 ## 3. Build Commands
 

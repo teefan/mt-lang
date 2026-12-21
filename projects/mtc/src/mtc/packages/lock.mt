@@ -18,6 +18,8 @@ import mtc.packages.manifest as manifest
 import mtc.packages.paths as paths
 import mtc.packages.source as pkg_source
 
+public const LOCK_SCHEMA_VERSION: int = 3
+
 public enum LockStatus: ubyte
     current = 0
     missing = 1
@@ -48,7 +50,6 @@ struct LockContext:
     root_manifest: manifest.PackageManifest
     lock_path: string.String
     root_package_id: string.String
-    schema_version: int
     records: vec.Vec[LockRecord]
 
 
@@ -145,6 +146,26 @@ function index_error(message: string.String) -> Result[ptr_uint, string.String]:
 #  Rendering and the public check/write API
 # =============================================================================
 
+function graph_lock_root(loaded: ref[graph.PackageGraph]) -> str:
+    let node = loaded.nodes.get(loaded.root_index) else:
+        return ""
+    return unsafe: read(node).manifest.root_dir.as_str()
+
+
+function portable_lock_path(
+    absolute_path: str,
+    root_dir: str,
+    absolute_external: bool,
+) -> string.String:
+    if absolute_external:
+        return string.String.from_str(absolute_path)
+    match path_ops.relative_path(absolute_path, root_dir):
+        Option.some as relative:
+            return relative.value
+        Option.none:
+            return string.String.from_str(absolute_path)
+
+
 public function render(path: str, resolver: ref[pkg_source.SourceResolver]) -> Result[string.String, string.String]:
     var loaded: graph.PackageGraph
     match graph.load(path, resolver):
@@ -157,13 +178,16 @@ public function render(path: str, resolver: ref[pkg_source.SourceResolver]) -> R
     var lock_path = lock_path_for(ref_of(loaded))
     defer: lock_path.release()
     var content = string.String.create()
+    let lock_root_dir = graph_lock_root(ref_of(loaded))
     var root_id = package_instance_id(ref_of(loaded), loaded.root_index)
     let root_node_entry = loaded.nodes.get(loaded.root_index) else:
         root_id.release()
         return path_error(string.String.from_str("package graph root missing"))
     let root_manifest = unsafe: read(root_node_entry).manifest
 
-    content.append("schema_version = 2\n")
+    content.append("schema_version = ")
+    fmt.append_int(ref_of(content), LOCK_SCHEMA_VERSION)
+    content.append("\n")
     content.append("root_package = ")
     append_toml_string(ref_of(content), root_manifest.package_name.as_str())
     content.append("\nroot_package_id = ")
@@ -209,7 +233,7 @@ public function render(path: str, resolver: ref[pkg_source.SourceResolver]) -> R
         append_toml_string(ref_of(content), node.source.identity.kind_name())
         content.append("\n")
 
-        var attributes = pkg_source.identity_lock_attributes(node.source.identity)
+        var attributes = pkg_source.identity_lock_attributes(node.source.identity, lock_root_dir)
         pkg_source.sort_lock_attributes(ref_of(attributes))
         var ai: ptr_uint = 0
         while ai < attributes.len():
@@ -223,10 +247,27 @@ public function render(path: str, resolver: ref[pkg_source.SourceResolver]) -> R
             ai += 1
         pkg_source.release_lock_attributes(ref_of(attributes))
 
+        let manifest_external = (
+            node.source.identity.kind != pkg_source.SourceKind.path_
+            or node.source.identity.path_absolute
+        )
+        var locked_manifest = portable_lock_path(
+            node_manifest.manifest_path.as_str(),
+            lock_root_dir,
+            manifest_external,
+        )
+        defer: locked_manifest.release()
         content.append("manifest_path = ")
-        append_toml_string(ref_of(content), node_manifest.manifest_path.as_str())
+        append_toml_string(ref_of(content), locked_manifest.as_str())
+        let source_root_external = node.source.identity.kind != pkg_source.SourceKind.path_
+        var locked_source_root = portable_lock_path(
+            node_manifest.source_root.as_str(),
+            node_manifest.root_dir.as_str(),
+            source_root_external,
+        )
+        defer: locked_source_root.release()
         content.append("\nsource_root = ")
-        append_toml_string(ref_of(content), node_manifest.source_root.as_str())
+        append_toml_string(ref_of(content), locked_source_root.as_str())
         content.append("\ndependencies = ")
         append_dependency_names(ref_of(loaded), ref_of(node), ref_of(content))
         content.append("\ndependency_ids = ")
@@ -237,6 +278,27 @@ public function render(path: str, resolver: ref[pkg_source.SourceResolver]) -> R
         index_position += 1
 
     return Result[string.String, string.String].success(value = content)
+
+
+function legacy_lock_schema_message(text: str, lock_path: str) -> Option[string.String]:
+    var start: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i <= text.len:
+        if i == text.len or text.byte_at(i) == 10:
+            let line = text.slice(start, i - start).trim_ascii_whitespace()
+            if line.starts_with("schema_version ="):
+                let value = line.slice(16, line.len - 16).trim_ascii_whitespace()
+                if value == "1" or value == "2":
+                    var message = string.String.from_str("legacy package.lock schema version ")
+                    message.append(value)
+                    message.append(
+                        " stores absolute paths; migrate/regenerate with `mtc deps lock <package>` (remote pins are preserved from package.toml): "
+                    )
+                    message.append(lock_path)
+                    return Option[string.String].some(value = message)
+            start = i + 1
+        i += 1
+    return Option[string.String].none
 
 
 public function check(path: str, resolver: ref[pkg_source.SourceResolver]) -> Result[LockCheck, string.String]:
@@ -277,6 +339,13 @@ public function check(path: str, resolver: ref[pkg_source.SourceResolver]) -> Re
         Result.success as read_payload:
             actual = read_payload.value
     defer: actual.release()
+
+    match legacy_lock_schema_message(actual.as_str(), lock_path.as_str()):
+        Option.some as legacy_message:
+            lock_path.release()
+            return lock_error(legacy_message.value)
+        Option.none:
+            pass
 
     var status = LockStatus.stale
     if actual.as_str().equal(expected.as_str()):
@@ -378,13 +447,14 @@ function package_instance_id(loaded: ref[graph.PackageGraph], index: ptr_uint) -
     let node = loaded.nodes.get(index) else:
         return string.String.create()
     let value = unsafe: read(node)
+    let lock_root_dir = graph_lock_root(loaded)
 
     var joined = string.String.create()
     defer: joined.release()
     joined.append(value.manifest.package_name.as_str())
     joined.push_byte(0)
     joined.append(value.source.identity.kind_name())
-    var attributes = pkg_source.identity_lock_attributes(value.source.identity)
+    var attributes = pkg_source.identity_lock_attributes(value.source.identity, lock_root_dir)
     pkg_source.sort_lock_attributes(ref_of(attributes))
     var i: ptr_uint = 0
     while i < attributes.len():
@@ -400,13 +470,17 @@ function package_instance_id(loaded: ref[graph.PackageGraph], index: ptr_uint) -
     return crypto.sha256_to_str(text_ops.as_byte_span(joined.as_str()))
 
 
-function identity_instance_id(package_name: str, identity: pkg_source.SourceIdentity) -> string.String:
+function identity_instance_id(
+    package_name: str,
+    identity: pkg_source.SourceIdentity,
+    lock_root_dir: str,
+) -> string.String:
     var joined = string.String.create()
     defer: joined.release()
     joined.append(package_name)
     joined.push_byte(0)
     joined.append(identity.kind_name())
-    var attributes = pkg_source.identity_lock_attributes(identity)
+    var attributes = pkg_source.identity_lock_attributes(identity, lock_root_dir)
     pkg_source.sort_lock_attributes(ref_of(attributes))
     var i: ptr_uint = 0
     while i < attributes.len():
@@ -560,6 +634,7 @@ function collect_dependency_entries(
     node: ref[graph.GraphNode],
 ) -> vec.Vec[DependencySortEntry]:
     var entries = vec.Vec[DependencySortEntry].create()
+    let lock_root_dir = graph_lock_root(loaded)
     var i: ptr_uint = 0
     while i < node.edges.len():
         let edge = node.edges.get(i) else:
@@ -575,6 +650,7 @@ function collect_dependency_entries(
                     instance_id = identity_instance_id(
                         child_node.manifest.package_name.as_str(),
                         child_node.source.identity,
+                        lock_root_dir,
                     ),
                 ))
             Option.none:
@@ -963,14 +1039,13 @@ function load_context(path: str) -> Result[LockContext, string.String]:
             document = parse_payload.value
     defer: document.release()
 
-    var schema_version: int
     match parse_lock_schema_version(ref_of(document)):
         Result.failure as schema_failure:
             lock_path.release()
             root_manifest.release()
             return context_error(schema_failure.error)
-        Result.success as schema_payload:
-            schema_version = schema_payload.value
+        Result.success:
+            pass
 
     var root_package: string.String
     match validate_lock_root_package(ref_of(document), lock_path.as_str(), ref_of(root_manifest)):
@@ -982,22 +1057,19 @@ function load_context(path: str) -> Result[LockContext, string.String]:
             root_package = root_payload.value
 
     var root_package_id: string.String
-    if schema_version == 1:
-        root_package_id = string.String.from_str(root_package.as_str())
-    else:
-        match required_string(ref_of(document.root), "root_package_id", lock_path.as_str()):
-            Result.failure as id_failure:
-                root_package.release()
-                lock_path.release()
-                root_manifest.release()
-                return context_error(id_failure.error)
-            Result.success as id_payload:
-                root_package_id = id_payload.value
+    match required_string(ref_of(document.root), "root_package_id", lock_path.as_str()):
+        Result.failure as id_failure:
+            root_package.release()
+            lock_path.release()
+            root_manifest.release()
+            return context_error(id_failure.error)
+        Result.success as id_payload:
+            root_package_id = id_payload.value
     root_package.release()
 
     let packages = document.get_array_table("package")
     var records: vec.Vec[LockRecord]
-    match parse_lock_records(packages, schema_version, lock_path.as_str()):
+    match parse_lock_records(packages, lock_path.as_str(), root_manifest.root_dir.as_str()):
         Result.failure as records_failure:
             root_package_id.release()
             lock_path.release()
@@ -1011,7 +1083,6 @@ function load_context(path: str) -> Result[LockContext, string.String]:
             root_manifest = root_manifest,
             lock_path = lock_path,
             root_package_id = root_package_id,
-            schema_version = schema_version,
             records = records,
         ),
     )
@@ -1024,12 +1095,23 @@ function parse_lock_schema_version(document: ref[toml.Document]) -> Result[int, 
             schema_version = int<-schema_payload.value
         Option.none:
             return Result[int, string.String].failure(
-                error = string.String.from_str("unsupported package.lock schema version nil; expected 1 or 2")
+                error = string.String.from_str(
+                    "unsupported package.lock schema version nil; expected 3 (run `mtc deps lock` to regenerate)"
+                ),
             )
-    if schema_version != 1 and schema_version != 2:
+    if schema_version == 1 or schema_version == 2:
+        var legacy = string.String.from_str("legacy package.lock schema version ")
+        fmt.append_int(ref_of(legacy), schema_version)
+        legacy.append(
+            " stores absolute paths; migrate/regenerate with `mtc deps lock <package>` (remote pins are preserved from package.toml)"
+        )
+        return Result[int, string.String].failure(error = legacy)
+    if schema_version != LOCK_SCHEMA_VERSION:
         var message = string.String.from_str("unsupported package.lock schema version ")
         fmt.append_int(ref_of(message), schema_version)
-        message.append("; expected 1 or 2")
+        message.append("; expected ")
+        fmt.append_int(ref_of(message), LOCK_SCHEMA_VERSION)
+        message.append(" (run `mtc deps lock` to regenerate)")
         return Result[int, string.String].failure(error = message)
     return Result[int, string.String].success(value = schema_version)
 
@@ -1071,8 +1153,8 @@ function validate_lock_root_package(
 
 function parse_lock_records(
     packages: ptr[toml.ArrayTable]?,
-    schema_version: int,
     lock_path: str,
+    lock_root_dir: str,
 ) -> Result[vec.Vec[LockRecord], string.String]:
     let table = packages else:
         var missing = string.String.from_str("package.lock missing [[package]] entries: ")
@@ -1093,16 +1175,13 @@ function parse_lock_records(
                 package_name = name_payload.value
 
         var instance_id: string.String
-        if schema_version == 1:
-            instance_id = string.String.from_str(package_name.as_str())
-        else:
-            match required_string(ref_of(package_object), "instance_id", lock_path):
-                Result.failure as instance_failure:
-                    package_name.release()
-                    context_release_records(ref_of(records))
-                    return Result[vec.Vec[LockRecord], string.String].failure(error = instance_failure.error)
-                Result.success as instance_payload:
-                    instance_id = instance_payload.value
+        match required_string(ref_of(package_object), "instance_id", lock_path):
+            Result.failure as instance_failure:
+                package_name.release()
+                context_release_records(ref_of(records))
+                return Result[vec.Vec[LockRecord], string.String].failure(error = instance_failure.error)
+            Result.success as instance_payload:
+                instance_id = instance_payload.value
 
         if record_index_of(ref_of(records), instance_id.as_str()).is_some():
             var message = string.String.from_str("duplicate package instance ")
@@ -1115,7 +1194,7 @@ function parse_lock_records(
             return Result[vec.Vec[LockRecord], string.String].failure(error = message)
 
         var identity: pkg_source.SourceIdentity
-        match identity_from_lock(ref_of(package_object), lock_path):
+        match identity_from_lock(ref_of(package_object), lock_path, lock_root_dir):
             Result.failure as identity_failure:
                 instance_id.release()
                 package_name.release()
@@ -1133,12 +1212,15 @@ function parse_lock_records(
                 context_release_records(ref_of(records))
                 return Result[vec.Vec[LockRecord], string.String].failure(error = manifest_failure.error)
             Result.success as manifest_payload:
-                manifest_path = paths.absolute_path(manifest_payload.value.as_str())
-                manifest_payload.value.release()
+                var raw_manifest_path = manifest_payload.value
+                if path_ops.is_absolute(raw_manifest_path.as_str()):
+                    manifest_path = paths.absolute_path(raw_manifest_path.as_str())
+                else:
+                    manifest_path = paths.resolve_under(lock_root_dir, raw_manifest_path.as_str())
+                raw_manifest_path.release()
 
         var dependency_ids: StringList
-        let dependency_key = if schema_version == 1: "dependencies" else: "dependency_ids"
-        match normalize_dependency_ids(ref_of(package_object), dependency_key, lock_path):
+        match normalize_dependency_ids(ref_of(package_object), "dependency_ids", lock_path):
             Result.failure as ids_failure:
                 manifest_path.release()
                 identity.release()
@@ -1198,6 +1280,7 @@ function find_record_index(context: ref[LockContext], instance_id: str) -> Optio
 function identity_from_lock(
     package_object: ref[toml.Object],
     lock_path: str,
+    lock_root_dir: str,
 ) -> Result[pkg_source.SourceIdentity, string.String]:
     var source_kind = string.String.create()
     defer: source_kind.release()
@@ -1213,7 +1296,12 @@ function identity_from_lock(
             Option.some as path_payload:
                 defer: path_payload.value.release()
                 if path_payload.value.len() > 0:
-                    return pkg_source.identity_path(path_payload.value.as_str())
+                    let raw_path = path_payload.value.as_str()
+                    if path_ops.is_absolute(raw_path):
+                        return pkg_source.identity_path_mode(raw_path, true)
+                    var resolved = paths.resolve_under(lock_root_dir, raw_path)
+                    defer: resolved.release()
+                    return pkg_source.identity_path(resolved.as_str())
             Option.none:
                 pass
         var message = string.String.from_str("package.lock missing source_path in ")

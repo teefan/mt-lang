@@ -41,26 +41,72 @@ function fail_message(message: str) -> int:
     return 1
 
 
+function print_subcommand_help(subcommand: str) -> bool:
+    var found = false
+    var index: ptr_uint = 0
+    while index < cli_help.usage_count():
+        let usage = cli_help.usage_at(index)
+        if usage.command.equal("deps"):
+            let text = usage.text.trim_ascii_whitespace()
+            let prefix = "mtc deps "
+            if text.starts_with(prefix):
+                let rest = text.slice(prefix.len, text.len - prefix.len)
+                if rest.starts_with(subcommand):
+                    if rest.len == subcommand.len or rest.byte_at(subcommand.len) == 32:
+                        stdio.print_line(usage.text)
+                        found = true
+        index += 1
+    if found:
+        stdio.print_line("")
+        stdio.print_line("Run `mtc help deps` for all dependency subcommands.")
+    return found
+
+
+function has_help_flag(args: span[str]) -> bool:
+    var index: ptr_uint = 2
+    var after_separator = false
+    while index < args.len:
+        let arg = args[index]
+        if arg.equal("--"):
+            after_separator = true
+            index += 1
+            continue
+        if not after_separator and (arg.equal("--help") or arg.equal("-h")):
+            return true
+        index += 1
+    return false
+
+
 public function run(args: span[str]) -> int:
     if args.len < 2:
         return fail_with_help("missing deps subcommand")
 
     let subcommand = args[1]
-    if subcommand.equal("add"):
-        return deps_add(args)
-    if subcommand.equal("remove"):
-        return deps_remove(args)
-    if subcommand.equal("update"):
-        return deps_update(args)
-    if subcommand.equal("tree"):
-        return deps_tree(args)
-    if subcommand.equal("lock"):
-        return deps_lock(args)
-    if subcommand.equal("publish"):
-        return deps_publish(args)
-    if subcommand.equal("fetch"):
+    if (
+        subcommand.equal("add")
+        or subcommand.equal("remove")
+        or subcommand.equal("update")
+        or subcommand.equal("tree")
+        or subcommand.equal("lock")
+        or subcommand.equal("publish")
+        or subcommand.equal("fetch")
+    ):
+        if has_help_flag(args):
+            let _ = print_subcommand_help(subcommand)
+            return 0
+        if subcommand.equal("add"):
+            return deps_add(args)
+        if subcommand.equal("remove"):
+            return deps_remove(args)
+        if subcommand.equal("update"):
+            return deps_update(args)
+        if subcommand.equal("tree"):
+            return deps_tree(args)
+        if subcommand.equal("lock"):
+            return deps_lock(args)
+        if subcommand.equal("publish"):
+            return deps_publish(args)
         return deps_fetch_command(args)
-
     var message = string.String.from_str("unknown deps subcommand ")
     message.append(subcommand)
     let _ = fail_with_help(message.as_str())

@@ -59,6 +59,26 @@ public function run(args: span[str]) -> int:
         let _ = cli_help.print_command_help("toolchain", false)
         return 0
 
+    var extra_help = false
+    var hi: ptr_uint = 1
+    while hi < remaining.len():
+        let hp = remaining.get(hi) else:
+            break
+        let help_arg = unsafe: read(hp)
+        if help_arg == "--help" or help_arg == "-h":
+            extra_help = true
+        hi += 1
+    if extra_help and (sub == "bootstrap" or sub == "doctor" or sub == "tools"):
+        var uindex: ptr_uint = 0
+        while uindex < cli_help.usage_count():
+            let usage = cli_help.usage_at(uindex)
+            if usage.command.equal("toolchain"):
+                let text = usage.text.trim_ascii_whitespace()
+                if text.starts_with("mtc toolchain ") and text.contains_substring(sub):
+                    stdio.print_line(usage.text)
+            uindex += 1
+        return 0
+
     if sub == "bootstrap":
         if reject_extra_options(ref_of(remaining)):
             return 1

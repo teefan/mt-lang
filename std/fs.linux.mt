@@ -353,6 +353,18 @@ public function write_text(path: str, content: str) -> Result[bool, Error]:
     return Result[bool, Error].success(value = true)
 
 
+public function create_text_exclusive(path: str, content: str) -> Result[bool, Error]:
+    var storage = arena.create(path.len + 1)
+    defer: storage.release()
+
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_create_text_exclusive(storage.to_cstr(path), content.data, content.len, raw_error)
+    if status_code != 0:
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs exclusive create failed"))
+
+    return Result[bool, Error].success(value = true)
+
+
 public function write_bytes(path: str, content: const_span[ubyte]) -> Result[bool, Error]:
     var storage = arena.create(path.len + 1)
     defer: storage.release()

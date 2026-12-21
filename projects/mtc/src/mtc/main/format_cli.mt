@@ -310,9 +310,12 @@ public function format_command(args: span[str]) -> int:
         return 1
 
     if inputs.len() == 0:
-        main.eprint_line("missing source file path")
-        cli_help.print_usage(true)
-        return 1
+        if fs.is_file("package.toml"):
+            inputs.push(".")
+        else:
+            main.eprint_line("missing source file path")
+            cli_help.print_usage(true)
+            return 1
 
     var has_directory = false
     var di: ptr_uint = 0

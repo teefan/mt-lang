@@ -583,6 +583,49 @@ static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t
     out_error);
 }
 
+static inline int mt_fs_create_text_exclusive(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
+  mt_fs_reset_error(out_error);
+  if (path == NULL || path[0] == '\0') {
+    return mt_fs_set_message(out_error, -1, "fs exclusive create failed", "path cannot be empty");
+  }
+  if (len != 0 && data == NULL) {
+    return mt_fs_set_message(out_error, -1, "fs exclusive create failed", "missing input data");
+  }
+  uv_fs_t open_req;
+  int open_status = uv_fs_open(NULL, &open_req, path, O_WRONLY | O_CREAT | O_EXCL, 0666, NULL);
+  if (open_status < 0) {
+    int result = mt_fs_set_uv_error(out_error, &open_req, open_status, "fs exclusive create failed");
+    uv_fs_req_cleanup(&open_req);
+    return result;
+  }
+  uv_file descriptor = (uv_file) open_status;
+  uv_fs_req_cleanup(&open_req);
+
+  uintptr_t written_total = 0;
+  intptr_t offset = 0;
+  while (written_total < len) {
+    uintptr_t remaining = len - written_total;
+    unsigned int chunk = remaining > 65536 ? 65536U : (unsigned int) remaining;
+    uv_buf_t buffer = uv_buf_init((char*) (data + written_total), chunk);
+    uv_fs_t write_req;
+    int write_status = uv_fs_write(NULL, &write_req, descriptor, &buffer, 1, offset, NULL);
+    if (write_status < 0) {
+      int result = mt_fs_set_uv_error(out_error, &write_req, write_status, "fs exclusive create failed");
+      uv_fs_req_cleanup(&write_req);
+      mt_fs_close_file(descriptor, out_error, "fs exclusive create failed");
+      return result;
+    }
+    uv_fs_req_cleanup(&write_req);
+    if (write_status == 0) {
+      mt_fs_close_file(descriptor, out_error, "fs exclusive create failed");
+      return mt_fs_set_message(out_error, -1, "fs exclusive create failed", "write returned zero");
+    }
+    written_total += (uintptr_t) write_status;
+    offset += write_status;
+  }
+  return mt_fs_close_file(descriptor, out_error, "fs exclusive create failed");
+}
+
 static inline int mt_fs_append_text(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
   return mt_fs_write_text_flags(
     path,

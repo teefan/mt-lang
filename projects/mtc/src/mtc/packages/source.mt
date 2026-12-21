@@ -33,6 +33,9 @@ public struct SourceIdentity:
     git_url: string.String
     git_rev: string.String
     git_subdir: Option[string.String]
+    ## False for rooted/local sources stored portably in package.lock; true
+    ## for explicitly absolute external path dependencies.
+    path_absolute: bool
 
 public struct LockAttribute:
     key: string.String
@@ -180,6 +183,13 @@ function source_error(message: str) -> string.String:
 # =============================================================================
 
 public function identity_path(path: str) -> Result[SourceIdentity, string.String]:
+    return identity_path_mode(path, false)
+
+
+public function identity_path_mode(
+    path: str,
+    path_absolute: bool,
+) -> Result[SourceIdentity, string.String]:
     return Result[SourceIdentity, string.String].success(
         value = SourceIdentity(
             kind = SourceKind.path_,
@@ -189,6 +199,7 @@ public function identity_path(path: str) -> Result[SourceIdentity, string.String
             git_url = string.String.create(),
             git_rev = string.String.create(),
             git_subdir = Option[string.String].none,
+            path_absolute = path_absolute,
         ),
     )
 
@@ -215,6 +226,7 @@ public function identity_registry(package_name: str, package_version: str) -> Re
                             git_url = string.String.create(),
                             git_rev = string.String.create(),
                             git_subdir = Option[string.String].none,
+                            path_absolute = false,
                         ),
                     )
     return identity_error(source_error("invalid registry identity"))
@@ -252,6 +264,7 @@ public function identity_git(url: str, revision: str, subdir_raw: Option[str]) -
                             git_url = string.String.from_str(owned_url.as_str()),
                             git_rev = string.String.from_str(owned_revision.as_str()),
                             git_subdir = subdir,
+                            path_absolute = false,
                         ),
                     )
     return identity_error(source_error("invalid git identity"))
@@ -347,16 +360,28 @@ public function clone_identity(identity: SourceIdentity) -> SourceIdentity:
         git_url = string.String.from_str(identity.git_url.as_str()),
         git_rev = string.String.from_str(identity.git_rev.as_str()),
         git_subdir = subdir,
+        path_absolute = identity.path_absolute,
     )
 
 
-public function identity_lock_attributes(identity: SourceIdentity) -> vec.Vec[LockAttribute]:
+public function identity_lock_attributes(
+    identity: SourceIdentity,
+    lock_root_dir: str,
+) -> vec.Vec[LockAttribute]:
     var attributes = vec.Vec[LockAttribute].create()
     match identity.kind:
         SourceKind.path_:
+            var locked_path = string.String.from_str(identity.path.as_str())
+            if not identity.path_absolute:
+                match path_ops.relative_path(identity.path.as_str(), lock_root_dir):
+                    Option.some as relative:
+                        locked_path.release()
+                        locked_path = move_value(relative.value)
+                    Option.none:
+                        pass
             attributes.push(LockAttribute(
                 key = string.String.from_str("source_path"),
-                value = string.String.from_str(identity.path.as_str()),
+                value = move_value(locked_path),
             ))
         SourceKind.registry_:
             attributes.push(LockAttribute(
@@ -616,6 +641,7 @@ public function source_for_manifest(resolver: ref[SourceResolver], package: mani
             git_url = string.String.create(),
             git_rev = string.String.create(),
             git_subdir = Option[string.String].none,
+            path_absolute = false,
         ),
         local_root = string.String.from_str(package.root_dir.as_str()),
     )
@@ -642,10 +668,12 @@ public function resolve(
                 return Result[ResolvedPackage, string.String].failure(error = version_failure.error)
             Result.success:
                 pass
+        var resolved_source = source_for_manifest(resolver, loaded)
+        resolved_source.identity.path_absolute = dependency.path_absolute
         return Result[ResolvedPackage, string.String].success(
             value = ResolvedPackage(
                 manifest = loaded,
-                source = source_for_manifest(resolver, loaded),
+                source = resolved_source,
             ),
         )
 

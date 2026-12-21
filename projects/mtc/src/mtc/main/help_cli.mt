@@ -25,6 +25,7 @@ public function run(args: span[str]) -> int:
             unknown.append("help: unknown option ")
             unknown.append(arg)
             main.eprint_line(unknown.as_str())
+            main.eprint_line("Run `mtc help` for usage.")
             return 1
         else if topic.len == 0:
             topic = arg
@@ -40,7 +41,13 @@ public function run(args: span[str]) -> int:
     if not as_json:
         if topic.len > 0:
             if not cli_help.print_command_help(topic, false):
-                cli_help.print_usage(false)
+                var unknown = string.String.create()
+                defer: unknown.release()
+                unknown.append("help: unknown command ")
+                unknown.append(topic)
+                main.eprint_line(unknown.as_str())
+                main.eprint_line("Run `mtc help` for a list of commands.")
+                return 1
         else:
             cli_help.print_help(false)
         return 0
@@ -51,6 +58,7 @@ public function run(args: span[str]) -> int:
         unknown.append("help: unknown command ")
         unknown.append(topic)
         main.eprint_line(unknown.as_str())
+        main.eprint_line("Run `mtc help --json` for the machine-readable command index.")
         return 1
 
     emit_json(topic)

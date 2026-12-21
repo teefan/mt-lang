@@ -162,10 +162,17 @@ public function inspect_command(args: span[str]) -> int:
                 return option_error("inspect: accepts a single source path or package")
         index += 1
 
-    let input = operand else:
-        main.eprint_line("missing source file path")
-        cli_help.print_usage(true)
-        return 1
+    var input: str = ""
+    match operand:
+        Option.some as given:
+            input = given.value
+        Option.none:
+            if fs.is_file("package.toml"):
+                input = "."
+            else:
+                main.eprint_line("missing source file path")
+                cli_help.print_usage(true)
+                return 1
 
     main.add_module_roots(input, ref_of(roots), ref_of(owned_roots))
     if main.apply_package_resolution(

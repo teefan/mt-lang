@@ -12,7 +12,6 @@ import std.path as path_ops
 import std.process as process
 import std.str as str
 import std.string as string
-import std.stdio as stdio
 import std.tar as tar
 import std.terminal as terminal
 import std.time as time
@@ -37,6 +36,18 @@ import mtc.main.format_cli as format_cli
 import mtc.main.test_cli as test_cli
 import mtc.main.watch_cli as watch_cli
 import mtc.main as main
+
+
+type WatchSignalHandler = fn(signum: int) -> void
+
+
+external function signal(signum: int, handler: WatchSignalHandler) -> WatchSignalHandler
+
+var watch_stop_requested: bool = false
+
+
+function watch_handle_signal(signum: int) -> void:
+    watch_stop_requested = true
 
 
 ## Which command's flag set is being parsed.  `build` also accepts `--clean`
@@ -1076,30 +1087,35 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
                 let binary_cache_state = if run.cache_enabled: "miss" else: "off"
                 build_driver.print_single_file_build_plan(run.options.kind, binary_cache_state)
             if not main.cli_is_quiet():
+                var built_line = string.String.create()
+                defer: built_line.release()
                 if run.options.bundle_mode:
-                    stdio.print_format(
-                        c"built %.*s -> %.*s\n",
-                        int<-run.display_path.len, run.display_path.data,
-                        int<-run.output_dir.len, run.output_dir.data,
-                    )
-                    stdio.print_format(
-                        c"entry executable %.*s\n",
-                        int<-run.output_owner.len, run.output_owner.data,
-                    )
+                    built_line.append("built ")
+                    built_line.append(run.display_path)
+                    built_line.append(" -> ")
+                    built_line.append(run.output_dir)
+                    main.eprint_line(built_line.as_str())
+                    built_line.clear()
+                    built_line.append("entry executable ")
+                    built_line.append(run.output_owner)
+                    main.eprint_line(built_line.as_str())
                     if run.options.archive_mode:
-                        stdio.print_format(
-                            c"archive %.*s\n",
-                            int<-archive_owner.as_str().len, archive_owner.as_str().data,
-                        )
+                        built_line.clear()
+                        built_line.append("archive ")
+                        built_line.append(archive_owner.as_str())
+                        main.eprint_line(built_line.as_str())
                 else:
-                    stdio.print_format(
-                        c"built %.*s -> %.*s\n",
-                        int<-run.display_path.len, run.display_path.data,
-                        int<-run.output_owner.len, run.output_owner.data,
-                    )
+                    built_line.append("built ")
+                    built_line.append(run.display_path)
+                    built_line.append(" -> ")
+                    built_line.append(run.output_owner)
+                    main.eprint_line(built_line.as_str())
                 if run.options.keep_c_path.is_some():
                     var saved_path = loader.absolute_path(run.options.keep_c_path.unwrap())
-                    stdio.print_format(c"saved C to %.*s\n", int<-saved_path.len, saved_path.data)
+                    built_line.clear()
+                    built_line.append("saved C to ")
+                    built_line.append(saved_path.as_str())
+                    main.eprint_line(built_line.as_str())
                     saved_path.release()
             return 0
         Result.failure as failure:
@@ -1108,8 +1124,11 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
                 message.release()
                 return 2
             defer: message.release()
-            let text = message.as_str()
-            stdio.print_format(c"error: %.*s\n", int<-text.len, text.data)
+            var line = string.String.create()
+            defer: line.release()
+            line.append("error: ")
+            line.append(message.as_str())
+            main.eprint_line(line.as_str())
             return 1
 
 
@@ -1119,11 +1138,10 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
 function print_watch_cache(cache: ref[loader.ModuleCache]) -> void:
     if main.cli_is_quiet():
         return
-    stdio.print_format(
-        c"watch: cache parse=%zu analysis=%zu\n",
-        cache.parse_count,
-        cache.analysis_count,
-    )
+    var line = string.String.create()
+    defer: line.release()
+    line.append_format(f"watch: cache parse=#{cache.parse_count} analysis=#{cache.analysis_count}")
+    main.eprint_line(line.as_str())
 
 
 ## Build once through the shared command parser and the persistent cache.  The
@@ -1136,6 +1154,73 @@ function watch_build_once(build_args: span[str], cache: ref[loader.ModuleCache])
     return status == 0
 
 
+function watch_remove_file(path: str) -> void:
+    match fs.remove(path):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+
+
+function watch_move_debug_sidecar(temporary_output: str, final_output: str) -> void:
+    var temp_sidecar = string.String.from_str(temporary_output)
+    defer: temp_sidecar.release()
+    temp_sidecar.append(".mtdbg.json")
+    var final_sidecar = string.String.from_str(final_output)
+    defer: final_sidecar.release()
+    final_sidecar.append(".mtdbg.json")
+    if not fs.is_file(temp_sidecar.as_str()):
+        return
+    match fs.read_text(temp_sidecar.as_str()):
+        Result.success as payload:
+            var content = payload.value
+            defer: content.release()
+            let old_name = path_ops.basename(temporary_output)
+            let new_name = path_ops.basename(final_output)
+            var old_needle = string.String.create()
+            defer: old_needle.release()
+            old_needle.append("\"binaryPath\":\"")
+            append_json_quoted_fragment(ref_of(old_needle), old_name)
+            old_needle.push_byte('"')
+            var new_needle = string.String.create()
+            defer: new_needle.release()
+            new_needle.append("\"binaryPath\":\"")
+            append_json_quoted_fragment(ref_of(new_needle), new_name)
+            new_needle.push_byte('"')
+            var updated = content.replace(old_needle.as_str(), new_needle.as_str())
+            defer: updated.release()
+            match fs.write_text(final_sidecar.as_str(), updated.as_str()):
+                Result.success:
+                    pass
+                Result.failure as write_failure:
+                    var write_error = write_failure.error
+                    write_error.release()
+        Result.failure as read_failure:
+            var read_error = read_failure.error
+            read_error.release()
+    watch_remove_file(temp_sidecar.as_str())
+
+
+function append_json_quoted_fragment(buffer: ref[string.String], value: str) -> void:
+    var i: ptr_uint = 0
+    while i < value.len:
+        let b = value.byte_at(i)
+        if b == 34:
+            buffer.append("\\\"")
+        else if b == 92:
+            buffer.append("\\\\")
+        else if b == 10:
+            buffer.append("\\n")
+        else if b == 13:
+            buffer.append("\\r")
+        else if b == 9:
+            buffer.append("\\t")
+        else:
+            buffer.push_byte(b)
+        i += 1
+
+
 ## Compile to a sibling temp path and atomically replace the final binary.  A
 ## user (or `--run`) can therefore never observe a partially written output.
 function watch_build_atomic(
@@ -1144,18 +1229,24 @@ function watch_build_atomic(
     temporary_output: str,
     final_output: str,
 ) -> bool:
-    match fs.remove(temporary_output):
-        Result.success:
-            pass
-        Result.failure as removal:
-            var error = removal.error
-            error.release()
+    watch_remove_file(temporary_output)
+    var temp_sidecar = string.String.from_str(temporary_output)
+    defer: temp_sidecar.release()
+    temp_sidecar.append(".mtdbg.json")
+    watch_remove_file(temp_sidecar.as_str())
     if not watch_build_once(build_args, ref_of(cache)):
+        watch_remove_file(temporary_output)
+        watch_remove_file(temp_sidecar.as_str())
         return false
     match fs.rename(temporary_output, final_output):
         Result.success:
+            watch_move_debug_sidecar(temporary_output, final_output)
             if not main.cli_is_quiet():
-                stdio.print_format(c"watch: ready %.*s\n", int<-final_output.len, final_output.data)
+                var line = string.String.create()
+                defer: line.release()
+                line.append("watch: ready ")
+                line.append(final_output)
+                main.eprint_line(line.as_str())
             return true
         Result.failure as rename_failure:
             var error = rename_failure.error
@@ -1166,30 +1257,191 @@ function watch_build_atomic(
             message.append(": ")
             message.append(error.message.as_str())
             error.release()
-            stdio.print_line(message.as_str())
+            main.eprint_line(message.as_str())
+            watch_remove_file(temporary_output)
+            watch_remove_file(temp_sidecar.as_str())
             return false
 
 
-function run_watch_program(output: str) -> void:
+struct WatchChild:
+    handle: process.ChildProcess
+    active: bool
+    stdout_open: bool
+    stderr_open: bool
+
+
+function watch_child_empty() -> WatchChild:
+    return WatchChild(
+        handle = process.ChildProcess(pid = 0, stdin_fd = -1, stdout_fd = -1, stderr_fd = -1),
+        active = false,
+        stdout_open = false,
+        stderr_open = false,
+    )
+
+
+function watch_child_spawn(output_path: str, child: ref[WatchChild]) -> void:
     var command = vec.Vec[str].create()
     defer: command.release()
-    command.push(output)
-    match process.capture(command.as_span()):
+    var resolved = loader.absolute_path(output_path)
+    defer: resolved.release()
+    command.push(resolved.as_str())
+    match process.spawn(command.as_span()):
+        Result.success as payload:
+            var spawned_process = payload.value
+            let _ = spawned_process.close_stdin()
+            read(child).handle = spawned_process
+            read(child).active = true
+            read(child).stdout_open = true
+            read(child).stderr_open = true
         Result.failure as failure:
             var error = failure.error
-            stdio.print_line("watch: could not launch program")
             error.release()
-        Result.success as captured:
-            var result = captured.value
-            defer:
-                result.stdout.release()
-                result.stderr.release()
-            let stdout_text = result.stdout.as_str()
-            let stderr_text = result.stderr.as_str()
-            if stdout_text.len > 0:
-                stdio.print_format(c"%.*s", int<-stdout_text.len, stdout_text.data)
-            if stderr_text.len > 0:
-                stdio.print_format(c"%.*s", int<-stderr_text.len, stderr_text.data)
+            if not main.cli_is_quiet():
+                main.eprint_line("watch: could not launch program")
+
+
+function watch_child_drain(child: ref[WatchChild]) -> void:
+    if read(child).stdout_open:
+        var keep_stdout = true
+        while keep_stdout:
+            var handle = read(child).handle
+            match handle.read_stdout(0):
+                Result.success as payload:
+                    var read_result = payload.value
+                    let ready = read_result.ready
+                    let closed = read_result.closed
+                    if read_result.data.len > 0:
+                        let view = unsafe: str(data = ptr[char]<-read_result.data.data, len = read_result.data.len)
+                        let _ = terminal.write_stdout(view)
+                        let _ = terminal.flush_stdout()
+                    read_result.release()
+                    if closed:
+                        read(child).stdout_open = false
+                        let _ = handle.close_stdout()
+                        read(child).handle = handle
+                        keep_stdout = false
+                    else:
+                        read(child).handle = handle
+                        if not ready:
+                            keep_stdout = false
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    read(child).stdout_open = false
+                    let _ = handle.close_stdout()
+                    read(child).handle = handle
+                    keep_stdout = false
+    if read(child).stderr_open:
+        var keep_stderr = true
+        while keep_stderr:
+            var handle = read(child).handle
+            match handle.read_stderr(0):
+                Result.success as payload:
+                    var read_result = payload.value
+                    let ready = read_result.ready
+                    let closed = read_result.closed
+                    if read_result.data.len > 0:
+                        let view = unsafe: str(data = ptr[char]<-read_result.data.data, len = read_result.data.len)
+                        let _ = terminal.write_stderr(view)
+                        let _ = terminal.flush_stderr()
+                    read_result.release()
+                    if closed:
+                        read(child).stderr_open = false
+                        let _ = handle.close_stderr()
+                        read(child).handle = handle
+                        keep_stderr = false
+                    else:
+                        read(child).handle = handle
+                        if not ready:
+                            keep_stderr = false
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    read(child).stderr_open = false
+                    let _ = handle.close_stderr()
+                    read(child).handle = handle
+                    keep_stderr = false
+
+
+function watch_child_reap_if_exited(child: ref[WatchChild]) -> void:
+    if not read(child).active:
+        return
+    watch_child_drain(child)
+    var handle = read(child).handle
+    var exited = false
+    match handle.try_wait():
+        Result.success as payload:
+            match payload.value:
+                Option.some:
+                    exited = true
+                Option.none:
+                    pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    read(child).handle = handle
+    if not exited:
+        return
+    watch_child_drain(child)
+    var finished = read(child).handle
+    finished.release()
+    read(child).handle = finished
+    read(child).active = false
+    read(child).stdout_open = false
+    read(child).stderr_open = false
+
+
+function watch_child_stop(child: ref[WatchChild]) -> void:
+    if not read(child).active:
+        return
+    watch_child_drain(child)
+    var handle = read(child).handle
+    if handle.pid > 0:
+        let _ = handle.kill(15)
+    read(child).handle = handle
+    var exited = false
+    var waited: ptr_uint = 0
+    while waited < 2000:
+        handle = read(child).handle
+        var got_exit = false
+        match handle.try_wait():
+            Result.success as payload:
+                match payload.value:
+                    Option.some:
+                        got_exit = true
+                        exited = true
+                    Option.none:
+                        pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+                got_exit = true
+                exited = true
+        read(child).handle = handle
+        if got_exit:
+            break
+        watch_child_drain(child)
+        let _ = time.sleep_milliseconds(10)
+        waited += 10
+    if not exited:
+        handle = read(child).handle
+        if handle.pid > 0:
+            let _ = handle.kill(9)
+        match handle.wait():
+            Result.success as status:
+                var ignored_status = status.value
+                let _ = ignored_status
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+        read(child).handle = handle
+    watch_child_drain(child)
+    var finished = read(child).handle
+    finished.release()
+    read(child).handle = finished
+    read(child).active = false
+    read(child).stdout_open = false
+    read(child).stderr_open = false
 
 
 function release_watch_asset_paths(paths: ref[vec.Vec[string.String]]) -> void:
@@ -1223,7 +1475,134 @@ function load_watch_asset_paths(source: str, paths: ref[vec.Vec[string.String]])
             failure.error.release()
 
 
-## `mtc watch PATH [--run] [--interval MS] [BUILD OPTIONS]`.
+function watch_arg_value(build_args: ref[vec.Vec[str]], flag: str) -> Option[str]:
+    var found: Option[str] = Option[str].none
+    var i: ptr_uint = 1
+    while i < build_args.len():
+        let arg_ptr = build_args.get(i) else:
+            break
+        let arg = unsafe: read(arg_ptr)
+        if arg.equal(flag) and i + 1 < build_args.len():
+            let value_ptr = build_args.get(i + 1) else:
+                break
+            found = Option[str].some(value = unsafe: read(value_ptr))
+            i += 2
+            continue
+        i += 1
+    return found
+
+
+function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -> string.String:
+    var source_abs = loader.absolute_path(source)
+    defer: source_abs.release()
+    let profile_override = watch_arg_value(build_args, "--profile")
+    let platform_override = watch_arg_value(build_args, "--platform")
+    match package_manifest.load_package_for(source_abs.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_payload:
+                    var package = package_payload.value
+                    defer: package.release()
+                    var profile: str = package.profile
+                    var platform: str = package.platform
+                    match profile_override:
+                        Option.some as value:
+                            profile = value.value
+                        Option.none:
+                            pass
+                    match platform_override:
+                        Option.some as value:
+                            platform = value.value
+                        Option.none:
+                            pass
+                    match package.output_path:
+                        Option.some as configured:
+                            return string.String.from_str(configured.value.as_str())
+                        Option.none:
+                            pass
+                    var computed = path_ops.join(package.root_dir.as_str(), "build/bin")
+                    defer: computed.release()
+                    var with_platform = path_ops.join(computed.as_str(), platform)
+                    defer: with_platform.release()
+                    var with_profile = path_ops.join(with_platform.as_str(), profile)
+                    defer: with_profile.release()
+                    var with_name = path_ops.join(with_profile.as_str(), package.name.as_str())
+                    defer: with_name.release()
+                    var result = string.String.from_str(with_name.as_str())
+                    if platform == "windows":
+                        result.append(".exe")
+                    else if platform == "wasm":
+                        result.append(".html")
+                    return result
+                Option.none:
+                    pass
+        Result.failure as failure:
+            failure.error.release()
+    let base = path_ops.basename(source_abs.as_str())
+    let stem = path_ops.stem(base)
+    var build_dir = path_ops.join(path_ops.dirname(source_abs.as_str()), "build")
+    defer: build_dir.release()
+    return path_ops.join(build_dir.as_str(), stem)
+
+
+function watch_add_root(roots: ref[vec.Vec[string.String]], value: str) -> void:
+    if value.len == 0:
+        return
+    if not watch_cli.watch_roots_has(roots, value):
+        roots.push(string.String.from_str(value))
+
+
+function watch_prepare_roots(
+    source: str,
+    build_args: ref[vec.Vec[str]],
+    roots: ref[vec.Vec[string.String]],
+) -> void:
+    var source_abs = loader.absolute_path(source)
+    defer: source_abs.release()
+    if fs.is_directory(source_abs.as_str()):
+        watch_add_root(roots, source_abs.as_str())
+    else:
+        watch_add_root(roots, path_ops.dirname(source_abs.as_str()))
+    match package_manifest.load_package_for(source_abs.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_payload:
+                    var package = package_payload.value
+                    defer: package.release()
+                    watch_add_root(roots, package.root_dir.as_str())
+                    watch_add_root(roots, package.source_root.as_str())
+                Option.none:
+                    pass
+        Result.failure as failure:
+            failure.error.release()
+    var bi: ptr_uint = 1
+    while bi < build_args.len():
+        let arg_ptr = build_args.get(bi) else:
+            break
+        let arg = unsafe: read(arg_ptr)
+        if (arg == "-I" or arg == "--include-path") and bi + 1 < build_args.len():
+            let value_ptr = build_args.get(bi + 1) else:
+                break
+            watch_add_root(roots, unsafe: read(value_ptr))
+            bi += 2
+            continue
+        bi += 1
+
+
+function watch_cleanup_temp(temporary_output: str) -> void:
+    watch_remove_file(temporary_output)
+    var temp_sidecar = string.String.from_str(temporary_output)
+    defer: temp_sidecar.release()
+    temp_sidecar.append(".mtdbg.json")
+    watch_remove_file(temp_sidecar.as_str())
+
+
+## `mtc watch [PATH] [--run [--restart]] [--interval MS] [BUILD OPTIONS]`.
+## Without PATH, a package root defaults to `.`.  `--run` supervises the
+## rebuilt program and streams its output; `--run --restart` stops and reaps
+## the managed child before starting the new binary.  A failed rebuild leaves
+## the previous child running.  Default outputs and debug metadata live under
+## `build/` for raw sources and use the package build path for packages.
 public function watch_command(args: span[str]) -> int:
     var start: ptr_uint = 0
     if args.len > 0 and args[0] == "watch":
@@ -1236,22 +1615,27 @@ public function watch_command(args: span[str]) -> int:
     build_args.push("build")
     var interval_ms: ptr_uint = 500
     var run_after_build = false
+    var restart_mode = false
     var i: ptr_uint = start
     while i < args.len:
         let arg = args[i]
         if arg == "--interval":
             if i + 1 >= args.len:
-                stdio.print_line("missing value for --interval")
+                main.eprint_line("missing value for --interval")
                 return 1
             let parsed = parse_mod.parse_int(args[i + 1], 10)
             if parsed <= 0:
-                stdio.print_line("--interval must be a positive number of milliseconds")
+                main.eprint_line("--interval must be a positive number of milliseconds")
                 return 1
             interval_ms = ptr_uint<-parsed
             i += 2
             continue
         if arg == "--run":
             run_after_build = true
+            i += 1
+            continue
+        if arg == "--restart":
+            restart_mode = true
             i += 1
             continue
         if arg == "--shared":
@@ -1264,6 +1648,7 @@ public function watch_command(args: span[str]) -> int:
             or arg == "-o" or arg == "--output"
             or arg == "--cc" or arg == "--profile"
             or arg == "--platform" or arg == "--keep-c" or arg == "--jobs"
+            or arg == "--target" or arg == "--linker-script"
         ) and i + 1 < args.len:
             build_args.push(arg)
             build_args.push(args[i + 1])
@@ -1274,7 +1659,14 @@ public function watch_command(args: span[str]) -> int:
         build_args.push(arg)
         i += 1
     if source.len() == 0:
-        cli_help.print_command_help("watch", true)
+        if fs.is_file("package.toml"):
+            source.append(".")
+            build_args.push(".")
+        else:
+            cli_help.print_command_help("watch", true)
+            return 1
+    if restart_mode and not run_after_build:
+        main.eprint_line("watch: --restart requires --run")
         return 1
 
     var output = string.String.create()
@@ -1294,11 +1686,7 @@ public function watch_command(args: span[str]) -> int:
             continue
         bi += 1
     if not has_output:
-        var stem_name = string.String.create()
-        defer: stem_name.release()
-        stem_name.append(path_ops.stem(source.as_str()))
-        stem_name.append(".watch")
-        var default_output = path_ops.join(path_ops.dirname(source.as_str()), stem_name.as_str())
+        var default_output = watch_default_output_path(source.as_str(), ref_of(build_args))
         defer: default_output.release()
         output.append(default_output.as_str())
         build_args.push("-o")
@@ -1334,21 +1722,7 @@ public function watch_command(args: span[str]) -> int:
             unsafe: read(root_ptr).release()
             ri += 1
         roots.release()
-    roots.push(string.String.from_str(path_ops.dirname(source.as_str())))
-    bi = 1
-    while bi < build_args.len():
-        let arg_ptr = build_args.get(bi) else:
-            break
-        let arg = unsafe: read(arg_ptr)
-        if (arg == "-I" or arg == "--include-path") and bi + 1 < build_args.len():
-            let value_ptr = build_args.get(bi + 1) else:
-                break
-            let include_path = unsafe: read(value_ptr)
-            if not watch_cli.watch_roots_has(ref_of(roots), include_path):
-                roots.push(string.String.from_str(include_path))
-            bi += 2
-            continue
-        bi += 1
+    watch_prepare_roots(source.as_str(), ref_of(build_args), ref_of(roots))
 
     var asset_paths = vec.Vec[string.String].create()
     defer: release_watch_asset_paths(ref_of(asset_paths))
@@ -1357,49 +1731,101 @@ public function watch_command(args: span[str]) -> int:
     var cache = loader.create_module_cache()
     defer: loader.release_module_cache(ref_of(cache))
 
-    let build_ok = watch_build_atomic(atomic_args.as_span(), ref_of(cache), temp_output.as_str(), output.as_str())
-    if build_ok and run_after_build:
-        run_watch_program(output.as_str())
+    watch_stop_requested = false
+    let _ = signal(2, watch_handle_signal)
+    let _ = signal(15, watch_handle_signal)
 
+    # Snapshot before the first build so an edit made while the first child is
+    # starting or running is observed.
     var files = vec.Vec[watch_cli.WatchFile].create()
     defer: watch_cli.watch_file_release(ref_of(files))
     watch_cli.collect_watch_files(ref_of(roots), ref_of(files))
     watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(files))
-    stdio.print_format(
-        c"watching %zu source/asset file(s); interval %zu ms; output %.*s\n",
-        files.len(),
-        interval_ms,
-        int<-output.as_str().len,
-        output.as_str().data,
-    )
-    let _ = terminal.flush_stdout()
 
-    while true:
-        let _ = time.sleep_milliseconds(interval_ms)
-        var fresh = vec.Vec[watch_cli.WatchFile].create()
-        watch_cli.collect_watch_files(ref_of(roots), ref_of(fresh))
-        watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(fresh))
-        if not watch_cli.snapshots_differ(ref_of(files), ref_of(fresh)):
-            watch_cli.watch_file_release(ref_of(fresh))
-            continue
+    var child = watch_child_empty()
+    defer: watch_child_stop(ref_of(child))
+    var pending_run = false
+
+    var stabilizing = true
+    var first_build_ok = false
+    var first = true
+    while stabilizing and not watch_stop_requested:
+        if not first and not main.cli_is_quiet():
+            main.eprint_line("source changed during rebuild; rebuilding")
+        first = false
+        first_build_ok = watch_build_atomic(
+            atomic_args.as_span(), ref_of(cache), temp_output.as_str(), output.as_str()
+        )
+        var after = vec.Vec[watch_cli.WatchFile].create()
+        watch_cli.collect_watch_files(ref_of(roots), ref_of(after))
+        watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(after))
+        stabilizing = watch_cli.snapshots_differ(ref_of(files), ref_of(after))
         watch_cli.watch_file_release(ref_of(files))
-        files = fresh
-        var dirty = true
-        while dirty:
-            stdio.print_line("change detected; rebuilding")
-            let _ = terminal.flush_stdout()
-            let ok = watch_build_atomic(atomic_args.as_span(), ref_of(cache), temp_output.as_str(), output.as_str())
-            if ok and run_after_build:
-                run_watch_program(output.as_str())
-            var after = vec.Vec[watch_cli.WatchFile].create()
-            watch_cli.collect_watch_files(ref_of(roots), ref_of(after))
-            watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(after))
-            dirty = watch_cli.snapshots_differ(ref_of(files), ref_of(after))
-            watch_cli.watch_file_release(ref_of(files))
-            files = after
-            if dirty:
-                stdio.print_line("source changed during rebuild; rebuilding")
-            let _ = terminal.flush_stdout()
+        files = after
+    if watch_stop_requested:
+        watch_cleanup_temp(temp_output.as_str())
+        return 0
+    if first_build_ok and run_after_build:
+        watch_child_spawn(output.as_str(), ref_of(child))
+
+    if not main.cli_is_quiet():
+        var status_line = string.String.create()
+        defer: status_line.release()
+        status_line.append_format(
+            f"watching #{files.len()} source/asset file(s); interval #{interval_ms} ms; output "
+        )
+        status_line.append(output.as_str())
+        main.eprint_line(status_line.as_str())
+
+    var next_poll_ms = format_cli.monotonic_ms() + double<-interval_ms
+    while true:
+        if watch_stop_requested:
+            break
+        watch_child_reap_if_exited(ref_of(child))
+        if run_after_build and pending_run and not child.active:
+            pending_run = false
+            watch_child_spawn(output.as_str(), ref_of(child))
+        let now_ms = format_cli.monotonic_ms()
+        if now_ms >= next_poll_ms:
+            next_poll_ms = now_ms + double<-interval_ms
+            var fresh = vec.Vec[watch_cli.WatchFile].create()
+            watch_cli.collect_watch_files(ref_of(roots), ref_of(fresh))
+            watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(fresh))
+            if watch_cli.snapshots_differ(ref_of(files), ref_of(fresh)):
+                watch_cli.watch_file_release(ref_of(files))
+                files = fresh
+                var changed = true
+                var stable_ok = false
+                var announced = false
+                while changed and not watch_stop_requested:
+                    if not main.cli_is_quiet():
+                        if announced:
+                            main.eprint_line("source changed during rebuild; rebuilding")
+                        else:
+                            main.eprint_line("change detected; rebuilding")
+                    announced = true
+                    stable_ok = watch_build_atomic(
+                        atomic_args.as_span(), ref_of(cache), temp_output.as_str(), output.as_str()
+                    )
+                    var after = vec.Vec[watch_cli.WatchFile].create()
+                    watch_cli.collect_watch_files(ref_of(roots), ref_of(after))
+                    watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(after))
+                    changed = watch_cli.snapshots_differ(ref_of(files), ref_of(after))
+                    watch_cli.watch_file_release(ref_of(files))
+                    files = after
+                if stable_ok and run_after_build and not watch_stop_requested:
+                    if restart_mode:
+                        watch_child_stop(ref_of(child))
+                        watch_child_spawn(output.as_str(), ref_of(child))
+                    else if child.active:
+                        pending_run = true
+                    else:
+                        watch_child_spawn(output.as_str(), ref_of(child))
+            else:
+                watch_cli.watch_file_release(ref_of(fresh))
+        let _ = time.sleep_milliseconds(10)
+    watch_child_stop(ref_of(child))
+    watch_cleanup_temp(temp_output.as_str())
     return 0
 
 
@@ -1764,7 +2190,11 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
                 Result.failure as failure:
                     var message = failure.error
                     defer: message.release()
-                    stdio.print_format(c"error: cannot remove %.*s\n", int<-clean_target.len, clean_target.data)
+                    var line = string.String.create()
+                    defer: line.release()
+                    line.append("error: cannot remove ")
+                    line.append(clean_target)
+                    main.eprint_line(line.as_str())
                     return 1
                 Result.success:
                     pass
@@ -1773,12 +2203,20 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
             Result.failure as failure:
                 var message = failure.error
                 defer: message.release()
-                stdio.print_format(c"error: cannot remove %.*s\n", int<-clean_target.len, clean_target.data)
+                var line = string.String.create()
+                defer: line.release()
+                line.append("error: cannot remove ")
+                line.append(clean_target)
+                main.eprint_line(line.as_str())
                 return 1
             Result.success:
                 pass
     if not main.cli_is_quiet():
-        stdio.print_format(c"cleaned %.*s\n", int<-clean_target.len, clean_target.data)
+        var line = string.String.create()
+        defer: line.release()
+        line.append("cleaned ")
+        line.append(clean_target)
+        main.eprint_line(line.as_str())
     return 0
 
 
@@ -1850,28 +2288,31 @@ function try_cached_build(
                 if options.explain:
                     build_driver.print_single_file_build_plan(options.kind, "hit")
                 if not main.cli_is_quiet():
+                    var built_line = string.String.create()
+                    defer: built_line.release()
                     if options.bundle_mode:
-                        stdio.print_format(
-                            c"built %.*s -> %.*s\n",
-                            int<-display_path.len, display_path.data,
-                            int<-output_dir.len, output_dir.data,
-                        )
-                        stdio.print_format(
-                            c"entry executable %.*s\n",
-                            int<-output_path.len, output_path.data,
-                        )
-                        stdio.print_line("  [cached]")
+                        built_line.append("built ")
+                        built_line.append(display_path)
+                        built_line.append(" -> ")
+                        built_line.append(output_dir)
+                        main.eprint_line(built_line.as_str())
+                        built_line.clear()
+                        built_line.append("entry executable ")
+                        built_line.append(output_path)
+                        main.eprint_line(built_line.as_str())
+                        main.eprint_line("  [cached]")
                         if options.archive_mode:
-                            stdio.print_format(
-                                c"archive %.*s\n",
-                                int<-cached_archive.as_str().len, cached_archive.as_str().data,
-                            )
+                            built_line.clear()
+                            built_line.append("archive ")
+                            built_line.append(cached_archive.as_str())
+                            main.eprint_line(built_line.as_str())
                     else:
-                        stdio.print_format(
-                            c"built %.*s -> %.*s  [cached]\n",
-                            int<-display_path.len, display_path.data,
-                            int<-output_path.len, output_path.data,
-                        )
+                        built_line.append("built ")
+                        built_line.append(display_path)
+                        built_line.append(" -> ")
+                        built_line.append(output_path)
+                        built_line.append("  [cached]")
+                        main.eprint_line(built_line.as_str())
                 return Option[int].some(value = 0)
         Option.none:
             pass
@@ -1987,13 +2428,16 @@ function try_cached_run(
                         pass
                     Result.failure as bundle_failure:
                         var bundle_error = bundle_failure.error
-                        let bundle_text = bundle_error.as_str()
-                        stdio.print_format(c"error: %.*s\n", int<-bundle_text.len, bundle_text.data)
+                        var message = string.String.create()
+                        defer: message.release()
+                        message.append("error: ")
+                        message.append(bundle_error.as_str())
                         bundle_error.release()
+                        main.eprint_line(message.as_str())
                         return Option[int].some(value = 1)
                 let run_status = execute_binary(cached_output.as_str(), program_args)
-                if not main.cli_is_quiet():
-                    stdio.print_line("[cached]")
+                if not main.cli_is_quiet() and main.cli_is_verbose():
+                    main.eprint_line("[cached]")
                 return Option[int].some(value = run_status)
         Option.none:
             pass
@@ -2189,9 +2633,12 @@ public function run_command(args: span[str]) -> int:
                     pass
                 Result.failure as bundle_failure:
                     var bundle_error = bundle_failure.error
-                    let bundle_text = bundle_error.as_str()
-                    stdio.print_format(c"error: %.*s\n", int<-bundle_text.len, bundle_text.data)
+                    var message = string.String.create()
+                    defer: message.release()
+                    message.append("error: ")
+                    message.append(bundle_error.as_str())
                     bundle_error.release()
+                    main.eprint_line(message.as_str())
                     return 1
             if run_cache_enabled:
                 build_cache.store(cache_key.as_str(), owned_output.as_str())
@@ -2202,8 +2649,11 @@ public function run_command(args: span[str]) -> int:
         Result.failure as failure:
             var message = failure.error
             defer: message.release()
-            let text = message.as_str()
-            stdio.print_format(c"error: %.*s\n", int<-text.len, text.data)
+            var line = string.String.create()
+            defer: line.release()
+            line.append("error: ")
+            line.append(message.as_str())
+            main.eprint_line(line.as_str())
             return 1
 
 
@@ -2227,17 +2677,26 @@ function execute_binary(binary_path: str, program_args: ref[vec.Vec[str]]) -> in
         Result.success as captured:
             var capture_result = captured.value
             defer: capture_result.release()
-            let stdout_text_opt = capture_result.stdout_text()
-            if stdout_text_opt.is_some():
-                let stdout_text = stdout_text_opt.unwrap()
-                stdio.print_format(c"%.*s", int<-stdout_text.len, stdout_text.data)
-            let stderr_text_opt = capture_result.stderr_text()
-            if stderr_text_opt.is_some():
-                let stderr_text = stderr_text_opt.unwrap()
-                let _w = terminal.write_stderr(stderr_text)
+            if capture_result.stdout.len > 0:
+                let stdout_view = unsafe: str(
+                    data = ptr[char]<-capture_result.stdout.data, len = capture_result.stdout.len
+                )
+                let _ = terminal.write_stdout(stdout_view)
+                let _ = terminal.flush_stdout()
+            if capture_result.stderr.len > 0:
+                let stderr_view = unsafe: str(
+                    data = ptr[char]<-capture_result.stderr.data, len = capture_result.stderr.len
+                )
+                let _ = terminal.write_stderr(stderr_view)
+                let _ = terminal.flush_stderr()
             return capture_result.status.normalized_code()
         Result.failure:
-            stdio.print_format(c"error: cannot execute '%.*s'\n", int<-binary_path.len, binary_path.data)
+            var line = string.String.create()
+            defer: line.release()
+            line.append("error: cannot execute '")
+            line.append(binary_path)
+            line.append("'")
+            main.eprint_line(line.as_str())
             return 1
 
 
@@ -2267,7 +2726,7 @@ public function run_module_command(args: span[str]) -> int:
             break
         if arg == "-I" or arg == "--include-path":
             if ai + 1 >= args.len:
-                stdio.print_line("error: -I requires a directory")
+                main.eprint_line("error: -I requires a directory")
                 return 1
             roots.push(args[ai + 1])
             ai += 2
