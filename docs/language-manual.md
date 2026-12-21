@@ -374,7 +374,7 @@ Arm constructors:
 - Payload arm: `Token.ident(text = "hello")` — field names with `=`.
 - No-payload arm: `Token.eof` — accessed as a bare member expression.
 
-Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Built-in `packed` and `align(bytes)` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
+Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Literal arguments are validated against the declared parameter types, including fixed-width integer ranges; an out-of-range argument reports a compile error naming the attribute and parameter (`spawn`, `count`, `ubyte`). Built-in `packed` and `align(bytes)` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
 
 ```mt
 @[packed]
@@ -1119,7 +1119,7 @@ Rules:
 - The discriminant must be a compile-time constant.
 - Only the chosen branch is type-checked and emitted. The other branches are not checked.
 - `else` is required when the discriminant is not a finite type. `else` is optional only when the discriminant is an enum and every member is covered.
-- A `bool` condition is a valid discriminant; use `true:` and `false:` arms. Compile-time type comparisons (`T == int`, `field.type == float`) are also valid discriminants.
+- A `bool` condition is a valid discriminant; use `true:` and `false:` arms. Compile-time type comparisons (`T == int`, `field.type == float`, `T == Box`, `T == string.String`, `T == vec.Vec[int]`) are also valid discriminants; named, imported, and constructed type identities include their module qualification and generic arguments.
 - `when` may appear at module level to conditionally include declarations, imports, or type definitions.
 - There is no `when` expression form.
 

@@ -3,8 +3,11 @@
 ## variants, custom codecs, error paths, ownership and cleanup on failure.
 
 import std.fmt as fmt
+import std.fs as fs
+import std.fs.durable as durable
 import std.json.codec as codec
 import std.json.strict as strict
+import std.path as path_ops
 import std.string as string
 import std.vec as vec
 
@@ -1343,6 +1346,306 @@ function test_tagged_variant_fixture_and_cleanup() -> void:
             var err = failure.error
             expect_eq(err.kind, codec.ErrorKind.invalid_config)
             err.release()
+
+
+@[test]
+function test_vec_limits_roundtrip_and_old_save_preservation() -> void:
+    var int_c = codec.int_codec()
+    defer: int_c.release()
+    var vec_c = codec.vec_codec[int](int_c)
+    defer: vec_c.release()
+
+    let default_limits = strict.default_limits()
+    expect_eq(default_limits.max_items, 65536z)
+    expect(default_limits.max_bytes > 0z)
+    expect(default_limits.max_depth > 0z)
+
+    var at_limit = vec.Vec[int].with_capacity(65536z)
+    defer: at_limit.release()
+    while at_limit.len() < 65535z:
+        at_limit.push(1)
+    var text_65535 = vec_c.encode_text(const_ptr_of(at_limit)) else as failure:
+        failure.release()
+        expect(false, "default encode of 65,535 items failed")
+        return
+    var decoded_65535 = vec_c.decode_text(text_65535.as_str()) else as failure:
+        text_65535.release()
+        failure.release()
+        expect(false, "default decode of 65,535 items failed")
+        return
+    expect_eq(decoded_65535.len(), 65535z)
+    vec_c.release_value(ref_of(decoded_65535))
+    text_65535.release()
+
+    at_limit.push(1)
+    var text_65536 = vec_c.encode_text(const_ptr_of(at_limit)) else as failure:
+        failure.release()
+        expect(false, "default encode of 65,536 items failed")
+        return
+    var decoded_65536 = vec_c.decode_text(text_65536.as_str()) else as failure:
+        text_65536.release()
+        failure.release()
+        expect(false, "default decode of 65,536 items failed")
+        return
+    expect_eq(decoded_65536.len(), 65536z)
+    vec_c.release_value(ref_of(decoded_65536))
+    text_65536.release()
+
+    at_limit.push(1)
+    match vec_c.encode_text(const_ptr_of(at_limit)):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "default encode of 65,537 items accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            expect_eq(err.path.as_str(), "$")
+            expect(err.message.as_str().len > 0)
+            err.release()
+
+    let generous = strict.Limits(
+        max_bytes = 32z * 1024z * 1024z,
+        max_depth = 64z,
+        max_items = 65537z,
+    )
+    var generous_over_text = vec_c.encode_text_with_limits(const_ptr_of(at_limit), generous) else as failure:
+        failure.release()
+        expect(false, "explicit-limit encode of 65,537 items failed")
+        return
+    defer: generous_over_text.release()
+    var generous_over_decoded = vec_c.decode_text_with_limits(
+        generous_over_text.as_str(),
+        generous,
+    ) else as failure:
+        failure.release()
+        expect(false, "explicit-limit decode of 65,537 items failed")
+        return
+    defer: vec_c.release_value(ref_of(generous_over_decoded))
+    expect_eq(generous_over_decoded.len(), 65537z)
+    match vec_c.decode_text(generous_over_text.as_str()):
+        Result.success as payload:
+            var value = payload.value
+            vec_c.release_value(ref_of(value))
+            expect(false, "default decode of 65,537 items accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+
+    let small = strict.Limits(max_bytes = 1024, max_depth = 8, max_items = 3)
+    var four = vec.Vec[int].create()
+    defer: four.release()
+    var push_index: ptr_uint = 0
+    while push_index < 4:
+        four.push(1)
+        push_index += 1
+    match vec_c.encode_text_with_limits(const_ptr_of(four), small):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "encode item limit accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+    match vec_c.decode_text_with_limits("[1,2,3,4]", small):
+        Result.success as payload:
+            var value = payload.value
+            vec_c.release_value(ref_of(value))
+            expect(false, "decode item limit accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+
+    let byte_fit = strict.Limits(max_bytes = 7, max_depth = 8, max_items = 3)
+    var three = vec.Vec[int].create()
+    defer: three.release()
+    three.push(1)
+    three.push(2)
+    three.push(3)
+    var fit_text = vec_c.encode_text_with_limits(const_ptr_of(three), byte_fit) else as failure:
+        failure.release()
+        expect(false, "encode byte boundary failed")
+        return
+    expect_eq(fit_text.as_str(), "[1,2,3]")
+    fit_text.release()
+    let byte_short = strict.Limits(max_bytes = 6, max_depth = 8, max_items = 3)
+    match vec_c.encode_text_with_limits(const_ptr_of(three), byte_short):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "encode byte quota accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_quota)
+            err.release()
+    match vec_c.decode_text_with_limits("[1,2,3]", byte_short):
+        Result.success as payload:
+            var value = payload.value
+            vec_c.release_value(ref_of(value))
+            expect(false, "decode byte quota accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_quota)
+            err.release()
+
+    var string_c = codec.string_codec()
+    defer: string_c.release()
+    var escaped = string.String.from_str("a\n")
+    defer: escaped.release()
+    let escaped_fit = strict.Limits(max_bytes = 5, max_depth = 8, max_items = 8)
+    var escaped_text = string_c.encode_text_with_limits(const_ptr_of(escaped), escaped_fit) else as failure:
+        failure.release()
+        expect(false, "escaped string boundary encode failed")
+        return
+    expect_eq(escaped_text.as_str(), "\"a\\n\"")
+    escaped_text.release()
+    let escaped_short = strict.Limits(max_bytes = 4, max_depth = 8, max_items = 8)
+    match string_c.encode_text_with_limits(const_ptr_of(escaped), escaped_short):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "oversized escaped output accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_quota)
+            err.release()
+    match string_c.decode_text_with_limits("\"a\\n\"", escaped_short):
+        Result.success as payload:
+            var value = payload.value
+            string_c.release_value(ref_of(value))
+            expect(false, "oversized escaped input accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_quota)
+            err.release()
+
+    var multibyte = string.String.from_str("éé")
+    defer: multibyte.release()
+    let utf8_fit = strict.Limits(max_bytes = 6, max_depth = 8, max_items = 8)
+    var utf8_text = string_c.encode_text_with_limits(const_ptr_of(multibyte), utf8_fit) else as failure:
+        failure.release()
+        expect(false, "multibyte string boundary encode failed")
+        return
+    expect_eq(utf8_text.as_str(), "\"éé\"")
+    utf8_text.release()
+    let utf8_short = strict.Limits(max_bytes = 5, max_depth = 8, max_items = 8)
+    match string_c.encode_text_with_limits(const_ptr_of(multibyte), utf8_short):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "multibyte byte quota accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_quota)
+            err.release()
+
+    let depth_fit = strict.Limits(max_bytes = 1024, max_depth = 2, max_items = 8)
+    var inner_c = codec.vec_codec[int](int_c)
+    defer: inner_c.release()
+    var outer_c = codec.vec_codec[vec.Vec[int]](inner_c)
+    defer: outer_c.release()
+    var outer = vec.Vec[vec.Vec[int]].create()
+    defer: outer.release()
+    var inner = vec.Vec[int].create()
+    defer: inner.release()
+    inner.push(1)
+    inner.push(2)
+    outer.push(move_value(inner))
+    var nested_text = outer_c.encode_text_with_limits(const_ptr_of(outer), depth_fit) else as failure:
+        failure.release()
+        expect(false, "encode depth boundary failed")
+        return
+    expect_eq(nested_text.as_str(), "[[1,2]]")
+    nested_text.release()
+    let depth_short = strict.Limits(max_bytes = 1024, max_depth = 1, max_items = 8)
+    match outer_c.encode_text_with_limits(const_ptr_of(outer), depth_short):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "encode depth limit accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+    match outer_c.decode_text_with_limits("[[1,2]]", depth_short):
+        Result.success as payload:
+            var value = payload.value
+            outer_c.release_value(ref_of(value))
+            expect(false, "decode depth limit accepted")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+
+    let generous_small = strict.Limits(max_bytes = 1024, max_depth = 8, max_items = 4)
+    var generous_text = vec_c.encode_text_with_limits(const_ptr_of(four), generous_small) else as failure:
+        failure.release()
+        expect(false, "explicit generous encode failed")
+        return
+    defer: generous_text.release()
+    var generous_decoded = vec_c.decode_text_with_limits(generous_text.as_str(), generous_small) else as failure:
+        failure.release()
+        expect(false, "explicit generous decode failed")
+        return
+    defer: vec_c.release_value(ref_of(generous_decoded))
+    expect_eq(generous_decoded.len(), 4z)
+
+    var root = fs.create_temporary_directory_in_system_temp("mt-json-codec-save-") else as failure:
+        failure.release()
+        expect(false, "temp dir creation failed")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var err = failure.error
+                err.release()
+        root.release()
+    var save_path = path_ops.join(root.as_str(), "save.json")
+    defer: save_path.release()
+    var old_vec = vec.Vec[int].create()
+    defer: old_vec.release()
+    old_vec.push(7)
+    old_vec.push(8)
+    old_vec.push(9)
+    var old_text = vec_c.encode_text(const_ptr_of(old_vec)) else as failure:
+        failure.release()
+        expect(false, "old save encode failed")
+        return
+    defer: old_text.release()
+    var written = durable.write_text_atomic(save_path.as_str(), old_text.as_str()) else as failure:
+        failure.release()
+        expect(false, "old save write failed")
+        return
+    expect(written.is_durable())
+    written.release()
+    match vec_c.encode_text(const_ptr_of(at_limit)):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "oversized default encode unexpectedly succeeded")
+        Result.failure as failure:
+            var err = failure.error
+            expect_eq(err.kind, codec.ErrorKind.json_limit)
+            err.release()
+    var preserved = fs.read_text(save_path.as_str()) else as failure:
+        failure.release()
+        expect(false, "old save read failed")
+        return
+    defer: preserved.release()
+    expect_eq(preserved.as_str(), old_text.as_str())
+    var loaded = vec_c.decode_text(preserved.as_str()) else as failure:
+        failure.release()
+        expect(false, "preserved old save failed to load")
+        return
+    defer: vec_c.release_value(ref_of(loaded))
+    expect_eq(loaded.len(), 3z)
+    expect_eq(loaded.at(0).unwrap(), 7)
+    expect_eq(loaded.at(2).unwrap(), 9)
 
 
 @[test]

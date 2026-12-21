@@ -3069,6 +3069,143 @@ function return_type_is_explicit_void(rt: ptr[ast.TypeRef]?) -> bool:
     return type_ref_is_void(t)
 
 
+function check_function_attribute_shapes(
+    ctx: ref[Context],
+    attributes: span[ast.AttributeApplication],
+    type_params: span[ast.TypeParam],
+    is_async: bool,
+    is_const: bool,
+    method_params: span[ast.Param],
+    return_type: ptr[ast.TypeRef]?,
+    line: ptr_uint,
+    column: ptr_uint,
+    panic_handler_count: ref[ptr_uint],
+) -> void:
+    var ai: ptr_uint = 0
+    while ai < attributes.len:
+        let a = unsafe: read(attributes.data + ai)
+        let an = attr_app_simple_name(a)
+        if (
+            an == "naked" or an == "interrupt" or an == "section"
+            or an == "align" or an == "panic_handler"
+            or an == "export" or an == "link_name" or an == "used"
+        ):
+            if type_params.len > 0 or is_async:
+                var unsupported = string.String.from_str("attribute @[")
+                unsupported.append(an)
+                unsupported.append("] requires a non-generic, non-async function")
+                report(ctx, line, column, unsupported.as_str())
+            if is_const:
+                var const_msg = string.String.from_str("attribute @[")
+                const_msg.append(an)
+                const_msg.append("] is not valid on const functions")
+                report(ctx, line, column, const_msg.as_str())
+            if an == "naked" or an == "interrupt" or an == "export" or an == "used":
+                if a.arguments.len != 0:
+                    var arg_msg = string.String.from_str("attribute @[")
+                    arg_msg.append(an)
+                    arg_msg.append("] takes no arguments")
+                    report(ctx, line, column, arg_msg.as_str())
+            else if an == "link_name":
+                var link_ok = a.arguments.len == 1
+                if link_ok:
+                    let arg0 = unsafe: read(a.arguments.data + 0)
+                    link_ok = false
+                    match unsafe: read(arg0.arg_value):
+                        ast.Expr.expr_string_literal as s:
+                            if s.value.len > 0:
+                                link_ok = true
+                        _:
+                            pass
+                if not link_ok:
+                    report(
+                        ctx,
+                        line,
+                        column,
+                        "attribute @[link_name] expects one non-empty string literal argument",
+                    )
+            else if an == "section":
+                var section_ok = a.arguments.len == 1
+                if section_ok:
+                    let arg0 = unsafe: read(a.arguments.data + 0)
+                    section_ok = false
+                    match unsafe: read(arg0.arg_value):
+                        ast.Expr.expr_string_literal as s:
+                            if s.value.len > 0:
+                                section_ok = true
+                        _:
+                            pass
+                if not section_ok:
+                    report(
+                        ctx,
+                        line,
+                        column,
+                        "attribute @[section] expects one non-empty string literal argument",
+                    )
+            else if an == "align":
+                var align_ok = false
+                if a.arguments.len == 1:
+                    let arg0 = unsafe: read(a.arguments.data + 0)
+                    match unsafe: read(arg0.arg_value):
+                        ast.Expr.expr_integer_literal as lit:
+                            if lit.value > 0 and (lit.value & (lit.value - 1)) == 0:
+                                align_ok = true
+                        _:
+                            pass
+                if not align_ok:
+                    report(
+                        ctx,
+                        line,
+                        column,
+                        "attribute @[align] expects one positive power-of-two integer argument",
+                    )
+            else if an == "panic_handler":
+                var panic_count = unsafe: read(panic_handler_count) + 1
+                unsafe: read(panic_handler_count) = panic_count
+                if panic_count > 1:
+                    report(
+                        ctx, line, column, "only one @[panic_handler] function is allowed per module"
+                    )
+                if a.arguments.len != 0:
+                    report(ctx, line, column, "attribute @[panic_handler] takes no arguments")
+                var sig_ok = method_params.len == 1
+                if sig_ok:
+                    let p = unsafe: read(method_params.data + 0)
+                    if not type_ref_is_simple_name(p.param_type, "str"):
+                        sig_ok = false
+                if not return_type_is_explicit_void(return_type):
+                    sig_ok = false
+                if not sig_ok:
+                    report(
+                        ctx,
+                        line,
+                        column,
+                        "@[panic_handler] function must be `function name(message: str) -> void`",
+                    )
+        ai += 1
+    # `@[link_name]` emits a C-ABI forwarding wrapper; that cannot
+    # preserve naked/interrupt bodies, so require `@[export]` there.
+    if attributes.len > 1:
+        var has_link_name = false
+        var has_naked_or_interrupt = false
+        var hi: ptr_uint = 0
+        while hi < attributes.len:
+            let ha = unsafe: read(attributes.data + hi)
+            let han = attr_app_simple_name(ha)
+            if han == "link_name":
+                has_link_name = true
+            if han == "naked" or han == "interrupt":
+                has_naked_or_interrupt = true
+            hi += 1
+        if has_link_name and has_naked_or_interrupt:
+            report(
+                ctx,
+                line,
+                column,
+                "@[link_name] cannot be combined with @[naked] or @[interrupt]; use @[export] instead",
+            )
+
+
 function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -> void:
     var panic_handler_count: ptr_uint = 0
     var i: ptr_uint = 0
@@ -3079,137 +3216,32 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
         match d:
             ast.Decl.decl_struct as s:
                 check_attr_span(ctx, s.struct_attrs, "struct", s.line, s.column)
+                check_typed_attribute_args(ctx, file, s.struct_attrs)
                 record_attr_apps(ctx, s.name, s.struct_attrs)
                 record_field_attr_apps(ctx, s.name, s.struct_fields)
+                check_struct_field_attribute_args(ctx, file, s.struct_fields)
+                check_nested_struct_attribute_args(ctx, file, s.nested_types)
             ast.Decl.decl_function as f:
                 check_attr_span(ctx, f.attributes, "function", f.line, f.column)
-                var ai: ptr_uint = 0
-                while ai < f.attributes.len:
-                    let a = unsafe: read(f.attributes.data + ai)
-                    let an = attr_app_simple_name(a)
-                    if (
-                        an == "naked" or an == "interrupt" or an == "section"
-                        or an == "align" or an == "panic_handler"
-                        or an == "export" or an == "link_name" or an == "used"
-                    ):
-                        if f.type_params.len > 0 or f.is_async:
-                            var unsupported = string.String.from_str("attribute @[")
-                            unsupported.append(an)
-                            unsupported.append("] requires a non-generic, non-async function")
-                            report(ctx, f.line, f.column, unsupported.as_str())
-                        if f.is_const:
-                            var const_msg = string.String.from_str("attribute @[")
-                            const_msg.append(an)
-                            const_msg.append("] is not valid on const functions")
-                            report(ctx, f.line, f.column, const_msg.as_str())
-                        if an == "naked" or an == "interrupt" or an == "export" or an == "used":
-                            if a.arguments.len != 0:
-                                var arg_msg = string.String.from_str("attribute @[")
-                                arg_msg.append(an)
-                                arg_msg.append("] takes no arguments")
-                                report(ctx, f.line, f.column, arg_msg.as_str())
-                        else if an == "link_name":
-                            var link_ok = a.arguments.len == 1
-                            if link_ok:
-                                let arg0 = unsafe: read(a.arguments.data + 0)
-                                link_ok = false
-                                match unsafe: read(arg0.arg_value):
-                                    ast.Expr.expr_string_literal as s:
-                                        if s.value.len > 0:
-                                            link_ok = true
-                                    _:
-                                        pass
-                            if not link_ok:
-                                report(
-                                    ctx,
-                                    f.line,
-                                    f.column,
-                                    "attribute @[link_name] expects one non-empty string literal argument",
-                                )
-                        else if an == "section":
-                            var section_ok = a.arguments.len == 1
-                            if section_ok:
-                                let arg0 = unsafe: read(a.arguments.data + 0)
-                                section_ok = false
-                                match unsafe: read(arg0.arg_value):
-                                    ast.Expr.expr_string_literal as s:
-                                        if s.value.len > 0:
-                                            section_ok = true
-                                    _:
-                                        pass
-                            if not section_ok:
-                                report(
-                                    ctx,
-                                    f.line,
-                                    f.column,
-                                    "attribute @[section] expects one non-empty string literal argument",
-                                )
-                        else if an == "align":
-                            var align_ok = false
-                            if a.arguments.len == 1:
-                                let arg0 = unsafe: read(a.arguments.data + 0)
-                                match unsafe: read(arg0.arg_value):
-                                    ast.Expr.expr_integer_literal as lit:
-                                        if lit.value > 0 and (lit.value & (lit.value - 1)) == 0:
-                                            align_ok = true
-                                    _:
-                                        pass
-                            if not align_ok:
-                                report(
-                                    ctx,
-                                    f.line,
-                                    f.column,
-                                    "attribute @[align] expects one positive power-of-two integer argument",
-                                )
-                        else if an == "panic_handler":
-                            panic_handler_count += 1
-                            if panic_handler_count > 1:
-                                report(
-                                    ctx, f.line, f.column, "only one @[panic_handler] function is allowed per module"
-                                )
-                            if a.arguments.len != 0:
-                                report(ctx, f.line, f.column, "attribute @[panic_handler] takes no arguments")
-                            var sig_ok = f.method_params.len == 1
-                            if sig_ok:
-                                let p = unsafe: read(f.method_params.data + 0)
-                                if not type_ref_is_simple_name(p.param_type, "str"):
-                                    sig_ok = false
-                            if not return_type_is_explicit_void(f.return_type):
-                                sig_ok = false
-                            if not sig_ok:
-                                report(
-                                    ctx,
-                                    f.line,
-                                    f.column,
-                                    "@[panic_handler] function must be `function name(message: str) -> void`",
-                                )
-                    ai += 1
-                # `@[link_name]` emits a C-ABI forwarding wrapper; that cannot
-                # preserve naked/interrupt bodies, so require `@[export]` there.
-                if f.attributes.len > 1:
-                    var has_link_name = false
-                    var has_naked_or_interrupt = false
-                    var hi: ptr_uint = 0
-                    while hi < f.attributes.len:
-                        let ha = unsafe: read(f.attributes.data + hi)
-                        let han = attr_app_simple_name(ha)
-                        if han == "link_name":
-                            has_link_name = true
-                        if han == "naked" or han == "interrupt":
-                            has_naked_or_interrupt = true
-                        hi += 1
-                    if has_link_name and has_naked_or_interrupt:
-                        report(
-                            ctx,
-                            f.line,
-                            f.column,
-                            "@[link_name] cannot be combined with @[naked] or @[interrupt]; use @[export] instead",
-                        )
+                check_typed_attribute_args(ctx, file, f.attributes)
+                check_function_attribute_shapes(
+                    ctx,
+                    f.attributes,
+                    f.type_params,
+                    f.is_async,
+                    f.is_const,
+                    f.method_params,
+                    f.return_type,
+                    f.line,
+                    f.column,
+                    ref_of(panic_handler_count),
+                )
                 record_attr_apps(ctx, f.name, f.attributes)
             ast.Decl.decl_extending_block as ex:
                 var mi: ptr_uint = 0
                 while mi < ex.methods.len:
                     let m = unsafe: read(ex.methods.data + mi)
+                    check_typed_attribute_args(ctx, file, m.attributes)
                     var mai: ptr_uint = 0
                     while mai < m.attributes.len:
                         let ma = unsafe: read(m.attributes.data + mai)
@@ -3228,33 +3260,172 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
             ast.Decl.decl_const as c:
                 check_attr_span(ctx, c.attributes, "const", c.line, c.column)
                 check_data_attribute_args(ctx, c.attributes, c.line, c.column)
+                check_typed_attribute_args(ctx, file, c.attributes)
                 record_attr_apps(ctx, c.name, c.attributes)
             ast.Decl.decl_var as v:
                 if v.is_external:
                     check_attr_span(ctx, v.attributes, "external var", v.line, v.column)
+                    check_typed_attribute_args(ctx, file, v.attributes)
                     record_attr_apps(ctx, v.name, v.attributes)
                 else:
                     check_attr_span(ctx, v.attributes, "var", v.line, v.column)
                     check_data_attribute_args(ctx, v.attributes, v.line, v.column)
+                    check_typed_attribute_args(ctx, file, v.attributes)
                     record_attr_apps(ctx, v.name, v.attributes)
             ast.Decl.decl_enum as e:
                 check_attr_span(ctx, e.enum_attrs, "enum", e.line, e.column)
+                check_typed_attribute_args(ctx, file, e.enum_attrs)
                 record_attr_apps(ctx, e.name, e.enum_attrs)
             ast.Decl.decl_flags as fl:
                 check_attr_span(ctx, fl.flags_attrs, "flags", fl.line, fl.column)
+                check_typed_attribute_args(ctx, file, fl.flags_attrs)
                 record_attr_apps(ctx, fl.name, fl.flags_attrs)
             ast.Decl.decl_union as u:
                 check_attr_span(ctx, u.union_attrs, "union", u.line, u.column)
+                check_typed_attribute_args(ctx, file, u.union_attrs)
+                check_struct_field_attribute_args(ctx, file, u.union_fields)
                 record_attr_apps(ctx, u.name, u.union_attrs)
             ast.Decl.decl_variant as vr:
                 check_attr_span(ctx, vr.variant_attrs, "variant", vr.line, vr.column)
+                check_typed_attribute_args(ctx, file, vr.variant_attrs)
+                var armi: ptr_uint = 0
+                while armi < vr.variant_arms.len:
+                    var arm: ast.VariantArm
+                    unsafe:
+                        arm = read(vr.variant_arms.data + armi)
+                    check_struct_field_attribute_args(ctx, file, arm.arm_fields)
+                    armi += 1
                 record_attr_apps(ctx, vr.name, vr.variant_attrs)
             ast.Decl.decl_event as ev:
                 check_attr_span(ctx, ev.attrs, "event", ev.line, ev.column)
+                check_typed_attribute_args(ctx, file, ev.attrs)
                 record_attr_apps(ctx, ev.name, ev.attrs)
             _:
                 pass
         i += 1
+
+
+function find_attribute_params(file: ast.SourceFile, attr_name: str) -> span[ast.Param]:
+    var i: ptr_uint = 0
+    while i < file.declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(file.declarations.data + i)
+        match d:
+            ast.Decl.decl_attribute as a:
+                if a.name == attr_name:
+                    return a.attr_params
+            _:
+                pass
+        i += 1
+    return span[ast.Param]()
+
+
+function find_attribute_param(params: span[ast.Param], name: str) -> Option[ast.Param]:
+    var i: ptr_uint = 0
+    while i < params.len:
+        var p: ast.Param
+        unsafe:
+            p = read(params.data + i)
+        if p.name == name:
+            return Option[ast.Param].some(value = p)
+        i += 1
+    return Option[ast.Param].none
+
+
+function check_struct_field_attribute_args(
+    ctx: ref[Context],
+    file: ast.SourceFile,
+    fields: span[ast.Field],
+) -> void:
+    var i: ptr_uint = 0
+    while i < fields.len:
+        var f: ast.Field
+        unsafe:
+            f = read(fields.data + i)
+        check_typed_attribute_args(ctx, file, f.attributes)
+        i += 1
+
+
+function check_nested_struct_attribute_args(
+    ctx: ref[Context],
+    file: ast.SourceFile,
+    nested: span[ast.Decl],
+) -> void:
+    var i: ptr_uint = 0
+    while i < nested.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(nested.data + i)
+        match d:
+            ast.Decl.decl_struct as s:
+                check_typed_attribute_args(ctx, file, s.struct_attrs)
+                check_struct_field_attribute_args(ctx, file, s.struct_fields)
+                check_nested_struct_attribute_args(ctx, file, s.nested_types)
+            _:
+                pass
+        i += 1
+
+
+## Validate integer-literal attribute arguments against the declared
+## parameter's fixed-width range (`@[spawn(count = 300)]` on a `ubyte`
+## parameter).  The same shared range diagnostic is used by `mtc inspect`.
+function check_typed_attribute_args(
+    ctx: ref[Context],
+    file: ast.SourceFile,
+    attrs: span[ast.AttributeApplication],
+) -> void:
+    var ai: ptr_uint = 0
+    while ai < attrs.len:
+        var app: ast.AttributeApplication
+        unsafe:
+            app = read(attrs.data + ai)
+        if app.name.parts.len == 1:
+            let attr_name = unsafe: read(app.name.parts.data + 0)
+            let params = find_attribute_params(file, attr_name)
+            var arg_index: ptr_uint = 0
+            while arg_index < app.arguments.len:
+                var argument: ast.Argument
+                unsafe:
+                    argument = read(app.arguments.data + arg_index)
+                var matched: Option[ast.Param] = Option[ast.Param].none
+                match argument.arg_name:
+                    Option.some as named:
+                        matched = find_attribute_param(params, named.value)
+                    Option.none:
+                        if arg_index < params.len:
+                            matched = Option[ast.Param].some(value = unsafe: read(params.data + arg_index))
+                match matched:
+                    Option.some as param:
+                        let param_type = resolve_type_value(ctx, param.value.param_type)
+                        match param_type:
+                            types.Type.ty_primitive as prim:
+                                if types.is_fixed_width_integer_name(prim.name):
+                                    match compat.fold_int_constant(
+                                        ptr_of(ctx.const_values),
+                                        argument.arg_value,
+                                    ):
+                                        Option.some as folded:
+                                            if not types.integer_constant_fits(prim.name, folded.value):
+                                                report(
+                                                    ctx,
+                                                    app.line,
+                                                    app.column,
+                                                    diag.attribute_argument_range_message(
+                                                        attr_name,
+                                                        param.value.name,
+                                                        prim.name,
+                                                        folded.value,
+                                                    ),
+                                                )
+                                        Option.none:
+                                            pass
+                            _:
+                                pass
+                    Option.none:
+                        pass
+                arg_index += 1
+        ai += 1
 
 
 ## Validate the argument shapes of low-level attributes that are valid on
@@ -5562,7 +5733,7 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
             ast.Stmt.stmt_gather:
                 pass
             ast.Stmt.stmt_when as w:
-                check_when_statement(ctx, scope, chk, w.discriminant, w.branches, w.else_body)
+                check_when_statement(ctx, scope, chk, w.discriminant, w.branches, w.else_body, w.line, w.column)
             ast.Stmt.stmt_pass:
                 pass
             ast.Stmt.stmt_break as br:
@@ -6546,6 +6717,350 @@ function note_refinement_storage(ctx: ref[Context], scope: ref[sscope.Scope], na
             scope_set_storage(scope, name, read(declared))
 
 
+function semantic_generic_constructor_name(name: str) -> bool:
+    return (
+        name == "ptr" or name == "const_ptr" or name == "own" or name == "ref" or name == "span"
+        or name == "const_span" or name == "array" or name == "str_buffer" or name == "atomic"
+        or name == "Task" or name == "Option" or name == "Result" or name == "SoA" or name == "simd"
+    )
+
+
+function semantic_identifier_is_type_name(ctx: ref[Context], name: str) -> bool:
+    if name == "str" or name == "type" or name == "dyn":
+        return true
+    if is_primitive_type_name(name) or semantic_generic_constructor_name(name):
+        return true
+    return (
+        ctx.type_names.contains(name)
+        or ctx.type_aliases.contains(name)
+        or ctx.type_const_values.contains(name)
+    )
+
+
+function semantic_join_parts(parts: span[str]) -> str:
+    var buf = string.String.create()
+    var i: ptr_uint = 0
+    while i < parts.len:
+        if i > 0:
+            buf.push_byte(46)
+        buf.append(unsafe: read(parts.data + i))
+        i += 1
+    return buf.as_str()
+
+
+function semantic_qualified_type_is_known(ctx: ref[Context], parts: span[str]) -> bool:
+    if parts.len == 0:
+        return false
+    if parts.len == 1:
+        return semantic_identifier_is_type_name(ctx, unsafe: read(parts.data + 0))
+    if parts.len == 2:
+        let alias = unsafe: read(parts.data + 0)
+        let member = unsafe: read(parts.data + 1)
+        let module_ptr = ctx.import_aliases.get(alias)
+        if module_ptr != null:
+            let binding_ptr = find_binding(ctx, unsafe: read(module_ptr)) else:
+                return false
+            let binding = unsafe: read(binding_ptr)
+            return (
+                binding.structs.contains(member)
+                or binding.unions.contains(member)
+                or binding.types.contains(member)
+                or binding.type_aliases.contains(member)
+                or binding.type_alias_types.contains(member)
+                or binding.type_const_values.contains(member)
+                or binding.static_member_types.contains(member)
+                or binding.variant_arm_fields.contains(member)
+                or binding.interfaces.contains(member)
+            )
+    let dotted = semantic_join_parts(parts)
+    return ctx.types.contains(dotted)
+
+
+function semantic_collect_member_parts(ep: ptr[ast.Expr], parts: ref[vec.Vec[str]]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                parts.push(id.name)
+                return true
+            ast.Expr.expr_member_access as ma:
+                if semantic_collect_member_parts(ma.receiver, parts):
+                    parts.push(ma.member_name)
+                    return true
+                return false
+            _:
+                return false
+
+
+function semantic_make_named_type_ref(
+    parts: span[str],
+    arguments: span[ast.TypeRef],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> ast.TypeRef:
+    return ast.TypeRef(
+        name = ast.QualifiedName(
+            parts = parts,
+            type_arguments = span[ast.TypeRef](),
+            line = line,
+            column = column,
+        ),
+        arguments = arguments,
+        nullable = false,
+        lifetime = Option[str].none,
+        line = line,
+        column = column,
+        length = 0,
+        lifetime_line = 0,
+        lifetime_column = 0,
+        fn_params = span[ast.Param](),
+        fn_return = null,
+        is_proc = false,
+        is_fn = false,
+        dyn_interface = ast.QualifiedName(
+            parts = span[str](),
+            type_arguments = span[ast.TypeRef](),
+            line = 0,
+            column = 0,
+        ),
+        is_dyn = false,
+        is_tuple = false,
+        tuple_field_names = span[str](),
+    )
+
+
+function semantic_type_expr(ctx: ref[Context], ep: ptr[ast.Expr]) -> Option[types.Type]:
+    var parts = vec.Vec[str].create()
+    var arguments = span[ast.TypeRef]()
+    var line: ptr_uint = 0
+    var column: ptr_uint = 0
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                let concrete = ctx.type_param_values.get(id.name)
+                if concrete != null:
+                    return Option[types.Type].some(value = read(concrete))
+                parts.push(id.name)
+                line = id.line
+                column = id.column
+            ast.Expr.expr_member_access as ma:
+                if not semantic_collect_member_parts(ep, ref_of(parts)):
+                    return Option[types.Type].none
+                line = ma.line
+                column = ma.column
+            ast.Expr.expr_specialization as sp:
+                if not semantic_collect_member_parts(sp.callee, ref_of(parts)):
+                    return Option[types.Type].none
+                var args_vec = vec.Vec[ast.TypeRef].create()
+                var ai: ptr_uint = 0
+                while ai < sp.arguments.len:
+                    let arg = read(sp.arguments.data + ai)
+                    args_vec.push(read(arg.value))
+                    ai += 1
+                arguments = args_vec.as_span()
+                match read(sp.callee):
+                    ast.Expr.expr_member_access as callee_ma:
+                        line = callee_ma.line
+                        column = callee_ma.column
+                    ast.Expr.expr_identifier as callee_id:
+                        line = callee_id.line
+                        column = callee_id.column
+                    _:
+                        pass
+            _:
+                return Option[types.Type].none
+    let parts_span = parts.as_span()
+    if not semantic_qualified_type_is_known(ctx, parts_span):
+        return Option[types.Type].none
+    let tref = semantic_make_named_type_ref(parts_span, arguments, line, column)
+    let ty = resolve_type_value(ctx, tref)
+    if types.is_error(ty) or types.contains_type_var(ty):
+        return Option[types.Type].none
+    return Option[types.Type].some(value = ty)
+
+
+function evaluate_when_type_condition(ctx: ref[Context], ep: ptr[ast.Expr]) -> Option[bool]:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_unary_op as un:
+                if un.operator == "not":
+                    match evaluate_when_type_condition(ctx, un.operand):
+                        Option.some as value:
+                            return Option[bool].some(value = not value.value)
+                        Option.none:
+                            pass
+                return Option[bool].none
+            ast.Expr.expr_binary_op as bin:
+                if bin.operator == "==" or bin.operator == "!=":
+                    match semantic_type_expr(ctx, bin.left):
+                        Option.some as left_ty:
+                            match semantic_type_expr(ctx, bin.right):
+                                Option.some as right_ty:
+                                    let equal = types.type_equals(left_ty.value, right_ty.value)
+                                    if bin.operator == "==":
+                                        return Option[bool].some(value = equal)
+                                    return Option[bool].some(value = not equal)
+                                Option.none:
+                                    pass
+                        Option.none:
+                            pass
+                return Option[bool].none
+            _:
+                return Option[bool].none
+
+
+function when_branch_bool_pattern(pattern: ptr[ast.Expr]) -> Option[bool]:
+    unsafe:
+        match read(pattern):
+            ast.Expr.expr_bool_literal as lit:
+                return Option[bool].some(value = lit.value)
+            _:
+                return Option[bool].none
+
+
+function semantic_expr_is_meta_type(ep: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_member_access as ma:
+                if ma.member_name == "type":
+                    return true
+                return semantic_expr_is_meta_type(ma.receiver)
+            _:
+                return false
+
+
+function semantic_expr_is_type_syntax(ctx: ref[Context], ep: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                if ctx.type_param_values.contains(id.name) or ctx.type_params.contains(id.name):
+                    return true
+                if semantic_identifier_is_type_name(ctx, id.name):
+                    return true
+                if (
+                    ctx.const_values.contains(id.name) or ctx.value_types.contains(id.name)
+                    or ctx.functions.contains(id.name)
+                ):
+                    return false
+                return true
+            ast.Expr.expr_member_access:
+                if semantic_expr_is_meta_type(ep):
+                    return false
+                var parts = vec.Vec[str].create()
+                if not semantic_collect_member_parts(ep, ref_of(parts)):
+                    return false
+                let parts_span = parts.as_span()
+                if parts_span.len == 2 and ctx.import_aliases.get(unsafe: read(parts_span.data)) != null:
+                    return true
+                return semantic_qualified_type_is_known(ctx, parts_span)
+            ast.Expr.expr_specialization as sp:
+                return semantic_expr_is_type_syntax(ctx, sp.callee)
+            _:
+                return false
+
+
+function semantic_diagnose_type_side(
+    ctx: ref[Context],
+    ep: ptr[ast.Expr],
+    fallback_line: ptr_uint,
+    fallback_column: ptr_uint,
+) -> void:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                if ctx.type_param_values.contains(id.name) or ctx.type_params.contains(id.name):
+                    return
+                let line = if id.line > 0: id.line else: fallback_line
+                let column = if id.column > 0: id.column else: fallback_column
+                if (
+                    ctx.const_values.contains(id.name) or ctx.value_types.contains(id.name)
+                    or ctx.functions.contains(id.name)
+                ):
+                    report(ctx, line, column, "compile-time type comparison requires a type operand")
+                    return
+                var parts = vec.Vec[str].create()
+                parts.push(id.name)
+                let tref = semantic_make_named_type_ref(
+                    parts.as_span(),
+                    span[ast.TypeRef](),
+                    line,
+                    column,
+                )
+                let _ = resolve_type_value(ctx, tref)
+            ast.Expr.expr_member_access as ma:
+                var parts = vec.Vec[str].create()
+                if not semantic_collect_member_parts(ep, ref_of(parts)):
+                    report(
+                        ctx,
+                        fallback_line,
+                        fallback_column,
+                        "compile-time type comparison requires a type operand",
+                    )
+                    return
+                let line = if ma.line > 0: ma.line else: fallback_line
+                let column = if ma.column > 0: ma.column else: fallback_column
+                let tref = semantic_make_named_type_ref(parts.as_span(), span[ast.TypeRef](), line, column)
+                let _ = resolve_type_value(ctx, tref)
+            ast.Expr.expr_specialization as sp:
+                var parts = vec.Vec[str].create()
+                if not semantic_collect_member_parts(sp.callee, ref_of(parts)):
+                    report(
+                        ctx,
+                        fallback_line,
+                        fallback_column,
+                        "compile-time type comparison requires a type operand",
+                    )
+                    return
+                var args_vec = vec.Vec[ast.TypeRef].create()
+                var ai: ptr_uint = 0
+                while ai < sp.arguments.len:
+                    let arg = read(sp.arguments.data + ai)
+                    args_vec.push(read(arg.value))
+                    ai += 1
+                let expr_line = expr_source_line(ep)
+                let expr_column = expr_source_column(ep)
+                let line = if expr_line > 0: expr_line else: fallback_line
+                let column = if expr_column > 0: expr_column else: fallback_column
+                let tref = semantic_make_named_type_ref(parts.as_span(), args_vec.as_span(), line, column)
+                let _ = resolve_type_value(ctx, tref)
+            _:
+                let expr_line = expr_source_line(ep)
+                let expr_column = expr_source_column(ep)
+                let line = if expr_line > 0: expr_line else: fallback_line
+                let column = if expr_column > 0: expr_column else: fallback_column
+                report(ctx, line, column, "compile-time type comparison requires a type operand")
+
+
+function semantic_diagnose_unresolved_type_comparison(
+    ctx: ref[Context],
+    ep: ptr[ast.Expr],
+    fallback_line: ptr_uint,
+    fallback_column: ptr_uint,
+) -> void:
+    if ctx.specialization_depth > 0:
+        return
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_binary_op as bin:
+                if bin.operator != "==" and bin.operator != "!=":
+                    return
+                if semantic_expr_is_meta_type(bin.left) or semantic_expr_is_meta_type(bin.right):
+                    return
+                let left_ty = semantic_type_expr(ctx, bin.left)
+                let right_ty = semantic_type_expr(ctx, bin.right)
+                if (
+                    left_ty.is_none() and right_ty.is_none()
+                    and not semantic_expr_is_type_syntax(ctx, bin.left)
+                    and not semantic_expr_is_type_syntax(ctx, bin.right)
+                ):
+                    return
+                if left_ty.is_none():
+                    semantic_diagnose_type_side(ctx, bin.left, fallback_line, fallback_column)
+                if right_ty.is_none():
+                    semantic_diagnose_type_side(ctx, bin.right, fallback_line, fallback_column)
+            _:
+                pass
+
+
 function check_when_statement(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -6553,7 +7068,28 @@ function check_when_statement(
     discriminant: ptr[ast.Expr],
     branches: span[ast.WhenBranch],
     else_body: ptr[ast.Stmt]?,
+    line: ptr_uint,
+    column: ptr_uint,
 ) -> void:
+    match evaluate_when_type_condition(ctx, discriminant):
+        Option.some as condition:
+            var bi: ptr_uint = 0
+            while bi < branches.len:
+                var branch: ast.WhenBranch
+                unsafe:
+                    branch = read(branches.data + bi)
+                match when_branch_bool_pattern(branch.pattern):
+                    Option.some as pattern_value:
+                        if pattern_value.value == condition.value:
+                            check_stmt_span(ctx, scope, chk, branch.body)
+                            return
+                    Option.none:
+                        pass
+                bi += 1
+            check_body(ctx, scope, chk, else_body)
+            return
+        Option.none:
+            semantic_diagnose_unresolved_type_comparison(ctx, discriminant, line, column)
     match evaluate_when_discriminant(ctx, discriminant, span[ast.Decl]()):
         Option.some as chosen:
             var i: ptr_uint = 0

@@ -12447,9 +12447,7 @@ public function attribute_application_name_is(app: ast.AttributeApplication, nam
 ## The bare (unqualified) name of a named/imported/generic type, or "" otherwise.
 
 public function types_are_equal(a: types.Type, b: types.Type) -> bool:
-    let ta = types.type_to_string(a)
-    let tb = types.type_to_string(b)
-    return ta == tb
+    return types.type_equals(a, b)
 
 
 ## Round a double to the nearest 32-bit float value (host `float32_round`).

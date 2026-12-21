@@ -8,6 +8,7 @@ import std.str
 import mtc.ir as ir
 import mtc.parser.ast as ast
 import mtc.semantic.analyzer as analyzer
+import mtc.semantic.diagnostics as diag
 import mtc.semantic.types as types
 
 import mtc.lowering.comptime as comptime
@@ -1164,7 +1165,9 @@ function attribute_apps_arg_literal(
                     match app_arg.arg_name:
                         Option.some as an:
                             if an.value == arg_name:
-                                return attribute_arg_value_to_ir(ctx, app_arg.arg_value, ty)
+                                return attribute_arg_value_to_ir(
+                                    ctx, app_arg.arg_value, ty, attr_name, arg_name
+                                )
                         Option.none:
                             pass
                     argi += 1
@@ -1174,7 +1177,9 @@ function attribute_apps_arg_literal(
                     Option.some as idx:
                         if idx.value < app.arguments.len:
                             let app_arg = unsafe: read(app.arguments.data + idx.value)
-                            return attribute_arg_value_to_ir(ctx, app_arg.arg_value, ty)
+                            return attribute_arg_value_to_ir(
+                                ctx, app_arg.arg_value, ty, attr_name, arg_name
+                            )
                     Option.none:
                         pass
         ai += 1
@@ -1210,6 +1215,8 @@ function attribute_arg_value_to_ir(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
     ty: types.Type,
+    attr_name: str,
+    arg_name: str,
 ) -> Option[ptr[ir.Expr]]:
     let result_ty = if types.is_error(ty): types.Type.ty_str else: ty
     unsafe:
@@ -1221,6 +1228,24 @@ function attribute_arg_value_to_ir(
                     cstring = s.is_cstring,
                 )))
             ast.Expr.expr_integer_literal as lit:
+                match result_ty:
+                    types.Type.ty_primitive as p:
+                        if types.is_fixed_width_integer_name(p.name) and not types.integer_constant_fits(
+                            p.name,
+                            lit.value,
+                        ):
+                            lowering.fail_lowering(
+                                ctx,
+                                diag.attribute_argument_range_message(
+                                    attr_name,
+                                    arg_name,
+                                    p.name,
+                                    lit.value,
+                                ),
+                            )
+                            return Option[ptr[ir.Expr]].none()
+                    _:
+                        pass
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(lowering.integer_literal_expr(
                     lit.lexeme,
                     lit.value,
@@ -1663,11 +1688,11 @@ public function try_evaluate_const_expr(
                                     pass
                         Option.none:
                             pass
-                match try_evaluate_const_expr(ctx, ma.receiver):
-                    Option.some as rv:
-                        return Option[comptime_types.ConstValue].some(value = rv.value)
-                    Option.none:
-                        pass
+                # If the receiver is an enum type, look up the member value
+                # from the enum's backing integer.
+                let enum_val = try_lookup_enum_value(ctx, ma.receiver, ma.member_name)
+                if enum_val >= 0:
+                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = enum_val))
                 # An imported module constant (`alias.CONST`): evaluate its
                 # initializer in the declaring module's context — the host's
                 # `resolve_imported_module_const_value` (`sdl.ALPHA_OPAQUE` at a
@@ -1707,11 +1732,19 @@ public function try_evaluate_const_expr(
                                     pass
                     _:
                         pass
-                # If the receiver is an enum type, look up the member value
-                # from the enum's backing integer.
-                let enum_val = try_lookup_enum_value(ctx, ma.receiver, ma.member_name)
-                if enum_val >= 0:
-                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = enum_val))
+                let member_ty = comptime.comptime_expr_to_type(ctx, ep)
+                if not types.is_error(member_ty):
+                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = member_ty))
+                match try_evaluate_const_expr(ctx, ma.receiver):
+                    Option.some as rv:
+                        return Option[comptime_types.ConstValue].some(value = rv.value)
+                    Option.none:
+                        pass
+                return Option[comptime_types.ConstValue].none
+            ast.Expr.expr_specialization:
+                let spec_ty = comptime.comptime_expr_to_type(ctx, ep)
+                if not types.is_error(spec_ty):
+                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = spec_ty))
                 return Option[comptime_types.ConstValue].none
             ast.Expr.expr_binary_op as bin:
                 return evaluate_const_binary(ctx, bin.operator, bin.left, bin.right)

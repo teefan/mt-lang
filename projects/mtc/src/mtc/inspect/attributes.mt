@@ -11,6 +11,8 @@ import std.string as string
 import std.vec as vec
 
 import mtc.parser.ast as ast
+import mtc.semantic.diagnostics as diag
+import mtc.semantic.types as types
 import mtc.inspect.context as inspect_ctx
 import mtc.inspect.json as inspect_json
 import mtc.inspect.source as inspect_source
@@ -317,6 +319,12 @@ function evaluate_arg(
                 string_value = literal.value
             ast.Expr.expr_integer_literal as literal:
                 if is_integer_type(spec.type_name):
+                    if not types.integer_constant_fits(spec.type_name, literal.value):
+                        fail_value(
+                            ctx, path, line, column, attr_name, spec.name,
+                            diag.attribute_argument_range_detail(spec.type_name, literal.value),
+                        )
+                        return Option[EvalArg].none()
                     kind = "integer"
                     int_value = literal.value
                 else if is_float_type(spec.type_name):
@@ -384,13 +392,20 @@ function evaluate_unary_arg(
                 if not is_integer_type(spec.type_name):
                     fail_type(ctx, path, line, column, attr_name, spec.name, spec.type_name, "int")
                     return Option[EvalArg].none()
+                let negated = -literal.value
+                if not types.integer_constant_fits(spec.type_name, negated):
+                    fail_value(
+                        ctx, path, line, column, attr_name, spec.name,
+                        diag.attribute_argument_range_detail(spec.type_name, negated),
+                    )
+                    return Option[EvalArg].none()
                 return Option[EvalArg].some(value = EvalArg(
                     param_index = param_index,
                     name = spec.name,
                     type_name = spec.type_name,
                     value_kind = "integer",
                     string_value = "",
-                    int_value = -literal.value,
+                    int_value = negated,
                     bool_value = false,
                     double_value = 0.0,
                 ))

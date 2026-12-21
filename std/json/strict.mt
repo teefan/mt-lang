@@ -1257,7 +1257,11 @@ public function parse(text_value: str) -> Result[Value, Error]:
 
 # ── Renderer ────────────────────────────────────────────────────────────────
 
-function validate_render_value(value: Value, depth: ptr_uint) -> Result[void, Error]:
+function validate_render_value(
+    value: Value,
+    depth: ptr_uint,
+    limits: Limits,
+) -> Result[void, Error]:
     match value.kind:
         Kind.float_:
             if not double_is_finite(value.float_value):
@@ -1282,20 +1286,28 @@ function validate_render_value(value: Value, depth: ptr_uint) -> Result[void, Er
                     ),
                 )
         Kind.array_:
-            if depth >= DEFAULT_MAX_DEPTH:
+            if depth >= limits.max_depth:
                 return Result[void, Error].failure(
                     error = make_error(ErrorKind.limit, "JSON nesting exceeds render limit", 0, 0, 0),
+                )
+            if value.array_values.len() > limits.max_items:
+                return Result[void, Error].failure(
+                    error = make_error(ErrorKind.limit, "JSON array exceeds item limit", 0, 0, 0),
                 )
             var index: ptr_uint = 0
             while index < value.array_values.len():
                 let item = value.array_values.get(index) else:
                     break
-                try validate_render_value(unsafe: read(item), depth + 1)
+                try validate_render_value(unsafe: read(item), depth + 1, limits)
                 index += 1
         Kind.object_:
-            if depth >= DEFAULT_MAX_DEPTH:
+            if depth >= limits.max_depth:
                 return Result[void, Error].failure(
                     error = make_error(ErrorKind.limit, "JSON nesting exceeds render limit", 0, 0, 0),
+                )
+            if value.object_entries.len() > limits.max_items:
+                return Result[void, Error].failure(
+                    error = make_error(ErrorKind.limit, "JSON object exceeds item limit", 0, 0, 0),
                 )
             var index: ptr_uint = 0
             while index < value.object_entries.len():
@@ -1312,7 +1324,7 @@ function validate_render_value(value: Value, depth: ptr_uint) -> Result[void, Er
                             0,
                         ),
                     )
-                try validate_render_value(current.value, depth + 1)
+                try validate_render_value(current.value, depth + 1, limits)
                 index += 1
         _:
             pass
@@ -1523,16 +1535,33 @@ function render_value(
             output.append("}")
 
 
-function render_with_mode(value: Value, pretty: bool) -> Result[string.String, Error]:
-    try validate_render_value(value, 0)
+function render_with_limits_mode(
+    value: Value,
+    pretty: bool,
+    limits: Limits,
+) -> Result[string.String, Error]:
+    try validate_render_value(value, 0, limits)
     var output = string.String.create()
     render_value(ref_of(output), value, pretty, 0)
+    if output.len > limits.max_bytes:
+        output.release()
+        return Result[string.String, Error].failure(
+            error = make_error(ErrorKind.quota, "JSON document exceeds size limit", 0, 0, 0),
+        )
     return Result[string.String, Error].success(value = move_value(output))
 
 
+public function render_with_limits(value: Value, limits: Limits) -> Result[string.String, Error]:
+    return render_with_limits_mode(value, false, limits)
+
+
+public function render_pretty_with_limits(value: Value, limits: Limits) -> Result[string.String, Error]:
+    return render_with_limits_mode(value, true, limits)
+
+
 public function render(value: Value) -> Result[string.String, Error]:
-    return render_with_mode(value, false)
+    return render_with_limits(value, default_limits())
 
 
 public function render_pretty(value: Value) -> Result[string.String, Error]:
-    return render_with_mode(value, true)
+    return render_pretty_with_limits(value, default_limits())

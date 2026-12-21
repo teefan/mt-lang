@@ -166,6 +166,36 @@ function test_inspect_validation_diagnostics() -> void:
 
 
 @[test]
+function test_inspect_rejects_out_of_range_attribute_argument() -> void:
+    var root = make_temp("mtc-inspect-range-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(),
+        "range.mt",
+        "public attribute[field] spawn(count: ubyte)\n"
+        "public struct Enemy:\n"
+        "    @[spawn(count = 300)]\n"
+        "    hp: int\n",
+    )
+    var outcome = inspect_fixture(root, "range.mt")
+    defer: outcome.release()
+    expect(not outcome.ok)
+    expect_eq(outcome.json.as_str(), "")
+    expect(outcome.diagnostics.len() > 0)
+    var found = false
+    var index: ptr_uint = 0
+    while index < outcome.diagnostics.len():
+        let item = outcome.diagnostics.get(index) else:
+            break
+        let message = unsafe: read(item).message.as_str()
+        if message.contains_substring("spawn") and message.contains_substring("out of range for ubyte"):
+            found = true
+            break
+        index += 1
+    expect(found, "inspect range diagnostic names attribute and type")
+
+
+@[test]
 function test_inspect_modules_types_determinism() -> void:
     var root_a = make_temp("mtc-inspect-determinism-a-")
     defer: remove_temp(ref_of(root_a))

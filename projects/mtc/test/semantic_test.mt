@@ -4307,6 +4307,201 @@ function test_attribute_arg_param_name_is_checked_and_in_scope() -> void:
 
 
 @[test]
+function test_typed_attribute_argument_ranges() -> void:
+    let clean = <<-SRC
+        attribute[field] spawn(count: ubyte)
+        attribute[field] signed_spawn(count: byte)
+        attribute[field] wide_spawn(count: ushort)
+        attribute[field] int_spawn(count: int)
+        attribute[field] uint_spawn(count: uint)
+
+        struct Enemy:
+            @[spawn(count = 0)]
+            a: int
+            @[spawn(count = 255)]
+            b: int
+            @[signed_spawn(count = -128)]
+            c: int
+            @[signed_spawn(count = 127)]
+            d: int
+            @[wide_spawn(count = 65535)]
+            e: int
+            @[int_spawn(count = -2147483648)]
+            f: int
+            @[int_spawn(count = 2147483647)]
+            g: int
+            @[uint_spawn(count = 4294967295)]
+            h: int
+    SRC
+    expect_clean(clean)
+
+    let over_ubyte = <<-SRC
+        attribute[field] spawn(count: ubyte)
+
+        struct Enemy:
+            @[spawn(count = 300)]
+            hp: int
+    SRC
+    expect(has_diagnostic_containing(
+        over_ubyte, "attribute 'spawn' argument 'count' value 300 is out of range for ubyte"
+    ))
+    let negative_ubyte = <<-SRC
+        attribute[field] spawn(count: ubyte)
+
+        struct Enemy:
+            @[spawn(count = -1)]
+            hp: int
+    SRC
+    expect(has_diagnostic_containing(
+        negative_ubyte, "attribute 'spawn' argument 'count' value -1 is out of range for ubyte"
+    ))
+    let over_signed = <<-SRC
+        attribute[field] signed_spawn(count: byte)
+
+        struct Enemy:
+            @[signed_spawn(count = 128)]
+            hp: int
+            @[signed_spawn(count = -129)]
+            mp: int
+    SRC
+    expect(has_diagnostic_containing(
+        over_signed, "attribute 'signed_spawn' argument 'count' value 128 is out of range for byte"
+    ))
+    expect(has_diagnostic_containing(
+        over_signed, "attribute 'signed_spawn' argument 'count' value -129 is out of range for byte"
+    ))
+    let over_ushort = <<-SRC
+        attribute[field] wide_spawn(count: ushort)
+
+        struct Enemy:
+            @[wide_spawn(count = 65536)]
+            hp: int
+    SRC
+    expect(has_diagnostic_containing(
+        over_ushort, "attribute 'wide_spawn' argument 'count' value 65536 is out of range for ushort"
+    ))
+    let over_int = <<-SRC
+        attribute[field] int_spawn(count: int)
+
+        struct Enemy:
+            @[int_spawn(count = 2147483648)]
+            hp: int
+    SRC
+    expect(has_diagnostic_containing(
+        over_int, "attribute 'int_spawn' argument 'count' value 2147483648 is out of range for int"
+    ))
+
+
+@[test]
+function test_when_unresolved_type_comparison_is_diagnosed() -> void:
+    let unknown_bare = <<-SRC
+        function pick[T]() -> int:
+            when T == MissingType:
+                true:
+                    return 1
+                false:
+                    return 0
+            return 0
+
+        function main() -> int:
+            return pick[int]()
+    SRC
+    expect(has_diagnostic_containing(unknown_bare, "unknown type MissingType"))
+    let unknown_concrete = <<-SRC
+        struct Box:
+            value: int
+
+        function main() -> int:
+            when Box == MissingType:
+                true:
+                    return 1
+                false:
+                    return 0
+            return 0
+    SRC
+    expect(has_diagnostic_containing(unknown_concrete, "unknown type MissingType"))
+    let value_operand = <<-SRC
+        function pick[T]() -> int:
+            when T == 1:
+                true:
+                    return 1
+                false:
+                    return 0
+            return 0
+
+        function main() -> int:
+            return pick[int]()
+    SRC
+    expect(has_diagnostic_containing(
+        value_operand, "compile-time type comparison requires a type operand"
+    ))
+
+
+@[test]
+function test_when_type_comparison_checks_selected_branch() -> void:
+    let bad = <<-SRC
+        struct Box:
+            value: int
+
+        function pick[T]() -> int:
+            when T == Box:
+                true:
+                    return "not an int"
+                false:
+                    return 0
+            return 0
+
+        function main() -> int:
+            return pick[Box]()
+    SRC
+    let clean = <<-SRC
+        struct Box:
+            value: int
+
+        function pick[T]() -> int:
+            when T == Box:
+                true:
+                    return 1
+                false:
+                    return 0
+            return 0
+
+        function main() -> int:
+            return pick[Box]() + pick[int]()
+    SRC
+    var root = fs.create_temporary_directory_in_system_temp("mtc_when_type_") else:
+        expect(false, "could not create temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    if not write_file(root.as_str(), "main.mt", bad):
+        expect(false, "could not write main")
+        return
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    let roots = array[str, 1](root.as_str())
+    var bad_program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: bad_program.release()
+    expect_eq(int<-bad_program.diagnostic_count(), 1)
+    var found_message = false
+    var di: ptr_uint = 0
+    while di < bad_program.diagnostics.len():
+        let item = bad_program.diagnostics.get(di) else:
+            break
+        if unsafe: read(item).message.as_str().contains_substring("return type mismatch"):
+            found_message = true
+            break
+        di += 1
+    expect(found_message, "selected when branch mismatch diagnostic")
+
+    if not write_file(root.as_str(), "main.mt", clean):
+        expect(false, "could not write clean main")
+        return
+    var clean_program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: clean_program.release()
+    expect_eq(int<-clean_program.diagnostic_count(), 0)
+
+
+@[test]
 function test_sizeof_unknown_type_is_flagged() -> void:
     let source = <<-SRC
         function main() -> int:

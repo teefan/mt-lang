@@ -218,6 +218,125 @@ function test_depth_item_and_size_limits() -> void:
 
 
 @[test]
+function test_render_limits_and_boundaries() -> void:
+    let limits = strict.Limits(max_bytes = 1024, max_depth = 8, max_items = 3)
+    let defaults = strict.default_limits()
+    expect_eq(defaults.max_items, 65536z)
+    expect(defaults.max_bytes > 0z)
+    expect(defaults.max_depth > 0z)
+
+    var three = strict.make_array()
+    defer: three.release()
+    three.push_int(1)
+    three.push_int(2)
+    three.push_int(3)
+    var fits = strict.render_with_limits(three, limits) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect_eq(fits.as_str(), "[1,2,3]")
+    fits.release()
+
+    var four = three.clone()
+    defer: four.release()
+    four.push_int(4)
+    match strict.render_with_limits(four, limits):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "render item limit accepted")
+        Result.failure as failure:
+            expect_eq(failure.error.kind, strict.ErrorKind.limit)
+            failure.error.release()
+
+    let byte_limits = strict.Limits(max_bytes = 7, max_depth = 8, max_items = 8)
+    var exact = strict.render_with_limits(three, byte_limits) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect_eq(exact.as_str(), "[1,2,3]")
+    exact.release()
+    let short_limits = strict.Limits(max_bytes = 6, max_depth = 8, max_items = 8)
+    match strict.render_with_limits(three, short_limits):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "render byte quota accepted")
+        Result.failure as failure:
+            expect_eq(failure.error.kind, strict.ErrorKind.quota)
+            failure.error.release()
+
+    var two_deep = strict.parse("[[1]]") else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    defer: two_deep.release()
+    let depth_two = strict.Limits(max_bytes = 1024, max_depth = 2, max_items = 8)
+    var depth_text = strict.render_with_limits(two_deep, depth_two) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect_eq(depth_text.as_str(), "[[1]]")
+    depth_text.release()
+    let depth_one = strict.Limits(max_bytes = 1024, max_depth = 1, max_items = 8)
+    match strict.render_with_limits(two_deep, depth_one):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "render depth limit accepted")
+        Result.failure as failure:
+            expect_eq(failure.error.kind, strict.ErrorKind.limit)
+            failure.error.release()
+
+    var object = strict.make_object()
+    defer: object.release()
+    object.set_int("a", 1)
+    object.set_int("b", 2)
+    object.set_int("c", 3)
+    var object_fits = strict.render_with_limits(object, limits) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect_eq(object_fits.as_str(), "{\"a\":1,\"b\":2,\"c\":3}")
+    object_fits.release()
+    object.set_int("d", 4)
+    match strict.render_with_limits(object, limits):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "render object item limit accepted")
+        Result.failure as failure:
+            expect_eq(failure.error.kind, strict.ErrorKind.limit)
+            failure.error.release()
+    var nested_object = strict.parse("{\"a\":{\"b\":1}}") else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    defer: nested_object.release()
+    var nested_object_text = strict.render_with_limits(nested_object, depth_two) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect_eq(nested_object_text.as_str(), "{\"a\":{\"b\":1}}")
+    nested_object_text.release()
+    match strict.render_with_limits(nested_object, depth_one):
+        Result.success as payload:
+            var text = payload.value
+            text.release()
+            expect(false, "render nested object depth limit accepted")
+        Result.failure as failure:
+            expect_eq(failure.error.kind, strict.ErrorKind.limit)
+            failure.error.release()
+
+    var pretty = strict.render_pretty_with_limits(three, limits) else as failure:
+        expect(false, failure.message.as_str())
+        failure.release()
+        return
+    expect(pretty.as_str().contains_substring("[\n  1,"))
+    pretty.release()
+
+
+@[test]
 function test_float_roundtrip_kind_and_deterministic_rendering() -> void:
     let input = "[1.23456789,1.0,-0.0,0.0,1e3,1.5e-3,0.1,1e20]"
     var value = strict.parse(input) else as failure:

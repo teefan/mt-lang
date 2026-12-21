@@ -30,6 +30,9 @@ Boba candidate backend use `std.json.strict` directly.
   container nesting depth (default 64 containers; top-level scalar is depth 0,
   so `[[[...]]]` requires one container level per bracket pair), and per-array
   or per-object item count.  Exceeding a budget returns an explicit error.
+  The same `Limits` policy applies to rendering: `render_with_limits` /
+  `render_pretty_with_limits` validate depth, item count, and rendered byte
+  size before returning text (`limit` for depth/items, `quota` for bytes).
 - **Errors.** `Error { kind, message, line, column, offset }` uses 1-based
   line and byte column and 0-based byte offset.  `ErrorKind` is one of
   `syntax`, `invalid_utf8`, `duplicate_key`, `number_out_of_range`, `limit`,
@@ -92,6 +95,8 @@ json_strict.parse(text)                     # -> Result[Value, Error]
 json_strict.parse_with_limits(text, limits)
 json_strict.render(value)                   # -> Result[string.String, Error]
 json_strict.render_pretty(value)
+json_strict.render_with_limits(value, limits)
+json_strict.render_pretty_with_limits(value, limits)
 json_strict.default_limits()
 json_strict.make_null/make_bool/make_int/make_float/make_string/make_string_copy/make_array/make_object
 value.is_null/is_bool/is_int/is_float/is_number/is_string/is_array/is_object

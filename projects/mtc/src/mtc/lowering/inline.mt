@@ -217,7 +217,7 @@ function extract_field_type_compare(
                 if bin.operator == "==" or bin.operator == "!=":
                     let rhs_ty = comptime.comptime_expr_to_type(ctx, bin.right)
                     if not types.is_error(rhs_ty):
-                        let equal = types.type_to_string(field_ty) == types.type_to_string(rhs_ty)
+                        let equal = lowering.types_are_equal(field_ty, rhs_ty)
                         if bin.operator == "==":
                             return Option[bool].some(value = equal)
                         return Option[bool].some(value = not equal)

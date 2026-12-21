@@ -27,10 +27,10 @@
 ##   `{"payload": <arm payload>, "tag": "<arm tag>"}`.  Unknown top-level keys,
 ##   missing tag/payload and unknown tags are rejected by the dispatcher.
 ##
-## Compiler reflection note: current `when` type comparisons resolve primitive
-## type names but not named structs/generic types, so this module composes
-## explicit codecs and uses reflection for struct layout and enum members
-## rather than adding language-level runtime type dispatch.  See
+## Compiler reflection note: compile-time `when` type comparisons resolve
+## primitive, named/imported, and constructed generic type identities; this
+## module still composes explicit codecs and uses reflection for struct layout
+## and enum members rather than runtime type dispatch.  See
 ## `docs/typed-json.md`.
 
 import std.cstring as cstring
@@ -315,13 +315,19 @@ extending Codec[T]:
                 return Result[T, Error].failure(error = failure.value)
 
     public function encode_text(value: const_ptr[T]) -> Result[string.String, Error]:
+        return this.encode_text_with_limits(value, strict.default_limits())
+
+    public function encode_text_with_limits(
+        value: const_ptr[T],
+        limits: strict.Limits,
+    ) -> Result[string.String, Error]:
         match this.encode(value):
             Result.failure as failure:
                 return Result[string.String, Error].failure(error = failure.error)
             Result.success as payload:
                 var json_value = payload.value
                 defer: json_value.release()
-                match strict.render(json_value):
+                match strict.render_with_limits(json_value, limits):
                     Result.failure as failure:
                         return Result[string.String, Error].failure(
                             error = map_strict_error(failure.error, "$"),
@@ -330,7 +336,13 @@ extending Codec[T]:
                         return Result[string.String, Error].success(value = rendered.value)
 
     public function decode_text(text_value: str) -> Result[T, Error]:
-        match strict.parse(text_value):
+        return this.decode_text_with_limits(text_value, strict.default_limits())
+
+    public function decode_text_with_limits(
+        text_value: str,
+        limits: strict.Limits,
+    ) -> Result[T, Error]:
+        match strict.parse_with_limits(text_value, limits):
             Result.failure as failure:
                 return Result[T, Error].failure(
                     error = map_strict_error(failure.error, "$"),

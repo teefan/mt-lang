@@ -215,6 +215,14 @@ strict-parser/renderer failures) non-zero `line`, `column`, `offset` fields:
 - Ranges: 32-bit signed `int`, 32-bit unsigned `uint`, full signed int64
   `long`, configurable `bounded_long_codec` bounds, finite doubles and the
   exact-safe double integer limit `2^53`, and 64-bit enum backing storage.
+- **Limits are symmetric and explicit.** `encode_text` and `decode_text`
+  apply the shared `strict.default_limits()` policy (default 65,536 items per
+  container, 64 nesting levels, 32 MiB serialized bytes); a value over the
+  default limit fails encoding with `json_limit`/`json_quota` before any write.
+  `encode_text_with_limits` and `decode_text_with_limits` accept explicit
+  `strict.Limits` for both directions.  Callers encode with the save policy
+  before publishing an atomic replacement so a rejected encode leaves the
+  previous save untouched.
 - On any partial decode failure, every already-decoded owned field/element is
   released and destination storage is zeroed.  Partial encode failure releases
   the partial `strict.Value` tree.
@@ -231,15 +239,14 @@ strict-parser/renderer failures) non-zero `line`, `column`, `offset` fields:
   inner codec contexts so callers may release their intermediate codecs in any
   order after composition.
 
-## Reflection scope and compiler limitation
+## Reflection scope and compile-time type comparisons
 
-This milestone used existing compile-time reflection first.  Struct field
-layout, field names, offsets and enum member names/values come from
-`fields_of(T)`, `offset_of(T, field)` and `members_of(E)`.  No compiler or
-language change was added.
+Struct field layout, field names, offsets and enum member names/values come
+from `fields_of(T)`, `offset_of(T, field)` and `members_of(E)`.
 
-The current compiler does not resolve named or generic types in `when`
-type-equality conditions, so automatic generic type dispatch is not available:
+Compile-time `when` type comparisons resolve local, imported, and constructed
+type identities consistently in semantic checking and lowering, including
+module qualification and generic type arguments:
 
 ```mt
 struct Box:
@@ -252,17 +259,14 @@ function is_box[T]() -> bool:
     return false
 ```
 
-`is_box[Box]()` returns false; comparisons against `string.String`,
-`Option[int]` and `vec.Vec[int]` similarly do not resolve to true (only
-primitive type names/`field.type` comparisons work).  Generic associated
-method dispatch also cannot substitute arbitrary type parameters in expression
-position.  The smallest hypothetical extension would make
-`comptime_identifier_type`/`comptime_expr_to_type` resolve in-scope named,
-imported and generic type arguments for compile-time type equality.  That
-extension is not required by this milestone: explicit `Codec[T]` composition
-plus reflection-based field layout/enum members and build-time type-tag checks
-cover every required feature without broadening language semantics or adding
-runtime reflection.
+`is_box[Box]()` is true, comparisons against `string.String`, `Option[int]`
+and `vec.Vec[int]` resolve to their concrete identities, and same-short-name
+types from different modules or different type arguments compare distinct.
+The semantic specialization pass checks only the selected branch for concrete
+type arguments.  Generic associated method dispatch still cannot substitute
+arbitrary type parameters in expression position; explicit `Codec[T]`
+composition plus reflection-based field layout/enum members and build-time
+type-tag checks remain the codec design.
 
 ## Verification
 

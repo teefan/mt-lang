@@ -40,6 +40,7 @@ example:
 ```text
 error[module/error]: module not found: no.such.module -- missing.mt:1:8
 error[sema/error]: duplicate type Dup -- semantic.mt:3:15
+error[sema/error]: attribute 'spawn' argument 'count' value 300 is out of range for ubyte -- range.mt:4:7
 ```
 
 Inspection-local validation diagnostics use the same format with these codes:
@@ -50,7 +51,7 @@ Inspection-local validation diagnostics use the same format with these codes:
   attribute parameter type, or a supported parameter type is not inspectable.
 - `inspect/attribute-value` — unsupported or non-finite attribute argument
   expression/value (for example an identifier or arithmetic expression where a
-  literal is required).
+  literal is required) or an integer outside the declared parameter's range.
 - `inspect/attribute-target` — attribute is not declared for the target kind.
 - `inspect/unknown-attribute` — name is neither a declared user attribute nor a
   compiler builtin.

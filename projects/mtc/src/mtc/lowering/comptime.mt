@@ -408,9 +408,161 @@ function comptime_field_attr_apps(
     return span[ast.AttributeApplication]()
 
 
+function comptime_generic_constructor_name(name: str) -> bool:
+    return (
+        name == "ptr" or name == "const_ptr" or name == "own" or name == "ref" or name == "span"
+        or name == "const_span" or name == "array" or name == "str_buffer" or name == "atomic"
+        or name == "Task" or name == "Option" or name == "Result" or name == "SoA" or name == "simd"
+    )
+
+
+function comptime_identifier_is_type_name(ctx: ref[lowering.LoweringContext], name: str) -> bool:
+    if ctx.type_substitution.contains(name):
+        return true
+    if name == "str" or name == "type" or name == "dyn":
+        return true
+    if lowering.is_builtin_type_name(name):
+        return true
+    if comptime_generic_constructor_name(name):
+        return true
+    return (
+        ctx.analysis.type_names.contains(name)
+        or ctx.analysis.type_aliases.contains(name)
+        or ctx.analysis.type_const_values.contains(name)
+    )
+
+
+function comptime_qualified_type_name_is_known(ctx: ref[lowering.LoweringContext], parts: span[str]) -> bool:
+    if parts.len == 0:
+        return false
+    if parts.len == 1:
+        return comptime_identifier_is_type_name(ctx, unsafe: read(parts.data + 0))
+    if parts.len == 2:
+        let alias = unsafe: read(parts.data + 0)
+        let member = unsafe: read(parts.data + 1)
+        let mod_ptr = ctx.analysis.imports.get(alias)
+        if mod_ptr != null:
+            match lowering.find_imported_analysis(ctx, unsafe: read(mod_ptr)):
+                Option.some as owner:
+                    let imported = owner.value
+                    return (
+                        imported.type_names.contains(member)
+                        or imported.type_aliases.contains(member)
+                        or imported.type_alias_types.contains(member)
+                        or imported.type_const_values.contains(member)
+                    )
+                Option.none:
+                    return false
+        return lowering.local_nested_type(ctx, parts).is_some()
+    return lowering.local_nested_type(ctx, parts).is_some()
+
+
+function comptime_collect_member_parts(ep: ptr[ast.Expr], parts: ref[vec.Vec[str]]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                parts.push(id.name)
+                return true
+            ast.Expr.expr_member_access as ma:
+                if comptime_collect_member_parts(ma.receiver, parts):
+                    parts.push(ma.member_name)
+                    return true
+                return false
+            _:
+                return false
+
+
+function comptime_make_named_type_ref(
+    parts: span[str],
+    arguments: span[ast.TypeRef],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> ast.TypeRef:
+    return ast.TypeRef(
+        name = ast.QualifiedName(
+            parts = parts,
+            type_arguments = span[ast.TypeRef](),
+            line = line,
+            column = column,
+        ),
+        arguments = arguments,
+        nullable = false,
+        lifetime = Option[str].none,
+        line = line,
+        column = column,
+        length = 0,
+        lifetime_line = 0,
+        lifetime_column = 0,
+        fn_params = span[ast.Param](),
+        fn_return = null,
+        is_proc = false,
+        is_fn = false,
+        dyn_interface = ast.QualifiedName(
+            parts = span[str](),
+            type_arguments = span[ast.TypeRef](),
+            line = 0,
+            column = 0,
+        ),
+        is_dyn = false,
+        is_tuple = false,
+        tuple_field_names = span[str](),
+    )
+
+
+## Resolve a compile-time type expression (`Box`, `string.String`,
+## `vec.Vec[int]`, or a primitive/type parameter) to its resolved type.
+## Returns none for value expressions.
+function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> Option[types.Type]:
+    var parts = vec.Vec[str].create()
+    var arguments = span[ast.TypeRef]()
+    var line: ptr_uint = 0
+    var column: ptr_uint = 0
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                parts.push(id.name)
+                line = id.line
+                column = id.column
+            ast.Expr.expr_member_access as ma:
+                if not comptime_collect_member_parts(ep, ref_of(parts)):
+                    return Option[types.Type].none
+                line = ma.line
+                column = ma.column
+            ast.Expr.expr_specialization as sp:
+                if not comptime_collect_member_parts(sp.callee, ref_of(parts)):
+                    return Option[types.Type].none
+                var args_vec = vec.Vec[ast.TypeRef].create()
+                var ai: ptr_uint = 0
+                while ai < sp.arguments.len:
+                    let arg = read(sp.arguments.data + ai)
+                    args_vec.push(read(arg.value))
+                    ai += 1
+                arguments = args_vec.as_span()
+                match read(sp.callee):
+                    ast.Expr.expr_member_access as callee_ma:
+                        line = callee_ma.line
+                        column = callee_ma.column
+                    ast.Expr.expr_identifier as callee_id:
+                        line = callee_id.line
+                        column = callee_id.column
+                    _:
+                        pass
+            _:
+                return Option[types.Type].none
+    let parts_span = parts.as_span()
+    if not comptime_qualified_type_name_is_known(ctx, parts_span):
+        return Option[types.Type].none
+    var tref = comptime_make_named_type_ref(parts_span, arguments, line, column)
+    let ty = lowering.resolve_type_ref(ctx, ptr_of(tref))
+    if types.is_error(ty):
+        return Option[types.Type].none
+    return Option[types.Type].some(value = ty)
+
+
 ## Resolve a bare identifier to a compile-time type value: an in-scope generic
-## type parameter (via the active substitution) or a primitive/`str` type name.
-## Returns none for ordinary value identifiers.
+## type parameter (via the active substitution), a primitive/`str` type name,
+## or a declared/imported type name.  Returns none for ordinary value
+## identifiers.
 public function comptime_identifier_type(ctx: ref[lowering.LoweringContext], name: str) -> Option[types.Type]:
     let subst = ctx.type_substitution.get(name)
     if subst != null:
@@ -428,23 +580,23 @@ public function comptime_identifier_type(ctx: ref[lowering.LoweringContext], nam
         or name == "cstr"
     ):
         return Option[types.Type].some(value = types.primitive(name))
-    return Option[types.Type].none
+    if not comptime_identifier_is_type_name(ctx, name):
+        return Option[types.Type].none
+    var parts = vec.Vec[str].create()
+    parts.push(name)
+    var tref = comptime_make_named_type_ref(parts.as_span(), span[ast.TypeRef](), 0, 0)
+    let ty = lowering.resolve_type_ref(ctx, ptr_of(tref))
+    if types.is_error(ty):
+        return Option[types.Type].none
+    return Option[types.Type].some(value = ty)
 
 
 public function comptime_expr_to_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> types.Type:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_identifier as id:
-                if (
-                    types.is_numeric_name(id.name)
-                    or types.is_integer_name(id.name)
-                    or id.name == "float"
-                    or id.name == "double"
-                ):
-                    return types.primitive(id.name)
-            _:
-                pass
-    return types.Type.ty_error
+    match comptime_type_expr(ctx, ep):
+        Option.some as ty:
+            return ty.value
+        Option.none:
+            return types.Type.ty_error
 
 
 function comptime_element_type(ctx: ref[lowering.LoweringContext], elem: comptime_types.ComptimeElement) -> types.Type:

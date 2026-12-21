@@ -2,6 +2,7 @@
 ## analyzer.  These depend only on `types.type_to_string` and `string.String`,
 ## never on `Context`/`Scope` or other analyzer-internal state.
 
+import std.fmt as fmt
 import std.string as string
 import std.str
 
@@ -630,4 +631,31 @@ public function integer_only_operator_message(op: str, left: types.Type, right: 
     buf.append(types.type_to_string(left))
     buf.append(" and ")
     buf.append(types.type_to_string(right))
+    return buf.as_str()
+
+
+## Shared attribute-argument range diagnostic detail (`value 300 is out of
+## range for ubyte`), used by both the compiler and `mtc inspect`.
+public function attribute_argument_range_detail(type_name: str, value: long) -> str:
+    var buf = string.String.create()
+    buf.append("value ")
+    fmt.append_long(ref_of(buf), value)
+    buf.append(" is out of range for ")
+    buf.append(type_name)
+    return buf.as_str()
+
+
+public function attribute_argument_range_message(
+    attr_name: str,
+    arg_name: str,
+    type_name: str,
+    value: long,
+) -> str:
+    var buf = string.String.create()
+    buf.append("attribute '")
+    buf.append(attr_name)
+    buf.append("' argument '")
+    buf.append(arg_name)
+    buf.append("' ")
+    buf.append(attribute_argument_range_detail(type_name, value))
     return buf.as_str()
