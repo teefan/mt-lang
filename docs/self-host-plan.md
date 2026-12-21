@@ -12460,3 +12460,39 @@ refusals.
   (Lantern/Orchard/Workshop runners built/run, clean vs incremental
   byte-identical, imported edits stale/regen, attribute removal, broken-source
   preservation, no `parse` invocation).  Handoff: `docs/handoff-m1.md`.
+
+### Session 357 — native strict JSON and numeric fidelity
+
+- **Strict module:** added `std.json.strict` (`std/json/strict.mt`) with
+  exact signed 64-bit ints, finite binary64 floats, duplicate-key rejection
+  after escape decoding (hash index O(1)), surrogate/NUL/escape/UTF-8
+  validation with 1-based line/byte-column and 0-based offset errors,
+  configurable byte/depth/item limits, partial-tree cleanup, deterministic
+  compact/pretty rendering (stable O(n log n) bytewise key sort, array order
+  preserved, shortest round-trip float formatting with `.0` kind marker and
+  `-0.0`, non-finite/invalid-UTF-8 rejection).  Added `std/c/json_support.h` +
+  `std/c/json.mt` (`localeconv` decimal point) for locale-independent numeric
+  parse/render, `test/mt/json_strict_test.mt` (9 tests incl. 4,096-key object
+  and partial-failure loops), `docs/strict-json.md`, and
+  `tools/json_strict_locale_smoke.sh`.  Existing `std.json` and `std.fmt`
+  behavior was preserved for current consumers.
+- **Boba M2:** fixed `packages/runtime/src/boba/runtime/json.mt` (shortest
+  round-trip float output, integral/signed-zero float fidelity, locale-safe
+  parse/render, nested render validation, exact UTF-8 locations, container
+  depth, O(1) duplicate map, O(n log n) key sort, partial cleanup), full
+  precision display/bounds in `value.mt`/`generator.mt`, 7 JSON tests,
+  regenerated example adapter/manifest fingerprints (descriptors unchanged),
+  documented hash/snapshot/journal audit in `BobaEngine/docs/json.md`, and
+  added candidate shared adapter + `tools/json_shared_migration_test.py`.
+  Boba commits: implementation `c7c6436c7e8065e9829f592ab9580079e10b650b`
+  plus docs follow-up; candidate validation passed 44/44 tracked fixtures,
+  4/4 edge, 14/14 error fixtures, suites 42/17/1/2/2/5, Valgrind clean and
+  shared-backed Workshop `scenario.workshop_baseline`.
+- **Verification:** focused 9/9 normal and `--sanitize`; locale smoke 4/4;
+  bootstrap fixed point holds; `test/mt` 246/246; conformance 87/87;
+  strict-types 0; golden CLI 285/285 differ=0 (2 reviewed `std list` rows),
+  diag/lint/format differ=0; `format_lint` 996 clean; refactor guard strict
+  ratchet, split-build full, watch soak 100, docs smoke ok.  Boba pinned
+  `./tools/verify.sh` green (`verification OK`, runtime 8/dev 6/example 1 each/
+  cross 1 files, sanitizer/Valgrind clean, all case suites/demo passed).
+  Handoff: `docs/handoff-m2.md`.  Hosted CI remains unrun.
