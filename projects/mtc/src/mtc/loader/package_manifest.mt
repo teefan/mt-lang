@@ -95,7 +95,7 @@ public struct PackageBuild:
     kind: PackageKind
     source_root: string.String
     source_path: Option[string.String]
-    ## Canonical names (`debug`/`release`, `linux`/`windows`/`wasm`).
+    ## Canonical names (`debug`/`release`, `linux`/`windows`/`wasm`/`android`).
     profile: str
     platform: str
     output_path: Option[string.String]
@@ -112,6 +112,25 @@ public struct PackageBuild:
     sources: vec.Vec[string.String]
     ## Extra C compiler/linker flags from `build.compiler_flags`, in order.
     compiler_flags: vec.Vec[string.String]
+    ## Android packaging settings from `[android]`.
+    android_package: Option[string.String]
+    android_label: Option[string.String]
+    android_min_sdk: int
+    android_target_sdk: int
+    android_version_code: int
+    android_version_name: Option[string.String]
+    android_abi: Option[string.String]
+    ## Canonical `[android] activity`: `auto`/`console`/`native`.
+    android_activity: str
+    ## Extra manifest permissions, normalized to `android.permission.*` or a
+    ## fully-qualified custom permission name.
+    android_permissions: vec.Vec[string.String]
+    ## Canonical `[android] signing`: `debug`/`release`.
+    android_signing: str
+    android_keystore: Option[string.String]
+    android_key_alias: Option[string.String]
+    android_keystore_password_env: Option[string.String]
+    android_key_password_env: Option[string.String]
 
 
 extending PackageBuild:
@@ -169,6 +188,54 @@ extending PackageBuild:
                 read(flag).release()
             i += 1
         this.compiler_flags.release()
+        match this.android_package:
+            Option.some as package_name:
+                package_name.value.release()
+            Option.none:
+                pass
+        match this.android_label:
+            Option.some as label:
+                label.value.release()
+            Option.none:
+                pass
+        match this.android_version_name:
+            Option.some as version_name:
+                version_name.value.release()
+            Option.none:
+                pass
+        match this.android_abi:
+            Option.some as abi:
+                abi.value.release()
+            Option.none:
+                pass
+        var android_index: ptr_uint = 0
+        while android_index < this.android_permissions.len():
+            let permission = this.android_permissions.get(android_index) else:
+                break
+            unsafe:
+                read(permission).release()
+            android_index += 1
+        this.android_permissions.release()
+        match this.android_keystore:
+            Option.some as keystore:
+                keystore.value.release()
+            Option.none:
+                pass
+        match this.android_key_alias:
+            Option.some as alias:
+                alias.value.release()
+            Option.none:
+                pass
+        match this.android_keystore_password_env:
+            Option.some as env_name:
+                env_name.value.release()
+            Option.none:
+                pass
+        match this.android_key_password_env:
+            Option.some as env_name:
+                env_name.value.release()
+            Option.none:
+                pass
 
 
 ## Load the manifest governing `path` (absolute): a directory operand uses its
@@ -283,6 +350,7 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
     let build_table = find_toml_table(ref_of(document), "build")
     let profile_table = find_toml_table(ref_of(document), "profile")
     let platform_table = find_toml_table(ref_of(document), "platform")
+    let android_table = find_toml_table(ref_of(document), "android")
 
     var name = string.String.create()
     match table_string(package_table, "name"):
@@ -373,7 +441,7 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
                 Option.none:
                     var message = string.String.from_str("unknown platform ")
                     message.append(declared_platform.value)
-                    message.append("; expected linux|windows|wasm")
+                    message.append("; expected linux|windows|wasm|android")
                     source_root_value.release()
                     source_root_abs.release()
                     name.release()
@@ -431,7 +499,7 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
 
     source_root_value.release()
     match finish_package_build(
-        root, manifest, build_table, name, kind, source_root_abs, source_path, profile, platform
+        root, manifest, build_table, android_table, name, kind, source_root_abs, source_path, profile, platform
     ):
         Result.success as built:
             return Result[Option[PackageBuild], string.String].success(value = built.value)
@@ -444,6 +512,375 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
                 Option.none:
                     pass
             return Result[Option[PackageBuild], string.String].failure(error = failure.error)
+
+
+## Parsed `[android]` packaging settings, owned by the caller until either
+## transferred to PackageBuild or released on a parse error.
+struct AndroidSettings:
+    package_name: Option[string.String]
+    label: Option[string.String]
+    min_sdk: int
+    target_sdk: int
+    version_code: int
+    version_name: Option[string.String]
+    abi: Option[string.String]
+    activity: str
+    permissions: vec.Vec[string.String]
+    signing: str
+    keystore: Option[string.String]
+    key_alias: Option[string.String]
+    keystore_password_env: Option[string.String]
+    key_password_env: Option[string.String]
+
+
+function release_optional_android_string(opt: ref[Option[string.String]]) -> void:
+    match read(opt):
+        Option.some as owned:
+            owned.value.release()
+        Option.none:
+            pass
+
+
+function release_android_permissions(permissions: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < permissions.len():
+        let permission = permissions.get(index) else:
+            break
+        unsafe: read(permission).release()
+        index += 1
+    permissions.release()
+
+
+function release_android_settings(settings: ref[AndroidSettings]) -> void:
+    release_optional_android_string(ref_of(settings.package_name))
+    release_optional_android_string(ref_of(settings.label))
+    release_optional_android_string(ref_of(settings.version_name))
+    release_optional_android_string(ref_of(settings.abi))
+    release_android_permissions(ref_of(settings.permissions))
+    release_optional_android_string(ref_of(settings.keystore))
+    release_optional_android_string(ref_of(settings.key_alias))
+    release_optional_android_string(ref_of(settings.keystore_password_env))
+    release_optional_android_string(ref_of(settings.key_password_env))
+
+
+function normalize_android_abi(value: str) -> Option[str]:
+    if value == "" or value == "arm64" or value == "arm64-v8a" or value == "aarch64":
+        return Option[str].some(value = "arm64-v8a")
+    if value == "x86_64" or value == "x86-64":
+        return Option[str].some(value = "x86_64")
+    return Option[str].none
+
+
+function normalize_android_activity(value: str) -> Option[str]:
+    if value == "" or value == "auto":
+        return Option[str].some(value = "auto")
+    if value == "console" or value == "cli":
+        return Option[str].some(value = "console")
+    if value == "native" or value == "game":
+        return Option[str].some(value = "native")
+    return Option[str].none
+
+
+function normalize_android_signing(value: str) -> Option[str]:
+    if value == "" or value == "debug":
+        return Option[str].some(value = "debug")
+    if value == "release":
+        return Option[str].some(value = "release")
+    return Option[str].none
+
+
+function normalize_android_permission(value: str) -> Option[string.String]:
+    let trimmed = value.trim_ascii_whitespace()
+    if trimmed.len == 0:
+        return Option[string.String].none
+    var has_dot = false
+    var index: ptr_uint = 0
+    while index < trimmed.len:
+        let byte_value = trimmed.byte_at(index)
+        let upper = byte_value >= 65 and byte_value <= 90
+        let lower = byte_value >= 97 and byte_value <= 122
+        let digit = byte_value >= 48 and byte_value <= 57
+        if byte_value == 46:
+            has_dot = true
+        else if not (upper or lower or digit or byte_value == 95):
+            return Option[string.String].none
+        index += 1
+    if has_dot:
+        return Option[string.String].some(value = string.String.from_str(trimmed))
+    var qualified = string.String.from_str("android.permission.")
+    qualified.append(trimmed)
+    return Option[string.String].some(value = qualified)
+
+
+function push_android_permission(
+    permissions: ref[vec.Vec[string.String]],
+    normalized: string.String,
+) -> void:
+    var owned = normalized
+    var index: ptr_uint = 0
+    while index < permissions.len():
+        let existing = permissions.get(index) else:
+            break
+        if unsafe: read(existing).as_str().equal(owned.as_str()):
+            owned.release()
+            return
+        index += 1
+    permissions.push(owned)
+
+
+function table_integer(table: ptr[toml.Table]?, key: str) -> Option[long]:
+    if table == null:
+        return Option[long].none
+    unsafe:
+        return read(table).entries.get_integer(key)
+
+
+function parse_android_settings(table: ptr[toml.Table]?, root: str) -> Result[AndroidSettings, string.String]:
+    var settings = AndroidSettings(
+        package_name = Option[string.String].none,
+        label = Option[string.String].none,
+        min_sdk = 28,
+        target_sdk = 36,
+        version_code = 1,
+        version_name = Option[string.String].none,
+        abi = Option[string.String].none,
+        activity = "auto",
+        permissions = vec.Vec[string.String].create(),
+        signing = "debug",
+        keystore = Option[string.String].none,
+        key_alias = Option[string.String].none,
+        keystore_password_env = Option[string.String].none,
+        key_password_env = Option[string.String].none,
+    )
+
+    match table_string(table, "package"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.package must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.package_name = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "label"):
+        Option.some as declared:
+            settings.label = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "version_name"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.version_name must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.version_name = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "abi"):
+        Option.some as declared:
+            match normalize_android_abi(declared.value):
+                Option.some as canonical:
+                    settings.abi = Option[string.String].some(value = string.String.from_str(canonical.value))
+                Option.none:
+                    var message = string.String.from_str("unknown android.abi ")
+                    message.append(declared.value)
+                    message.append("; expected arm64-v8a|x86_64")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(error = message)
+        Option.none:
+            pass
+
+    match table_string(table, "activity"):
+        Option.some as declared:
+            match normalize_android_activity(declared.value):
+                Option.some as canonical:
+                    settings.activity = canonical.value
+                Option.none:
+                    var message = string.String.from_str("unknown android.activity ")
+                    message.append(declared.value)
+                    message.append("; expected auto|console|native")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(error = message)
+        Option.none:
+            pass
+
+    var permission_values = vec.Vec[str].create()
+    defer: permission_values.release()
+    let permission_array = table_array(table, "permissions")
+    if permission_array != null:
+        let values = unsafe: read(permission_array)
+        var permission_index: ptr_uint = 0
+        while permission_index < values.len():
+            match values.get_string(permission_index):
+                Option.some as raw:
+                    permission_values.push(raw.value)
+                Option.none:
+                    var message = string.String.from_str("android.permissions entries must be strings")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(error = message)
+            permission_index += 1
+    else:
+        match table_string(table, "permissions"):
+            Option.some as raw:
+                permission_values.push(raw.value)
+            Option.none:
+                pass
+    var permission_index: ptr_uint = 0
+    while permission_index < permission_values.len():
+        let raw_permission = permission_values.get(permission_index) else:
+            break
+        match normalize_android_permission(unsafe: read(raw_permission)):
+            Option.some as normalized:
+                push_android_permission(ref_of(settings.permissions), normalized.value)
+            Option.none:
+                var message = string.String.from_str("invalid android.permissions entry ")
+                message.append(unsafe: read(raw_permission))
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+        permission_index += 1
+
+    match table_string(table, "signing"):
+        Option.some as declared:
+            match normalize_android_signing(declared.value):
+                Option.some as canonical:
+                    settings.signing = canonical.value
+                Option.none:
+                    var message = string.String.from_str("unknown android.signing ")
+                    message.append(declared.value)
+                    message.append("; expected debug|release")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(error = message)
+        Option.none:
+            pass
+
+    match table_string(table, "keystore"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.keystore must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.keystore = Option[string.String].some(value = resolve_under(root, declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "key_alias"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.key_alias must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.key_alias = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "keystore_password_env"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.keystore_password_env must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.keystore_password_env = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    match table_string(table, "key_password_env"):
+        Option.some as declared:
+            if declared.value.len == 0:
+                var message = string.String.from_str("android.key_password_env must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            settings.key_password_env = Option[string.String].some(value = string.String.from_str(declared.value))
+        Option.none:
+            pass
+
+    var integer_error = string.String.create()
+    match table_integer(table, "min_sdk"):
+        Option.some as value:
+            if value.value < 21 or value.value > 2147483647:
+                integer_error.append("android.min_sdk must be between 21 and 2147483647")
+            else:
+                settings.min_sdk = int<-value.value
+        Option.none:
+            pass
+    if integer_error.len > 0:
+        var message = string.String.from_str(integer_error.as_str())
+        integer_error.release()
+        release_android_settings(ref_of(settings))
+        return Result[AndroidSettings, string.String].failure(error = message)
+    integer_error.release()
+
+    var target_error = string.String.create()
+    match table_integer(table, "target_sdk"):
+        Option.some as value:
+            if value.value < settings.min_sdk or value.value > 2147483647:
+                target_error.append("android.target_sdk must be at least android.min_sdk and at most 2147483647")
+            else:
+                settings.target_sdk = int<-value.value
+        Option.none:
+            if table != null and table_integer(table, "min_sdk").is_some() and settings.min_sdk > settings.target_sdk:
+                settings.target_sdk = settings.min_sdk
+    if target_error.len > 0:
+        var message = string.String.from_str(target_error.as_str())
+        target_error.release()
+        release_android_settings(ref_of(settings))
+        return Result[AndroidSettings, string.String].failure(error = message)
+    target_error.release()
+
+    var version_error = string.String.create()
+    match table_integer(table, "version_code"):
+        Option.some as value:
+            if value.value < 1 or value.value > 2147483647:
+                version_error.append("android.version_code must be between 1 and 2147483647")
+            else:
+                settings.version_code = int<-value.value
+        Option.none:
+            pass
+    if version_error.len > 0:
+        var message = string.String.from_str(version_error.as_str())
+        version_error.release()
+        release_android_settings(ref_of(settings))
+        return Result[AndroidSettings, string.String].failure(error = message)
+    version_error.release()
+
+    if settings.signing == "release":
+        var keystore_present = false
+        var keystore_path: str = ""
+        match settings.keystore:
+            Option.some as path:
+                keystore_present = true
+                keystore_path = path.value.as_str()
+            Option.none:
+                pass
+        if not keystore_present:
+            var message = string.String.from_str("android.keystore is required when android.signing = \"release\"")
+            release_android_settings(ref_of(settings))
+            return Result[AndroidSettings, string.String].failure(error = message)
+        if not fs.is_file(keystore_path):
+            var message = string.String.from_str("android.keystore not found: ")
+            message.append(keystore_path)
+            release_android_settings(ref_of(settings))
+            return Result[AndroidSettings, string.String].failure(error = message)
+        if settings.key_alias.is_none():
+            var message = string.String.from_str("android.key_alias is required when android.signing = \"release\"")
+            release_android_settings(ref_of(settings))
+            return Result[AndroidSettings, string.String].failure(error = message)
+        if settings.keystore_password_env.is_none():
+            settings.keystore_password_env = Option[string.String].some(
+                value = string.String.from_str("ANDROID_KEYSTORE_PASSWORD")
+            )
+        if settings.key_password_env.is_none():
+            match settings.keystore_password_env:
+                Option.some as env_name:
+                    settings.key_password_env = Option[string.String].some(
+                        value = string.String.from_str(env_name.value.as_str())
+                    )
+                Option.none:
+                    pass
+
+    return Result[AndroidSettings, string.String].success(value = settings)
 
 
 ## Release an owned optional string held by a failed package-build parse.
@@ -462,6 +899,7 @@ function finish_package_build(
     root: str,
     manifest: str,
     build_table: ptr[toml.Table]?,
+    android_table: ptr[toml.Table]?,
     name: string.String,
     kind: PackageKind,
     source_root_abs: string.String,
@@ -469,6 +907,12 @@ function finish_package_build(
     profile: str,
     platform: str,
 ) -> Result[Option[PackageBuild], string.String]:
+    var android_settings: AndroidSettings
+    match parse_android_settings(android_table, root):
+        Result.success as parsed_android:
+            android_settings = parsed_android.value
+        Result.failure as android_failure:
+            return Result[Option[PackageBuild], string.String].failure(error = android_failure.error)
     var output_path: Option[string.String] = Option[string.String].none
     match table_string(build_table, "output"):
         Option.some as declared_output:
@@ -482,6 +926,7 @@ function finish_package_build(
             let asset_error = asset_failure.error
             release_optional_string(ref_of(output_path))
             release_asset_paths(ref_of(assets))
+            release_android_settings(ref_of(android_settings))
             return Result[Option[PackageBuild], string.String].failure(error = asset_error)
         Result.success:
             pass
@@ -493,6 +938,7 @@ function finish_package_build(
             release_optional_string(ref_of(output_path))
             release_asset_paths(ref_of(assets))
             release_asset_paths(ref_of(sources))
+            release_android_settings(ref_of(android_settings))
             return Result[Option[PackageBuild], string.String].failure(error = source_error)
         Result.success:
             pass
@@ -504,6 +950,7 @@ function finish_package_build(
             release_optional_string(ref_of(output_path))
             release_asset_paths(ref_of(assets))
             release_asset_paths(ref_of(sources))
+            release_android_settings(ref_of(android_settings))
             return Result[Option[PackageBuild], string.String].failure(error = flags_error)
         Result.success:
             pass
@@ -523,6 +970,7 @@ function finish_package_build(
                 release_asset_paths(ref_of(assets))
                 release_asset_paths(ref_of(sources))
                 release_asset_paths(ref_of(compiler_flags))
+                release_android_settings(ref_of(android_settings))
                 return Result[Option[PackageBuild], string.String].failure(error = message)
             html_template = Option[string.String].some(value = template_abs)
         Option.none:
@@ -544,6 +992,7 @@ function finish_package_build(
                 release_asset_paths(ref_of(assets))
                 release_asset_paths(ref_of(sources))
                 release_asset_paths(ref_of(compiler_flags))
+                release_android_settings(ref_of(android_settings))
                 return Result[Option[PackageBuild], string.String].failure(error = message)
             linker_script = Option[string.String].some(value = script_abs)
         Option.none:
@@ -570,6 +1019,7 @@ function finish_package_build(
                 release_asset_paths(ref_of(sources))
                 release_asset_paths(ref_of(compiler_flags))
                 release_optional_string(ref_of(linker_script))
+                release_android_settings(ref_of(android_settings))
                 return Result[Option[PackageBuild], string.String].failure(error = message)
             target = Option[string.String].some(value = string.String.from_str(declared_target.value))
         Option.none:
@@ -592,6 +1042,20 @@ function finish_package_build(
         linker_script = linker_script,
         sources = sources,
         compiler_flags = compiler_flags,
+        android_package = android_settings.package_name,
+        android_label = android_settings.label,
+        android_min_sdk = android_settings.min_sdk,
+        android_target_sdk = android_settings.target_sdk,
+        android_version_code = android_settings.version_code,
+        android_version_name = android_settings.version_name,
+        android_abi = android_settings.abi,
+        android_activity = android_settings.activity,
+        android_permissions = android_settings.permissions,
+        android_signing = android_settings.signing,
+        android_keystore = android_settings.keystore,
+        android_key_alias = android_settings.key_alias,
+        android_keystore_password_env = android_settings.keystore_password_env,
+        android_key_password_env = android_settings.key_password_env,
     )))
 
 
@@ -806,6 +1270,8 @@ function normalize_package_platform(value: str) -> Option[str]:
         return Option[str].some(value = "windows")
     if value == "wasm" or value == "web" or value == "html5" or value == "browser":
         return Option[str].some(value = "wasm")
+    if value == "android" or value == "apk":
+        return Option[str].some(value = "android")
     return Option[str].none
 
 

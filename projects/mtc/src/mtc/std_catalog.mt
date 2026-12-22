@@ -152,7 +152,7 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
     ))
     if name == "fs": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Files & System",
-        description = "File and directory operations with platform-specific variants.",
+        description = "File and directory operations backed by libuv.",
     ))
     if name == "fsm": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "AI & Behavior",

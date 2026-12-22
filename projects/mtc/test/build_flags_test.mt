@@ -6,6 +6,7 @@ import std.path as path_ops
 import std.string as string
 import std.vec as vec
 
+import mtc.android_pack as android_pack
 import mtc.build as build
 import mtc.loader.module_loader as loader
 import mtc.loader.package_manifest as package_manifest
@@ -144,7 +145,7 @@ function test_header_fingerprint_tracks_local_header_content() -> void:
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 0)
 
-    var before = build.program_header_fingerprint(program, roots.as_span())
+    var before = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux)
     defer: before.release()
     expect(before.as_str().contains_substring("header:probe.h="), "fingerprint names the local header")
     expect(not before.as_str().contains_substring("header:probe.h=missing"), "local header resolved")
@@ -152,7 +153,7 @@ function test_header_fingerprint_tracks_local_header_content() -> void:
     if not write_file(root.as_str(), "probe.h", "typedef long probe_t;\n"):
         expect(false, "rewrite header")
         return
-    var after = build.program_header_fingerprint(program, roots.as_span())
+    var after = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux)
     defer: after.release()
     expect(not before.as_str().equal(after.as_str()), "header content changes the fingerprint")
 
@@ -230,6 +231,294 @@ function test_package_manifest_parses_native_freestanding_fields() -> void:
             var message = failure.error
             defer: message.release()
             expect(false, message.as_str())
+
+
+@[test]
+function test_package_manifest_parses_android_fields() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_android_pkg_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "android_pkg"
+        source_root = "src"
+
+        [platform]
+        default = "android"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        package = "com.example.android_pkg"
+        label = "Android Pkg"
+        min_sdk = 26
+        target_sdk = 36
+        version_code = 5
+        version_name = "1.5"
+        abi = "arm64"
+        activity = "native"
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_opt:
+                    var pkg = package_opt.value
+                    defer: pkg.release()
+                    expect_eq(pkg.platform, "android")
+                    expect_eq(pkg.android_activity, "native")
+                    expect_eq(pkg.android_min_sdk, 26)
+                    expect_eq(pkg.android_target_sdk, 36)
+                    expect_eq(pkg.android_version_code, 5)
+                    match pkg.android_package:
+                        Option.some as package_name:
+                            expect_eq(package_name.value.as_str(), "com.example.android_pkg")
+                        Option.none:
+                            expect(false, "android package missing")
+                    match pkg.android_label:
+                        Option.some as label:
+                            expect_eq(label.value.as_str(), "Android Pkg")
+                        Option.none:
+                            expect(false, "android label missing")
+                    match pkg.android_version_name:
+                        Option.some as version_name:
+                            expect_eq(version_name.value.as_str(), "1.5")
+                        Option.none:
+                            expect(false, "android version_name missing")
+                    match pkg.android_abi:
+                        Option.some as abi:
+                            expect_eq(abi.value.as_str(), "arm64-v8a")
+                        Option.none:
+                            expect(false, "android abi missing")
+                Option.none:
+                    expect(false, "package did not load")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(false, message.as_str())
+
+
+@[test]
+function test_package_manifest_rejects_unknown_android_abi() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_bad_android_abi_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "bad_android_abi"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        abi = "mips64"
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "unknown android ABI should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("unknown android.abi mips64"))
+
+
+@[test]
+function test_package_manifest_android_signing_and_permissions() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_android_signing_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    if not write_file(root.as_str(), "release.jks", "placeholder keystore\n"):
+        expect(false, "write keystore")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "signed_android_pkg"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        signing = "release"
+        keystore = "release.jks"
+        key_alias = "release"
+        keystore_password_env = "TEST_KS_PASS"
+        key_password_env = "TEST_KEY_PASS"
+        permissions = ["INTERNET", "CAMERA", "com.example.permission.SPECIAL"]
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_opt:
+                    var pkg = package_opt.value
+                    defer: pkg.release()
+                    expect_eq(pkg.android_signing, "release")
+                    match pkg.android_keystore:
+                        Option.some as keystore:
+                            expect(keystore.value.as_str().ends_with("/release.jks"))
+                            expect(fs.is_file(keystore.value.as_str()))
+                        Option.none:
+                            expect(false, "android keystore missing")
+                    match pkg.android_key_alias:
+                        Option.some as alias:
+                            expect_eq(alias.value.as_str(), "release")
+                        Option.none:
+                            expect(false, "android key alias missing")
+                    match pkg.android_keystore_password_env:
+                        Option.some as env_name:
+                            expect_eq(env_name.value.as_str(), "TEST_KS_PASS")
+                        Option.none:
+                            expect(false, "android keystore password env missing")
+                    match pkg.android_key_password_env:
+                        Option.some as env_name:
+                            expect_eq(env_name.value.as_str(), "TEST_KEY_PASS")
+                        Option.none:
+                            expect(false, "android key password env missing")
+                    expect_eq(int<-pkg.android_permissions.len(), 3)
+                    let first = pkg.android_permissions.get(0) else:
+                        expect(false, "first permission missing")
+                        return
+                    expect_eq(unsafe: read(first).as_str(), "android.permission.INTERNET")
+                    let second = pkg.android_permissions.get(1) else:
+                        expect(false, "second permission missing")
+                        return
+                    expect_eq(unsafe: read(second).as_str(), "android.permission.CAMERA")
+                    let third = pkg.android_permissions.get(2) else:
+                        expect(false, "third permission missing")
+                        return
+                    expect_eq(unsafe: read(third).as_str(), "com.example.permission.SPECIAL")
+                Option.none:
+                    expect(false, "package did not load")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(false, message.as_str())
+
+
+@[test]
+function test_package_manifest_rejects_missing_release_keystore() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_android_missing_ks_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "bad_signing"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        signing = "release"
+        keystore = "missing.jks"
+        key_alias = "release"
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "missing release keystore should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("android.keystore not found"))
+
+
+@[test]
+function test_android_manifest_renders_permissions() -> void:
+    var permissions = vec.Vec[string.String].create()
+    defer:
+        var pi: ptr_uint = 0
+        while pi < permissions.len():
+            let item = permissions.get(pi) else:
+                break
+            unsafe: read(item).release()
+            pi += 1
+        permissions.release()
+    permissions.push(string.String.from_str("android.permission.INTERNET"))
+    permissions.push(string.String.from_str("android.permission.CAMERA"))
+    let config = android_pack.PackageConfig(
+        package_name = "com.example.manifest",
+        label = "Manifest Test",
+        min_sdk = 28,
+        target_sdk = 36,
+        version_code = 2,
+        version_name = "2.0",
+        abi = "x86_64",
+        activity = "native",
+        signing = "debug",
+        keystore = "",
+        key_alias = "",
+        keystore_password_env = "",
+        key_password_env = "",
+        permissions = permissions.as_span(),
+    )
+    var manifest = android_pack.render_manifest(config)
+    defer: manifest.release()
+    let rendered = manifest.as_str()
+    expect(rendered.contains_substring("<uses-permission android:name=\"android.permission.INTERNET\" />"))
+    expect(rendered.contains_substring("<uses-permission android:name=\"android.permission.CAMERA\" />"))
+    expect(rendered.contains_substring("android:hasCode=\"false\""))
+    expect(rendered.contains_substring("android:value=\"mtapp\""))
 
 
 @[test]

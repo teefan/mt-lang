@@ -153,8 +153,8 @@ public function std_resolve_module(root: str, name: str) -> Option[string.String
     var base_path = path_ops.join(root, relative.as_str())
     defer: base_path.release()
 
-    # `.linux`/`.windows`/`.wasm` variants are preferred over the shared file,
-    # matching the compiler's import resolution.
+    # `.linux`/`.windows`/`.wasm`/`.android` variants are preferred over the
+    # shared file, matching the compiler's import resolution.
     var variant_path = string.String.create()
     variant_path.append(base_path.as_str())
     variant_path.append(".linux.mt")
@@ -764,7 +764,7 @@ function std_entry_compare(left: ptr[StdCatalogEntry], right: ptr[StdCatalogEntr
 
 
 ## The logical module name of a `std/*.mt` file: the stem with any platform
-## suffix (`.linux`/`.windows`/`.wasm`) removed.
+## suffix (`.linux`/`.windows`/`.wasm`/`.android`) removed.
 function std_logical_name(filename: str) -> str:
     let stem = filename.slice(0, filename.len - 3)
     if stem.ends_with(".linux"):
@@ -773,6 +773,8 @@ function std_logical_name(filename: str) -> str:
         return stem.slice(0, stem.len - 8)
     if stem.ends_with(".wasm"):
         return stem.slice(0, stem.len - 5)
+    if stem.ends_with(".android"):
+        return stem.slice(0, stem.len - 8)
     return stem
 
 
@@ -855,6 +857,9 @@ function std_path_rank(path: str) -> (int, int):
     else if path.ends_with(".wasm.mt"):
         is_variant = true
         platform = 2
+    else if path.ends_with(".android.mt"):
+        is_variant = true
+        platform = 3
     if is_variant:
         return (1, platform)
     return (0, 0)

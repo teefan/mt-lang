@@ -143,6 +143,7 @@ public function compute_key(
     sanitize: bool,
     debug_guards: bool,
     header_fingerprint: str,
+    target_material: str,
 ) -> string.String:
     var key = string.String.create()
     key.append("mtc-exe:")
@@ -174,6 +175,9 @@ public function compute_key(
         key.append("0")
     key.append("\nheaders:\n")
     key.append(header_fingerprint)
+    if target_material.len > 0:
+        key.append("\ntarget:\n")
+        key.append(target_material)
     key.append("\n")
 
     var i: ptr_uint = 0

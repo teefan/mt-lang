@@ -510,6 +510,28 @@ function test_named_integer_constant_match_emits_case_literals() -> void:
         "constant pattern emitted as a C variable case label",
     )
 
+
+@[test]
+function test_const_array_literal_emits_plain_initializer() -> void:
+    let source = <<-SRC
+        struct Cell:
+            x: int
+            y: int
+
+        const CELLS: array[Cell, 2] = array[Cell, 2](Cell(x = 1, y = 2), Cell(x = 3, y = 4))
+
+        function main() -> int:
+            return CELLS[0].x
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "static const main_Cell main_CELLS[2] = {")
+    expect(
+        not text.contains_substring("(main_Cell[2])"),
+        "const array literal emitted a compound-literal cast; Clang rejects it in a static const initializer",
+    )
+
 # =============================================================================
 #  Variants -> tagged unions
 # =============================================================================

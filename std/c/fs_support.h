@@ -851,6 +851,16 @@ static inline int mt_fs_current_directory(mt_fs_string* out_text, mt_fs_error* o
   }
 }
 
+static inline const char* mt_fs_default_temporary_directory(void) {
+#if defined(_WIN32)
+  return "C:/Windows/Temp";
+#elif defined(__ANDROID__)
+  return "/data/local/tmp";
+#else
+  return "/tmp";
+#endif
+}
+
 static inline int mt_fs_temporary_directory(mt_fs_string* out_text, mt_fs_error* out_error) {
   mt_fs_reset_string(out_text);
   mt_fs_reset_error(out_error);

@@ -31,6 +31,7 @@ function test_platform_suffix_names() -> void:
     if not resolver.platform_suffix(resolver.Platform.windows).equal("windows"):
         expect(false, "windows suffix")
     expect(resolver.platform_suffix(resolver.Platform.wasm).equal("wasm"))
+    expect(resolver.platform_suffix(resolver.Platform.android).equal("android"))
 
 
 @[test]
@@ -49,6 +50,15 @@ function test_platform_suffix_for_wasm_file() -> void:
             expect(p.value == resolver.Platform.wasm)
         Option.none:
             expect(false, "expected wasm suffix")
+
+
+@[test]
+function test_platform_suffix_for_android_file() -> void:
+    match resolver.platform_suffix_for_path("a/b/render.android.mt"):
+        Option.some as p:
+            expect(p.value == resolver.Platform.android)
+        Option.none:
+            expect(false, "expected android suffix")
 
 
 @[test]
@@ -72,6 +82,14 @@ function test_infer_module_name_under_root() -> void:
 function test_infer_module_name_strips_platform_suffix() -> void:
     let roots = array[str, 1]("/proj/src")
     var name = resolver.infer_module_name("/proj/src/mtc/fs.linux.mt", roots.as_span())
+    defer: name.release()
+    expect_eq(name.as_str(), "mtc.fs")
+
+
+@[test]
+function test_infer_module_name_strips_android_suffix() -> void:
+    let roots = array[str, 1]("/proj/src")
+    var name = resolver.infer_module_name("/proj/src/mtc/fs.android.mt", roots.as_span())
     defer: name.release()
     expect_eq(name.as_str(), "mtc.fs")
 

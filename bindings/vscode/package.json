@@ -198,13 +198,15 @@
             "auto",
             "linux",
             "windows",
-            "wasm"
+            "wasm",
+            "android"
           ],
           "enumDescriptions": [
             "Use the opened file suffix when present, otherwise the owning package default platform, otherwise the host platform.",
             "Force Linux semantics for platform-specific module resolution.",
             "Force Windows semantics for platform-specific module resolution.",
-            "Force wasm semantics for platform-specific module resolution."
+            "Force wasm semantics for platform-specific module resolution.",
+            "Force Android semantics for platform-specific module resolution."
           ],
           "default": "auto",
           "description": "Controls the active platform the Milk Tea LSP uses for platform-specific module resolution."

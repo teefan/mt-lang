@@ -731,7 +731,7 @@ function compare_modules(left: ptr[DocModule], right: ptr[DocModule]) -> int:
 
 
 function platform_suffix(name: str) -> bool:
-    return name.ends_with(".linux.mt") or name.ends_with(".windows.mt") or name.ends_with(".wasm.mt")
+    return name.ends_with(".linux.mt") or name.ends_with(".windows.mt") or name.ends_with(".wasm.mt") or name.ends_with(".android.mt")
 
 
 function primary_file(mod: DocModule) -> string.String:

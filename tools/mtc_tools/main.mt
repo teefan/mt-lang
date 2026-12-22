@@ -8,6 +8,7 @@ import cmd_golden_format as golden_format_mod
 import cmd_rebind_binding as rebind_mod
 import cmd_docs_smoke as docs_smoke_mod
 import cmd_wasm_smoke as wasm_smoke_mod
+import cmd_android_smoke as android_smoke_mod
 import cmd_golden_cli as golden_cli_mod
 import cmd_split_build as split_build_mod
 import cmd_watch_smoke as watch_smoke_mod
@@ -23,7 +24,7 @@ import cmd_guard_tests as guard_tests_mod
 function print_usage() -> void:
     io.print_err_line("usage: mtc-tools <command> [args...]")
     io.print_err_line(
-        "commands: golden_lint, golden_diag, golden_format, golden_cli, conformance, strict_types_census, rebind_binding, refactor_guard, guard_tests, lsp_conformance, lsp_snapshot, lsp_soak, dap_smoke, dap_async_probe, split_build, watch_smoke, docs_smoke, wasm_smoke"
+        "commands: golden_lint, golden_diag, golden_format, golden_cli, conformance, strict_types_census, rebind_binding, refactor_guard, guard_tests, lsp_conformance, lsp_snapshot, lsp_soak, dap_smoke, dap_async_probe, split_build, watch_smoke, docs_smoke, wasm_smoke, android_smoke"
     )
 
 
@@ -48,6 +49,8 @@ function main(args: span[str]) -> int:
         return docs_smoke_mod.run(args)
     if command == "wasm-smoke" or command == "wasm_smoke":
         return wasm_smoke_mod.run(args)
+    if command == "android-smoke" or command == "android_smoke":
+        return android_smoke_mod.run(args)
     if command == "golden-cli" or command == "golden_cli":
         return golden_cli_mod.run(args)
     if command == "split-build" or command == "split_build":

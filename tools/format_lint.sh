@@ -58,7 +58,10 @@ esac
 cd "$ROOT"
 mapfile -t files < <(
     git ls-files '*.mt' |
-        grep -vE '^(test/mt/diagnostics/|conformance/)'
+        grep -vE '^(test/mt/diagnostics/|conformance/)' |
+        while IFS= read -r path; do
+            [ -f "$path" ] && printf '%s\n' "$path"
+        done
 )
 
 if [ "${#files[@]}" -eq 0 ]; then

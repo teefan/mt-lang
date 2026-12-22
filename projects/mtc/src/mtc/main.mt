@@ -2599,11 +2599,13 @@ public function parse_platform_name(name: str) -> Option[resolver.Platform]:
         return Option[resolver.Platform].some(value = resolver.Platform.windows)
     if name == "wasm":
         return Option[resolver.Platform].some(value = resolver.Platform.wasm)
+    if name == "android":
+        return Option[resolver.Platform].some(value = resolver.Platform.android)
     var bad = string.String.create()
     defer: bad.release()
     bad.append("unknown platform ")
     bad.append(name)
-    bad.append("; expected linux|windows|wasm")
+    bad.append("; expected linux|windows|wasm|android")
     eprint_line(bad.as_str())
     return Option[resolver.Platform].none
 
@@ -2615,6 +2617,8 @@ public function platform_label(platform: resolver.Platform) -> str:
             return "windows"
         resolver.Platform.wasm:
             return "wasm"
+        resolver.Platform.android:
+            return "android"
         _:
             return "linux"
 

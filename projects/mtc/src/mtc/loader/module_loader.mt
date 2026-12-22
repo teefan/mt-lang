@@ -1527,7 +1527,7 @@ function check_program_with_source_opts(
     let root_resolved = resolver.resolve_source_path(root_abs.as_str(), platform)
     # The host's `resolve_source_path` raises when a file pinned to one platform
     # (`name.windows.mt`) is loaded for another — the platform guard that keeps
-    # `std/fs.windows.mt` out of a linux analysis.  Report it as a load failure
+    # a windows-pinned module out of a linux analysis.  Report it as a load failure
     # so `check`/`build` reject the file exactly as the host does.
     match resolver.platform_suffix_for_path(root_abs.as_str()):
         Option.some as pinned:

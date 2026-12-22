@@ -73,7 +73,7 @@ Relevant build keys:
 - Module identity inside a package is inferred relative to `package.source_root`, so `src/main.mt` is module `main` and `src/game/player.mt` is module `game.player`.
 - `build.entry`: entry source file, relative to the package root.
 - `build.output`: optional explicit output path.
-- `build.assets`: optional runtime asset path or array of paths. Each entry may be a file or directory. wasm builds preload each entry into the virtual filesystem; native builds either stage each entry beside the executable or pack them into `assets.mtpack` for bundle/archive outputs.
+- `build.assets`: optional runtime asset path or array of paths. Each entry may be a file or directory. wasm builds preload each entry into the virtual filesystem; Android builds pack each entry into the APK's `assets/`; native builds either stage each entry beside the executable or pack them into `assets.mtpack` for bundle/archive outputs.
 - `build.html_template`: optional HTML shell template for wasm builds.
 - `build.freestanding`: optional boolean. When `true`, native builds compile and link without a hosted C runtime (`-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and `-nostdlib -nostartfiles -no-pie` at link).
 - `build.target`: optional target triple/profile. `x86_64-unknown-none` is a bare-metal freestanding x86_64 profile; it implies `freestanding` and adds kernel-safe defaults such as `-mno-red-zone`.
@@ -334,7 +334,7 @@ refresh the shared source cache while resolving manifests.
 
 `mtc check` resolves the package dependency graph and platform default for
 each input operand, sharing the same graph/source-root/platform rules as
-`build` and `inspect`. It accepts `--platform linux|windows|wasm` to override
+`build` and `inspect`. It accepts `--platform linux|windows|wasm|android` to override
 the package default, respects `-I` include paths and `--locked`/`--frozen`,
 and still works for raw files and arbitrary directories. At a package root,
 `check`, `lint`, `format --check`, `inspect`, `watch`, and `assets` default to
@@ -440,7 +440,7 @@ mtc run path/to/package
 Common options:
 
 - `--profile debug|release`
-- `--platform linux|windows|wasm`
+- `--platform linux|windows|wasm|android`
 - `--cc COMPILER`
 - `-o OUTPUT`
 - `--keep-c PATH` — write generated C to `PATH`: a module unit tree (`unit_<n>.c` files) in the default object mode, or one monolithic C file when combined with `--single-file`.
@@ -612,10 +612,10 @@ shimless example: boot.S enters long mode using Milk Tea-owned page tables and
 stack, and `tools/qemu_os_smoke.sh` builds it for GCC or Clang (including
 `--split`/debug profiles) and checks `BOOT` / `TESTS OK` over COM1.
 
-For editor tooling, the Milk Tea VS Code extension also accepts `milkTea.lsp.platform = auto|linux|windows|wasm`.
+For editor tooling, the Milk Tea VS Code extension also accepts `milkTea.lsp.platform = auto|linux|windows|wasm|android`.
 
 - `auto`: use the open file suffix when present, otherwise the owning package default platform, otherwise the host platform
-- `linux|windows|wasm`: force that platform for platform-specific import resolution in the language server
+- `linux|windows|wasm|android`: force that platform for platform-specific import resolution in the language server
 
 ## 4. Output Paths
 
@@ -644,8 +644,9 @@ Platform-specific extensions are added automatically:
 - Linux: no extension
 - Windows: `.exe`
 - wasm: `.html`
+- android: `.apk`
 
-For direct source builds, the default output is the source path without `.mt`, except wasm builds, which default to a sibling `.html` file.
+For direct source builds, the default output is the source path without `.mt`, except wasm builds (a sibling `.html` file) and android builds (a sibling `.apk` file). Package Android builds default to `build/bin/android/<profile>/<name>.apk`.
 
 When you pass `mtc build --bundle` or `mtc build --archive` for a native package build, `-o OUTPUT` becomes the bundle directory path instead of the executable file path.
 
@@ -661,7 +662,116 @@ When targeting wasm, Milk Tea emits an Emscripten bundle next to the HTML entry 
 - `<name>.wasm`
 - `<name>.data` when `build.assets` is used
 
-When targeting linux or windows with `build.assets`, Milk Tea also stages each configured file or directory next to the output binary using its basename.
+For android outputs:
+
+- the explicit output path must end with `.apk`, or an extensionless path gets `.apk` appended
+- the APK contains `lib/<abi>/libmtapp.so`, the compiled manifest, and `classes.dex` for console APKs (native raylib APKs have no Java classes)
+- `build.assets` entries are packed into the APK's `assets/`; console shells extract them into the app's private files directory on launch, while raylib's Android `fopen` wrapper reads them directly from the APK
+
+### Android builds (console + raylib NativeActivity APK)
+
+`mtc build --platform android` compiles the program with the Android NDK
+(`aarch64-linux-android<min_sdk>-clang` for `arm64-v8a`, or
+`x86_64-linux-android<min_sdk>-clang` for `x86_64`), links it into
+`libmtapp.so` with a JNI shim, and packages a signed APK (debug key by default,
+or a configured release key) using the Android SDK build-tools (`aapt2`, `d8`,
+`zipalign`, `apksigner`) directly, without Gradle.
+
+Prerequisites:
+
+- Android SDK with `build-tools`, a matching `platforms/android-<target_sdk>`
+  (`android.jar`), and `platform-tools` (`adb`); set `ANDROID_HOME` (or
+  `ANDROID_SDK_ROOT`).
+- Android NDK under `$ANDROID_HOME/ndk/<version>` (or set `ANDROID_NDK_HOME` /
+  `ANDROID_NDK_ROOT` / `ANDROID_NDK`).
+- JDK (`javac`, `keytool`); when `JAVA_HOME` is set its `bin` directory is
+  preferred for the JDK tools and the build-tools launchers.
+- `zip` on `PATH` for the final APK payload step.
+
+Optional `[android]` package settings:
+
+```toml
+[android]
+package = "com.example.myapp"   # default: com.mtlang.<sanitized package name>
+label = "My App"                # default: package name
+min_sdk = 28                    # default 28 (libuv requires >= 28), minimum 21
+target_sdk = 36                 # default 36
+version_code = 1                # default 1
+version_name = "1.0"            # default "1.0"
+abi = "arm64-v8a"               # arm64-v8a (default) | x86_64 (emulator)
+activity = "auto"               # auto | console | native (default: auto)
+permissions = ["VIBRATE"]       # extra manifest permissions; bare names get android.permission.
+signing = "debug"               # debug (default) | release
+# release signing (required when signing = "release"):
+keystore = "release.jks"        # path relative to the package root
+key_alias = "release"
+keystore_password_env = "ANDROID_KEYSTORE_PASSWORD" # default for release signing
+key_password_env = "ANDROID_KEY_PASSWORD"           # default: same env as keystore
+```
+
+`std.net`/`std.http` programs automatically receive `android.permission.INTERNET`;
+extra permissions can be listed in `permissions` (already-qualified custom names
+such as `com.example.permission.SPECIAL` are kept as written).
+
+Release signing passes passwords to `apksigner` through `env:<NAME>` references,
+so secrets stay in the environment and never appear in `package.toml`, build
+logs, or cache keys. The release keystore's path and content digest are part of
+the APK cache key. Debug builds auto-create and use `~/.android/debug.keystore`.
+Every build self-checks the signed APK with `apksigner verify` and
+`zipalign -c -P 16 4`.
+
+`activity = "auto"` selects the NativeActivity shell for programs that import
+`std.raylib` and the console shell for everything else. `console` runs the
+program on a background thread, shows captured stdout/stderr in a scrollable
+console Activity, and logs each output line to logcat tag `MilkTea` followed
+by `MTAPP_EXIT <code>`; it sets the app's files directory as the working
+directory and `HOME`/`TMPDIR`, and extracts APK assets there on launch.
+
+`activity = "native"` (or `auto` with raylib) packages a pure-native APK with
+`android.app.NativeActivity`, no Java classes, and the NDK's
+`android_native_app_glue` linked into raylib's Android archive. Raylib is
+cross-built with the NDK (`PLATFORM_ANDROID`, OpenGL ES 2.0) and linked with
+`-landroid -llog -lEGL -lGLESv2 -lOpenSLES -Wl,--wrap=fopen`, so raylib's
+`LoadTexture("assets/...")` and other `fopen`-based asset loads read APK
+assets directly. `std.raylib` programs (`examples/raylib/core/basic_window.mt`,
+etc.) select this mode automatically.
+
+`mtc run --platform android` builds the APK, checks the selected device with
+`adb get-state`, installs it with `adb install -r`, force-stops the package,
+and starts the Activity with `am start -W` (`ANDROID_SERIAL` selects a device).
+Console programs receive arguments after `--` as intent extras and see them in
+`main(args: span[str])`; NativeActivity programs reject `--` arguments because
+the raylib activity does not expose an argv vector. Console output is logged to
+logcat tag `MilkTea` followed by `MTAPP_EXIT <code>`. If a physical device
+blocks installation with `INSTALL_FAILED_USER_RESTRICTED`, confirm the device's
+USB install prompt or enable "Install via USB" and retry. `mtc test --platform
+android` is rejected; use a console APK or `mtc-tools android_smoke`.
+
+Native libraries are linked with `-Wl,-z,max-page-size=16384` and stored
+uncompressed in the APK so ELF LOAD segments and `.so` entries are 16 KB
+page-aligned. Single-file builds (`--single-file`) cache the built APK keyed by
+the compiler, resolved NDK Clang, platform/ABI/min_sdk/target_sdk, Android
+manifest settings, permissions, signing config and release keystore digest,
+asset content digests, profile, and module sources. Default split builds reuse
+the per-module object cache (keyed by the resolved NDK compiler and flags).
+Vendored Android archives are keyed per ABI and API level:
+`tmp/vendored-raylib-android-<abi>-<min_sdk>` and
+`tmp/vendored-libuv-android-<abi>-<min_sdk>-prefix`.
+
+Android now cross-builds vendored libuv with the NDK CMake toolchain for each
+ABI/min_sdk, enabling `std.fs`, `std.thread`, `std.sync`, `std.async`, and
+`std.process` (libuv on bionic requires `android.min_sdk >= 28`). The console
+shell and the raylib native shim extract APK assets into app-private storage
+and set the working directory, `HOME`, and `TMPDIR`, so `std.fs` and
+`assets.mtpack` work on-device.
+Android still deliberately rejects `glfw`, `sdl3`, `box2d`/`box3d`, `flecs`,
+`pcre2`, `cjson`, `tracy`, `steamworks`, `stable-diffusion`, and the
+external-library bindings `std.c.curl`/`crypto`/`tls`/`sqlite3`/`enet`/
+`zlib`/`zstd`/`miniaudio` (so `std.http` is not available until Android
+TLS/OpenSSL support is added). `std.fs.durable` keeps its explicit
+`ErrorKind.unsupported` fallback on Android for now.
+
+When targeting linux or windows with `build.assets`, Milk Tea also stages each configured file or directory next to the output binary using its basename. On android, `build.assets` entries are packed into the APK's `assets/` directory using the same basenames.
 
 When targeting linux or windows with `--bundle`, Milk Tea writes the executable into the bundle directory and packs `build.assets` into `assets.mtpack` beside it.
 
@@ -819,9 +929,25 @@ The preview server sends the cross-origin isolation headers required by the curr
   server) and a `--platform wasm` build of `examples/string_test.mt` (verified
   locally, producing HTML/JS/WASM output).  `projects/tetris --platform wasm`
   is a known remaining gap: its dependency chain needs `std.fs` and a WASM
-  build of vendored raylib, while the repository currently provides only
-  `std/fs.linux.mt`/`std/fs.windows.mt` and prepares a native `libraylib.a`.
+  build of vendored raylib, while `std/fs.mt` is backed by libuv and the
+  vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
+- **Android (Phase 1–4)** — `--platform android` builds a console APK using
+  the NDK, a JNI shim, and a minimal Java Activity, or a raylib program using
+  a pure-native `android.app.NativeActivity` shell with NDK-cross-built raylib
+  + `android_native_app_glue` and OpenGL ES 2.0 (`arm64-v8a` by default,
+  `x86_64` for the emulator). Vendored libuv is cross-built with the NDK CMake
+  toolchain, enabling `std.fs`/thread/sync/async/process (min_sdk >= 28), with
+  assets extracted to app-private storage by both shells. Debug and configured
+  release signing, APK/manifest permission handling, 16 KB page-size alignment,
+  Android-aware APK caching, `mtc run` deploy/argument forwarding, and the
+  conditional `mtc-tools android_smoke` gate (build + `apksigner`/`zipalign`/
+  `aapt2` verification, plus install/launch/logcat checks when a device is
+  available; skips when the SDK/NDK is absent) are implemented. Verified on an
+  Android 14 x86_64 emulator: console output/exit capture and argument
+  forwarding (including spaces/quotes), console + native asset extraction,
+  `std.fs` read/write/metadata/temp APIs, raylib rendering and asset loading,
+  and `projects/tetris` title-screen asset loading.
 - **Windows** — platform-specific sources (`*.windows.mt`), path resolution,
   and the ABI/layout model are implemented, but this checkout was not
   cross-compiled or natively executed on Windows locally: no

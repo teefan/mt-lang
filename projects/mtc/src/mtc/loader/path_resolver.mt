@@ -1,6 +1,7 @@
 ## Module path resolution — maps logical module names (`a.b.c`) to source-file
 ## paths over a set of module roots, honoring platform-specific file variants
 ## (`name.linux.mt`), and infers a module's logical name from its file path.
+## Supported platforms: linux, windows, wasm, and android.
 ##
 ## Mirrors the path-resolution subset of Ruby's ModulePathResolver and
 ## ModuleLoader (module_path_resolver.rb / module_loader.rb).  Package-graph
@@ -20,9 +21,10 @@ public enum Platform: ubyte
     linux = 0
     windows = 1
     wasm = 2
+    android = 3
 
 
-## The platform a configuration label names (`linux`/`windows`/`wasm`).
+## The platform a configuration label names (`linux`/`windows`/`wasm`/`android`).
 public function platform_from_label(label: str) -> Option[Platform]:
     if label.equal("linux"):
         return Option[Platform].some(value = Platform.linux)
@@ -30,6 +32,8 @@ public function platform_from_label(label: str) -> Option[Platform]:
         return Option[Platform].some(value = Platform.windows)
     if label.equal("wasm"):
         return Option[Platform].some(value = Platform.wasm)
+    if label.equal("android"):
+        return Option[Platform].some(value = Platform.android)
     return Option[Platform].none
 
 
@@ -41,10 +45,12 @@ public function platform_suffix(platform: Platform) -> str:
             return "windows"
         Platform.wasm:
             return "wasm"
+        Platform.android:
+            return "android"
 
 
 ## The pinned platform of a source file whose name ends in `.linux.mt`,
-## `.windows.mt`, or `.wasm.mt`; none for a plain `.mt` file.
+## `.windows.mt`, `.wasm.mt`, or `.android.mt`; none for a plain `.mt` file.
 public function platform_suffix_for_path(path: str) -> Option[Platform]:
     if path.ends_with(".linux.mt"):
         return Option[Platform].some(value = Platform.linux)
@@ -52,6 +58,8 @@ public function platform_suffix_for_path(path: str) -> Option[Platform]:
         return Option[Platform].some(value = Platform.windows)
     if path.ends_with(".wasm.mt"):
         return Option[Platform].some(value = Platform.wasm)
+    if path.ends_with(".android.mt"):
+        return Option[Platform].some(value = Platform.android)
     return Option[Platform].none
 
 
@@ -255,6 +263,8 @@ function strip_module_suffix(path: str) -> str:
         return path.slice(0, path.len - 11)
     if path.ends_with(".wasm.mt"):
         return path.slice(0, path.len - 8)
+    if path.ends_with(".android.mt"):
+        return path.slice(0, path.len - 11)
     if path.ends_with(".mt"):
         return path.slice(0, path.len - 3)
     return path

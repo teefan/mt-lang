@@ -62,6 +62,8 @@ public function target_label(platform: resolver.Platform) -> str:
             return "windows-x86_64"
         resolver.Platform.wasm:
             return "wasm32"
+        resolver.Platform.android:
+            return "android-arm64-v8a"
         _:
             return "linux-x86_64"
 

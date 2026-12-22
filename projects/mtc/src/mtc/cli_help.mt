@@ -111,7 +111,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 5:
         return UsageEntry(
             command = "check",
-            text = "       mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+            text = "       mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
         )
     if index == 6:
         return UsageEntry(command = "debug", text = "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
@@ -128,7 +128,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 9:
         return UsageEntry(
             command = "build",
-            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
         )
     if index == 10:
         return UsageEntry(
@@ -143,12 +143,12 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 12:
         return UsageEntry(
             command = "run",
-            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--locked] [--frozen] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
+            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--target TARGET] [--freestanding] [--linker-script PATH] [--locked] [--frozen] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
         )
     if index == 13:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch [PATH] [--run [--restart]] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+            text = "       mtc watch [PATH] [--run [--restart]] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [-I PATH]",
         )
     if index == 14:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
@@ -160,12 +160,12 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 16:
         return UsageEntry(
             command = "test",
-            text = "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
+            text = "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
         )
     if index == 17:
         return UsageEntry(
             command = "run-module",
-            text = "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
+            text = "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
         )
     if index == 18:
         return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
@@ -223,7 +223,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 40:
         return UsageEntry(
             command = "inspect",
-            text = "       mtc inspect [PATH|PACKAGE] [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
+            text = "       mtc inspect [PATH|PACKAGE] [--format json] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -348,7 +348,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
     if command == "check":
         emit_line(
             to_err,
-            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Run semantic analysis on one or more source files and report errors.")
@@ -357,7 +357,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(
-            to_err, "    --platform PLATFORM         linux (default) | windows | wasm; overrides package default."
+            to_err, "    --platform PLATFORM         linux (default) | windows | wasm | android; overrides package default."
         )
         emit_line(to_err, "    -Werror                     Treat warnings as errors.")
         emit_line(to_err, "    --format human|json         Human diagnostics (default) or one JSON document.")
@@ -385,7 +385,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             "    --keep-c PATH                Write generated C to this path: a module unit tree in object mode, or one C file with --single-file.",
         )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
-        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
+        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm | android.")
         emit_line(
             to_err,
             "    --target TARGET              Target triple/profile (supported: x86_64-unknown-none).",
@@ -446,9 +446,12 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "")
         emit_line(to_err, "  Build and execute an executable target. For wasm targets this starts a")
         emit_line(to_err, "  local preview server, opens the generated HTML in your browser, and")
-        emit_line(to_err, "  keeps serving until you press Ctrl-C.")
+        emit_line(to_err, "  keeps serving until you press Ctrl-C. For android targets it builds an")
+        emit_line(to_err, "  APK, installs it with adb (ANDROID_SERIAL selects a device), and launches")
+        emit_line(to_err, "  the console or NativeActivity shell.")
         emit_line(to_err, "  Defaults to current directory if a package.toml is present.")
-        emit_line(to_err, "  Arguments after -- are forwarded to the program as-is.")
+        emit_line(to_err, "  Arguments after -- are forwarded to the program as-is (console Android")
+        emit_line(to_err, "  programs receive them as intent extras; native Android apps reject them).")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the compiled binary.")
@@ -458,7 +461,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             "    --keep-c PATH                Write generated C to this path: a module unit tree in object mode, or one C file with --single-file.",
         )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
-        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
+        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm | android.")
         emit_line(
             to_err,
             "    --target TARGET              Target triple/profile (supported: x86_64-unknown-none).",
@@ -535,7 +538,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the rebuilt binary.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
-        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
+        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm | android.")
         emit_line(to_err, "    -I, --include-path PATH      Add an extra module root to watch.")
         if to_err:
             let _ = terminal.flush_stderr()
@@ -553,7 +556,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
-        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
+        emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm | android.")
         emit_line(to_err, "    --locked                     Resolve dependencies from package.lock.")
         emit_line(to_err, "    --frozen                     Require a current package.lock and use locked resolution.")
         emit_line(to_err, "    -I, --include-path PATH      Add an extra module root.")
@@ -570,7 +573,7 @@ function print_project_command_help(command: str, to_err: bool) -> bool:
     if command == "test":
         emit_line(
             to_err,
-            "Usage: mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
+            "Usage: mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Discover and run @[test] functions in a Milk Tea source file or directory.")
@@ -722,7 +725,7 @@ function print_source_command_help(command: str, to_err: bool) -> bool:
     if command == "inspect":
         emit_line(
             to_err,
-            "Usage: mtc inspect PATH|PACKAGE [--format json] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH]",
+            "Usage: mtc inspect PATH|PACKAGE [--format json] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Type-check a source file or package and print its checked declarations,")

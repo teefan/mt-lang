@@ -46,6 +46,7 @@ external function mt_fs_append_bytes(path: cstr, data: const_ptr[ubyte]?, len: p
 external function mt_fs_create_directories(path: cstr, out out_error: mt_fs_error) -> int
 external function mt_fs_current_directory(out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_temporary_directory(out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
+external function mt_fs_default_temporary_directory() -> cstr
 external function mt_fs_canonicalize(path: cstr, out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_create_temporary_directory(parent_dir: cstr, prefix: cstr, out out_path: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_create_temporary_file(parent_dir: cstr, prefix: cstr, suffix: cstr, out out_path: mt_fs_string, out out_error: mt_fs_error) -> int

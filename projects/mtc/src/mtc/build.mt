@@ -28,6 +28,7 @@ import mtc.parser.ast as ast
 import mtc.strings
 import mtc.wasm_shell as wasm_shell
 import mtc.lowering.include_scan as include_scan
+import mtc.android_pack as android_pack
 
 ## What the build produces: an executable (the default), a static archive
 ## (`ar rcs`), or a shared object (`cc -shared`).  Mirrors the host's
@@ -47,6 +48,12 @@ public struct NativeBuildOptions:
     linker_script: Option[str]
     extra_sources: span[string.String]
     compiler_flags: span[string.String]
+    ## Minimum Android API level used to select the NDK Clang wrapper.
+    android_min_sdk: int
+    ## Target Android ABI (`arm64-v8a` or `x86_64`).
+    android_abi: str
+    ## Requested Android activity mode (`auto`, `console`, or `native`).
+    android_activity: str
 
 ## Persistent per-module C unit-source reuse inputs/outputs for split builds.
 ## `override_*` replace unchanged module units with cached C source; `key_*`
@@ -108,6 +115,7 @@ public function build(
     explain: bool,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
+    let is_android = platform == resolver.Platform.android
     var effective_native = native
     match native.target:
         Option.some as target_name:
@@ -125,6 +133,42 @@ public function build(
         return Result[string.String, string.String].failure(
             error = string.String.from_str("freestanding builds are not supported for the wasm platform")
         )
+    if is_android and effective_native.freestanding:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("freestanding builds are not supported for the android platform")
+        )
+    if is_android and kind != BuildKind.executable:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("android target supports executable builds only")
+        )
+    if is_android and sanitize:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("sanitizer builds are not supported for the android platform")
+        )
+    if is_android and effective_native.linker_script.is_some():
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("linker_script is not supported for the android platform")
+        )
+    var android_activity: str = "console"
+    if is_android:
+        match validate_android_program(program, effective_native.android_min_sdk):
+            Result.failure as unsupported:
+                return Result[string.String, string.String].failure(error = unsupported.error)
+            Result.success:
+                pass
+        android_activity = resolve_android_activity(program, effective_native.android_activity)
+        if android_activity == "native" and not uses_vendored_raylib(program):
+            return Result[string.String, string.String].failure(
+                error = string.String.from_str(
+                    "android.activity = \"native\" requires std.raylib (NativeActivity glue is supplied by raylib)"
+                ),
+            )
+        if android_activity == "console" and uses_vendored_raylib(program):
+            return Result[string.String, string.String].failure(
+                error = string.String.from_str(
+                    "raylib programs require android.activity = \"auto\" or \"native\""
+                ),
+            )
     if (
         kind == BuildKind.kind_static
         and (effective_native.linker_script.is_some() or effective_native.extra_sources.len > 0)
@@ -132,13 +176,19 @@ public function build(
         return Result[string.String, string.String].failure(
             error = string.String.from_str("linker_script and extra_sources are not supported with --kind static")
         )
-    let toolchain = prepare_build_toolchain(program, roots, c_compiler, output_path, platform, kind)
-    var compiler: str = ""
+    let toolchain = prepare_build_toolchain(
+        program, roots, c_compiler, output_path, platform, kind,
+        effective_native.android_min_sdk, effective_native.android_abi,
+    )
+    var compiler_owner = string.String.create()
+    defer: compiler_owner.release()
     match toolchain:
         Result.success as prepared:
-            compiler = prepared.value
+            compiler_owner.release()
+            compiler_owner = prepared.value
         Result.failure as failure:
             return Result[string.String, string.String].failure(error = failure.error)
+    let compiler = compiler_owner.as_str()
 
     # Debug profile: `-g -O0`, `#line` directives, and per-loop iteration
     # guards; release: `-O3 -DNDEBUG`.  `--debug-guards`/`--no-debug-guards`
@@ -182,6 +232,57 @@ public function build(
         Result.failure as failure:
             return Result[string.String, string.String].failure(error = failure.error)
 
+    var android_shim_path = string.String.create()
+    defer: remove_shell_file(ref_of(android_shim_path))
+    var android_extra_owners = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(android_extra_owners))
+    if is_android and android_activity == "console":
+        match fs.create_temporary_file_in_system_temp("mtc_android_shim_", ".c"):
+            Result.failure as failure:
+                var error = failure.error
+                var message = string.String.from_str("could not create Android JNI shim file: ")
+                message.append(error.message.as_str())
+                error.release()
+                return Result[string.String, string.String].failure(error = message)
+            Result.success as created:
+                android_shim_path.release()
+                android_shim_path = created.value
+        match android_pack.write_jni_shim(android_shim_path.as_str()):
+            Result.failure as failure:
+                return Result[string.String, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+        var esi: ptr_uint = 0
+        while esi < effective_native.extra_sources.len:
+            let source = unsafe: read(effective_native.extra_sources.data + esi)
+            android_extra_owners.push(string.String.from_str(source.as_str()))
+            esi += 1
+        android_extra_owners.push(string.String.from_str(android_shim_path.as_str()))
+        effective_native.extra_sources = android_extra_owners.as_span()
+    else if is_android and android_activity == "native":
+        match fs.create_temporary_file_in_system_temp("mtc_android_native_shim_", ".c"):
+            Result.failure as failure:
+                var error = failure.error
+                var message = string.String.from_str("could not create Android native shim file: ")
+                message.append(error.message.as_str())
+                error.release()
+                return Result[string.String, string.String].failure(error = message)
+            Result.success as created:
+                android_shim_path.release()
+                android_shim_path = created.value
+        match android_pack.write_native_shim(android_shim_path.as_str(), assets):
+            Result.failure as failure:
+                return Result[string.String, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+        var esi: ptr_uint = 0
+        while esi < effective_native.extra_sources.len:
+            let source = unsafe: read(effective_native.extra_sources.data + esi)
+            android_extra_owners.push(string.String.from_str(source.as_str()))
+            esi += 1
+        android_extra_owners.push(string.String.from_str(android_shim_path.as_str()))
+        effective_native.extra_sources = android_extra_owners.as_span()
+
     var command = vec.Vec[str].create()
     defer: command.release()
 
@@ -203,7 +304,7 @@ public function build(
     var binding_impl_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(binding_impl_flags))
     var binding_flags = collect_binding_flags(
-        program, roots, ref_of(binding_impl_flags), unit_cache.force_parallel_runtime
+        program, roots, ref_of(binding_impl_flags), unit_cache.force_parallel_runtime, platform
     )
     defer: release_owned_strings(ref_of(binding_flags))
 
@@ -215,7 +316,9 @@ public function build(
     # archive wins over a same-named system shared library.
     var link_flags = collect_link_flags(program, unit_cache.force_parallel_runtime)
     defer: release_owned_strings(ref_of(link_flags))
-    var vendored_flags = collect_vendored_link_flags(program, roots)
+    var vendored_flags = collect_vendored_link_flags(
+        program, roots, platform, effective_native.android_abi, effective_native.android_min_sdk
+    )
     defer: release_owned_strings(ref_of(vendored_flags))
     # `compiler_flag "..."` directives.  Compile flags reach every unit; link
     # flags (`-L`, `-l`, `-Wl,`) reach only the final link command.
@@ -235,6 +338,25 @@ public function build(
                 compiler_flags.push(string.String.from_str(raw_flag))
         nfi += 1
     push_target_compiler_flags(effective_native, ref_of(compiler_flags))
+    if is_android and include_flag.starts_with("-I") and include_flag.len > 2:
+        var compat_path = path_ops.join(
+            include_flag.as_str().slice(2, include_flag.len - 2), "android_compat.h"
+        )
+        if fs.is_file(compat_path.as_str()):
+            compiler_flags.push(string.String.from_str("-include"))
+            compiler_flags.push(compat_path)
+        else:
+            compat_path.release()
+    if is_android and android_activity == "native":
+        match android_pack.native_app_glue_dir():
+            Result.failure as failure:
+                return Result[string.String, string.String].failure(error = failure.error)
+            Result.success as glue_payload:
+                var glue_dir = glue_payload.value
+                defer: glue_dir.release()
+                var glue_flag = string.String.from_str("-I")
+                glue_flag.append(glue_dir.as_str())
+                compiler_flags.push(glue_flag)
 
     if split and shared_runtime and is_wasm and not is_emscripten_compiler(compiler):
         return Result[string.String, string.String].failure(
@@ -293,8 +415,8 @@ public function build(
     defer: object_path.release()
 
     push_compile_arguments(
-        ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, effective_native, include_flag.as_str(),
-        ref_of(binding_flags), ref_of(compiler_flags), ref_of(compiler_link_flags),
+        ref_of(command), compiler, is_wasm, is_android, is_debug, sanitize, is_static, kind, effective_native,
+        include_flag.as_str(), ref_of(binding_flags), ref_of(compiler_flags), ref_of(compiler_link_flags),
         ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
         c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path),
     )
@@ -436,6 +558,7 @@ function build_split(
     unit_cache: UnitCacheConfig,
     explain: bool,
 ) -> Result[string.String, string.String]:
+    let is_android = platform == resolver.Platform.android
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
     c_backend.generate_c_split_cached(
@@ -640,6 +763,7 @@ function build_split(
         match compile_split_misses(
             compiler,
             is_wasm,
+            is_android,
             is_debug,
             sanitize,
             kind,
@@ -764,6 +888,10 @@ function build_split(
         if kind == BuildKind.kind_shared:
             command.push("-fPIC")
             command.push("-shared")
+        if is_android:
+            command.push("-fPIC")
+            command.push("-shared")
+            command.push("-Wl,-z,max-page-size=16384")
         if native.freestanding:
             push_freestanding_compile_flags(ref_of(command))
             push_freestanding_link_flags(ref_of(command))
@@ -1211,6 +1339,7 @@ function prepare_split_objects(
 function compile_split_misses(
     compiler: str,
     is_wasm: bool,
+    is_android: bool,
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
@@ -1253,6 +1382,7 @@ function compile_split_misses(
                 source_path,
                 object_path,
                 is_wasm,
+                is_android,
                 is_debug,
                 sanitize,
                 kind,
@@ -1268,6 +1398,7 @@ function compile_split_misses(
                 source_path,
                 object_path,
                 is_wasm,
+                is_android,
                 is_debug,
                 sanitize,
                 kind,
@@ -1342,10 +1473,16 @@ function append_flag_include_dirs(flag_values: ref[vec.Vec[string.String]], dirs
 ## Fingerprint of local C headers for the binary cache.  Binding include flags
 ## are derived exactly as `build()` derives them; package/native compiler flags
 ## disable binary caching and are therefore not needed here.
-public function program_header_fingerprint(program: loader.Program, roots: span[str]) -> string.String:
+public function program_header_fingerprint(
+    program: loader.Program,
+    roots: span[str],
+    platform: resolver.Platform,
+) -> string.String:
     var impl_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(impl_flags))
-    var binding_flags = collect_binding_flags(program, roots, ref_of(impl_flags), false)
+    var binding_flags = collect_binding_flags(
+        program, roots, ref_of(impl_flags), false, platform
+    )
     defer: release_owned_strings(ref_of(binding_flags))
     var dirs = vec.Vec[str].create()
     defer: dirs.release()
@@ -1426,6 +1563,7 @@ function split_object_command(
     source_path: str,
     object_path: str,
     is_wasm: bool,
+    is_android: bool,
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
@@ -1459,7 +1597,7 @@ function split_object_command(
     command.push(split_dir)
     push_owned_flags(ref_of(command), binding_flags)
     push_owned_flags(ref_of(command), compiler_flags)
-    if kind == BuildKind.kind_shared:
+    if kind == BuildKind.kind_shared or is_android:
         command.push("-fPIC")
     command.push("-c")
     command.push(source_path)
@@ -1537,6 +1675,97 @@ function create_split_directory(object_cache: bool) -> Option[string.String]:
             return Option[string.String].none
 
 
+## Phase 1 Android builds support the console runtime and pure core std
+## modules.  Reject modules whose integration needs desktop vendored archives
+## or libuv until their Android cross-builds exist, with an explicit reason.
+function validate_android_program(program: loader.Program, min_sdk: int) -> Result[bool, string.String]:
+    if uses_libuv_support(program) and min_sdk < 28:
+        return Result[bool, string.String].failure(
+            error = string.String.from_str(
+                "Android libuv modules (std.fs/thread/sync/async/process) require android.min_sdk >= 28"
+            ),
+        )
+    let unsupported = array[str, 18](
+        "std.c.glfw",
+        "std.c.tracy",
+        "std.c.cjson",
+        "std.c.box2d",
+        "std.c.box3d",
+        "std.c.sdl3",
+        "std.c.flecs",
+        "std.c.pcre2",
+        "std.c.steamworks",
+        "std.c.stable_diffusion",
+        "std.c.curl",
+        "std.c.crypto",
+        "std.c.tls",
+        "std.c.sqlite3",
+        "std.c.enet",
+        "std.c.zlib",
+        "std.c.zstd",
+        "std.c.miniaudio",
+    )
+    var mi: ptr_uint = 0
+    while mi < program.analyses.len():
+        let a_ptr = program.analyses.get(mi) else:
+            break
+        let analysis = unsafe: read(a_ptr)
+        var i: ptr_uint = 0
+        while i < 18:
+            if analysis.module_name == unsupported[i]:
+                var message = string.String.from_str("module ")
+                message.append(analysis.module_name)
+                message.append(" is not supported for android builds yet")
+                return Result[bool, string.String].failure(error = message)
+            i += 1
+        mi += 1
+    return Result[bool, string.String].success(value = true)
+
+
+## Resolve the Android activity mode for a program: explicit `native`/`console`
+## wins; `auto` selects NativeActivity for raylib programs and the console shell
+## for everything else.
+public function resolve_android_activity(program: loader.Program, requested: str) -> str:
+    if requested == "native":
+        return "native"
+    if requested == "console":
+        return "console"
+    if uses_vendored_raylib(program):
+        return "native"
+    return "console"
+
+
+## Resolve the effective C/C++ compiler for a target: Android uses the NDK
+## Clang wrapper matching the ABI/min_sdk unless `--cc` explicitly overrides it;
+## wasm maps the default compiler to `$EMCC`; hosted targets use the request as
+## given.
+public function resolve_target_compiler(
+    c_compiler: str,
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[string.String, string.String]:
+    if platform == resolver.Platform.android:
+        let default_cc = env_or_default("CC", "cc")
+        if c_compiler.equal("cc") or c_compiler.equal(default_cc):
+            return android_pack.resolve_ndk_compiler(android_min_sdk, android_abi)
+        let base = path_ops.basename(c_compiler)
+        let is_android_compiler = (
+            base.starts_with("aarch64-linux-android")
+            or base.starts_with("x86_64-linux-android")
+        )
+        if not is_android_compiler:
+            var unsupported = string.String.from_str("unsupported C compiler for android target: ")
+            unsupported.append(c_compiler)
+            unsupported.append("; use the default NDK Clang or pass an NDK android-target compiler")
+            return Result[string.String, string.String].failure(error = unsupported)
+        return Result[string.String, string.String].success(value = string.String.from_str(c_compiler))
+    let is_wasm = platform == resolver.Platform.wasm
+    return Result[
+        string.String, string.String
+    ].success(value = string.String.from_str(resolve_compiler(c_compiler, is_wasm)))
+
+
 ## Validate the target, resolve the C compiler, and prepare the vendored
 ## libraries.  Returns the compiler binary on success.
 function prepare_build_toolchain(
@@ -1546,36 +1775,51 @@ function prepare_build_toolchain(
     output_path: str,
     platform: resolver.Platform,
     kind: BuildKind,
-) -> Result[str, string.String]:
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
+    let is_android = platform == resolver.Platform.android
     if is_wasm and not output_path.ends_with(".html"):
         var message = string.String.from_str("wasm output path must end with .html or omit the extension: ")
         message.append(output_path)
-        return Result[str, string.String].failure(error = message)
+        return Result[string.String, string.String].failure(error = message)
     if is_wasm and kind != BuildKind.executable:
-        return Result[str, string.String].failure(
+        return Result[string.String, string.String].failure(
             error = string.String.from_str("wasm target supports executable builds only")
         )
 
-    let compiler = resolve_compiler(c_compiler, is_wasm)
-    if not compiler_available(compiler):
-        var message = string.String.from_str("C compiler not found: ")
-        message.append(compiler)
-        return Result[str, string.String].failure(error = message)
-    if is_wasm and not is_emscripten_compiler(compiler):
-        var message = string.String.from_str("unsupported C compiler backend for wasm target: ")
-        message.append(compiler)
-        message.append("; use Emscripten emcc")
-        return Result[str, string.String].failure(error = message)
+    var compiler = string.String.create()
+    match resolve_target_compiler(c_compiler, platform, android_min_sdk, android_abi):
+        Result.success as resolved:
+            compiler.release()
+            compiler = resolved.value
+        Result.failure as failure:
+            compiler.release()
+            return Result[string.String, string.String].failure(error = failure.error)
 
-    # Vendored static libraries (GLFW, the Tracy client) must exist before the
-    # link step; build them on demand for raw bindings that require them.
-    match prepare_vendored_libraries(program, roots):
+    if not compiler_available(compiler.as_str()):
+        var message = string.String.from_str("C compiler not found: ")
+        message.append(compiler.as_str())
+        compiler.release()
+        return Result[string.String, string.String].failure(error = message)
+    if is_wasm and not is_emscripten_compiler(compiler.as_str()):
+        var message = string.String.from_str("unsupported C compiler backend for wasm target: ")
+        message.append(compiler.as_str())
+        message.append("; use Emscripten emcc")
+        compiler.release()
+        return Result[string.String, string.String].failure(error = message)
+
+    # Vendored static libraries (GLFW, the Tracy client, raylib) must exist
+    # before the link step; build them on demand for raw bindings that require
+    # them.
+    match prepare_vendored_libraries(program, roots, platform, android_min_sdk, android_abi):
         Result.failure as prep_failure:
-            return Result[str, string.String].failure(error = prep_failure.error)
+            compiler.release()
+            return Result[string.String, string.String].failure(error = prep_failure.error)
         Result.success:
             pass
-    return Result[str, string.String].success(value = compiler)
+    return Result[string.String, string.String].success(value = compiler)
 
 
 ## Generate the compiled C source and, for `--keep-c`, the inspectable
@@ -1777,6 +2021,7 @@ function push_compile_arguments(
     command: ref[vec.Vec[str]],
     compiler: str,
     is_wasm: bool,
+    is_android: bool,
     is_debug: bool,
     sanitize: bool,
     is_static: bool,
@@ -1850,6 +2095,10 @@ function push_compile_arguments(
             if kind == BuildKind.kind_shared:
                 read(command).push("-fPIC")
                 read(command).push("-shared")
+            if is_android:
+                read(command).push("-fPIC")
+                read(command).push("-shared")
+                read(command).push("-Wl,-z,max-page-size=16384")
             if native.freestanding:
                 push_freestanding_link_flags(command)
             read(command).push("-o")
@@ -2297,6 +2546,7 @@ function collect_binding_flags(
     roots: span[str],
     impl_flags: ref[vec.Vec[string.String]],
     force_libuv: bool,
+    platform: resolver.Platform,
 ) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
     var uses_raylib = false
@@ -2404,8 +2654,12 @@ function collect_binding_flags(
         if raylib_src.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", raylib_src.as_str())))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_RAYLIB"))
-        result.push(string.String.from_str("-DPLATFORM_DESKTOP_GLFW"))
-        result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
+        if platform == resolver.Platform.android:
+            result.push(string.String.from_str("-DPLATFORM_ANDROID"))
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_ES2"))
+        else:
+            result.push(string.String.from_str("-DPLATFORM_DESKTOP_GLFW"))
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
 
     if uses_raymath:
         result.push(string.String.from_str("-DRAYMATH_STATIC_INLINE"))
@@ -2417,10 +2671,16 @@ function collect_binding_flags(
             result.push(string.String.from_str(strings.join_two("-I", include_dir.as_str())))
         read(impl_flags).push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
         result.push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
-        result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
+        if platform == resolver.Platform.android:
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_ES2"))
+        else:
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
 
     if uses_rlgl:
-        result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
+        if platform == resolver.Platform.android:
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_ES2"))
+        else:
+            result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_RAYLIB"))
 
     # `std.c.gl` includes the header-only OpenGL registry helpers; the
@@ -2659,6 +2919,16 @@ function uses_libuv_support(program: loader.Program) -> bool:
     if uses_binding_module(program, "std.c.process"):
         return true
     return uses_binding_module(program, "std.c.sync")
+
+
+## True when the program's module closure performs network I/O and therefore
+## needs Android's INTERNET manifest permission.
+public function uses_network(program: loader.Program) -> bool:
+    if uses_binding_module(program, "std.net"):
+        return true
+    if uses_binding_module(program, "std.http"):
+        return true
+    return false
 
 
 ## Locate `third_party/<sub>` across `roots` or the compiler's data root,
@@ -2929,7 +3199,13 @@ function stable_diffusion_build_dir(roots: span[str]) -> Option[string.String]:
     return Option[string.String].some(value = build_dir)
 
 
-function prepare_vendored_libraries(program: loader.Program, program_roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_libraries(
+    program: loader.Program,
+    program_roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
     # Include the compiler's data root so a tree fetched there is visible to the
     # `prepare_vendored_*` steps below.
     var root_owners = vec.Vec[string.String].create()
@@ -2964,7 +3240,7 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_raylib(roots):
+        match prepare_vendored_raylib(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3096,7 +3372,7 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_libuv(roots):
+        match prepare_vendored_libuv(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3116,7 +3392,14 @@ function uses_vendored_raylib(program: loader.Program) -> bool:
     return uses_binding_module(program, "std.c.rlgl")
 
 
-function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_raylib(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        return prepare_vendored_raylib_android(roots, android_min_sdk, android_abi)
     let root = vendored_source_root(roots, "raylib-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored raylib source not found: the raylib binding needs third_party/raylib-upstream to build libraylib"
@@ -3227,6 +3510,150 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
             "vendored raylib build did not produce libraylib.a"
         ))
 
+    return Result[bool, string.String].success(value = true)
+
+
+function append_raylib_android_defines(compile: ref[vec.Vec[str]]) -> void:
+    read(compile).push("-DPLATFORM_ANDROID")
+    read(compile).push("-DGRAPHICS_API_OPENGL_ES2")
+    read(compile).push("-DSUPPORT_FILEFORMAT_TGA=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_JPG=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_PSD=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_HDR=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_KTX=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_ASTC=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_PKM=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_PVR=1")
+
+
+function prepare_vendored_raylib_android(
+    roots: span[str],
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "raylib-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored raylib source not found: the raylib binding needs third_party/raylib-upstream to build libraylib"
+        ))
+
+    var build_dir = string.String.create()
+    build_dir.append(root)
+    build_dir.append("/tmp/vendored-raylib-android-")
+    build_dir.append(android_abi)
+    build_dir.push_byte('-')
+    fmt.append_int(ref_of(build_dir), android_min_sdk)
+    defer: build_dir.release()
+    var archive = path_ops.join(build_dir.as_str(), "libraylib.a")
+    defer: archive.release()
+    var glue_marker = path_ops.join(build_dir.as_str(), "android_native_app_glue.c.o")
+    defer: glue_marker.release()
+    if fs.is_file(archive.as_str()) and fs.is_file(glue_marker.as_str()):
+        return Result[bool, string.String].success(value = true)
+
+    match fs.create_directories(build_dir.as_str()):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            dir_error.release()
+            return Result[bool, string.String].failure(error = string.String.from_str(
+                "could not create Android vendored raylib build directory"
+            ))
+        Result.success:
+            pass
+
+    var compiler = (try android_pack.resolve_ndk_compiler(android_min_sdk, android_abi))
+    defer: compiler.release()
+    var ar = (try android_pack.resolve_ndk_ar())
+    defer: ar.release()
+    var glue_dir = (try android_pack.native_app_glue_dir())
+    defer: glue_dir.release()
+
+    var src_dir = path_ops.join(root, "third_party/raylib-upstream/src")
+    defer: src_dir.release()
+    var include_flag = string.String.from_str("-I")
+    include_flag.append(src_dir.as_str())
+    defer: include_flag.release()
+    var glue_include_flag = string.String.from_str("-I")
+    glue_include_flag.append(glue_dir.as_str())
+    defer: glue_include_flag.release()
+
+    let sources = array[str, 6](
+        "rcore.c",
+        "rshapes.c",
+        "rtextures.c",
+        "rtext.c",
+        "rmodels.c",
+        "raudio.c",
+    )
+    var ar_cmd = vec.Vec[str].create()
+    defer: ar_cmd.release()
+    var object_owners = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(object_owners))
+    ar_cmd.push(ar.as_str())
+    ar_cmd.push("rcs")
+    ar_cmd.push(archive.as_str())
+
+    var si: ptr_uint = 0
+    while si < 6:
+        let source_name = sources[si]
+        var source_file = path_ops.join(src_dir.as_str(), source_name)
+        var object_file = path_ops.join(build_dir.as_str(), strings.join_two(source_name, ".o"))
+        var compile = vec.Vec[str].create()
+        compile.push(compiler.as_str())
+        compile.push("-c")
+        compile.push(source_file.as_str())
+        compile.push("-fPIC")
+        compile.push("-O2")
+        compile.push(include_flag.as_str())
+        compile.push(glue_include_flag.as_str())
+        append_raylib_android_defines(ref_of(compile))
+        compile.push("-o")
+        compile.push(object_file.as_str())
+        match run_build_tool(compile.as_span(), "vendored Android raylib compile"):
+            Result.failure as failure:
+                compile.release()
+                source_file.release()
+                object_file.release()
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+        compile.release()
+        let object_view = object_file.as_str()
+        object_owners.push(object_file)
+        ar_cmd.push(object_view)
+        source_file.release()
+        si += 1
+
+    var glue_source = path_ops.join(glue_dir.as_str(), "android_native_app_glue.c")
+    defer: glue_source.release()
+    var glue_object = path_ops.join(build_dir.as_str(), "android_native_app_glue.c.o")
+    defer: glue_object.release()
+    var glue_compile = vec.Vec[str].create()
+    defer: glue_compile.release()
+    glue_compile.push(compiler.as_str())
+    glue_compile.push("-c")
+    glue_compile.push(glue_source.as_str())
+    glue_compile.push("-fPIC")
+    glue_compile.push("-O2")
+    glue_compile.push(glue_include_flag.as_str())
+    glue_compile.push("-o")
+    glue_compile.push(glue_object.as_str())
+    match run_build_tool(glue_compile.as_span(), "vendored Android native_app_glue compile"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    ar_cmd.push(glue_object.as_str())
+
+    match run_build_tool(ar_cmd.as_span(), "vendored Android raylib archive"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Android raylib build did not produce libraylib.a"
+        ))
     return Result[bool, string.String].success(value = true)
 
 
@@ -3984,13 +4411,120 @@ function remove_stale_shared_libuv(prefix: str) -> void:
                 i += 1
 
 
+## Build the vendored libuv static library for Android with the NDK CMake
+## toolchain.  Prefix and build directories are keyed by ABI and min_sdk so
+## different target configurations do not reuse each other's archive.
+function prepare_vendored_libuv_android(
+    root: str,
+    source_dir: str,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    var suffix = string.String.from_str("-")
+    suffix.append(android_abi)
+    suffix.push_byte('-')
+    fmt.append_int(ref_of(suffix), android_min_sdk)
+    defer: suffix.release()
+    var prefix = string.String.from_str(root)
+    prefix.append("/tmp/vendored-libuv-android")
+    prefix.append(suffix.as_str())
+    prefix.append("-prefix")
+    defer: prefix.release()
+    var archive = path_ops.join(prefix.as_str(), "lib/libuv.a")
+    defer: archive.release()
+    if fs.is_file(archive.as_str()):
+        remove_stale_shared_libuv(prefix.as_str())
+        return Result[bool, string.String].success(value = true)
+
+    var build_dir = string.String.from_str(root)
+    build_dir.append("/tmp/vendored-libuv-android")
+    build_dir.append(suffix.as_str())
+    defer: build_dir.release()
+    var toolchain_file = (try android_pack.ndk_cmake_toolchain_file())
+    defer: toolchain_file.release()
+    var abi_define = string.String.from_str("-DANDROID_ABI=")
+    abi_define.append(android_abi)
+    defer: abi_define.release()
+    # bionic only declares posix_spawn() at API 28+, while libuv compiles its
+    # posix_spawn path unconditionally; build the archive against at least API
+    # 28 headers.  Programs that do not call spawn paths never pull those
+    # objects in, and std.process requires min_sdk >= 28 on Android.
+    var libuv_api = if android_min_sdk < 28: 28 else: android_min_sdk
+    var platform_define = string.String.from_str("-DANDROID_PLATFORM=android-")
+    fmt.append_int(ref_of(platform_define), libuv_api)
+    defer: platform_define.release()
+    var toolchain_define = string.String.from_str("-DCMAKE_TOOLCHAIN_FILE=")
+    toolchain_define.append(toolchain_file.as_str())
+    defer: toolchain_define.release()
+    var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
+    prefix_define.append(prefix.as_str())
+    defer: prefix_define.release()
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir)
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(toolchain_define.as_str())
+    configure.push(abi_define.as_str())
+    configure.push(platform_define.as_str())
+    configure.push(prefix_define.as_str())
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
+    configure.push("-DBUILD_SHARED_LIBS=OFF")
+    configure.push("-DLIBUV_BUILD_SHARED=OFF")
+    configure.push("-DLIBUV_BUILD_TESTS=OFF")
+    configure.push("-DLIBUV_BUILD_BENCH=OFF")
+    match run_build_tool(configure.as_span(), "vendored Android libuv cmake configure"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    match run_build_tool(build_cmd.as_span(), "vendored Android libuv build"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("vendored Android libuv build did not produce lib/libuv.a")
+        )
+    remove_stale_shared_libuv(prefix.as_str())
+    return Result[bool, string.String].success(value = true)
+
+
 ## Build the vendored libuv static library from third_party/libuv-upstream via
-## CMake + Ninja.  Produces tmp/vendored-libuv-prefix/lib/libuv.a.
-function prepare_vendored_libuv(roots: span[str]) -> Result[bool, string.String]:
+## CMake + Ninja.  Produces tmp/vendored-libuv-prefix/lib/libuv.a on the host,
+## or the per-ABI/toolchain-prefixed Android archive on Android.
+function prepare_vendored_libuv(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
     let root = vendored_source_root(roots, "libuv-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored libuv source not found: the libuv binding needs third_party/libuv-upstream to build libuv"
         ))
+
+    if platform == resolver.Platform.android:
+        var android_source_dir = path_ops.join(root, "third_party/libuv-upstream")
+        defer: android_source_dir.release()
+        return prepare_vendored_libuv_android(
+            root, android_source_dir.as_str(), android_min_sdk, android_abi
+        )
 
     var prefix = path_ops.join(root, "tmp/vendored-libuv-prefix")
     defer: prefix.release()
@@ -4057,28 +4591,53 @@ function prepare_vendored_libuv(roots: span[str]) -> Result[bool, string.String]
 ## The `-l<lib>` flags themselves come from the bindings' `link "..."` directives
 ## (`glfw3`, `tracyclient`, `stdc++`); GNU ld applies `-L` to all `-l` options
 ## regardless of command-line order.
-function collect_vendored_link_flags(program: loader.Program, roots: span[str]) -> vec.Vec[string.String]:
+function collect_vendored_link_flags(
+    program: loader.Program,
+    roots: span[str],
+    platform: resolver.Platform,
+    android_abi: str,
+    android_min_sdk: int,
+) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
 
     # `-lraylib` (from the bindings' `link "raylib"` directive) must resolve to
-    # the vendored static archive, not the system libraylib.so.  The archive
-    # includes raylib's bundled GLFW (rglfw.c), so no system libglfw is linked;
-    # only the Linux desktop X11 dependencies remain.  GLX entry points are
-    # loaded at runtime by GLFW, matching how the `std.c.gl` helper resolves
-    # OpenGL without `-lGL`.
+    # the vendored static archive, not the system libraylib.so.  On desktop the
+    # archive includes raylib's bundled GLFW (rglfw.c), so no system libglfw is
+    # linked; only the Linux desktop X11 dependencies remain.  On Android the
+    # archive is built for NativeActivity with OpenGL ES and links the Android
+    # EGL/log/OpenSLES system libraries plus raylib's fopen asset wrapper.
     if uses_vendored_raylib(program):
         match vendored_source_root(roots, "raylib-upstream"):
             Option.some as raylib_root:
-                var lib_dir = path_ops.join(raylib_root.value, "tmp/vendored-raylib-opengl43")
+                var lib_dir = string.String.create()
+                if platform == resolver.Platform.android:
+                    lib_dir.append(raylib_root.value)
+                    lib_dir.append("/tmp/vendored-raylib-android-")
+                    lib_dir.append(android_abi)
+                    lib_dir.push_byte('-')
+                    fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                else:
+                    lib_dir.append(raylib_root.value)
+                    lib_dir.append("/tmp/vendored-raylib-opengl43")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
                 result.push(string.String.from_str("-lm"))
-                result.push(string.String.from_str("-ldl"))
-                result.push(string.String.from_str("-lpthread"))
-                result.push(string.String.from_str("-lrt"))
-                result.push(string.String.from_str("-lX11"))
+                if platform == resolver.Platform.android:
+                    result.push(string.String.from_str("-landroid"))
+                    result.push(string.String.from_str("-llog"))
+                    result.push(string.String.from_str("-lEGL"))
+                    result.push(string.String.from_str("-lGLESv2"))
+                    result.push(string.String.from_str("-lOpenSLES"))
+                    result.push(string.String.from_str("-Wl,--wrap=fopen"))
+                    result.push(string.String.from_str("-Wl,-u,ANativeActivity_onCreate"))
+                    result.push(string.String.from_str("-Wl,--wrap=android_main"))
+                else:
+                    result.push(string.String.from_str("-ldl"))
+                    result.push(string.String.from_str("-lpthread"))
+                    result.push(string.String.from_str("-lrt"))
+                    result.push(string.String.from_str("-lX11"))
             Option.none:
                 pass
 
@@ -4220,11 +4779,24 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
     if uses_libuv_support(program):
         match vendored_source_root(roots, "libuv-upstream"):
             Option.some as uv_root:
-                var lib_dir = path_ops.join(uv_root.value, "tmp/vendored-libuv-prefix/lib")
+                var lib_dir = string.String.create()
+                if platform == resolver.Platform.android:
+                    lib_dir.append(uv_root.value)
+                    lib_dir.append("/tmp/vendored-libuv-android-")
+                    lib_dir.append(android_abi)
+                    lib_dir.push_byte('-')
+                    fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                    lib_dir.append("-prefix/lib")
+                else:
+                    lib_dir.append(uv_root.value)
+                    lib_dir.append("/tmp/vendored-libuv-prefix/lib")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
+                if platform == resolver.Platform.android:
+                    result.push(string.String.from_str("-ldl"))
+                    result.push(string.String.from_str("-llog"))
             Option.none:
                 pass
 

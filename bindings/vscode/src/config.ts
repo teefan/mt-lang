@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 export type LogLevel = 'off' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 export type FormatterMode = 'tidy' | 'preserve' | 'safe' | 'canonical';
 export type DependencyResolutionMode = 'auto' | 'live' | 'locked' | 'frozen';
-export type PlatformOverride = 'auto' | 'linux' | 'windows' | 'wasm';
+export type PlatformOverride = 'auto' | 'linux' | 'windows' | 'wasm' | 'android';
 
 export interface RetryConfig {
   enabled: boolean;

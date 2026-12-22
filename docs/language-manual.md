@@ -51,7 +51,7 @@ Rules:
 - Module identity is inferred from the resolved source path.
 - Platform-specific file variants are a compiler resolution rule, not a source-language import feature.
 - For an active target platform `P`, the compiler resolves `a.b.c` by preferring `a/b/c.P.mt` and falling back to `a/b/c.mt`.
-- Valid platform filename suffixes are `linux`, `windows`, and `wasm`.
+- Valid platform filename suffixes are `linux`, `windows`, `wasm`, and `android`.
 - The platform suffix is not part of the module name. `import a.b.c` stays the same on every target.
 - Milk Tea does not have a source-level conditional compilation syntax such as `#if`, `#ifdef`, or per-declaration platform attributes.
 - Circular module imports are supported. When two modules import each other, the compiler uses forward-declaration bindings for the first pass and full type-checked bindings for the second pass, enabling cross-module type references and constructors in cycle groups.

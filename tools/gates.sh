@@ -95,6 +95,7 @@ infer_area() {
         projects/mtc/src/mtc/packages/*)          echo packages ;;
         projects/mtc/src/mtc/docs_cli.mt|projects/mtc/src/mtc/docs_app.mt|projects/mtc/src/mtc/docs_public/*) echo docs_cli ;;
         projects/mtc/src/mtc/wasm*.mt|projects/mtc/src/mtc/wasm/*) echo wasm ;;
+        projects/mtc/src/mtc/android_pack.mt|tools/mtc_tools/cmd_android_smoke.mt) echo android ;;
         projects/mtc/src/mtc/toolchain_cli.mt)    echo toolchain ;;
         projects/mtc/src/mtc/main.mt|projects/mtc/src/mtc/build*.mt|projects/mtc/src/mtc/build_cache.mt) echo cli ;;
         projects/mtc/src/mtc/main/*)              echo cli ;;
@@ -155,7 +156,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -182,6 +183,7 @@ gate_label() {
         strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
+        android_smoke)  echo "android APK build/verify/device smoke (skips without SDK/NDK)" ;;
         refactor_guard) echo "structural guard: layering/naming/markers (strict ratchet)" ;;
         strict_types)  echo "strict assignability census (zero remaining)" ;;
         conformance)   echo "spec-derived conformance cases" ;;
@@ -241,6 +243,7 @@ gate_cmd() {
         dap)           echo "tools/mtc-tools dap_smoke && tools/mtc-tools dap_async_probe" ;;
         wasm_smoke)    echo "tools/mtc-tools wasm_smoke --self build/stage2/mtc" ;;
         docs_smoke)    echo "tools/mtc-tools docs_smoke --self build/stage2/mtc" ;;
+        android_smoke) echo "tools/mtc-tools android_smoke --self build/stage2/mtc" ;;
         refactor_guard) echo "tools/mtc-tools refactor_guard --check --strict --ratchet -q" ;;
         strict_types)  echo "tools/mtc-tools strict_types_census --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
         conformance)   echo "tools/mtc-tools conformance --self build/stage2/mtc" ;;
@@ -266,6 +269,7 @@ gate_summary() {
         sdcpp_smoke)    echo "^stable-diffusion smoke:" ;;
         gen_editor_smoke) echo "^generative editor probe:" ;;
         async_smoke)    echo "^async smoke:" ;;
+        android_smoke)  echo "^android smoke:" ;;
         assets_cook)    echo "^assets cook:" ;;
         ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
@@ -712,6 +716,7 @@ gates_for_area() {
         examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
+        android)   echo "dev_tests refactor_guard bootstrap test_mt golden_cli android_smoke format_lint" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
         packages|toolchain) echo "dev_tests refactor_guard bootstrap test_mt golden_cli" ;;
         tools)     echo "tools_check guard_tests refactor_guard" ;;

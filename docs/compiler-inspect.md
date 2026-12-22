@@ -11,7 +11,7 @@ left untouched).
 ## Synopsis
 
 ```sh
-mtc inspect PATH|PACKAGE --format json [--platform linux|windows|wasm]
+mtc inspect PATH|PACKAGE --format json [--platform linux|windows|wasm|android]
                                     [--locked] [--frozen] [-I PATH]
 ```
 
@@ -78,8 +78,8 @@ inspection leaves stdout empty and exits `1`.
 - `compiler.commit` is the toolchain identity from `MT_LANG_COMMIT` when set,
   otherwise `"unknown"`.  It is never read from a source-tree path or the
   filesystem.
-- `compiler.target` is `linux-x86_64`, `windows-x86_64`, or `wasm32` for the
-  selected platform.
+- `compiler.target` is `linux-x86_64`, `windows-x86_64`, `wasm32`, or
+  `android-arm64-v8a` for the selected platform.
 - `root_module` is the entry module's resolved logical name; `root.path` is the
   entry's path relative to the path root.
 - `external_modules` is the sorted unique list of external modules directly

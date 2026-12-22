@@ -133,8 +133,8 @@ Enums serialize as member-name JSON strings.  Duplicate member names/values
 and backing storage wider than 64 bits are rejected at build time.  The
 implementation copies the backing integer bytes directly into `E` instead of
 using a generic enum cast, avoiding a current compiler cross-module cast
-limitation; all supported targets (`linux-x86_64`, `windows-x86_64`, `wasm32`)
-are little-endian.  Enum values outside the reflected member table fail
+limitation; all supported targets (`linux-x86_64`, `windows-x86_64`, `wasm32`,
+`android-arm64-v8a`/`android-x86_64`) are little-endian.  Enum values outside the reflected member table fail
 encoding with `invalid_value` at the current path.
 
 ### Tagged variants

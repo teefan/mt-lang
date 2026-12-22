@@ -679,12 +679,15 @@ function parse_test_build_flags(
                     parsed.platform = resolver.Platform.windows
                 else if value == "wasm":
                     parsed.platform = resolver.Platform.wasm
+                else if value == "android":
+                    main.eprint_line("mtc test does not support --platform android")
+                    return Option[TestBuildFlags].none
                 else:
                     var bad_platform = string.String.create()
                     defer: bad_platform.release()
                     bad_platform.append("unknown platform ")
                     bad_platform.append(value)
-                    bad_platform.append("; expected linux|windows|wasm")
+                    bad_platform.append("; expected linux|windows|wasm|android")
                     main.eprint_line(bad_platform.as_str())
                     return Option[TestBuildFlags].none
             bi += 2
@@ -1925,6 +1928,9 @@ function build_runner_file(
         linker_script = Option[str].none,
         extra_sources = span[string.String](),
         compiler_flags = span[string.String](),
+        android_min_sdk = 28,
+        android_abi = "arm64-v8a",
+        android_activity = "auto",
     )
     match build_driver.build(
         program, ir_program, output_path, options.cc, runner_roots.as_span(), options.sanitize, options.profile,

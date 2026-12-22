@@ -675,11 +675,13 @@ function normalize_platform(value: str) -> Result[str, string.String]:
         return Result[str, string.String].success(value = "windows")
     if value == "wasm" or value == "web" or value == "html5" or value == "browser":
         return Result[str, string.String].success(value = "wasm")
+    if value == "android" or value == "apk":
+        return Result[str, string.String].success(value = "android")
     if value == "darwin" or value == "macos" or value == "osx":
         return Result[str, string.String].success(value = "darwin")
     var message = string.String.from_str("unknown platform ")
     message.append(value)
-    message.append("; expected linux|windows|wasm|darwin")
+    message.append("; expected linux|windows|wasm|android|darwin")
     return Result[str, string.String].failure(error = message)
 
 # =============================================================================

@@ -465,14 +465,16 @@ public function copy_entry(source_path: str, target_path: str) -> Result[bool, E
                             ].failure(error = static_error("fs copy entry missing source entry"))
                         Option.some as entry_payload:
                             var child_source = path_ops.join(source_path, entry_payload.value)
-                            defer: child_source.release()
                             var child_target = path_ops.join(target_path, entry_payload.value)
-                            defer: child_target.release()
                             match copy_entry(child_source.as_str(), child_target.as_str()):
                                 Result.failure as child_payload:
+                                    child_source.release()
+                                    child_target.release()
                                     return Result[bool, Error].failure(error = child_payload.error)
                                 Result.success:
                                     pass
+                            child_source.release()
+                            child_target.release()
                     index += 1
 
                 return Result[bool, Error].success(value = true)
@@ -514,12 +516,13 @@ public function remove_tree(path: str) -> Result[bool, Error]:
                             return Result[bool, Error].failure(error = static_error("fs remove tree missing entry"))
                         Option.some as entry_payload:
                             var child_path = path_ops.join(path, entry_payload.value)
-                            defer: child_path.release()
                             match remove_tree(child_path.as_str()):
                                 Result.failure as child_payload:
+                                    child_path.release()
                                     return Result[bool, Error].failure(error = child_payload.error)
                                 Result.success:
                                     pass
+                            child_path.release()
                     index += 1
 
         return remove(path)
@@ -590,8 +593,8 @@ public function find_ancestor_containing(path: str, entry_name: str) -> Option[s
 
     while true:
         var candidate = path_ops.join(current.as_str(), entry_name)
-        defer: candidate.release()
         let found = exists(candidate.as_str())
+        candidate.release()
         if found:
             return Option[string.String].some(value = current)
 
@@ -627,13 +630,31 @@ public function temporary_directory() -> string.String:
         var ignored_error = take_error(raw_error, "fs temporary directory failed")
         ignored_error.release()
 
-    let configured = libc.get_environment_variable("TMPDIR")
-    if configured != null:
-        let configured_path = text.cstr_as_str(configured)
+    let configured_tmpdir = libc.get_environment_variable("TMPDIR")
+    if configured_tmpdir != null:
+        let configured_path = text.cstr_as_str(configured_tmpdir)
         if configured_path.len != 0:
             return string.String.from_str(configured_path)
 
-    return string.String.from_str("/tmp")
+    let configured_temp = libc.get_environment_variable("TEMP")
+    if configured_temp != null:
+        let configured_path = text.cstr_as_str(configured_temp)
+        if configured_path.len != 0:
+            return string.String.from_str(configured_path)
+
+    let configured_tmp = libc.get_environment_variable("TMP")
+    if configured_tmp != null:
+        let configured_path = text.cstr_as_str(configured_tmp)
+        if configured_path.len != 0:
+            return string.String.from_str(configured_path)
+
+    let configured_local_app_data = libc.get_environment_variable("LOCALAPPDATA")
+    if configured_local_app_data != null:
+        let configured_path = text.cstr_as_str(configured_local_app_data)
+        if configured_path.len != 0:
+            return string.String.from_str(configured_path)
+
+    return string.String.from_str(text.cstr_as_str(c.mt_fs_default_temporary_directory()))
 
 
 public function canonicalize(path: str) -> Result[string.String, Error]:

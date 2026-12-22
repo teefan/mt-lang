@@ -12834,3 +12834,45 @@ refusals.
 - **Repository flow:** release commit tagged `v0.43.0`; `main` and the tag
   pushed to `origin`; GitHub release `v0.43.0` published with the archive and
   checksum sidecar; hosted CI triggered by the `main` push.
+
+### Session 364 — Android APK target (Phases 1–4)
+
+- **Phase 1 platform + console APK:** added first-class `Platform.android`
+  (`--platform android`, `.android.mt` variants, `.apk` output normalization
+  and Android package build paths), `[android]` manifest settings, NDK Clang
+  resolution for `arm64-v8a`/`x86_64`, the JNI console shim and Java
+  `ConsoleActivity`, direct SDK packaging (`aapt2`/`d8`/`zipalign`/`apksigner`),
+  and `mtc run --platform android` install/launch flow.
+- **Phase 2 raylib NativeActivity:** added per-ABI NDK-cross-built raylib plus
+  `android_native_app_glue`, GLES2 binding/link flags, pure-native APK
+  packaging (`android.app.NativeActivity`, no dex), raylib's `fopen` asset
+  wrapper, and `projects/tetris/src/platform_info.android.mt`.
+- **Phase 3 runtime/stdlib:** deduplicated the libuv-backed filesystem wrapper
+  (`std/fs.mt`, `std/c/fs.mt`), cross-built static vendored libuv with the NDK
+  CMake toolchain per ABI/min_sdk (Android `min_sdk >= 28`), enabled
+  `std.fs`/thread/sync/async/process/net with explicit rejection of unported
+  bindings/TLS, extracted APK assets and set cwd/`HOME`/`TMPDIR` in both
+  shells, added the API<28 `aligned_alloc` compatibility header and fixed
+  static const array initializer emission in the C backend.
+- **Phase 4 deploy/packaging:** added manifest permissions with automatic
+  `INTERNET` for network modules, debug/release signing (`env:` password
+  references, release keystore digest), Android-aware APK cache keys
+  (compiler/NDK/ABI/SDK/manifest/permissions/signing/assets) for
+  single-file build/run, host `--cc` rejection, `apksigner verify` and
+  `zipalign -c -P 16 4` self-checks, console `-- ARGS...` forwarding with
+  remote-shell quoting, device-state/force-stop/`am start -W` deploy polish,
+  the conditional `tools/mtc-tools android_smoke` gate, and docs/help/format
+  hygiene updates.  Refreshed the reviewed refactor baseline.
+- **Verification:** bootstrap fixed point holds (`projects/mtc/test` 30/0);
+  `test/mt` 249/0; `golden_cli` 292/292; `refactor_guard --check --strict
+  --ratchet` and `guard_tests` 15/0 ok; strict C `-Werror` self-build ok;
+  `format_lint.sh` 1001 files clean; `android_smoke` on the Android 14 x86_64
+  emulator built/verified/installed/launched the fixture with forwarded
+  arguments (including spaces/quotes) and logcat exit capture; arm64
+  `projects/tetris` APK passes `apksigner verify` and `zipalign -c -P 16 4`
+  with 16 KB ELF LOAD alignment.
+- **Remaining/out of scope:** no Phase 5 was defined by the Android plan;
+  unported external-library bindings/TLS (`std.http`) remain explicitly
+  rejected, `std.fs.durable` stays on its unsupported fallback, and the
+  physical Xiaomi device was not used for install verification (emulator
+  covered the deploy path).

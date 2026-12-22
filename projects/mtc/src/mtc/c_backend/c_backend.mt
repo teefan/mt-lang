@@ -5780,6 +5780,8 @@ function render_initializer_exp(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
         match read(ep):
             ir.Expr.expr_aggregate_literal as agg:
                 return render_aggregate_initializer(e, agg.fields)
+            ir.Expr.expr_array_literal as arr:
+                return render_array_literal_initializer(e, arr.elements)
             _:
                 return render_expr(e, ep)
 

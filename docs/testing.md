@@ -57,7 +57,7 @@ Options:
 - `-n SUBSTRING` — run only tests whose name contains SUBSTRING
 - `--format tap|junit` — machine-readable results for CI
 - `--sanitize` — build with AddressSanitizer/UBSan; any sanitizer error fails the run
-- `--profile debug|release`, `--platform linux|windows|wasm`, `--cc COMPILER` — build controls, same as `mtc build`
+- `--profile debug|release`, `--platform linux|windows|wasm|android`, `--cc COMPILER` — build controls, same as `mtc build` (`--platform android` is rejected by `mtc test`; use `mtc-tools android_smoke`)
 
 A file containing `# expect-error: <text>` is a compile-fail fixture: `mtc test` requires the compiler to reject it with a diagnostic containing that text, instead of running it. The canonical negative-diagnostic corpus is `test/mt/diagnostics/`, one fixture per rejected construct; the expected text is deliberately short enough to survive message wording changes.
 

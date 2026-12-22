@@ -136,6 +136,7 @@ function platform_variant_sibling_paths(path: str) -> vec.Vec[string.String]:
     platforms.push("linux")
     platforms.push("windows")
     platforms.push("wasm")
+    platforms.push("android")
     var pi: ptr_uint = 0
     while pi < platforms.len():
         let pp = platforms.get(pi) else:
