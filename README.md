@@ -7,12 +7,12 @@ It compiles to readable C and gives you direct control over data layout, allocat
 
 ### Run your first package on Linux x86-64
 
-Download the 0.43.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
+Download the 0.44.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
 In the download directory, choose an unused package name such as `hello`.
 
 ```sh
-tar xzf mtc-0.43.0-linux-x86_64.tar.gz
-./mtc-0.43.0-linux-x86_64/install.sh
+tar xzf mtc-0.44.0-linux-x86_64.tar.gz
+./mtc-0.44.0-linux-x86_64/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mtc --version
 mtc new hello
@@ -39,6 +39,9 @@ and `libz.so.1` (the archive links libuv statically). Hosts that default to
 OpenSSL 4 (Arch/Manjaro) need the `openssl-3` package for those sonames.
 Building the toolchain from source needs the same libraries — see
 [docs/build-guide.md](docs/build-guide.md#10-toolchain-installation-and-bootstrapping).
+The compiler can also build Android APKs and App Bundles (`--platform android`,
+arm64-v8a/x86_64) when the Android SDK and NDK are installed; see the
+[Android section](docs/build-guide.md#android-builds-console--raylib-nativeactivity-apk) of the build guide.
 
 `install.sh` installs the complete archive under `~/.local/opt/mtc/<version>`,
 points `~/.local/opt/mtc/current` at it, and links `~/.local/bin/mtc`. Use
@@ -1394,7 +1397,7 @@ Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc
 ### Edit, run and inspect
 
 - From a package root, `build`, `run`, `check`, `lint`, `format --check`, `inspect`, `watch` and `assets` can omit the path. Use `mtc check .` to include compatible files beyond the entry point.
-- `check`, `build` and `inspect` resolve the same package graph and platform. Override it with `--platform linux|windows|wasm`.
+- `check`, `build` and `inspect` resolve the same package graph and platform. Override it with `--platform linux|windows|wasm|android`.
 - `mtc run` sends build messages to stderr so a pipe receives application stdout. Pass program arguments after `--`.
 - `mtc watch --run --restart` installs a successful rebuild atomically and restarts the child. A failed build leaves it running. Without `--restart`, the replacement waits for the running child to exit. Polling defaults to 500 ms. Raw files build to `<source-dir>/build/<stem>` and packages to `build/bin/<platform>/<profile>/<name>` unless overridden with `-o`.
 - Discover templates with `mtc new --list --json`. Both `new` and `init` normalize the directory name, reject collisions and roll back files created by a failed invocation. Use nested help such as `mtc deps add --help`.
@@ -1429,7 +1432,7 @@ mtc check --format json src/main.mt
 ```
 
 ```json
-{"schema":"mtc.check.v1","version":"0.43.0","ok":false,"files":1,
+{"schema":"mtc.check.v1","version":"0.44.0","ok":false,"files":1,
  "summary":{"errors":1,"warnings":0,"notes":0},
  "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
    "severity":"error","code":"sema/error","message":"unknown type floa"}]}

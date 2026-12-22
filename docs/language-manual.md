@@ -1,12 +1,12 @@
 # Milk Tea Language Manual
 
-This manual documents the Milk Tea language as implemented today (0.43.0) in the lexer, parser, semantic checker, and compiler tests.
+This manual documents the Milk Tea language as implemented today (0.44.0) in the lexer, parser, semantic checker, and compiler tests.
 
 See the [build guide](build-guide.md) for package resolution and the [migration guide](migration-guide.md) for upgrade instructions. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
 
 ## 1. Source Files And Modules
 
-For package inputs, `mtc check`, `mtc build` and `mtc inspect` share dependency and platform resolution. Use `--platform linux|windows|wasm` to select a different platform. From the package root, `mtc inspect --format json` reports checked declarations, types, attributes and source ranges in [mtc.inspect.v1](compiler-inspect.md) without running the program.
+For package inputs, `mtc check`, `mtc build` and `mtc inspect` share dependency and platform resolution. Use `--platform linux|windows|wasm|android` to select a different platform. From the package root, `mtc inspect --format json` reports checked declarations, types, attributes and source ranges in [mtc.inspect.v1](compiler-inspect.md) without running the program.
 
 
 Milk Tea source files use the `.mt` extension.

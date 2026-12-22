@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.44.0 (released)*, *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,50 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.44.0 (released) — Android APK/AAB target (Phases 1–9)
+
+Feature release adding first-class Android builds:
+
+- **Platform and packaging:** `--platform android` and `.android.mt` source
+  variants build console APKs or raylib NativeActivity APKs/App Bundles
+  directly through the Android SDK/NDK (`aapt2`, `d8`, `zipalign`,
+  `apksigner`, `jarsigner`). Supports `arm64-v8a`/`x86_64`, multi-ABI
+  `[android] abi` arrays, `format = "aab"`/`--aab`, 16 KB alignment,
+  debug/release signing, Play manifest controls (`orientation`,
+  `extractNativeLibs="false"`, OpenGL ES 2.0, permissions), atomic publishing,
+  Android-aware caching, `mtc run` deploy/launch/argument forwarding, watch,
+  `--clean`, ABI-aware `inspect`, and lifecycle-safe console/native shells with
+  live stdout/stderr streaming, crash logcat routing, and asset caching.
+- **Runtime and platform APIs:** vendored libuv-backed `std.fs`, threads,
+  sync, async, process and net; `std.android` device info/logcat/runtime
+  permissions/toast; digest-stamped APK asset extraction; durable POSIX
+  filesystem/locks; self-contained SHA-256/HMAC/random crypto; vendored
+  mbedTLS-backed TLS/HTTP(S) with CA verification; NDK zlib/gzip; vendored
+  SQLite.
+- **Raylib and bindings:** Android raylib shares full desktop media codec
+  parity (images, TTF/FNT/BDF fonts, WAV/OGG/MP3/QOA/FLAC/XM/MOD audio) with
+  on-device texture/audio checks. Phase 9 ports PCRE2, cJSON (including legacy
+  `std.json`), Flecs, Box2D, Box3D, and miniaudio; `std.c.glfw`,
+  `std.c.sdl3`, `std.c.curl`, `std.c.enet`, `std.c.zstd`, `std.c.tracy`,
+  `std.c.steamworks`, and `std.c.stable_diffusion` remain rejected.
+- **Verification:** on-device Android 14 x86_64 emulator smoke matrices,
+  `android_smoke` offline arm64 and emulator runs, arm64 tetris APK/AAB
+  verification, plus the standing compiler gates and CI Android job.
+
+See *Sessions 364–370* for implementation and release records.  Release: tag
+`v0.44.0`; artifact `dist/mtc-0.44.0-linux-x86_64.tar.gz`
+(13,780,585 bytes, sha256
+`11bfaf697c8a58d89f3162495bf30817aaced414fcc90e6151bf002338a55fd0`); seed refreshed at
+`vendor/bootstrap/linux-x86_64/mtc` (9,092,088 bytes, sha256
+`394d7da2738e3238278dabf4d5a8f30dbde5277edbd1c1a8d25b8cb9c45eeab1`); golden_cli 292/292 (20 version-bearing rows re-recorded for
+0.44.0); deterministic repackaging checksum matched; clean-path release smoke
+and Ubuntu 24.04/Arch container smokes passed; installed locally as `mtc
+0.44.0`; bootstrap fixed point holds with the refreshed seed; `test/mt` 250/0,
+`projects/mtc/test` 30/0, conformance 87/87, strict-types 0, inspect smoke OK,
+golden diag/lint/format differ=0, format_lint 1011 clean, docs_smoke OK,
+split_build full OK, refactor guard ok; arm64 `projects/tetris` APK rebuilt
+with 0.44.0 passes `apksigner verify` + `zipalign -c -P 16 4`.
 
 ## 0.43.0 (released) — Compiler and CLI assignment A–D
 
@@ -13153,3 +13197,31 @@ refusals.
 - **Remaining/out of scope:** the remaining binding rejections listed above,
   physical Xiaomi install restriction, and no further Android phases are
   defined.
+
+### Session 370 — Release 0.44.0
+
+- **Version/release:** bumped `cli_help.VERSION` and general help banner plus
+  active README/docs-index/language-manual/LSP-plan/compiler-inspect/docker
+  version references and `test/inspect/example.inspect.json` to 0.44.0;
+  re-recorded the 20 version-bearing golden CLI rows (292/292 review: only
+  version strings changed).  Added the 0.44.0 Android release section to the
+  ledger, marked Android Phases 1–9 released in `docs/plan-status.md`, and
+  refreshed `HANDOFF.md`.  `tools/release.sh --version 0.44.0 --refresh-seed
+  --install` built the release compiler, produced deterministic archive
+  `dist/mtc-0.44.0-linux-x86_64.tar.gz` (13,780,585 bytes, sha256
+  `11bfaf697c8a58d89f3162495bf30817aaced414fcc90e6151bf002338a55fd0`), passed release smoke, refreshed
+  `vendor/bootstrap/linux-x86_64/mtc` (9,092,088 bytes, sha256
+  `394d7da2738e3238278dabf4d5a8f30dbde5277edbd1c1a8d25b8cb9c45eeab1`) and installed `mtc 0.44.0` locally.  A second `--skip-build`
+  packaging produced the same checksum; Ubuntu 24.04 and Arch container release
+  smokes passed.  Rebased the Android Phases 1–9 commits onto the origin/main
+  docs alignment commit before cutting the release.
+- **Verification:** bootstrap fixed point holds with the refreshed seed;
+  `test/mt` 250/250; `projects/mtc/test` 30/30; conformance 87/87; strict-types
+  0; `tools/inspect_smoke.sh` OK; golden CLI 292/292; golden diag/lint/format
+  differ=0; format_lint 1011 clean; docs_smoke OK; split_build full OK;
+  refactor guard strict/ratchet OK.  Arm64 `projects/tetris` APK built with
+  0.44.0 (`tmp/tetris-android-arm64.apk`, 2,679,530 bytes) passes `apksigner
+  verify` + `zipalign -c -P 16 4`.
+- **Repository flow:** release commit tagged `v0.44.0`; `main` and the tag
+  pushed to `origin`; GitHub release `v0.44.0` published with the archive and
+  checksum sidecar; hosted CI triggered by the `main` push.
