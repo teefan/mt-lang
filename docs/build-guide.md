@@ -1119,10 +1119,14 @@ The preview server sends the cross-origin isolation headers required by the curr
   HTTPS/TLS 1.3 with Windows ROOT-store verification (or
   `SSL_CERT_FILE`/`SSL_CERT_DIR`), self-contained SHA-256/HMAC/random crypto,
   cJSON and `std.json`, and `projects/tetris` (raylib window, OpenGL, assets,
-  audio, and smoke frames). Windows hosts are still not supported as build
+  audio, and smoke frames). Windows-capable bindings verified on Windows PE
+  builds include libuv, raylib/raygui/raymath/rlgl/rpng/rres, cgltf, the
+  stb_image/stb_image_write/stb_image_resize2/stb_rect_pack/stb_truetype/
+  stb_vorbis family, miniaudio, Box2D, Box3D, Flecs, PCRE2, SQLite, GLFW (+
+  `std.gl`), SDL3, and Tracy. Windows hosts are still not supported as build
   hosts (the compiler itself is Linux/macOS-hosted); `std.c.zlib`/`std.gzip`
-  and bindings requiring unbundled external libraries remain unverified on
-  Windows.
+  and bindings requiring unbundled external libraries (`curl`, `enet`,
+  `zstd`, `steamworks`, `stable_diffusion`) remain unverified on Windows.
 
 ## 9. Generated JavaScript
 

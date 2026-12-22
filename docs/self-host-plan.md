@@ -13258,3 +13258,34 @@ refusals.
   limit unchanged).
 - **Remaining/out of scope:** Windows build hosts, `std.c.zlib`/`std.gzip`,
   and unported external bindings remain unsupported or unverified.
+
+### Session 372 — Windows-capable bindings audit and verification
+
+- **Windows vendored builds:** extended `prepare_vendored_*` and
+  `collect_binding_flags`/`collect_vendored_link_flags` for Windows MinGW:
+  Box2D/Box3D/PCRE2/GLFW/SDL3 via CMake cross builds with the derived
+  `x86_64-w64-mingw32-g++` compiler, vendored SQLite amalgamation, Flecs
+  single-source archive, Tracy client archive, and miniaudio Windows link
+  libraries. Added `-DPCRE2_STATIC` for the static PCRE2 archive, skipped
+  POSIX-only `-ldl`/`-lpthread`/`-lrt` link directives on Windows, and enabled
+  header implementations for `rpng` (`RPNG_IMPLEMENTATION` +
+  `RPNG_DEFLATE_IMPLEMENTATION`) and `rres` (`RRES_IMPLEMENTATION`). `std.gl`
+  now only defines the loader family actually used (raylib/GLFW/SDL3).
+- **Verification:** built Windows PE programs and ran them under Wine:
+  `examples/box2d_api_smoke.mt` (`box2d smoke: 3.2.0 ok`), Box3D
+  world/body/step probe, Flecs init/new/lookup/progress, PCRE2 compile/match
+  (`10.49`), SQLite in-memory create/insert/select (`3.55.0`, value 42),
+  miniaudio version/engine init (`0.11.26`), GLFW window + context, GLFW +
+  `std.gl` clear/error 0, SDL3 window/renderer/present, raylib + raygui +
+  raymath + rlgl probe, cgltf/stb_image/stb_image_write/stb_image_resize2/
+  stb_rect_pack/stb_truetype/stb_vorbis/raygui/rlgl/rpng/rres probes, and
+  Tracy zone emission. Host rpng/rres probe also passes after enabling their
+  header implementations. Existing core runtime checks remain green:
+  bootstrap fixed point holds, dev tests 30/30, `test/mt` 250 files/0 failed,
+  strict C self-build, golden CLI 292/292, golden lint differ=0, format/lint
+  clean. Refreshed the reviewed refactor baseline (total code 186317,
+  duplicated lines 10535, functions/files over limit unchanged).
+- **Remaining/out of scope:** bindings whose libraries are not vendored or
+  installed for MinGW (`std.c.zlib`/`std.gzip`, `std.c.curl`, `std.c.enet`,
+  `std.c.zstd`, `std.c.steamworks`, `std.c.stable_diffusion`) remain
+  unverified on Windows.

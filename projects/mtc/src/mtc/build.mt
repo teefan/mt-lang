@@ -360,7 +360,7 @@ public function build(
                 include_dir.release()
             Option.none:
                 pass
-    if is_android and uses_binding_module(program, "std.c.sqlite3"):
+    if (is_android or platform == resolver.Platform.windows) and uses_binding_module(program, "std.c.sqlite3"):
         match vendored_source_root(roots, "sqlite3-upstream"):
             Option.some as sqlite_root:
                 var include_dir = path_ops.join(sqlite_root.value, "third_party/sqlite3-upstream")
@@ -1812,6 +1812,17 @@ public function resolve_target_compiler(
     ].success(value = string.String.from_str(resolve_compiler(c_compiler, is_wasm)))
 
 
+## Derive the matching C++ cross-compiler for Windows MinGW builds.
+function windows_cxx_compiler(c_compiler: str) -> string.String:
+    if c_compiler.ends_with("gcc"):
+        var result = string.String.from_str(c_compiler.slice(0, c_compiler.len - 3))
+        result.append("g++")
+        return result
+    if c_compiler.ends_with("clang"):
+        return string.String.from_str(c_compiler)
+    return string.String.from_str("x86_64-w64-mingw32-g++")
+
+
 ## Validate the target, resolve the C compiler, and prepare the vendored
 ## libraries.  Returns the compiler binary on success.
 function prepare_build_toolchain(
@@ -2467,16 +2478,26 @@ function collect_link_flags(
                 directive = read(analysis.directives.data + di)
             match directive:
                 ast.Decl.decl_link as link_decl:
-                    var flag = string.String.create()
-                    if platform == resolver.Platform.android and link_decl.value.equal("pthread"):
-                        flag.append("-pthread")
+                    if (
+                        platform == resolver.Platform.windows
+                        and (
+                            link_decl.value.equal("dl")
+                            or link_decl.value.equal("pthread")
+                            or link_decl.value.equal("rt")
+                        )
+                    ):
+                        pass
                     else:
-                        flag.append("-l")
-                        flag.append(link_decl.value)
-                    if not link_lib_seen(ref_of(link_libs), flag.as_str()):
-                        link_libs.push(flag)
-                    else:
-                        flag.release()
+                        var flag = string.String.create()
+                        if platform == resolver.Platform.android and link_decl.value.equal("pthread"):
+                            flag.append("-pthread")
+                        else:
+                            flag.append("-l")
+                            flag.append(link_decl.value)
+                        if not link_lib_seen(ref_of(link_libs), flag.as_str()):
+                            link_libs.push(flag)
+                        else:
+                            flag.release()
                 _:
                     pass
             di += 1
@@ -2758,7 +2779,6 @@ function collect_binding_flags(
     if uses_gl:
         read(impl_flags).push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
-        result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_RAYLIB"))
 
     if uses_glfw:
         var glfw_include = vendored_tree_path(roots, "glfw-upstream/include")
@@ -2812,6 +2832,7 @@ function collect_binding_flags(
         if sdl3_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", sdl3_include.as_str())))
         result.push(string.String.from_str("-DSDL_MAIN_HANDLED"))
+        result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_SDL3"))
 
     if uses_flecs:
         var flecs_include = vendored_tree_path(roots, "flecs-upstream/distr")
@@ -2829,6 +2850,8 @@ function collect_binding_flags(
                     )
                     pcre2_include = path_ops.join(pcre2_prefix.as_str(), "include")
                     pcre2_prefix.release()
+                else if platform == resolver.Platform.windows:
+                    pcre2_include = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-windows-prefix/include")
                 else:
                     pcre2_include = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/include")
                 var include_flag = string.String.from_str("-I")
@@ -2836,6 +2859,8 @@ function collect_binding_flags(
                 pcre2_include.release()
                 result.push(include_flag)
                 result.push(string.String.from_str("-DPCRE2_CODE_UNIT_WIDTH=8"))
+                if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-DPCRE2_STATIC"))
             Option.none:
                 pass
 
@@ -2897,12 +2922,18 @@ function collect_binding_flags(
         defer: rres_include.release()
         if rres_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", rres_include.as_str())))
+        read(impl_flags).push(string.String.from_str("-DRRES_IMPLEMENTATION"))
+        result.push(string.String.from_str("-DRRES_IMPLEMENTATION"))
 
     if uses_rpng:
         var rpng_include = vendored_tree_path(roots, "rpng-upstream/src")
         defer: rpng_include.release()
         if rpng_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", rpng_include.as_str())))
+        read(impl_flags).push(string.String.from_str("-DRPNG_IMPLEMENTATION"))
+        result.push(string.String.from_str("-DRPNG_IMPLEMENTATION"))
+        read(impl_flags).push(string.String.from_str("-DRPNG_DEFLATE_IMPLEMENTATION"))
+        result.push(string.String.from_str("-DRPNG_DEFLATE_IMPLEMENTATION"))
 
     if uses_cgltf:
         var cgltf_include = vendored_tree_path(roots, "cgltf-upstream")
@@ -3342,7 +3373,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_glfw(roots):
+        match prepare_vendored_glfw(roots, platform, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3354,7 +3385,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_tracy(roots):
+        match prepare_vendored_tracy(roots, platform, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3378,7 +3409,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_box2d(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_box2d(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3390,7 +3421,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_box3d(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_box3d(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3414,7 +3445,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_sdl3(roots):
+        match prepare_vendored_sdl3(roots, platform, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3426,7 +3457,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_flecs(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_flecs(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3438,7 +3469,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_pcre2(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_pcre2(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3475,17 +3506,26 @@ function prepare_vendored_libraries(
             Result.success:
                 pass
 
-    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.sqlite3"):
+    if (
+        platform == resolver.Platform.android or platform == resolver.Platform.windows
+    ) and uses_binding_module(program, "std.c.sqlite3"):
         match ensure_vendored_source(roots, "sqlite3-upstream", "sqlite3"):
             Result.failure as missing:
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_sqlite3_android(roots, android_min_sdk, android_abi):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(error = failure.error)
-            Result.success:
-                pass
+        if platform == resolver.Platform.android:
+            match prepare_vendored_sqlite3_android(roots, android_min_sdk, android_abi):
+                Result.failure as failure:
+                    return Result[bool, string.String].failure(error = failure.error)
+                Result.success:
+                    pass
+        else:
+            match prepare_vendored_sqlite3_windows(roots, c_compiler):
+                Result.failure as failure:
+                    return Result[bool, string.String].failure(error = failure.error)
+                Result.success:
+                    pass
 
     if (platform == resolver.Platform.android or platform == resolver.Platform.windows) and uses_binding_module(
         program, "std.c.tls"
@@ -3829,13 +3869,20 @@ function prepare_vendored_raylib_android(
     return Result[bool, string.String].success(value = true)
 
 
-function prepare_vendored_glfw(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_glfw(
+    roots: span[str],
+    platform: resolver.Platform,
+    c_compiler: str,
+) -> Result[bool, string.String]:
     let root = vendored_source_root(roots, "glfw-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored GLFW source not found: the glfw binding needs third_party/glfw-upstream to build libglfw3"
         ))
 
-    var prefix = path_ops.join(root, "tmp/vendored-glfw-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-glfw-windows-prefix" else: "tmp/vendored-glfw-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libglfw3.a")
     defer: archive.release()
@@ -3844,11 +3891,16 @@ function prepare_vendored_glfw(roots: span[str]) -> Result[bool, string.String]:
 
     var source_dir = path_ops.join(root, "third_party/glfw-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-glfw")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-glfw-windows" else: "tmp/vendored-glfw"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -3866,6 +3918,9 @@ function prepare_vendored_glfw(roots: span[str]) -> Result[bool, string.String]:
     configure.push("-DGLFW_BUILD_EXAMPLES=OFF")
     configure.push("-DGLFW_BUILD_TESTS=OFF")
     configure.push("-DGLFW_BUILD_DOCS=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(compiler_define.as_str())
     match run_build_tool(configure.as_span(), "vendored GLFW cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -3893,13 +3948,20 @@ function prepare_vendored_glfw(roots: span[str]) -> Result[bool, string.String]:
     return Result[bool, string.String].success(value = true)
 
 
-function prepare_vendored_tracy(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_tracy(
+    roots: span[str],
+    platform: resolver.Platform,
+    c_compiler: str,
+) -> Result[bool, string.String]:
     let root = vendored_source_root(roots, "tracy-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored Tracy source not found: the tracy binding needs third_party/tracy-upstream to build libtracyclient"
         ))
 
-    var lib_dir = path_ops.join(root, "tmp/tracy-lib")
+    let is_windows = platform == resolver.Platform.windows
+    var lib_dir = path_ops.join(
+        root, if is_windows: "tmp/tracy-lib-windows" else: "tmp/tracy-lib"
+    )
     defer: lib_dir.release()
     var archive = path_ops.join(lib_dir.as_str(), "libtracyclient.a")
     defer: archive.release()
@@ -3925,14 +3987,18 @@ function prepare_vendored_tracy(roots: span[str]) -> Result[bool, string.String]
     var include_flag = string.String.from_str("-I")
     include_flag.append(public_dir.as_str())
     defer: include_flag.release()
+    var cxx_compiler = windows_cxx_compiler(c_compiler)
+    defer: cxx_compiler.release()
 
     var compile = vec.Vec[str].create()
     defer: compile.release()
-    compile.push("c++")
+    compile.push(if is_windows: cxx_compiler.as_str() else: "c++")
     compile.push("-c")
     compile.push(source_file.as_str())
     compile.push(include_flag.as_str())
     compile.push("-DTRACY_ENABLE")
+    if is_windows:
+        compile.push("-O2")
     compile.push("-o")
     compile.push(object_file.as_str())
     match run_build_tool(compile.as_span(), "vendored Tracy client compile"):
@@ -4289,6 +4355,7 @@ function prepare_vendored_box2d(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         let box2d_android_args = array[str, 6](
@@ -4309,7 +4376,10 @@ function prepare_vendored_box2d(
             "vendored Box2D source not found: the box2d binding needs third_party/box2d-upstream to build libbox2d"
         ))
 
-    var prefix = path_ops.join(root, "tmp/vendored-box2d-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-box2d-windows-prefix" else: "tmp/vendored-box2d-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libbox2d.a")
     defer: archive.release()
@@ -4318,11 +4388,21 @@ function prepare_vendored_box2d(
 
     var source_dir = path_ops.join(root, "third_party/box2d-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-box2d")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-box2d-windows" else: "tmp/vendored-box2d"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
+    var cxx_compiler = windows_cxx_compiler(c_compiler)
+    defer: cxx_compiler.release()
+    var cxx_define = string.String.from_str("-DCMAKE_CXX_COMPILER=")
+    cxx_define.append(cxx_compiler.as_str())
+    defer: cxx_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -4343,6 +4423,10 @@ function prepare_vendored_box2d(
     configure.push("-DBOX2D_PROFILE=OFF")
     configure.push("-DBOX2D_VALIDATE=OFF")
     configure.push("-DBOX2D_UNIT_TESTS=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(compiler_define.as_str())
+        configure.push(cxx_define.as_str())
     match run_build_tool(configure.as_span(), "vendored Box2D cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -4497,6 +4581,7 @@ function prepare_vendored_box3d(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         let box3d_android_args = array[str, 6](
@@ -4517,7 +4602,10 @@ function prepare_vendored_box3d(
             "vendored Box3D source not found: the box3d binding needs third_party/box3d-upstream to build libbox3d"
         ))
 
-    var prefix = path_ops.join(root, "tmp/vendored-box3d-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-box3d-windows-prefix" else: "tmp/vendored-box3d-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libbox3d.a")
     defer: archive.release()
@@ -4526,11 +4614,21 @@ function prepare_vendored_box3d(
 
     var source_dir = path_ops.join(root, "third_party/box3d-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-box3d")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-box3d-windows" else: "tmp/vendored-box3d"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
+    var cxx_compiler = windows_cxx_compiler(c_compiler)
+    defer: cxx_compiler.release()
+    var cxx_define = string.String.from_str("-DCMAKE_CXX_COMPILER=")
+    cxx_define.append(cxx_compiler.as_str())
+    defer: cxx_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -4551,6 +4649,10 @@ function prepare_vendored_box3d(
     configure.push("-DBOX3D_PROFILE=OFF")
     configure.push("-DBOX3D_VALIDATE=OFF")
     configure.push("-DBOX3D_UNIT_TESTS=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(compiler_define.as_str())
+        configure.push(cxx_define.as_str())
     match run_build_tool(configure.as_span(), "vendored Box3D cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -4580,13 +4682,20 @@ function prepare_vendored_box3d(
 
 ## Build the vendored SDL3 static library from third_party/sdl3-upstream via
 ## CMake + Ninja.  Produces tmp/vendored-sdl3-prefix/lib/libSDL3.a.
-function prepare_vendored_sdl3(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_sdl3(
+    roots: span[str],
+    platform: resolver.Platform,
+    c_compiler: str,
+) -> Result[bool, string.String]:
     let root = vendored_source_root(roots, "sdl3-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored SDL3 source not found: the sdl3 binding needs third_party/sdl3-upstream to build libSDL3"
         ))
 
-    var prefix = path_ops.join(root, "tmp/vendored-sdl3-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-sdl3-windows-prefix" else: "tmp/vendored-sdl3-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libSDL3.a")
     defer: archive.release()
@@ -4595,11 +4704,21 @@ function prepare_vendored_sdl3(roots: span[str]) -> Result[bool, string.String]:
 
     var source_dir = path_ops.join(root, "third_party/sdl3-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-sdl3")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-sdl3-windows" else: "tmp/vendored-sdl3"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
+    var cxx_compiler = windows_cxx_compiler(c_compiler)
+    defer: cxx_compiler.release()
+    var cxx_define = string.String.from_str("-DCMAKE_CXX_COMPILER=")
+    cxx_define.append(cxx_compiler.as_str())
+    defer: cxx_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -4618,6 +4737,10 @@ function prepare_vendored_sdl3(roots: span[str]) -> Result[bool, string.String]:
     configure.push("-DSDL_TEST_LIBRARY=OFF")
     configure.push("-DSDL_TESTS=OFF")
     configure.push("-DSDL_EXAMPLES=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(compiler_define.as_str())
+        configure.push(cxx_define.as_str())
     match run_build_tool(configure.as_span(), "vendored SDL3 cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -4653,6 +4776,7 @@ function prepare_vendored_flecs(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         return prepare_vendored_single_source_android(
@@ -4665,7 +4789,10 @@ function prepare_vendored_flecs(
             "vendored Flecs source not found: the flecs binding needs third_party/flecs-upstream to build libflecs"
         ))
 
-    var lib_dir = path_ops.join(root, "tmp/vendored-flecs")
+    let is_windows = platform == resolver.Platform.windows
+    var lib_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-flecs-windows" else: "tmp/vendored-flecs"
+    )
     defer: lib_dir.release()
     var archive = path_ops.join(lib_dir.as_str(), "libflecs.a")
     defer: archive.release()
@@ -4695,11 +4822,13 @@ function prepare_vendored_flecs(
 
     var compile = vec.Vec[str].create()
     defer: compile.release()
-    compile.push("cc")
+    compile.push(if is_windows: c_compiler else: "cc")
     compile.push("-c")
     compile.push(source_file.as_str())
     compile.push(include_flag.as_str())
     compile.push("-std=gnu99")
+    if is_windows:
+        compile.push("-O2")
     compile.push("-o")
     compile.push(object_file.as_str())
     match run_build_tool(compile.as_span(), "vendored Flecs compile"):
@@ -4735,6 +4864,7 @@ function prepare_vendored_pcre2(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         let pcre2_android_args = array[str, 6](
@@ -4755,7 +4885,10 @@ function prepare_vendored_pcre2(
             "vendored PCRE2 source not found: the pcre2 binding needs third_party/pcre2-upstream to build libpcre2-8"
         ))
 
-    var prefix = path_ops.join(root, "tmp/vendored-pcre2-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-pcre2-windows-prefix" else: "tmp/vendored-pcre2-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libpcre2-8.a")
     defer: archive.release()
@@ -4764,11 +4897,16 @@ function prepare_vendored_pcre2(
 
     var source_dir = path_ops.join(root, "third_party/pcre2-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-pcre2")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-pcre2-windows" else: "tmp/vendored-pcre2"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -4789,6 +4927,9 @@ function prepare_vendored_pcre2(
     configure.push("-DPCRE2_BUILD_PCRE2GREP=OFF")
     configure.push("-DPCRE2_BUILD_PCRE2TEST=OFF")
     configure.push("-DPCRE2_BUILD_TESTS=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(compiler_define.as_str())
     match run_build_tool(configure.as_span(), "vendored PCRE2 cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -5176,6 +5317,74 @@ function prepare_vendored_sqlite3_android(
     return Result[bool, string.String].success(value = true)
 
 
+## Build the vendored SQLite amalgamation static library for Windows MinGW.
+## Produces tmp/vendored-sqlite3-windows/libsqlite3.a.
+function prepare_vendored_sqlite3_windows(
+    roots: span[str],
+    c_compiler: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "sqlite3-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SQLite source not found: the sqlite3 binding needs third_party/sqlite3-upstream"
+        ))
+    var lib_dir = path_ops.join(root, "tmp/vendored-sqlite3-windows")
+    defer: lib_dir.release()
+    var archive = path_ops.join(lib_dir.as_str(), "libsqlite3.a")
+    defer: archive.release()
+    if fs.is_file(archive.as_str()):
+        return Result[bool, string.String].success(value = true)
+    match fs.create_directories(lib_dir.as_str()):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            dir_error.release()
+            return Result[bool, string.String].failure(error = string.String.from_str(
+                "could not create vendored SQLite Windows build directory"
+            ))
+        Result.success:
+            pass
+    var source_dir = path_ops.join(root, "third_party/sqlite3-upstream")
+    defer: source_dir.release()
+    var source_file = path_ops.join(source_dir.as_str(), "sqlite3.c")
+    defer: source_file.release()
+    var object_file = path_ops.join(lib_dir.as_str(), "sqlite3.o")
+    defer: object_file.release()
+    var include_flag = string.String.from_str("-I")
+    include_flag.append(source_dir.as_str())
+    defer: include_flag.release()
+    var compile = vec.Vec[str].create()
+    defer: compile.release()
+    compile.push(c_compiler)
+    compile.push("-c")
+    compile.push(source_file.as_str())
+    compile.push("-O2")
+    compile.push(include_flag.as_str())
+    compile.push("-DSQLITE_THREADSAFE=1")
+    compile.push("-DSQLITE_OMIT_LOAD_EXTENSION=1")
+    compile.push("-o")
+    compile.push(object_file.as_str())
+    match run_build_tool(compile.as_span(), "vendored Windows SQLite compile"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var ar_cmd = vec.Vec[str].create()
+    defer: ar_cmd.release()
+    ar_cmd.push("ar")
+    ar_cmd.push("rcs")
+    ar_cmd.push(archive.as_str())
+    ar_cmd.push(object_file.as_str())
+    match run_build_tool(ar_cmd.as_span(), "vendored Windows SQLite archive"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Windows SQLite build did not produce libsqlite3.a"
+        ))
+    return Result[bool, string.String].success(value = true)
+
+
 ## Build the vendored mbedTLS static libraries for Android with the NDK CMake
 ## toolchain.  The prefix is keyed by ABI, min_sdk, and NDK identity so target
 ## configurations reuse only compatible archives.
@@ -5439,25 +5648,41 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.c.glfw"):
         match vendored_source_root(roots, "glfw-upstream"):
             Option.some as glfw_root:
-                var lib_dir = path_ops.join(glfw_root.value, "tmp/vendored-glfw-prefix/lib")
+                var lib_dir = path_ops.join(
+                    glfw_root.value,
+                    if platform == resolver.Platform.windows: "tmp/vendored-glfw-windows-prefix/lib" else: "tmp/vendored-glfw-prefix/lib",
+                )
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
-                result.push(string.String.from_str("-lrt"))
-                result.push(string.String.from_str("-lm"))
-                result.push(string.String.from_str("-ldl"))
+                if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lopengl32"))
+                    result.push(string.String.from_str("-lgdi32"))
+                    result.push(string.String.from_str("-luser32"))
+                    result.push(string.String.from_str("-lshell32"))
+                else:
+                    result.push(string.String.from_str("-lrt"))
+                    result.push(string.String.from_str("-lm"))
+                    result.push(string.String.from_str("-ldl"))
             Option.none:
                 pass
 
     if uses_binding_module(program, "std.c.tracy"):
         match vendored_source_root(roots, "tracy-upstream"):
             Option.some as tracy_root:
-                var lib_dir = path_ops.join(tracy_root.value, "tmp/tracy-lib")
+                var lib_dir = path_ops.join(
+                    tracy_root.value,
+                    if platform == resolver.Platform.windows: "tmp/tracy-lib-windows" else: "tmp/tracy-lib",
+                )
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
+                if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lws2_32"))
+                    result.push(string.String.from_str("-ldbghelp"))
+                    result.push(string.String.from_str("-lsecur32"))
             Option.none:
                 pass
 
@@ -5492,6 +5717,8 @@ function collect_vendored_link_flags(
                     )
                     box3d_lib_dir = path_ops.join(box3d_prefix.as_str(), "lib")
                     box3d_prefix.release()
+                else if platform == resolver.Platform.windows:
+                    box3d_lib_dir = path_ops.join(box3d_root.value, "tmp/vendored-box3d-windows-prefix/lib")
                 else:
                     box3d_lib_dir = path_ops.join(box3d_root.value, "tmp/vendored-box3d-prefix/lib")
                 var box3d_lib_flag = string.String.from_str("-L")
@@ -5513,6 +5740,8 @@ function collect_vendored_link_flags(
                     )
                     lib_dir = path_ops.join(box2d_prefix.as_str(), "lib")
                     box2d_prefix.release()
+                else if platform == resolver.Platform.windows:
+                    lib_dir = path_ops.join(box2d_root.value, "tmp/vendored-box2d-windows-prefix/lib")
                 else:
                     lib_dir = path_ops.join(box2d_root.value, "tmp/vendored-box2d-prefix/lib")
                 var search_flag = string.String.from_str("-L")
@@ -5526,15 +5755,34 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.c.sdl3"):
         match vendored_source_root(roots, "sdl3-upstream"):
             Option.some as sdl3_root:
-                var lib_dir = path_ops.join(sdl3_root.value, "tmp/vendored-sdl3-prefix/lib")
+                var lib_dir = path_ops.join(
+                    sdl3_root.value,
+                    if platform == resolver.Platform.windows: "tmp/vendored-sdl3-windows-prefix/lib" else: "tmp/vendored-sdl3-prefix/lib",
+                )
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
-                # The static SDL3 archive's own dependencies (the vendored
-                # build's `sdl3.pc` lists `Libs: -lSDL3 -pthread -lm`).
-                result.push(string.String.from_str("-pthread"))
-                result.push(string.String.from_str("-lm"))
+                if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lkernel32"))
+                    result.push(string.String.from_str("-luser32"))
+                    result.push(string.String.from_str("-lgdi32"))
+                    result.push(string.String.from_str("-lwinmm"))
+                    result.push(string.String.from_str("-limm32"))
+                    result.push(string.String.from_str("-lole32"))
+                    result.push(string.String.from_str("-loleaut32"))
+                    result.push(string.String.from_str("-lversion"))
+                    result.push(string.String.from_str("-luuid"))
+                    result.push(string.String.from_str("-ladvapi32"))
+                    result.push(string.String.from_str("-lsetupapi"))
+                    result.push(string.String.from_str("-lshell32"))
+                    result.push(string.String.from_str("-ldinput8"))
+                    result.push(string.String.from_str("-lm"))
+                else:
+                    # The static SDL3 archive's own dependencies (the vendored
+                    # build's `sdl3.pc` lists `Libs: -lSDL3 -pthread -lm`).
+                    result.push(string.String.from_str("-pthread"))
+                    result.push(string.String.from_str("-lm"))
             Option.none:
                 pass
 
@@ -5546,6 +5794,8 @@ function collect_vendored_link_flags(
                     lib_dir = android_vendored_flat_dir(
                         flecs_root.value, "flecs", android_abi, android_min_sdk, android_ndk_key
                     )
+                else if platform == resolver.Platform.windows:
+                    lib_dir = path_ops.join(flecs_root.value, "tmp/vendored-flecs-windows")
                 else:
                     lib_dir = path_ops.join(flecs_root.value, "tmp/vendored-flecs")
                 var search_flag = string.String.from_str("-L")
@@ -5554,6 +5804,9 @@ function collect_vendored_link_flags(
                 result.push(search_flag)
                 if platform == resolver.Platform.android:
                     result.push(string.String.from_str("-ldl"))
+                else if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lws2_32"))
+                    result.push(string.String.from_str("-ldbghelp"))
                 else:
                     result.push(string.String.from_str("-lrt"))
                     result.push(string.String.from_str("-lpthread"))
@@ -5571,6 +5824,8 @@ function collect_vendored_link_flags(
                     )
                     lib_dir = path_ops.join(pcre2_prefix.as_str(), "lib")
                     pcre2_prefix.release()
+                else if platform == resolver.Platform.windows:
+                    lib_dir = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-windows-prefix/lib")
                 else:
                     lib_dir = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/lib")
                 var search_flag = string.String.from_str("-L")
@@ -5585,6 +5840,11 @@ function collect_vendored_link_flags(
         program, "std.c.stb_image_resize2"
     ):
         result.push(string.String.from_str("-lm"))
+
+    if platform == resolver.Platform.windows and uses_binding_module(program, "std.c.miniaudio"):
+        result.push(string.String.from_str("-lwinmm"))
+        result.push(string.String.from_str("-lole32"))
+        result.push(string.String.from_str("-ladvapi32"))
 
     if uses_binding_module(program, "std.c.steamworks"):
         match vendored_source_root(roots, "steamworks-sdk-upstream"):
@@ -5664,6 +5924,19 @@ function collect_vendored_link_flags(
                 lib_dir.release()
                 result.push(search_flag)
                 result.push(string.String.from_str("-lm"))
+            Option.none:
+                pass
+
+    if platform == resolver.Platform.windows and uses_binding_module(program, "std.c.sqlite3"):
+        match vendored_source_root(roots, "sqlite3-upstream"):
+            Option.some as sqlite_root:
+                var lib_dir = path_ops.join(sqlite_root.value, "tmp/vendored-sqlite3-windows")
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                lib_dir.release()
+                result.push(search_flag)
+                result.push(string.String.from_str("-lws2_32"))
+                result.push(string.String.from_str("-ladvapi32"))
             Option.none:
                 pass
 
