@@ -181,6 +181,46 @@ function test_resolve_source_path_prefers_platform_variant() -> void:
 
 
 @[test]
+function test_resolve_source_path_android_falls_back_to_linux() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_l1_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+
+    var base = path_ops.join(root.as_str(), "m.mt")
+    defer: base.release()
+    var linux_file = path_ops.join(root.as_str(), "m.linux.mt")
+    defer: linux_file.release()
+    let _l = fs.write_text(linux_file.as_str(), "pass\n") else:
+        expect(false, "could not write linux variant")
+
+    var resolved = resolver.resolve_source_path(base.as_str(), resolver.Platform.android)
+    defer: resolved.release()
+    expect(resolved.as_str().ends_with("m.linux.mt"))
+
+
+@[test]
+function test_resolve_source_path_android_prefers_android_variant() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_l1_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+
+    var base = path_ops.join(root.as_str(), "m.mt")
+    defer: base.release()
+    var linux_file = path_ops.join(root.as_str(), "m.linux.mt")
+    defer: linux_file.release()
+    var android_file = path_ops.join(root.as_str(), "m.android.mt")
+    defer: android_file.release()
+    let _l = fs.write_text(linux_file.as_str(), "pass\n") else:
+        expect(false, "could not write linux variant")
+    let _a = fs.write_text(android_file.as_str(), "pass\n") else:
+        expect(false, "could not write android variant")
+
+    var resolved = resolver.resolve_source_path(base.as_str(), resolver.Platform.android)
+    defer: resolved.release()
+    expect(resolved.as_str().ends_with("m.android.mt"))
+
+
+@[test]
 function test_resolve_source_path_falls_back_to_plain() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l1_") else:
         expect(false, "could not create temp dir")

@@ -1,4 +1,4 @@
-## Reusable durable filesystem primitives and advisory file locks (Linux).
+## Reusable durable filesystem primitives and advisory file locks (Linux/Android).
 ##
 ## Guarantees:
 ## - `write_bytes_atomic` / `write_text_atomic` create an exclusive temporary
@@ -28,9 +28,9 @@
 ##   process contends.  Network filesystems' flock/fsync semantics are outside
 ##   this module's guarantees.  No whole-transaction atomicity is implied by a
 ##   single-file replacement or lock.
-## - Windows/WASM/Android currently use `durable.mt`, which reports
-##   `ErrorKind.unsupported` for every operation instead of silently weakening
-##   guarantees.
+## - Windows/WASM use `durable.mt`, which reports `ErrorKind.unsupported` for
+##   every operation instead of silently weakening guarantees.  Android shares
+##   this Linux/POSIX implementation through the loader's Linux fallback.
 
 import std.c.durable as raw
 import std.fs as fs

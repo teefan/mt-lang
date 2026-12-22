@@ -348,6 +348,26 @@ public function build(
                 compiler_flags.push(string.String.from_str(raw_flag))
         nfi += 1
     push_target_compiler_flags(effective_native, ref_of(compiler_flags))
+    if is_android and uses_binding_module(program, "std.c.tls"):
+        match vendored_source_root(roots, "mbedtls-upstream"):
+            Option.some as mbed_root:
+                var include_dir = path_ops.join(mbed_root.value, "third_party/mbedtls-upstream/include")
+                var include_flag = string.String.from_str("-I")
+                include_flag.append(include_dir.as_str())
+                compiler_flags.push(include_flag)
+                include_dir.release()
+            Option.none:
+                pass
+    if is_android and uses_binding_module(program, "std.c.sqlite3"):
+        match vendored_source_root(roots, "sqlite3-upstream"):
+            Option.some as sqlite_root:
+                var include_dir = path_ops.join(sqlite_root.value, "third_party/sqlite3-upstream")
+                var include_flag = string.String.from_str("-I")
+                include_flag.append(include_dir.as_str())
+                compiler_flags.push(include_flag)
+                include_dir.release()
+            Option.none:
+                pass
     if is_android and include_flag.starts_with("-I") and include_flag.len > 2:
         var compat_path = path_ops.join(
             include_flag.as_str().slice(2, include_flag.len - 2), "android_compat.h"
@@ -1696,7 +1716,7 @@ function validate_android_program(program: loader.Program, min_sdk: int) -> Resu
                 "Android libuv/parallel-for modules (std.fs/net/thread/sync/async/process) require android.min_sdk >= 28"
             ),
         )
-    let unsupported = array[str, 18](
+    let unsupported = array[str, 14](
         "std.c.glfw",
         "std.c.tracy",
         "std.c.cjson",
@@ -1708,11 +1728,7 @@ function validate_android_program(program: loader.Program, min_sdk: int) -> Resu
         "std.c.steamworks",
         "std.c.stable_diffusion",
         "std.c.curl",
-        "std.c.crypto",
-        "std.c.tls",
-        "std.c.sqlite3",
         "std.c.enet",
-        "std.c.zlib",
         "std.c.zstd",
         "std.c.miniaudio",
     )
@@ -1722,7 +1738,7 @@ function validate_android_program(program: loader.Program, min_sdk: int) -> Resu
             break
         let analysis = unsafe: read(a_ptr)
         var i: ptr_uint = 0
-        while i < 18:
+        while i < 14:
             if analysis.module_name == unsupported[i]:
                 var message = string.String.from_str("module ")
                 message.append(analysis.module_name)
@@ -3391,6 +3407,30 @@ function prepare_vendored_libraries(
             Result.success:
                 pass
 
+    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.sqlite3"):
+        match ensure_vendored_source(roots, "sqlite3-upstream", "sqlite3"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
+        match prepare_vendored_sqlite3_android(roots, android_min_sdk, android_abi):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.tls"):
+        match ensure_vendored_source(roots, "mbedtls-upstream", "mbedtls"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
+        match prepare_vendored_mbedtls_android(roots, android_min_sdk, android_abi):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
     return Result[bool, string.String].success(value = true)
 
 
@@ -4605,6 +4645,193 @@ function prepare_vendored_libuv(
     return Result[bool, string.String].success(value = true)
 
 
+## Build the vendored SQLite amalgamation static library for Android.
+## Produces tmp/vendored-sqlite3-android-<abi>-<min_sdk>-<ndk-key>/libsqlite3.a.
+function prepare_vendored_sqlite3_android(
+    roots: span[str],
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "sqlite3-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SQLite source not found: the sqlite3 binding needs third_party/sqlite3-upstream"
+        ))
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
+    var lib_dir = string.String.create()
+    lib_dir.append(root)
+    lib_dir.append("/tmp/vendored-sqlite3-android-")
+    lib_dir.append(android_abi)
+    lib_dir.push_byte('-')
+    fmt.append_int(ref_of(lib_dir), android_min_sdk)
+    lib_dir.push_byte('-')
+    lib_dir.append(ndk_key.as_str())
+    defer: lib_dir.release()
+    var archive = path_ops.join(lib_dir.as_str(), "libsqlite3.a")
+    defer: archive.release()
+    if fs.is_file(archive.as_str()):
+        return Result[bool, string.String].success(value = true)
+    match fs.create_directories(lib_dir.as_str()):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            dir_error.release()
+            return Result[bool, string.String].failure(error = string.String.from_str(
+                "could not create Android vendored SQLite build directory"
+            ))
+        Result.success:
+            pass
+    var compiler = (try android_pack.resolve_ndk_compiler(android_min_sdk, android_abi))
+    defer: compiler.release()
+    var ar = (try android_pack.resolve_ndk_ar())
+    defer: ar.release()
+    var source_dir = path_ops.join(root, "third_party/sqlite3-upstream")
+    defer: source_dir.release()
+    var source_file = path_ops.join(source_dir.as_str(), "sqlite3.c")
+    defer: source_file.release()
+    var object_file = path_ops.join(lib_dir.as_str(), "sqlite3.o")
+    defer: object_file.release()
+    var include_flag = string.String.from_str("-I")
+    include_flag.append(source_dir.as_str())
+    defer: include_flag.release()
+    var compile = vec.Vec[str].create()
+    defer: compile.release()
+    compile.push(compiler.as_str())
+    compile.push("-c")
+    compile.push(source_file.as_str())
+    compile.push("-fPIC")
+    compile.push("-O2")
+    compile.push(include_flag.as_str())
+    compile.push("-DSQLITE_THREADSAFE=1")
+    compile.push("-DSQLITE_OMIT_LOAD_EXTENSION=1")
+    compile.push("-o")
+    compile.push(object_file.as_str())
+    match run_build_tool(compile.as_span(), "vendored Android SQLite compile"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var ar_cmd = vec.Vec[str].create()
+    defer: ar_cmd.release()
+    ar_cmd.push(ar.as_str())
+    ar_cmd.push("rcs")
+    ar_cmd.push(archive.as_str())
+    ar_cmd.push(object_file.as_str())
+    match run_build_tool(ar_cmd.as_span(), "vendored Android SQLite archive"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Android SQLite build did not produce libsqlite3.a"
+        ))
+    return Result[bool, string.String].success(value = true)
+
+
+## Build the vendored mbedTLS static libraries for Android with the NDK CMake
+## toolchain.  The prefix is keyed by ABI, min_sdk, and NDK identity so target
+## configurations reuse only compatible archives.
+function prepare_vendored_mbedtls_android(
+    roots: span[str],
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "mbedtls-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored mbedTLS source not found: the tls binding needs third_party/mbedtls-upstream"
+        ))
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
+    var suffix = string.String.from_str("-")
+    suffix.append(android_abi)
+    suffix.push_byte('-')
+    fmt.append_int(ref_of(suffix), android_min_sdk)
+    suffix.push_byte('-')
+    suffix.append(ndk_key.as_str())
+    defer: suffix.release()
+    var prefix = string.String.from_str(root)
+    prefix.append("/tmp/vendored-mbedtls-android")
+    prefix.append(suffix.as_str())
+    prefix.append("-prefix")
+    defer: prefix.release()
+    var archive = path_ops.join(prefix.as_str(), "lib/libmbedtls.a")
+    defer: archive.release()
+    var x509_archive = path_ops.join(prefix.as_str(), "lib/libmbedx509.a")
+    defer: x509_archive.release()
+    var crypto_archive = path_ops.join(prefix.as_str(), "lib/libmbedcrypto.a")
+    defer: crypto_archive.release()
+    if (
+        fs.is_file(archive.as_str())
+        and fs.is_file(x509_archive.as_str())
+        and fs.is_file(crypto_archive.as_str())
+    ):
+        return Result[bool, string.String].success(value = true)
+    var build_dir = string.String.from_str(root)
+    build_dir.append("/tmp/vendored-mbedtls-android")
+    build_dir.append(suffix.as_str())
+    defer: build_dir.release()
+    var toolchain_file = (try android_pack.ndk_cmake_toolchain_file())
+    defer: toolchain_file.release()
+    var abi_define = string.String.from_str("-DANDROID_ABI=")
+    abi_define.append(android_abi)
+    defer: abi_define.release()
+    var platform_define = string.String.from_str("-DANDROID_PLATFORM=android-")
+    fmt.append_int(ref_of(platform_define), android_min_sdk)
+    defer: platform_define.release()
+    var toolchain_define = string.String.from_str("-DCMAKE_TOOLCHAIN_FILE=")
+    toolchain_define.append(toolchain_file.as_str())
+    defer: toolchain_define.release()
+    var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
+    prefix_define.append(prefix.as_str())
+    defer: prefix_define.release()
+    var source_dir = path_ops.join(root, "third_party/mbedtls-upstream")
+    defer: source_dir.release()
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir.as_str())
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(toolchain_define.as_str())
+    configure.push(abi_define.as_str())
+    configure.push(platform_define.as_str())
+    configure.push(prefix_define.as_str())
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
+    configure.push("-DUSE_SHARED_MBEDTLS_LIBRARY=OFF")
+    configure.push("-DUSE_STATIC_MBEDTLS_LIBRARY=ON")
+    configure.push("-DENABLE_PROGRAMS=OFF")
+    configure.push("-DENABLE_TESTING=OFF")
+    configure.push("-DMBEDTLS_FATAL_WARNINGS=OFF")
+    match run_build_tool(configure.as_span(), "vendored Android mbedTLS cmake configure"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    match run_build_tool(build_cmd.as_span(), "vendored Android mbedTLS build"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if not fs.is_file(archive.as_str()) or not fs.is_file(crypto_archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Android mbedTLS build did not produce static libraries"
+        ))
+    return Result[bool, string.String].success(value = true)
+
+
 ## Vendored library link flags: the `-L` search path for each vendored archive
 ## the program's raw bindings need, plus the static-link system dependencies the
 ## vendored pkg-config metadata declares (GLFW's `Libs.private: -lrt -lm -ldl`).
@@ -4796,6 +5023,45 @@ function collect_vendored_link_flags(
                 result.push(string.String.from_str("-lstdc++"))
                 lib_dir.release()
                 sd_prefix.value.release()
+            Option.none:
+                pass
+
+    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.tls"):
+        match vendored_source_root(roots, "mbedtls-upstream"):
+            Option.some as mbed_root:
+                var lib_dir = string.String.create()
+                lib_dir.append(mbed_root.value)
+                lib_dir.append("/tmp/vendored-mbedtls-android-")
+                lib_dir.append(android_abi)
+                lib_dir.push_byte('-')
+                fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                lib_dir.push_byte('-')
+                lib_dir.append(android_ndk_key)
+                lib_dir.append("-prefix/lib")
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                lib_dir.release()
+                result.push(search_flag)
+                result.push(string.String.from_str("-lm"))
+            Option.none:
+                pass
+
+    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.sqlite3"):
+        match vendored_source_root(roots, "sqlite3-upstream"):
+            Option.some as sqlite_root:
+                var lib_dir = string.String.create()
+                lib_dir.append(sqlite_root.value)
+                lib_dir.append("/tmp/vendored-sqlite3-android-")
+                lib_dir.append(android_abi)
+                lib_dir.push_byte('-')
+                fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                lib_dir.push_byte('-')
+                lib_dir.append(android_ndk_key)
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                lib_dir.release()
+                result.push(search_flag)
+                result.push(string.String.from_str("-lm"))
             Option.none:
                 pass
 

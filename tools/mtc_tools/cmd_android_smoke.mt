@@ -7,8 +7,10 @@
 ##
 ## Skips (exit 0) when the Android SDK/NDK is unavailable.
 
+import std.async as aio_mod
 import std.env as env_mod
 import std.fs as fs
+import std.net as net_mod
 import std.path as path_ops
 import std.process as process_mod
 import std.stdio as io
@@ -285,7 +287,127 @@ function ensure_directory(path: str) -> Option[string.String]:
             return Option[string.String].some(value = message)
 
 
-function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String]:
+struct TlsFixture:
+    cert_path: string.String
+    key_path: string.String
+
+
+function release_tls_fixture(tls: ref[TlsFixture]) -> void:
+    tls.cert_path.release()
+    tls.key_path.release()
+
+
+function generate_tls_fixture(dir: str) -> Result[TlsFixture, string.String]:
+    var cert_path = path_ops.join(dir, "tls_cert.pem")
+    var key_path = path_ops.join(dir, "tls_key.pem")
+    var command = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(command))
+    common_mod.push_arg(ref_of(command), "openssl")
+    common_mod.push_arg(ref_of(command), "req")
+    common_mod.push_arg(ref_of(command), "-x509")
+    common_mod.push_arg(ref_of(command), "-newkey")
+    common_mod.push_arg(ref_of(command), "rsa:2048")
+    common_mod.push_arg(ref_of(command), "-nodes")
+    common_mod.push_arg(ref_of(command), "-keyout")
+    common_mod.push_arg(ref_of(command), key_path.as_str())
+    common_mod.push_arg(ref_of(command), "-out")
+    common_mod.push_arg(ref_of(command), cert_path.as_str())
+    common_mod.push_arg(ref_of(command), "-days")
+    common_mod.push_arg(ref_of(command), "1")
+    common_mod.push_arg(ref_of(command), "-subj")
+    common_mod.push_arg(ref_of(command), "/CN=localhost")
+    common_mod.push_arg(ref_of(command), "-addext")
+    common_mod.push_arg(ref_of(command), "subjectAltName=DNS:localhost,IP:127.0.0.1")
+    common_mod.push_arg(ref_of(command), "-addext")
+    common_mod.push_arg(ref_of(command), "basicConstraints=critical,CA:TRUE")
+    var result = common_mod.run_capture_strings(ref_of(command), dir, 30, false)
+    if result.status.exit_code != 0 or result.status.term_signal != 0:
+        let message = failure_from_capture(result, "openssl test certificate generation")
+        common_mod.release_capture_result(ref_of(result))
+        cert_path.release()
+        key_path.release()
+        return Result[TlsFixture, string.String].failure(error = message)
+    common_mod.release_capture_result(ref_of(result))
+    if not fs.is_file(cert_path.as_str()) or not fs.is_file(key_path.as_str()):
+        cert_path.release()
+        key_path.release()
+        return Result[TlsFixture, string.String].failure(
+            error = string.String.from_str("openssl did not produce TLS test certificate files")
+        )
+    return Result[TlsFixture, string.String].success(
+        value = TlsFixture(cert_path = cert_path, key_path = key_path)
+    )
+
+
+function pick_free_port_on(runtime: aio_mod.Runtime) -> Result[int, string.String]:
+    let address_result = net_mod.ipv4("127.0.0.1", 0)
+    var address = address_result else as failure:
+        var error = failure
+        var message = string.String.create()
+        message.append("cannot probe TLS port: ")
+        message.append(error.message.as_str())
+        error.release()
+        return Result[int, string.String].failure(error = message)
+    defer: address.release()
+    let listen_result = net_mod.listen_on(runtime, address, 1)
+    var listener = listen_result else as failure:
+        var error = failure
+        var message = string.String.create()
+        message.append("cannot bind TLS port probe: ")
+        message.append(error.message.as_str())
+        error.release()
+        return Result[int, string.String].failure(error = message)
+    defer: listener.release()
+    let local_result = listener.local_address()
+    var local = local_result else as failure:
+        var error = failure
+        var message = string.String.create()
+        message.append("cannot read TLS port probe address: ")
+        message.append(error.message.as_str())
+        error.release()
+        return Result[int, string.String].failure(error = message)
+    defer: local.release()
+    let port_result = local.port()
+    var port = port_result else as failure:
+        var error = failure
+        var message = string.String.create()
+        message.append("cannot read TLS port probe port: ")
+        message.append(error.message.as_str())
+        error.release()
+        return Result[int, string.String].failure(error = message)
+    if port <= 0:
+        return Result[int, string.String].failure(error = string.String.from_str("invalid probed TLS port"))
+    return Result[int, string.String].success(value = port)
+
+
+function pick_free_port() -> Result[int, string.String]:
+    return aio_mod.with_runtime[Result[int, string.String]](pick_free_port_on)
+
+
+function stop_tls_server(child: ref[process_mod.ChildProcess]) -> void:
+    if child.pid > 0:
+        let _ = child.kill(15)
+        let deadline = monotonic_ms() + 1000.0
+        while child.pid > 0 and monotonic_ms() < deadline:
+            match child.try_wait():
+                Result.success as payload:
+                    match payload.value:
+                        Option.some:
+                            break
+                        Option.none:
+                            time.sleep_milliseconds(20)
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    break
+        if child.pid > 0:
+            let _ = child.kill(9)
+            let _ = child.wait()
+    child.pid = 0
+    child.release()
+
+
+function write_fixture(dir: str, abi: str, signing: str, tls_cert_path: str) -> Option[string.String]:
     var src_dir = path_ops.join(dir, "src")
     defer: src_dir.release()
     var assets_dir = path_ops.join(dir, "assets")
@@ -335,15 +457,255 @@ function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String
     let main_text = <<-MAIN
         import std.android as android
         import std.async as aio
+        import std.crypto as crypto
+        import std.env as env
         import std.fs as fs
+        import std.fs.durable as durable
+        import std.gzip as gzip
+        import std.http as http
+        import std.mem.heap as heap
         import std.net as net
+        import std.path as path_ops
         import std.process as process
+        import std.c.sqlite3 as raw_sqlite
         import std.stdio as stdio
+        import std.str as text
+        import std.string as string
         import std.sync as sync
         import std.thread as thread
         import std.time as time
 
         var smoke_counter: sync.AtomicUint
+
+        function smoke_sqlite_cb(_arg: ptr[void], _cols: int, _values: ptr[ptr[char]], _names: ptr[ptr[char]]) -> int:
+            return 0
+
+        function smoke_hex(data: const_span[ubyte]) -> string.String:
+            let digits = "0123456789abcdef"
+            var result = string.String.with_capacity(data.len * 2)
+            var index: ptr_uint = 0
+            while index < data.len:
+                let value = unsafe: read(data.data + index)
+                result.push_byte(digits.byte_at(ptr_uint<-(value >> 4)))
+                result.push_byte(digits.byte_at(ptr_uint<-(value & 15)))
+                index += 1
+            return result
+
+        function smoke_phase7() -> int:
+            var digest = crypto.sha256_to_str(text.as_byte_span("abc"))
+            defer: digest.release()
+            if digest.as_str() != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad":
+                stdio.print_line("ANDROID_SMOKE_CRYPTO_FAIL")
+                return 1
+            var mac = crypto.hmac_sha256(
+                text.as_byte_span("key"),
+                text.as_byte_span("The quick brown fox jumps over the lazy dog"),
+            )
+            defer: mac.release()
+            var mac_hex = smoke_hex(mac.as_span())
+            defer: mac_hex.release()
+            if mac_hex.as_str() != "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8":
+                stdio.print_line("ANDROID_SMOKE_HMAC_FAIL")
+                return 2
+            match crypto.random_bytes(32):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_RANDOM_FAIL")
+                    return 3
+                Result.success as payload:
+                    var random = payload.value
+                    let random_len_ok = random.len == 32
+                    random.release()
+                    if not random_len_ok:
+                        stdio.print_line("ANDROID_SMOKE_RANDOM_LEN_FAIL")
+                        return 4
+
+            var source = string.String.create()
+            defer: source.release()
+            var repeat: ptr_uint = 0
+            while repeat < 8:
+                source.append("milk tea android compression ")
+                repeat += 1
+            match gzip.compress_bytes(text.as_byte_span(source.as_str())):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_GZIP_COMPRESS_FAIL")
+                    return 5
+                Result.success as payload:
+                    var compressed = payload.value
+                    var gzip_header_ok = false
+                    if compressed.len > 2:
+                        let compressed_span = compressed.as_span()
+                        gzip_header_ok = (
+                            unsafe: read(compressed_span.data) == 31
+                            and unsafe: read(compressed_span.data + 1) == 139
+                        )
+                    var restored_ok = false
+                    match gzip.decompress_bytes(compressed.as_span()):
+                        Result.failure as failure:
+                            var error = failure.error
+                            error.release()
+                        Result.success as restored_payload:
+                            var restored = restored_payload.value
+                            match restored.as_str():
+                                Option.some as restored_text:
+                                    restored_ok = restored_text.value == source.as_str()
+                                Option.none:
+                                    pass
+                            restored.release()
+                    compressed.release()
+                    if not gzip_header_ok or not restored_ok:
+                        stdio.print_line("ANDROID_SMOKE_GZIP_FAIL")
+                        return 6
+
+            match durable.write_text_atomic("phase7_durable/nested/value.txt", "first"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_DURABLE_WRITE_FAIL")
+                    return 7
+                Result.success as payload:
+                    var outcome = payload.value
+                    let durable_ok = outcome.is_durable()
+                    outcome.release()
+                    if not durable_ok:
+                        stdio.print_line("ANDROID_SMOKE_DURABLE_STATE_FAIL")
+                        return 8
+            match durable.write_text_atomic("phase7_durable/nested/value.txt", "second"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_DURABLE_REWRITE_FAIL")
+                    return 9
+                Result.success as payload:
+                    var outcome = payload.value
+                    outcome.release()
+            match fs.read_text("phase7_durable/nested/value.txt"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_DURABLE_READ_FAIL")
+                    return 10
+                Result.success as payload:
+                    var content = payload.value
+                    let content_ok = content.as_str() == "second"
+                    content.release()
+                    if not content_ok:
+                        stdio.print_line("ANDROID_SMOKE_DURABLE_CONTENT_FAIL")
+                        return 11
+            match durable.create_directories_durable("phase7_durable/created/deep"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_DURABLE_MKDIR_FAIL")
+                    return 12
+                Result.success:
+                    pass
+            if not fs.is_directory("phase7_durable/created/deep"):
+                stdio.print_line("ANDROID_SMOKE_DURABLE_DIR_FAIL")
+                return 13
+            match durable.sync_directory("phase7_durable/created"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_DURABLE_SYNC_FAIL")
+                    return 14
+                Result.success:
+                    pass
+            var held_lock: durable.FileLock
+            match durable.acquire_exclusive("phase7_durable/lock"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_LOCK_FAIL")
+                    return 15
+                Result.success as payload:
+                    held_lock = payload.value
+            match durable.try_acquire_exclusive("phase7_durable/lock"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    let _ = held_lock.release()
+                    stdio.print_line("ANDROID_SMOKE_LOCK_TRY_FAIL")
+                    return 16
+                Result.success as payload:
+                    match payload.value:
+                        Option.some as unexpected:
+                            var extra_lock = unexpected.value
+                            let _ = extra_lock.release()
+                            let _ = held_lock.release()
+                            stdio.print_line("ANDROID_SMOKE_LOCK_CONTENTION_FAIL")
+                            return 17
+                        Option.none:
+                            pass
+            match held_lock.release():
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_UNLOCK_FAIL")
+                    return 18
+                Result.success:
+                    pass
+            match durable.try_acquire_exclusive("phase7_durable/lock"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_LOCK_REACQUIRE_FAIL")
+                    return 19
+                Result.success as payload:
+                    match payload.value:
+                        Option.some as relocked:
+                            var second_lock = relocked.value
+                            let _ = second_lock.release()
+                        Option.none:
+                            stdio.print_line("ANDROID_SMOKE_LOCK_RELEASE_FAIL")
+                            return 20
+
+            let db_holder = heap.must_alloc[ptr[raw_sqlite.sqlite3]](1)
+            defer: heap.release(db_holder)
+            let open_status = raw_sqlite.sqlite3_open("phase7.sqlite3", db_holder)
+            if open_status != raw_sqlite.SQLITE_OK:
+                stdio.print_line("ANDROID_SMOKE_SQLITE_OPEN_FAIL")
+                return 21
+            let db = unsafe: read(db_holder)
+            let errmsg_holder = heap.must_alloc[ptr[char]](1)
+            defer: heap.release(errmsg_holder)
+            let callback_dummy = heap.must_alloc[uint](1)
+            defer: heap.release(callback_dummy)
+            let exec_status = raw_sqlite.sqlite3_exec(
+                db,
+                "CREATE TABLE IF NOT EXISTS t(v INTEGER); DELETE FROM t; INSERT INTO t VALUES (42);",
+                smoke_sqlite_cb,
+                unsafe: ptr[void]<-callback_dummy,
+                errmsg_holder,
+            )
+            if exec_status != raw_sqlite.SQLITE_OK:
+                let _ = raw_sqlite.sqlite3_close(db)
+                stdio.print_line("ANDROID_SMOKE_SQLITE_EXEC_FAIL")
+                return 22
+            let stmt_holder = heap.must_alloc[ptr[raw_sqlite.sqlite3_stmt]](1)
+            defer: heap.release(stmt_holder)
+            let tail_holder = heap.must_alloc[cstr](1)
+            defer: heap.release(tail_holder)
+            let prepare_status = raw_sqlite.sqlite3_prepare_v2(
+                db, "SELECT v FROM t", -1, stmt_holder, tail_holder
+            )
+            if prepare_status != raw_sqlite.SQLITE_OK:
+                let _ = raw_sqlite.sqlite3_close(db)
+                stdio.print_line("ANDROID_SMOKE_SQLITE_PREPARE_FAIL")
+                return 23
+            let stmt = unsafe: read(stmt_holder)
+            let step_status = raw_sqlite.sqlite3_step(stmt)
+            let value = raw_sqlite.sqlite3_column_int(stmt, 0)
+            let _ = raw_sqlite.sqlite3_finalize(stmt)
+            let _ = raw_sqlite.sqlite3_close(db)
+            if step_status != raw_sqlite.SQLITE_ROW or value != 42:
+                stdio.print_line("ANDROID_SMOKE_SQLITE_VALUE_FAIL")
+                return 24
+            stdio.print_line("ANDROID_SMOKE_PHASE7_OK")
+            return 0
 
         function smoke_worker() -> void:
             let _ = smoke_counter.fetch_add(1u)
@@ -457,6 +819,39 @@ function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String
                 return 19
             var addr = address
             addr.release()
+            let phase7_status = smoke_phase7()
+            if phase7_status != 0:
+                return 30 + phase7_status
+            if args.len > 3 and args[3].starts_with("https://"):
+                var cwd = fs.current_directory() else as failure:
+                    var error = failure
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_TLS_CWD_FAIL")
+                    return 60
+                var ca_path = path_ops.join(cwd.as_str(), "assets/tls_ca.pem")
+                cwd.release()
+                let env_ok = env.set("SSL_CERT_FILE", ca_path.as_str(), 1)
+                ca_path.release()
+                if not env_ok:
+                    stdio.print_line("ANDROID_SMOKE_TLS_ENV_FAIL")
+                    return 61
+                let fetched = aio.wait(http.get(args[3]))
+                match fetched:
+                    Result.failure as failure:
+                        var error = failure.error
+                        stdio.print_line(error.message.as_str())
+                        error.release()
+                        stdio.print_line("ANDROID_SMOKE_TLS_HTTP_FAIL")
+                        return 62
+                    Result.success as payload:
+                        var response = payload.value
+                        let status = response.status_code
+                        let has_body = response.body.len > 0
+                        response.release()
+                        if status != 200 or not has_body:
+                            stdio.print_line("ANDROID_SMOKE_TLS_HTTP_BAD")
+                            return 63
+                stdio.print_line("ANDROID_SMOKE_TLS_OK")
             stdio.print_line("ANDROID_SMOKE_OK")
             if args.len > 1:
                 stdio.print_line(args[1])
@@ -474,6 +869,25 @@ function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
+    if tls_cert_path.len > 0:
+        var tls_cert_asset = path_ops.join(assets_dir.as_str(), "tls_ca.pem")
+        defer: tls_cert_asset.release()
+        match fs.read_text(tls_cert_path):
+            Result.failure as failure:
+                var error = failure.error
+                var message = string.String.create()
+                message.append("cannot read TLS test certificate: ")
+                message.append(error.message.as_str())
+                error.release()
+                return Option[string.String].some(value = message)
+            Result.success as payload:
+                var cert_text = payload.value
+                defer: cert_text.release()
+                match write_file_checked(tls_cert_asset.as_str(), cert_text.as_str()):
+                    Option.some as failed:
+                        return Option[string.String].some(value = failed.value)
+                    Option.none:
+                        pass
     return Option[string.String].none
 
 
@@ -518,9 +932,18 @@ function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
 
     let main_text = <<-MAIN
         import std.android as android
+        import std.crypto as crypto
         import std.fs as fs
+        import std.fs.durable as durable
+        import std.gzip as gzip
+        import std.mem.heap as heap
         import std.raylib as rl
+        import std.c.sqlite3 as raw_sqlite
         import std.stdio as stdio
+        import std.str as text
+
+        function native_sqlite_cb(_arg: ptr[void], _cols: int, _values: ptr[ptr[char]], _names: ptr[ptr[char]]) -> int:
+            return 0
 
         function main() -> int:
             var asset_first = false
@@ -560,6 +983,98 @@ function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
             if not android.toast("android native smoke"):
                 stdio.print_line("ANDROID_NATIVE_SMOKE_TOAST_FAIL")
                 return 8
+            var digest = crypto.sha256_to_str(text.as_byte_span("abc"))
+            let digest_ok = digest.as_str() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            digest.release()
+            if not digest_ok:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_CRYPTO_FAIL")
+                return 9
+            match gzip.compress_bytes(text.as_byte_span("native compression payload native compression payload")):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_NATIVE_SMOKE_GZIP_COMPRESS_FAIL")
+                    return 10
+                Result.success as payload:
+                    var compressed = payload.value
+                    var roundtrip_ok = false
+                    match gzip.decompress_bytes(compressed.as_span()):
+                        Result.failure as failure:
+                            var error = failure.error
+                            error.release()
+                        Result.success as restored_payload:
+                            var restored = restored_payload.value
+                            match restored.as_str():
+                                Option.some as restored_text:
+                                    roundtrip_ok = restored_text.value == "native compression payload native compression payload"
+                                Option.none:
+                                    pass
+                            restored.release()
+                    compressed.release()
+                    if not roundtrip_ok:
+                        stdio.print_line("ANDROID_NATIVE_SMOKE_GZIP_FAIL")
+                        return 11
+            match durable.write_text_atomic("native_durable.txt", "native"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_NATIVE_SMOKE_DURABLE_FAIL")
+                    return 12
+                Result.success as payload:
+                    var outcome = payload.value
+                    outcome.release()
+            match fs.read_text("native_durable.txt"):
+                Result.failure:
+                    stdio.print_line("ANDROID_NATIVE_SMOKE_DURABLE_READ_FAIL")
+                    return 13
+                Result.success as payload:
+                    var content = payload.value
+                    let durable_ok = content.as_str() == "native"
+                    content.release()
+                    if not durable_ok:
+                        stdio.print_line("ANDROID_NATIVE_SMOKE_DURABLE_BAD")
+                        return 14
+            let db_holder = heap.must_alloc[ptr[raw_sqlite.sqlite3]](1)
+            defer: heap.release(db_holder)
+            if raw_sqlite.sqlite3_open(":memory:", db_holder) != raw_sqlite.SQLITE_OK:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SQLITE_OPEN_FAIL")
+                return 15
+            let db = unsafe: read(db_holder)
+            let errmsg_holder = heap.must_alloc[ptr[char]](1)
+            defer: heap.release(errmsg_holder)
+            let callback_dummy = heap.must_alloc[uint](1)
+            defer: heap.release(callback_dummy)
+            let exec_status = raw_sqlite.sqlite3_exec(
+                db,
+                "CREATE TABLE t(v INTEGER); INSERT INTO t VALUES (7);",
+                native_sqlite_cb,
+                unsafe: ptr[void]<-callback_dummy,
+                errmsg_holder,
+            )
+            if exec_status != raw_sqlite.SQLITE_OK:
+                let _ = raw_sqlite.sqlite3_close(db)
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SQLITE_EXEC_FAIL")
+                return 16
+            let stmt_holder = heap.must_alloc[ptr[raw_sqlite.sqlite3_stmt]](1)
+            defer: heap.release(stmt_holder)
+            let tail_holder = heap.must_alloc[cstr](1)
+            defer: heap.release(tail_holder)
+            let prepare_status = raw_sqlite.sqlite3_prepare_v2(
+                db, "SELECT v FROM t", -1, stmt_holder, tail_holder
+            )
+            if prepare_status != raw_sqlite.SQLITE_OK:
+                let _ = raw_sqlite.sqlite3_close(db)
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SQLITE_PREPARE_FAIL")
+                return 17
+            let stmt = unsafe: read(stmt_holder)
+            let step_status = raw_sqlite.sqlite3_step(stmt)
+            let value = raw_sqlite.sqlite3_column_int(stmt, 0)
+            let _ = raw_sqlite.sqlite3_finalize(stmt)
+            let _ = raw_sqlite.sqlite3_close(db)
+            if step_status != raw_sqlite.SQLITE_ROW or value != 7:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SQLITE_VALUE_FAIL")
+                return 18
+            stdio.print_line("ANDROID_NATIVE_SMOKE_PHASE7_OK")
             rl.init_window(64, 64, "android native smoke")
             stdio.print_line("ANDROID_NATIVE_SMOKE_OK")
             return 0
@@ -825,6 +1340,12 @@ function verify_apk(
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the configured VIBRATE permission")
         )
+    if expected_package == SMOKE_PACKAGE and not text_value.contains_substring(
+        "uses-permission: name='android.permission.INTERNET'"
+    ):
+        return Option[string.String].some(
+            value = string.String.from_str("aapt2 badging is missing automatic INTERNET permission")
+        )
     if not text_value.contains_substring("minSdkVersion:'28'"):
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing minSdkVersion 28")
@@ -1027,6 +1548,8 @@ function wait_console_stream_and_exit(
                 and text_value.contains_substring("ANDROID_SMOKE_OK")
                 and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_OK")
                 and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_LOG")
+                and text_value.contains_substring("ANDROID_SMOKE_PHASE7_OK")
+                and text_value.contains_substring("ANDROID_SMOKE_TLS_OK")
                 and text_value.contains_substring(token)
                 and text_value.contains_substring("two words")
             ):
@@ -1055,10 +1578,75 @@ function wait_console_stream_and_exit(
     return Option[string.String].none
 
 
+function start_tls_server(
+    port: int,
+    cert_path: str,
+    key_path: str,
+) -> Result[process_mod.ChildProcess, string.String]:
+    var port_text = common_mod.int_string(port)
+    defer: port_text.release()
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("openssl")
+    command.push("s_server")
+    command.push("-accept")
+    command.push(port_text.as_str())
+    command.push("-cert")
+    command.push(cert_path)
+    command.push("-key")
+    command.push(key_path)
+    command.push("-www")
+    command.push("-quiet")
+    match process_mod.spawn_inheriting_env(
+        command.as_span(), Option[str].none, span[process_mod.EnvironmentEntry]()
+    ):
+        Result.success as payload:
+            var child = payload.value
+            match child.close_stdin():
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                Result.success:
+                    pass
+            return Result[process_mod.ChildProcess, string.String].success(value = child)
+        Result.failure as failure:
+            var error = failure.error
+            var message = string.String.create()
+            message.append("TLS test server failed to start: ")
+            message.append(error.message.as_str())
+            error.release()
+            return Result[process_mod.ChildProcess, string.String].failure(error = message)
+
+
+struct TlsServerState:
+    port: int
+    child: process_mod.ChildProcess
+    url: string.String
+
+
+function cleanup_tls_state(
+    adb: str,
+    serial: str,
+    state: ref[TlsServerState],
+) -> void:
+    state.url.release()
+    if state.port > 0:
+        var port_text = common_mod.int_string(state.port)
+        var port_spec = string.String.from_str("tcp:")
+        port_spec.append(port_text.as_str())
+        let remove_args = array[str, 3]("reverse", "--remove", port_spec.as_str())
+        adb_ignore(adb, serial, remove_args.as_span())
+        port_spec.release()
+        port_text.release()
+    stop_tls_server(ref_of(state.child))
+
+
 function exercise_device(
     adb: str,
     selection: ref[DeviceSelection],
     apk_path: str,
+    tls_cert_path: str,
+    tls_key_path: str,
     verbose: bool,
 ) -> Option[string.String]:
     let serial = selection.serial.as_str()
@@ -1069,6 +1657,42 @@ function exercise_device(
             pass
     if not selection.available:
         return Option[string.String].none
+
+    var tls_state = TlsServerState(
+        port = 0,
+        child = process_mod.ChildProcess(pid = 0, stdin_fd = -1, stdout_fd = -1, stderr_fd = -1),
+        url = string.String.create(),
+    )
+    defer: cleanup_tls_state(adb, serial, ref_of(tls_state))
+    if tls_cert_path.len > 0:
+        match pick_free_port():
+            Result.failure as failed:
+                return Option[string.String].some(value = failed.error)
+            Result.success as payload:
+                tls_state.port = payload.value
+        match start_tls_server(tls_state.port, tls_cert_path, tls_key_path):
+            Result.failure as failed:
+                return Option[string.String].some(value = failed.error)
+            Result.success as payload:
+                tls_state.child = payload.value
+        var port_text = common_mod.int_string(tls_state.port)
+        defer: port_text.release()
+        var port_spec = string.String.from_str("tcp:")
+        port_spec.append(port_text.as_str())
+        defer: port_spec.release()
+        let reverse_args = array[str, 3]("reverse", port_spec.as_str(), port_spec.as_str())
+        var reverse_result = capture_adb(adb, serial, reverse_args.as_span(), 15)
+        let reverse_ok = reverse_result.status.exit_code == 0 and reverse_result.status.term_signal == 0
+        if not reverse_ok:
+            let message = failure_from_capture(reverse_result, "adb reverse")
+            common_mod.release_capture_result(ref_of(reverse_result))
+            return Option[string.String].some(value = message)
+        common_mod.release_capture_result(ref_of(reverse_result))
+        tls_state.url.append("https://localhost:")
+        tls_state.url.append(port_text.as_str())
+        tls_state.url.append("/")
+        time.sleep_milliseconds(150)
+
     let clear_args = array[str, 4]("shell", "pm", "clear", SMOKE_PACKAGE)
     adb_ignore(adb, serial, clear_args.as_span())
     clear_device_logcat(adb, serial)
@@ -1077,16 +1701,19 @@ function exercise_device(
     defer: token.release()
     var spaced_arg = shell_quote_argument("two words")
     defer: spaced_arg.release()
-    let normal_args = array[str, 9](
+    let normal_args = array[str, 12](
         "--ei",
         "mtc_argc",
-        "2",
+        "3",
         "--es",
         "mtc_arg0",
         token.as_str(),
         "--es",
         "mtc_arg1",
         spaced_arg.as_str(),
+        "--es",
+        "mtc_arg2",
+        tls_state.url.as_str(),
     )
     match start_device_component(
         adb, serial, SMOKE_PACKAGE, SMOKE_ACTIVITY, normal_args.as_span()
@@ -1095,7 +1722,7 @@ function exercise_device(
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
-    match wait_console_stream_and_exit(adb, serial, token.as_str(), 30000, verbose):
+    match wait_console_stream_and_exit(adb, serial, token.as_str(), 45000, verbose):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
         Option.none:
@@ -1181,8 +1808,8 @@ function exercise_native_device(
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
-    let first_markers = array[str, 2](
-        "ANDROID_NATIVE_SMOKE_OK", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG"
+    let first_markers = array[str, 3](
+        "ANDROID_NATIVE_SMOKE_PHASE7_OK", "ANDROID_NATIVE_SMOKE_OK", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG"
     )
     match wait_for_logcat_markers(
         adb, serial, first_markers.as_span(), 25000, "native smoke logcat"
@@ -1315,7 +1942,7 @@ function exercise_release_signing(
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
-    match write_fixture(fixture_dir.as_str(), abi, "release"):
+    match write_fixture(fixture_dir.as_str(), abi, "release", ""):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
         Option.none:
@@ -1656,7 +2283,20 @@ public function run(args: span[str]) -> int:
             return 1
         Option.none:
             pass
-    match write_fixture(fixture_dir.as_str(), abi_owner.as_str(), ""):
+    var tls_fixture = TlsFixture(cert_path = string.String.create(), key_path = string.String.create())
+    defer: release_tls_fixture(ref_of(tls_fixture))
+    if run_device:
+        match generate_tls_fixture(temp_dir.as_str()):
+            Result.failure as failed:
+                cleanup_temp(temp_dir.as_str(), keep)
+                io.print_err_line(failed.error.as_str())
+                failed.error.release()
+                return 1
+            Result.success as generated:
+                tls_fixture = generated.value
+    match write_fixture(
+        fixture_dir.as_str(), abi_owner.as_str(), "", tls_fixture.cert_path.as_str()
+    ):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
             io.print_err_line(failed.value.as_str())
@@ -1749,7 +2389,14 @@ public function run(args: span[str]) -> int:
             pass
 
     if run_device:
-        match exercise_device(adb.as_str(), ref_of(selection), apk_path.as_str(), verbose):
+        match exercise_device(
+            adb.as_str(),
+            ref_of(selection),
+            apk_path.as_str(),
+            tls_fixture.cert_path.as_str(),
+            tls_fixture.key_path.as_str(),
+            verbose,
+        ):
             Option.some as failed:
                 cleanup_temp(temp_dir.as_str(), keep)
                 io.print_err_line(failed.value.as_str())

@@ -792,24 +792,50 @@ debug keystore digest, asset content digests, profile, and module sources.
 Signing prerequisites are validated before cache lookup. Default split builds
 reuse the per-module object cache (keyed by the resolved NDK compiler and
 flags). Vendored Android archives are keyed per ABI, API level, and NDK
-identity hash (`<ndk-key>`): `tmp/vendored-raylib-android-<abi>-<min_sdk>-<ndk-key>`
-and `tmp/vendored-libuv-android-<abi>-<min_sdk>-<ndk-key>-prefix`. The
-existing vendored-build lock serializes concurrent preparation of these
-archives.
+identity hash (`<ndk-key>`): `tmp/vendored-raylib-android-<abi>-<min_sdk>-<ndk-key>`,
+`tmp/vendored-libuv-android-<abi>-<min_sdk>-<ndk-key>-prefix`,
+`tmp/vendored-mbedtls-android-<abi>-<min_sdk>-<ndk-key>-prefix`, and
+`tmp/vendored-sqlite3-android-<abi>-<min_sdk>-<ndk-key>`. The existing
+vendored-build lock serializes concurrent preparation of these archives.
 
-Android now cross-builds vendored libuv with the NDK CMake toolchain for each
-ABI/min_sdk, enabling `std.fs`, `std.thread`, `std.sync`, `std.async`, and
-`std.process` (libuv on bionic requires `android.min_sdk >= 28`). The console
-shell and the raylib native shim extract APK assets into app-private storage
-and set the working directory, `HOME`, and `TMPDIR`, so `std.fs` and
-`assets.mtpack` work on-device.
-Android still deliberately rejects `glfw`, `sdl3`, `box2d`/`box3d`, `flecs`,
-`pcre2`, `cjson`, `tracy`, `steamworks`, `stable-diffusion`, and the
-external-library bindings `std.c.curl`/`crypto`/`tls`/`sqlite3`/`enet`/
-`zlib`/`zstd`/`miniaudio` (so `std.http` is not available until Android
-TLS/OpenSSL support is added; legacy cjson-backed `std.json` is also rejected,
-while `std.json.strict`/`std.json.codec` remain available). `std.fs.durable`
-keeps its explicit `ErrorKind.unsupported` fallback on Android for now.
+Android cross-builds vendored libuv with the NDK CMake toolchain for each
+ABI/min_sdk, enabling `std.fs`, `std.thread`, `std.sync`, `std.async`,
+`std.process`, and `std.net` (libuv on bionic requires
+`android.min_sdk >= 28`). The console shell and the raylib native shim extract
+APK assets into app-private storage and set the working directory, `HOME`, and
+`TMPDIR`, so `std.fs` and `assets.mtpack` work on-device.
+
+Phase 7 extends the Android runtime support matrix:
+
+- **Durable filesystem/locking:** Android resolves `std.fs.durable` through the
+  Linux/POSIX implementation (`std/fs/durable.linux.mt`) using the platform
+  loader's Linux fallback, so atomic temp/fsync/rename replacement, directory
+  sync, and `flock` advisory locks work with the same API and guarantees as
+  Linux.
+- **Crypto:** `std.crypto` works on Android without OpenSSL through the
+  self-contained SHA-256, HMAC-SHA-256, and `/dev/urandom` backend in
+  `std/c/crypto.android.mt` / `crypto_support.h` (`std.c.crypto` selects the
+  Android raw module automatically).
+- **TLS/HTTP:** `std.tls` and `std.http`/`std.http.server` cross-build the
+  vendored mbedTLS static libraries on demand (`third_party/mbedtls-upstream`;
+  prefix `tmp/vendored-mbedtls-android-<abi>-<min_sdk>-<ndk-key>-prefix`).
+  TLS 1.2+ with certificate and hostname verification is enabled. By default
+  the backend loads Android's system CA directories
+  (`/apex/com.android.conscrypt/cacerts`, `/system/etc/security/cacerts`, and
+  `/etc/security/cacerts`); `SSL_CERT_FILE` / `SSL_CERT_DIR` override that
+  lookup. `std.net`/`std.http` programs receive `android.permission.INTERNET`.
+- **Compression:** `std.gzip`/`std.c.zlib` link the NDK's static `libz`.
+- **SQLite:** `std.sqlite3`/`std.c.sqlite3` cross-build the vendored SQLite
+  amalgamation on demand (`third_party/sqlite3-upstream`; archive
+  `tmp/vendored-sqlite3-android-<abi>-<min_sdk>-<ndk-key>/libsqlite3.a`,
+  `SQLITE_THREADSAFE=1`, extension loading omitted).
+
+The legacy cjson-backed `std.json` remains rejected on Android, while
+`std.json.strict`/`std.json.codec` are available. Other unported external
+bindings remain rejected: `std.c.curl`, `std.c.enet`, `std.c.zstd`,
+`std.c.miniaudio`, `std.c.glfw`, `std.c.sdl3`, `std.c.box2d`/`box3d`,
+`std.c.flecs`, `std.c.pcre2`, `std.c.cjson`, `std.c.tracy`,
+`std.c.steamworks`, and `std.c.stable_diffusion`.
 
 When targeting linux or windows with `build.assets`, Milk Tea also stages each configured file or directory next to the output binary using its basename. On android, `build.assets` entries are packed into the APK's `assets/` directory using the same basenames.
 
@@ -972,14 +998,16 @@ The preview server sends the cross-origin isolation headers required by the curr
   build of vendored raylib, while `std/fs.mt` is backed by libuv and the
   vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
-- **Android (Phases 1–6)** — `--platform android` builds a console APK using
+- **Android (Phases 1–7)** — `--platform android` builds a console APK using
   the NDK, a JNI shim, and a lifecycle-safe Java Activity, or a raylib program
   using the `org.mtlang.runtime.NativeShellActivity` shell with
   NDK-cross-built raylib + `android_native_app_glue` and OpenGL ES 2.0
   (`arm64-v8a` by default, `x86_64` for the emulator). Vendored libuv is
   cross-built with the NDK CMake toolchain, enabling
   `std.fs`/thread/sync/async/process/net (min_sdk >= 28), with digest-stamped,
-  atomic asset extraction into app-private storage. Both shells stream
+  atomic asset extraction into app-private storage. Phase 7 adds durable POSIX
+  filesystem/locks, self-contained crypto, vendored mbedTLS-backed TLS/HTTPS,
+  NDK zlib/gzip, and vendored SQLite to the runtime matrix. Both shells stream
   stdout/stderr to logcat live and log fatal signals as
   `MTAPP_CRASH`; the console worker/transcript survives Activity recreation.
   Debug and configured release signing validated before cache lookup,
@@ -991,14 +1019,17 @@ The preview server sends the cross-origin isolation headers required by the curr
   deploy/argument forwarding, `std.android` platform APIs (logcat/device/
   permissions/toast), and the `mtc-tools android_smoke` gate (release signing,
   clean, cache reuse, console and native runtime matrices, streaming, crash
-  logging, asset-cache reuse, and install/launch/logcat checks when a device is
-  available; skips when the SDK/NDK is absent) are implemented. Verified on an
-  Android 14 x86_64 emulator: console output/exit capture and argument
-  forwarding (including spaces/quotes), live streaming, crash logcat, console +
-  native asset cache reuse, platform APIs, lifecycle recreation, `std.fs`
-  read/write/metadata/temp APIs, thread/sync, async/process/net smoke, raylib
-  rendering and asset loading, and `projects/tetris` title-screen asset
-  loading. Linux/macOS hosts are supported; Windows hosts are rejected with an
+  logging, asset-cache reuse, Phase 7 crypto/gzip/durable/SQLite/HTTPS checks,
+  and install/launch/logcat checks when a device is available; skips when the
+  SDK/NDK is absent) are implemented. Verified on an Android 14 x86_64
+  emulator: console output/exit capture and argument forwarding (including
+  spaces/quotes), live streaming, crash logcat, console + native asset cache
+  reuse, platform APIs, lifecycle recreation, `std.fs` read/write/metadata/temp
+  APIs, durable atomic writes/locks, SHA-256/HMAC/random, gzip roundtrip,
+  SQLite file queries, HTTPS/HTTP against a locally signed TLS server,
+  thread/sync, async/process/net smoke, raylib rendering and asset loading, and
+  `projects/tetris` title-screen asset loading. Linux/macOS hosts are supported;
+  Windows hosts are rejected with an
   explicit diagnostic.
 - **Windows** — platform-specific sources (`*.windows.mt`), path resolution,
   and the ABI/layout model are implemented, but this checkout was not

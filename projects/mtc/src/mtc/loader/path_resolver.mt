@@ -66,7 +66,10 @@ public function platform_suffix_for_path(path: str) -> Option[Platform]:
 ## Resolve a source-file path to its active-platform variant.  A file already
 ## pinned to a platform (`name.linux.mt`) is returned unchanged.  Otherwise, for
 ## a plain `name.mt`, prefer a sibling `name.<platform>.mt` when it exists,
-## falling back to `name.mt`.  Always returns an owned copy.
+## falling back to `name.mt`.  Android is Linux-like and falls back to a
+## sibling `name.linux.mt` before the shared file, so POSIX-pinned modules
+## (such as `std.fs.durable`) are reused without a duplicate Android copy.
+## Always returns an owned copy.
 public function resolve_source_path(path: str, platform: Platform) -> string.String:
     if platform_suffix_for_path(path).is_some():
         return string.String.from_str(path)
@@ -77,6 +80,11 @@ public function resolve_source_path(path: str, platform: Platform) -> string.Str
     if fs.is_file(candidate.as_str()):
         return candidate
     candidate.release()
+    if platform == Platform.android:
+        var linux_candidate = variant_path(path, Platform.linux)
+        if fs.is_file(linux_candidate.as_str()):
+            return linux_candidate
+        linux_candidate.release()
     return string.String.from_str(path)
 
 

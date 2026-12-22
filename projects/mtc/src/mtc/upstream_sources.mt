@@ -28,7 +28,7 @@ struct UpstreamSource:
 
 
 public function source_count() -> ptr_uint:
-    return 19
+    return 21
 
 
 public function source_at(index: ptr_uint) -> UpstreamSource:
@@ -213,15 +213,36 @@ public function source_at(index: ptr_uint) -> UpstreamSource:
             sentinels = array[str, 6]("cgltf.h", "", "", "", "", ""),
             sentinel_count = 1,
         )
+    if index == 18:
+        return UpstreamSource(
+            name = "stable_diffusion_cpp",
+            dir = "third_party/stable-diffusion.cpp-upstream",
+            url = "https://github.com/leejet/stable-diffusion.cpp.git",
+            revision = "786ac39b36526c7d1b880b4f5bb316d278dc7b75",
+            # `ggml/CMakeLists.txt` is the submodule discriminator: the parent
+            # clone alone is not a usable build tree, so a checkout that skipped
+            # the submodule must fail here instead of at the first CMake
+            # configure.
+            sentinels = array[str, 6](
+                "CMakeLists.txt", "include/stable-diffusion.h", "ggml/CMakeLists.txt", "", "", ""
+            ),
+            sentinel_count = 3,
+        )
+    if index == 19:
+        return UpstreamSource(
+            name = "sqlite3",
+            dir = "third_party/sqlite3-upstream",
+            url = "https://github.com/FiveHyperion/sqlite-amalgamation.git",
+            revision = "9d3fa679a6414654bba709185903069541fc233a",
+            sentinels = array[str, 6]("sqlite3.c", "sqlite3.h", "", "", "", ""),
+            sentinel_count = 2,
+        )
     return UpstreamSource(
-        name = "stable_diffusion_cpp",
-        dir = "third_party/stable-diffusion.cpp-upstream",
-        url = "https://github.com/leejet/stable-diffusion.cpp.git",
-        revision = "786ac39b36526c7d1b880b4f5bb316d278dc7b75",
-        # `ggml/CMakeLists.txt` is the submodule discriminator: the parent clone
-        # alone is not a usable build tree, so a checkout that skipped the
-        # submodule must fail here instead of at the first CMake configure.
-        sentinels = array[str, 6]("CMakeLists.txt", "include/stable-diffusion.h", "ggml/CMakeLists.txt", "", "", ""),
+        name = "mbedtls",
+        dir = "third_party/mbedtls-upstream",
+        url = "https://github.com/Mbed-TLS/mbedtls.git",
+        revision = "22098d41c6620ce07cf8a0134d37302355e1e5ef",
+        sentinels = array[str, 6]("CMakeLists.txt", "include/mbedtls/ssl.h", "library/ssl_tls.c", "", "", ""),
         sentinel_count = 3,
     )
 

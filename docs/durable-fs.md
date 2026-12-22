@@ -9,10 +9,11 @@ compiler package-lock writer (`projects/mtc/src/mtc/packages/lock.mt`).
 | Target | Status |
 |---|---|
 | Linux x86_64 (POSIX/libc) | Implemented by `std/fs/durable.linux.mt` + `std/c/durable.mt` / `durable_support.h`; verified locally |
+| Android (bionic/POSIX) | Reuses `std/fs/durable.linux.mt` through the platform loader's Linux fallback; verified on an Android 14 x86_64 emulator |
 | Windows | `std/fs/durable.mt` fallback: every operation returns `ErrorKind.unsupported`; no silent non-durable downgrade |
 | WASM | Same explicit `ErrorKind.unsupported` fallback |
 
-Linux guarantees are for a local POSIX filesystem.  `flock(2)` is advisory
+Linux and Android guarantees are for a local POSIX filesystem.  `flock(2)` is advisory
 (processes that do not use the lock can still read/write), locks are per open
 file description (not reentrant across independent opens in the same process),
 and no ceiling is claimed for NFS/SMB/other network filesystems' `flock`/`fsync`

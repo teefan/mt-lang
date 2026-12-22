@@ -12982,3 +12982,63 @@ refusals.
   SQLite/runtime matrix and later phases remain; TLS/OpenSSL and unported
   external bindings remain rejected; physical Xiaomi install is still blocked
   by the device-side USB install permission.
+
+### Session 367 — Android Phase 7 (durable fs, crypto, TLS/HTTP, compression, SQLite, runtime matrix)
+
+- **Durable fs/locks:** the platform loader now treats Android as Linux-like
+  for module resolution: when `name.android.mt` is absent it falls back to a
+  sibling `name.linux.mt` before the shared file.  `std.fs.durable` therefore
+  uses the POSIX/Linux atomic temp/fsync/rename, directory-sync, and `flock`
+  implementation on Android with the same API and guarantees.  Added
+  path-resolver tests for Android->Linux fallback and Android-specific
+  precedence.
+- **Crypto:** added `std/c/crypto.android.mt` and the `__ANDROID__` backend in
+  `std/c/crypto_support.h`: self-contained SHA-256, HMAC-SHA-256, and
+  `/dev/urandom` random bytes with no OpenSSL dependency; `std.crypto` works
+  on Android automatically.
+- **Compression:** enabled `std.gzip`/`std.c.zlib` on Android using the NDK's
+  static `libz`.
+- **SQLite:** added the pinned `sqlite3` upstream amalgamation source
+  (`third_party/sqlite3-upstream`, commit `9d3fa679...`), Android static build
+  (`tmp/vendored-sqlite3-android-<abi>-<min_sdk>-<ndk-key>/libsqlite3.a`,
+  `SQLITE_THREADSAFE=1`, extension loading omitted), and removed
+  `std.c.sqlite3` from the Android reject list.
+- **TLS/HTTP:** added the pinned `mbedtls` upstream source
+  (`third_party/mbedtls-upstream`, v3.6.3 commit `22098d41...`), an on-demand
+  NDK CMake static build (`tmp/vendored-mbedtls-android-...-prefix`), the raw
+  `std/c/tls.android.mt` module, and `std/c/tls_android_support.h` implementing
+  the existing TCB/SSL ABI with TLS 1.2+, certificate/hostname verification,
+  nonblocking WANT_READ/WANT_WRITE mapping, CA loading from Android system
+  trust directories or `SSL_CERT_FILE`/`SSL_CERT_DIR`, and `mt_tls_exchange`.
+  Removed `std.c.tls` from the Android reject list, enabling `std.tls` and
+  `std.http`/`std.http.server`.  `mtc toolchain bootstrap`/`doctor` now expose
+  21 vendored sources (`sqlite3` and `mbedtls`); the `toolchain-doctor` golden
+  CLI row was re-recorded for those two new source lines.
+- **Smoke/tests/docs:** `android_smoke` console fixture now checks SHA-256,
+  HMAC-SHA-256, random bytes, gzip header/roundtrip, durable atomic
+  replacement/directory sync/lock contention/reacquire, SQLite file
+  create/insert/prepare/step/close, and HTTPS `std.http.get` against a local
+  OpenSSL `s_server` through `adb reverse` with a generated CA asset; it also
+  asserts automatic `android.permission.INTERNET`.  The native fixture checks
+  crypto, gzip, durable fs, and SQLite in the raylib NativeActivity shell.
+  Gate area mapping and Android docs (`docs/build-guide.md`,
+  `docs/durable-fs.md`, `docs/testing.md`) were updated.  Refreshed the
+  reviewed refactor baseline (total code 184542, files >= 2000 code lines 19,
+  functions >= 200 lines 64, duplicated lines 10039).
+- **Verification:** bootstrap fixed point holds (`stage2.c == stage3.c`,
+  `projects/mtc/test` 30/0); `test/mt` 250/0; `golden_cli` 292/292 (1
+  toolchain-doctor row re-recorded for the two new upstream sources);
+  `golden_diag`/`golden_lint` differ=0; `format_lint.sh` 1009 files clean;
+  strict C `-Werror` self-build ok; strict types 0; conformance 87/87; split
+  build ok; examples 320/0; `watch_smoke --soak 100` ok; refactor guard strict
+  ratchet and `guard_tests` 15/0 ok.  `android_smoke --self build/stage2/mtc`
+  (offline arm64 + Android 14 x86_64 emulator device) passed console/native
+  build/device, Phase 7 crypto/gzip/durable/SQLite/HTTPS checks, streaming,
+  crash logcat, asset cache, release signing, clean, and cache checks.  arm64
+  `projects/tetris` APK passes `apksigner verify` and `zipalign -c -P 16 4`.
+- **Remaining/out of scope:** Phase 8 raylib/media polish + multi-ABI/AAB/Play
+  distribution and Phase 9 optional third-party binding ports remain.
+  Unported Android bindings (`std.c.curl`, `enet`, `zstd`, `miniaudio`,
+  graphics/audio packages) and legacy cjson-backed `std.json` remain rejected;
+  physical Xiaomi install is still blocked by the device-side USB install
+  permission.
