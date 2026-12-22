@@ -71,6 +71,10 @@ import mtc.main.check_report as check_report
 import mtc.main.help_cli as help_cli
 import mtc.main.pack_cli as pack_cli
 import mtc.main.inspect_cli as inspect_cli
+import mtc.main.query_cli as query_cli
+import mtc.main.context_cli as context_cli
+import mtc.main.impact_cli as impact_cli
+import mtc.main.verify_cli as verify_cli
 import mtc.main.scaffold_cli as scaffold_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
@@ -120,7 +124,7 @@ function eprint_unknown_option(flag: str, command: str) -> void:
 
 ## Commands that accept module-root flags (host: `command_supports_include_paths?`).
 function command_supports_include_paths(command: str) -> bool:
-    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect"
+    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect" or command == "query" or command == "context" or command == "impact" or command == "verify"
 
 
 function main(args: span[str]) -> int:
@@ -324,6 +328,18 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
 
     if cmd == "inspect":
         return inspect_cli.inspect_command(args)
+
+    if cmd == "query":
+        return query_cli.query_command(args)
+
+    if cmd == "context":
+        return context_cli.context_command(args)
+
+    if cmd == "impact":
+        return impact_cli.impact_command(args)
+
+    if cmd == "verify":
+        return verify_cli.verify_command(args)
 
     if cmd == "check":
         return check_command(args)
@@ -3519,6 +3535,30 @@ public function apply_package_resolution_result(
     roots: ref[vec.Vec[str]],
     owned_roots: ref[vec.Vec[string.String]],
 ) -> Result[bool, string.String]:
+    return apply_package_resolution_mode(path, locked, frozen, roots, owned_roots, true)
+
+
+## Read-only package resolution for query/context/impact/verify: like the
+## normal resolution path, but never materializes/fetches remote package
+## sources.  Remote dependencies require an already usable lock/cache.
+public function apply_package_resolution_read_only_result(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
+    return apply_package_resolution_mode(path, locked, frozen, roots, owned_roots, false)
+
+
+function apply_package_resolution_mode(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    allow_materialize: bool,
+) -> Result[bool, string.String]:
     if frozen:
         match package_lock.ensure_current(path, true):
             Result.failure as check_failure:
@@ -3530,7 +3570,7 @@ public function apply_package_resolution_result(
         return Result[bool, string.String].success(value = true)
 
     var package_resolver = pkg_source.create_resolver(
-        if locked: pkg_source.ResolutionMode.reject else: pkg_source.ResolutionMode.materialize
+        if locked or not allow_materialize: pkg_source.ResolutionMode.reject else: pkg_source.ResolutionMode.materialize
     )
     defer: package_resolver.release()
 
