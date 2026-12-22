@@ -1,5 +1,8 @@
 # `mtc inspect` — machine-readable compiler inspection (`mtc.inspect.v1`)
 
+Companion services for symbol lookup, bounded context, impact analysis and
+verification are documented in [compiler-services.md](compiler-services.md).
+
 `mtc inspect` type-checks a source file or package using the same loader,
 package/dependency resolution, module roots, and target platform as
 `mtc check` and `mtc build`, then prints the checked declaration surface as one

@@ -1296,6 +1296,10 @@ mtc run    [path]             # Build and execute (--no-cache to build and run w
 mtc watch  [path]             # Poll source/asset files and rebuild (--run, --restart, --interval MS; package root defaults to .)
 mtc debug  <file.mt>          # Print debug info (tokens, AST, facts, bindings, diagnostics)
 mtc inspect [path|package]    # Check and print mtc.inspect.v1 JSON declarations/attributes/docs/ranges
+mtc query symbol|references NAME [path] [--format json] [--select N]  # Resolve symbols and typed references (mtc.query.v1)
+mtc context NAME [path] [--depth N] [--max-bytes N] [--format json|markdown|human]  # Bounded source-linked context (mtc.context.v1)
+mtc impact SYMBOL [path] | --since REV [path] [--format json]  # Predict/compare changes and affected tests (mtc.impact.v1)
+mtc verify [--quick|--changed [--since REV]|--full] [path] [--format json]  # Quick checks, selective changed verification or full verification (mtc.verify.v1)
 mtc emit-c <path>             # Emit generated C to stdout
 mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies; --tidy is the default)
 mtc lint   [path]             # Run linter (--fix to apply fixes, --select/--ignore to filter)
@@ -1406,6 +1410,16 @@ Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc
 - `mtc watch --run --restart` installs a successful rebuild atomically and restarts the child. A failed build leaves it running. Without `--restart`, the replacement waits for the running child to exit. Polling defaults to 500 ms. Raw files build to `<source-dir>/build/<stem>` and packages to `build/bin/<platform>/<profile>/<name>` unless overridden with `-o`.
 - Discover templates with `mtc new --list --json`. Both `new` and `init` normalize the directory name, reject collisions and roll back files created by a failed invocation. Use nested help such as `mtc deps add --help`.
 - Schema 3 of `package.lock` keeps relative local dependencies portable. Explicit absolute paths stay absolute. For schema 1 or 2, run `mtc deps lock .` and review re-resolved Git and registry pins. Neither `--locked` nor `--frozen` rewrites the lock.
+
+`mtc query`, `mtc context`, `mtc impact` and `mtc verify` expose reusable
+compiler facts without an editor or daemon: symbol resolution and typed
+references, bounded source-linked context with hard `--max-bytes` budgets,
+symbol/revision impact with ordered test plans and conservative full fallback,
+and staged quick/changed/full verification (format, check, lint, build and
+file-level TAP tests).  See `docs/compiler-services.md` for all four versioned
+contracts, failure reason codes, offline/read-only resolution rules and
+examples.  Normal help (`mtc help verify`), `mtc help --json` and bash/zsh/fish
+completions include the new commands.
 
 `mtc inspect [PATH|PACKAGE] --format json` prints the checked declaration surface
 as a deterministic `mtc.inspect.v1` document (modules, imports, declarations,

@@ -3424,6 +3424,109 @@
       "cwd": "",
       "isolate": false,
       "ignore_rc": false
+    },
+    {
+      "name": "query-symbol-libpkg",
+      "argv": [
+        "query",
+        "symbol",
+        "helper.twice",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "query-missing-libpkg",
+      "argv": [
+        "query",
+        "symbol",
+        "helper.missing",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "context-libpkg",
+      "argv": [
+        "context",
+        "helper.twice",
+        "--max-bytes",
+        "8192",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "context-small-budget",
+      "argv": [
+        "context",
+        "helper.twice",
+        "--max-bytes",
+        "1535",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "impact-symbol-libpkg",
+      "argv": [
+        "impact",
+        "helper.twice",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "impact-not-git",
+      "argv": [
+        "impact",
+        "--since",
+        "HEAD",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "verify-quick-libpkg",
+      "argv": [
+        "verify",
+        "--quick",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "verify-full-no-tests",
+      "argv": [
+        "verify",
+        "--full",
+        "--format",
+        "json"
+      ],
+      "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
     }
   ]
 }

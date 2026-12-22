@@ -149,3 +149,25 @@ and `emit-c`.  The dev gate builds the compiler with the seed and then runs
 changes are checked against the full compiler IR.  `projects/mtc/test/ir_verify_test.mt`
 constructs invalid programs directly and covers each rejection path; it is part
 of the 23-file self-host suite.
+
+## 6. Compiler service tests and gates
+
+The AI-first services (`mtc query`, `context`, `impact`, `verify`) are covered
+at three levels:
+
+- `projects/mtc/test/query_services_test.mt` (run by `mtc test projects/mtc`):
+  native contract tests for shared snapshot facts, UTF-8/byte ranges, candidate
+  disambiguation, comment/string/shadow filtering, symbol impact selection,
+  snapshot freshness across edits/additions, process-runner UTF-8 repair,
+  truncation/timeout cleanup, and failure-envelope well-formedness.
+- `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
+  smoke over a disposable Git package fixture.  It checks help/completions,
+  candidate lookup and `--select`, references/context JSON/Markdown and
+  `--max-bytes` (minimum−1 failure, minimum success, 2048, 8192), impact
+  symbol/revision selection, failing and repaired `verify` runs, no-change
+  behavior, invalid-base/missing-symbol failure JSON, invalid-option stderr
+  behavior, and existing `inspect`/`check` regression behavior.  It is wired as
+  the hard `services_smoke` gate in `tools/gates.sh` and runs through the
+  `services` area.
+- `tools/golden/cli.json` records help/completion output changes alongside the
+  existing CLI oracle.
