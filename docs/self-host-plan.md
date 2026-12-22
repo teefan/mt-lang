@@ -25,6 +25,105 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 374 — AI-first compiler services (M0–M3)
+
+**Branch/state:** `feat/ai-first-compiler-services` from local `main`
+(`15ae6eb5`, 0.45.0); commits `b3b186ec` (services implementation) and
+`3e4828a4` (contracts, tests, smoke gate, docs) plus the session-record commit.
+No merge, release, version bump, seed refresh or push was performed.
+
+- **M0 shared boundary:** `projects/mtc/src/mtc/query/snapshot.mt` is one
+  request-scoped read-only Snapshot over all active `.mt` files under the
+  package root (virtual import root; tests and sibling library modules included;
+  hidden/build/dist/out/tmp/target/node_modules, nested packages, generated
+  files and non-selected platform variants excluded).  `project.mt` reuses
+  `main.add_module_roots` / package resolution with a new read-only resolution
+  mode that never materializes remote dependencies; `loader/package_manifest.mt`
+  exposes `load_package_manifest_for`.  `symbols.mt`/`refs.mt`/`facts.mt`
+  extract declarations, source ranges via `inspect_source`, doc comments,
+  attributes and typed edges from the compiler AST/analyzer (no second
+  semantic analyzer).  Freshness rescans selected files, loaded dependency
+  modules, manifest and lockfile.
+- **M1 query/context:** `mtc query symbol|references` (`mtc.query.v1`),
+  deterministic candidate disambiguation/`--select`, typed edge kinds/
+  certainties/reasons, coverage gaps for unresolved/callable dispatch; `mtc
+  context` (`mtc.context.v1`) bounded bidirectional evidence with excerpt,
+  control flow, tests/chains, types, related nodes, gaps, omission metadata,
+  next-query hint, and hard `--max-bytes` success cap (minimum 1536, default
+  8192) across JSON, Markdown and human output.  Markdown uses dynamic fence/
+  code-span delimiters and quoted doc blocks.
+- **M2 impact:** `mtc impact SYMBOL` and `--since REV`
+  (`mtc.impact.v1`) predict/compare changes, reverse reach with cycle/depth/
+  node bounds, ordered file-level test plans/chains, ABI classification
+  (`proven`/`possible`/`none`) separate from layout evidence, and conservative
+  full fallback with stable reason codes.  Base revisions are extracted from
+  `git archive` into temp directories; no old code runs and no worktree/index
+  writes occur.  Remote dependency resolution is offline/read-only.
+- **M3 verify:** `mtc verify --quick|--changed [--since REV]|--full`
+  (`mtc.verify.v1`) with the five stages `format`, `check`, `lint`, `build`,
+  `test`; library static builds; application temp builds; file-level TAP test
+  runners discovered from all active project `.mt` files; distinct
+  passed/failed/blocked/skipped/timed-out statuses; required zero-test/skipped
+  failures; unsupported Android test blocking; separate UTF-8-repaired child
+  capture capped at 64 KiB/stream and 4 KiB stage output; process-group timeout
+  cleanup; strict/werror/lock/profile/platform forwarding; stale-snapshot
+  invalidation.  No-change changed verification skips build/test
+  (`required:false`, `reason:no-changes`).
+- **Tests/docs/tools:** `projects/mtc/test/query_services_test.mt` (native
+  facts/freshness/process-runner/failure-envelope tests),
+  `tools/mtc_tools/cmd_services_smoke.mt` (CLI help/completions, query/context/
+  budgets, impact/verify success/failure/repair, invalid base/missing symbol),
+  `tools/gates.sh` `services` area/`services_smoke` hard gate,
+  `tools/golden/cli.json` re-recorded (300 cases), `docs/compiler-services.md`,
+  README/docs updates, and a revised reviewed refactor baseline
+  (`tools/refactor_baseline.json`; query area rank 10; two unused helper exports
+  removed before refresh).
+- **Verification run (frozen tree):** `tools/bootstrap.sh` stage1/2/3 fixed
+  point holds (`build/stage2.c == build/stage3.c`), 31 self-host tests pass;
+  `tools/gates.sh --areas services --only dev_tests --run` 31/0;
+  `test_mt` 250/0; `golden_cli` 300/0; `golden_diag` 415 files differ=0;
+  `golden_lint` 528 files differ=0; `golden_format` 737 files differ=0;
+  `strict_c` okay; `conformance` 87/87; `format_lint` 1036 clean;
+  `refactor_guard --check --strict --ratchet` ok; `guard_tests` 15/0;
+  `tools_check` okay; `services_smoke` okay; `docs_smoke` okay; inspect smoke
+  okay.  `tmp/gates/*.log` hold the captured logs.
+- **Performance:** on the five-file fixture, five fresh-process warm runs
+  (cold identical) with `build/stage2/mtc`: query 7.4 ms median (range
+  7.3–7.5), 10.3 MiB RSS, 1197 bytes; context 9.9 ms (9.9–10.1), 10.4 MiB,
+  6869 bytes; inspect 3.6 ms (3.6–3.7), 10.0 MiB, 1524 bytes; pack 2.3 ms
+  (2.2–2.3), 7.8 MiB, 2319 bytes (host Intel i9-9900KF, Linux 6.18.68).
+  Real compiler package symbol query/references/context on
+  `projects/mtc` (`mtc.formatter.tidy.format_source`) took ~15.1 s query
+  (862 MiB), ~15.1 s references, ~16.0 s context (8013 bytes, 862 MiB),
+  reflecting full-package source loading in a fresh process (a future
+  resident/index cache is needed for sub-second large-project lookups).
+- **Acceptance notes:** A01 qualified/bare candidates, shadow/comment/string/
+  prefix filtering, methods; A02 relocated roots and jobs=1/4 byte-identical
+  query/context/markdown/verify; A03 CRLF/Vietnamese/emoji/backticks/fences
+  byte round-trip and valid Markdown; A04 budgets 1535 fail, 1536/2048/8192/
+  50000 pass with exact byte caps and omission metadata; A05 recursion/cycles,
+  generic call reason, dynamic/callback unresolved gaps, FFI missing-body
+  gap; A06 zero-test required failure/ignored trees/unrelated test exclusion;
+  A07 body/signature/field/enum/const/attribute mutation classification
+  (attribute full fallback); A08 staged+unstaged read-only, untracked,
+  deletion, rename, invalid base, no-Git symbol mode; A09 platform/manifest/
+  lock/header fallbacks, dependency change selective failure vs full, missing
+  source diagnostics, offline no-fetch error; A10 failing assertion, noisy
+  child JSON, timeout (status `timed-out`), abort/signal failure, compile
+  failure/blocked tests, zero-test suite, invalid test output caps; A11
+  source edits during verify return `verify/stale-snapshot` with scope;
+  A12 broken syntax/unresolved module/duplicate diagnostics with locations;
+  A13 local path dependency offline + unreachable git dependency fails
+  explicitly without fetching or mutating; A14 inspect/check/test/pack and
+  docs/inspect smoke + golden/regression gates pass.  Mutation sample:
+  11 A07/A09 mutations, 5 full fallbacks (attribute, platform, manifest,
+  lock, native header), 6 selective; all failing selective runs matched full.
+- **Limitations/next:** no persistent daemon/cache (fresh-process large-project
+  cost above); generic instantiations project to declarations; dynamic
+  interface/callback edges remain unresolved (intentional); `cancelled` stage
+  status is reserved (verify has timeout/signal handling but no SIGINT
+  cancellation hook); M4–M7 remain future cycles.
+
 ## 0.45.0 (released) — Windows x86_64 cross-build target and bindings
 
 Feature release adding a usable Windows x86_64 target, cross-built from Linux
