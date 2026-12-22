@@ -297,25 +297,6 @@ public function build(
     # mirror the Ruby raw-binding registry entries.  They are needed to compile
     # the generated C, so they precede the input in every kind.
     #
-    # The `*_IMPLEMENTATION` subset is tracked separately because a split build
-    # must compile the header implementation exactly once: every self-contained
-    # unit includes those headers, so passing the define to every unit would define
-    # every raygui/GL helper in every object (`multiple definition` at link).
-    var binding_impl_flags = vec.Vec[string.String].create()
-    defer: release_owned_strings(ref_of(binding_impl_flags))
-    var binding_flags = collect_binding_flags(
-        program, roots, ref_of(binding_impl_flags), unit_cache.force_parallel_runtime, platform
-    )
-    defer: release_owned_strings(ref_of(binding_flags))
-
-    # Link libraries declared via `link "..."` directives in external modules
-    # (e.g. `link "uv"` in std.c.fs → `-luv`) and the vendored static-library
-    # search paths plus their system dependencies.  Collected once for both the
-    # wasm and native command shapes; released after the compiler runs.  The
-    # vendored `-L` flags must precede the `-l` flags so a vendored static
-    # archive wins over a same-named system shared library.
-    var link_flags = collect_link_flags(program, unit_cache.force_parallel_runtime)
-    defer: release_owned_strings(ref_of(link_flags))
     var android_ndk_key = string.String.create()
     defer: android_ndk_key.release()
     if is_android:
@@ -325,6 +306,27 @@ public function build(
                 android_ndk_key = key_payload.value
             Result.failure as failure:
                 return Result[string.String, string.String].failure(error = failure.error)
+
+    # The `*_IMPLEMENTATION` subset is tracked separately because a split build
+    # must compile the header implementation exactly once: every self-contained
+    # unit includes those headers, so passing the define to every unit would define
+    # every raygui/GL helper in every object (`multiple definition` at link).
+    var binding_impl_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(binding_impl_flags))
+    var binding_flags = collect_binding_flags(
+        program, roots, ref_of(binding_impl_flags), unit_cache.force_parallel_runtime, platform,
+        effective_native.android_min_sdk, effective_native.android_abi, android_ndk_key.as_str(),
+    )
+    defer: release_owned_strings(ref_of(binding_flags))
+
+    # Link libraries declared via `link "..."` directives in external modules
+    # (e.g. `link "uv"` in std.c.fs → `-luv`) and the vendored static-library
+    # search paths plus their system dependencies.  Collected once for both the
+    # wasm and native command shapes; released after the compiler runs.  The
+    # vendored `-L` flags must precede the `-l` flags so a vendored static
+    # archive wins over a same-named system shared library.
+    var link_flags = collect_link_flags(program, unit_cache.force_parallel_runtime, platform)
+    defer: release_owned_strings(ref_of(link_flags))
     var vendored_flags = collect_vendored_link_flags(
         program, roots, platform, effective_native.android_abi, effective_native.android_min_sdk,
         android_ndk_key.as_str(),
@@ -1509,11 +1511,24 @@ public function program_header_fingerprint(
     program: loader.Program,
     roots: span[str],
     platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
 ) -> string.String:
+    var ndk_key = string.String.create()
+    defer: ndk_key.release()
+    if platform == resolver.Platform.android:
+        match android_pack.ndk_cache_key():
+            Result.success as key_payload:
+                ndk_key.release()
+                ndk_key = key_payload.value
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
     var impl_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(impl_flags))
     var binding_flags = collect_binding_flags(
-        program, roots, ref_of(impl_flags), false, platform
+        program, roots, ref_of(impl_flags), false, platform,
+        android_min_sdk, android_abi, ndk_key.as_str(),
     )
     defer: release_owned_strings(ref_of(binding_flags))
     var dirs = vec.Vec[str].create()
@@ -1716,21 +1731,15 @@ function validate_android_program(program: loader.Program, min_sdk: int) -> Resu
                 "Android libuv/parallel-for modules (std.fs/net/thread/sync/async/process) require android.min_sdk >= 28"
             ),
         )
-    let unsupported = array[str, 14](
+    let unsupported = array[str, 8](
         "std.c.glfw",
         "std.c.tracy",
-        "std.c.cjson",
-        "std.c.box2d",
-        "std.c.box3d",
         "std.c.sdl3",
-        "std.c.flecs",
-        "std.c.pcre2",
         "std.c.steamworks",
         "std.c.stable_diffusion",
         "std.c.curl",
         "std.c.enet",
         "std.c.zstd",
-        "std.c.miniaudio",
     )
     var mi: ptr_uint = 0
     while mi < program.analyses.len():
@@ -1738,7 +1747,7 @@ function validate_android_program(program: loader.Program, min_sdk: int) -> Resu
             break
         let analysis = unsafe: read(a_ptr)
         var i: ptr_uint = 0
-        while i < 14:
+        while i < 8:
             if analysis.module_name == unsupported[i]:
                 var message = string.String.from_str("module ")
                 message.append(analysis.module_name)
@@ -2418,7 +2427,11 @@ function std_c_include_flag(roots: span[str]) -> string.String:
 ## Collect `-l<lib>` flags from every `link "<lib>"` directive in the program's
 ## raw external modules.  Mirrors Ruby's link-library collection.  Also adds
 ## `-luv` when any module uses parallel-for (libuv thread pool).
-function collect_link_flags(program: loader.Program, force_parallel: bool) -> vec.Vec[string.String]:
+function collect_link_flags(
+    program: loader.Program,
+    force_parallel: bool,
+    platform: resolver.Platform,
+) -> vec.Vec[string.String]:
     var link_libs = vec.Vec[string.String].create()
     var uses_parallel = force_parallel
     var mi: ptr_uint = 0
@@ -2435,8 +2448,12 @@ function collect_link_flags(program: loader.Program, force_parallel: bool) -> ve
                 directive = read(analysis.directives.data + di)
             match directive:
                 ast.Decl.decl_link as link_decl:
-                    var flag = string.String.from_str("-l")
-                    flag.append(link_decl.value)
+                    var flag = string.String.create()
+                    if platform == resolver.Platform.android and link_decl.value.equal("pthread"):
+                        flag.append("-pthread")
+                    else:
+                        flag.append("-l")
+                        flag.append(link_decl.value)
                     if not link_lib_seen(ref_of(link_libs), flag.as_str()):
                         link_libs.push(flag)
                     else:
@@ -2576,6 +2593,9 @@ function collect_binding_flags(
     impl_flags: ref[vec.Vec[string.String]],
     force_libuv: bool,
     platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+    android_ndk_key: str,
 ) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
     var uses_raylib = false
@@ -2783,7 +2803,15 @@ function collect_binding_flags(
     if uses_pcre2:
         match vendored_source_root(roots, "pcre2-upstream"):
             Option.some as pcre2_root:
-                var pcre2_include = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/include")
+                var pcre2_include: string.String
+                if platform == resolver.Platform.android:
+                    var pcre2_prefix = android_vendored_cmake_prefix(
+                        pcre2_root.value, "pcre2", android_abi, android_min_sdk, android_ndk_key
+                    )
+                    pcre2_include = path_ops.join(pcre2_prefix.as_str(), "include")
+                    pcre2_prefix.release()
+                else:
+                    pcre2_include = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/include")
                 var include_flag = string.String.from_str("-I")
                 include_flag.append(pcre2_include.as_str())
                 pcre2_include.release()
@@ -2842,6 +2870,8 @@ function collect_binding_flags(
         defer: miniaudio_include.release()
         if miniaudio_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", miniaudio_include.as_str())))
+        read(impl_flags).push(string.String.from_str("-DMINIAUDIO_IMPLEMENTATION"))
+        result.push(string.String.from_str("-DMINIAUDIO_IMPLEMENTATION"))
 
     if uses_rres:
         var rres_include = vendored_tree_path(roots, "rres-upstream/src")
@@ -3305,7 +3335,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_cjson(roots):
+        match prepare_vendored_cjson(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3317,7 +3347,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_box2d(roots):
+        match prepare_vendored_box2d(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3329,7 +3359,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_box3d(roots):
+        match prepare_vendored_box3d(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3365,7 +3395,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_flecs(roots):
+        match prepare_vendored_flecs(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3377,9 +3407,16 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_pcre2(roots):
+        match prepare_vendored_pcre2(roots, platform, android_min_sdk, android_abi):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    if uses_binding_module(program, "std.c.miniaudio"):
+        match ensure_vendored_source(roots, "miniaudio-upstream", "miniaudio"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
 
@@ -3877,10 +3914,257 @@ function prepare_vendored_tracy(roots: span[str]) -> Result[bool, string.String]
     return Result[bool, string.String].success(value = true)
 
 
+function android_vendored_flat_dir(
+    root: str,
+    name: str,
+    android_abi: str,
+    android_min_sdk: int,
+    android_ndk_key: str,
+) -> string.String:
+    var dir = string.String.from_str(root)
+    dir.append("/tmp/vendored-")
+    dir.append(name)
+    dir.append("-android-")
+    dir.append(android_abi)
+    dir.push_byte('-')
+    fmt.append_int(ref_of(dir), android_min_sdk)
+    dir.push_byte('-')
+    dir.append(android_ndk_key)
+    return dir
+
+
+function android_vendored_cmake_prefix(
+    root: str,
+    name: str,
+    android_abi: str,
+    android_min_sdk: int,
+    android_ndk_key: str,
+) -> string.String:
+    var prefix = android_vendored_flat_dir(root, name, android_abi, android_min_sdk, android_ndk_key)
+    prefix.append("-prefix")
+    return prefix
+
+
+## Build a vendored CMake static library for Android with the NDK toolchain.
+## The prefix and build directories include ABI, min_sdk, and NDK identity so
+## incompatible target configurations never reuse each other's archives.
+function prepare_vendored_cmake_android(
+    roots: span[str],
+    source_tree_name: str,
+    vendor_name: str,
+    label: str,
+    archive_rel: str,
+    source_subdir: str,
+    extra_args: span[str],
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, source_tree_name) else:
+        var missing = string.String.from_str("vendored ")
+        missing.append(label)
+        missing.append(" source not found")
+        return Result[bool, string.String].failure(error = missing)
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
+    var prefix = android_vendored_cmake_prefix(root, vendor_name, android_abi, android_min_sdk, ndk_key.as_str())
+    defer: prefix.release()
+    var archive = path_ops.join(prefix.as_str(), archive_rel)
+    defer: archive.release()
+    if fs.is_file(archive.as_str()):
+        return Result[bool, string.String].success(value = true)
+    var build_dir = android_vendored_flat_dir(root, vendor_name, android_abi, android_min_sdk, ndk_key.as_str())
+    defer: build_dir.release()
+    var source_dir = path_ops.join(root, source_subdir)
+    defer: source_dir.release()
+    var toolchain_file = (try android_pack.ndk_cmake_toolchain_file())
+    defer: toolchain_file.release()
+    var abi_define = string.String.from_str("-DANDROID_ABI=")
+    abi_define.append(android_abi)
+    defer: abi_define.release()
+    var platform_define = string.String.from_str("-DANDROID_PLATFORM=android-")
+    fmt.append_int(ref_of(platform_define), android_min_sdk)
+    defer: platform_define.release()
+    var toolchain_define = string.String.from_str("-DCMAKE_TOOLCHAIN_FILE=")
+    toolchain_define.append(toolchain_file.as_str())
+    defer: toolchain_define.release()
+    var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
+    prefix_define.append(prefix.as_str())
+    defer: prefix_define.release()
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir.as_str())
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(toolchain_define.as_str())
+    configure.push(abi_define.as_str())
+    configure.push(platform_define.as_str())
+    configure.push(prefix_define.as_str())
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
+    configure.push("-DBUILD_SHARED_LIBS=OFF")
+    var arg_index: ptr_uint = 0
+    while arg_index < extra_args.len:
+        configure.push(unsafe: read(extra_args.data + arg_index))
+        arg_index += 1
+    var configure_label = string.String.from_str("vendored Android ")
+    configure_label.append(label)
+    configure_label.append(" cmake configure")
+    match run_build_tool(configure.as_span(), configure_label.as_str()):
+        Result.failure as failure:
+            configure_label.release()
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            configure_label.release()
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    var build_label = string.String.from_str("vendored Android ")
+    build_label.append(label)
+    build_label.append(" build")
+    match run_build_tool(build_cmd.as_span(), build_label.as_str()):
+        Result.failure as failure:
+            build_label.release()
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            build_label.release()
+    if not fs.is_file(archive.as_str()):
+        var message = string.String.from_str("vendored Android ")
+        message.append(label)
+        message.append(" build did not produce ")
+        message.append(archive_rel)
+        return Result[bool, string.String].failure(error = message)
+    return Result[bool, string.String].success(value = true)
+
+
+## Build a vendored single-source C library for Android with the NDK compiler.
+function prepare_vendored_single_source_android(
+    roots: span[str],
+    source_tree_name: str,
+    vendor_name: str,
+    label: str,
+    archive_name: str,
+    source_subdir: str,
+    source_file_name: str,
+    include_subdir: str,
+    extra_args: span[str],
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, source_tree_name) else:
+        var missing = string.String.from_str("vendored ")
+        missing.append(label)
+        missing.append(" source not found")
+        return Result[bool, string.String].failure(error = missing)
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
+    var lib_dir = android_vendored_flat_dir(root, vendor_name, android_abi, android_min_sdk, ndk_key.as_str())
+    defer: lib_dir.release()
+    var archive = path_ops.join(lib_dir.as_str(), archive_name)
+    defer: archive.release()
+    if fs.is_file(archive.as_str()):
+        return Result[bool, string.String].success(value = true)
+    match fs.create_directories(lib_dir.as_str()):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            var message = string.String.from_str("could not create Android vendored ")
+            message.append(label)
+            message.append(" build directory: ")
+            message.append(dir_error.message.as_str())
+            dir_error.release()
+            return Result[bool, string.String].failure(error = message)
+        Result.success:
+            pass
+    var compiler = (try android_pack.resolve_ndk_compiler(android_min_sdk, android_abi))
+    defer: compiler.release()
+    var ar = (try android_pack.resolve_ndk_ar())
+    defer: ar.release()
+    var source_dir = path_ops.join(root, source_subdir)
+    defer: source_dir.release()
+    var source_file = path_ops.join(source_dir.as_str(), source_file_name)
+    defer: source_file.release()
+    var include_dir = path_ops.join(root, include_subdir)
+    defer: include_dir.release()
+    var include_flag = string.String.from_str("-I")
+    include_flag.append(include_dir.as_str())
+    defer: include_flag.release()
+    var object_file = path_ops.join(lib_dir.as_str(), source_file_name)
+    defer: object_file.release()
+    object_file.append(".o")
+
+    var compile = vec.Vec[str].create()
+    defer: compile.release()
+    compile.push(compiler.as_str())
+    compile.push("-c")
+    compile.push(source_file.as_str())
+    compile.push("-fPIC")
+    compile.push("-O2")
+    compile.push("-std=gnu99")
+    compile.push(include_flag.as_str())
+    var arg_index: ptr_uint = 0
+    while arg_index < extra_args.len:
+        compile.push(unsafe: read(extra_args.data + arg_index))
+        arg_index += 1
+    compile.push("-o")
+    compile.push(object_file.as_str())
+    var compile_label = string.String.from_str("vendored Android ")
+    compile_label.append(label)
+    compile_label.append(" compile")
+    match run_build_tool(compile.as_span(), compile_label.as_str()):
+        Result.failure as failure:
+            compile_label.release()
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            compile_label.release()
+
+    var ar_cmd = vec.Vec[str].create()
+    defer: ar_cmd.release()
+    ar_cmd.push(ar.as_str())
+    ar_cmd.push("rcs")
+    ar_cmd.push(archive.as_str())
+    ar_cmd.push(object_file.as_str())
+    var archive_label = string.String.from_str("vendored Android ")
+    archive_label.append(label)
+    archive_label.append(" archive")
+    match run_build_tool(ar_cmd.as_span(), archive_label.as_str()):
+        Result.failure as failure:
+            archive_label.release()
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            archive_label.release()
+    if not fs.is_file(archive.as_str()):
+        var message = string.String.from_str("vendored Android ")
+        message.append(label)
+        message.append(" build did not produce ")
+        message.append(archive_name)
+        return Result[bool, string.String].failure(error = message)
+    return Result[bool, string.String].success(value = true)
+
+
 ## Build the vendored cJSON static library from third_party/cjson-upstream when
 ## the program imports `std.cjson`.  cJSON is a single-source C library; we
 ## compile cJSON.c and archive it as libcjson.a.
-function prepare_vendored_cjson(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_cjson(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        return prepare_vendored_single_source_android(
+            roots, "cjson-upstream", "cjson", "cJSON", "libcjson.a",
+            "third_party/cjson-upstream", "cJSON.c", "third_party/cjson-upstream",
+            span[str](), android_min_sdk, android_abi,
+        )
     let root = vendored_source_root(roots, "cjson-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored cJSON source not found: std.json needs third_party/cjson-upstream to build libcjson"
@@ -3950,7 +4234,26 @@ function prepare_vendored_cjson(roots: span[str]) -> Result[bool, string.String]
 
 ## Build the vendored Box2D static library from third_party/box2d-upstream via
 ## CMake + Ninja.  Produces tmp/vendored-box2d-prefix/lib/libbox2d.a.
-function prepare_vendored_box2d(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_box2d(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        let box2d_android_args = array[str, 6](
+            "-DBOX2D_SAMPLES=OFF",
+            "-DBOX2D_BENCHMARKS=OFF",
+            "-DBOX2D_DOCS=OFF",
+            "-DBOX2D_PROFILE=OFF",
+            "-DBOX2D_VALIDATE=OFF",
+            "-DBOX2D_UNIT_TESTS=OFF",
+        )
+        return prepare_vendored_cmake_android(
+            roots, "box2d-upstream", "box2d", "Box2D", "lib/libbox2d.a",
+            "third_party/box2d-upstream", box2d_android_args.as_span(),
+            android_min_sdk, android_abi,
+        )
     let root = vendored_source_root(roots, "box2d-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored Box2D source not found: the box2d binding needs third_party/box2d-upstream to build libbox2d"
@@ -4139,7 +4442,26 @@ function prepare_vendored_stable_diffusion(roots: span[str]) -> Result[bool, str
 
 ## Build the vendored Box3D static library from third_party/box3d-upstream via
 ## CMake + Ninja.  Produces tmp/vendored-box3d-prefix/lib/libbox3d.a.
-function prepare_vendored_box3d(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_box3d(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        let box3d_android_args = array[str, 6](
+            "-DBOX3D_SAMPLES=OFF",
+            "-DBOX3D_BENCHMARKS=OFF",
+            "-DBOX3D_DOCS=OFF",
+            "-DBOX3D_PROFILE=OFF",
+            "-DBOX3D_VALIDATE=OFF",
+            "-DBOX3D_UNIT_TESTS=OFF",
+        )
+        return prepare_vendored_cmake_android(
+            roots, "box3d-upstream", "box3d", "Box3D", "lib/libbox3d.a",
+            "third_party/box3d-upstream", box3d_android_args.as_span(),
+            android_min_sdk, android_abi,
+        )
     let root = vendored_source_root(roots, "box3d-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored Box3D source not found: the box3d binding needs third_party/box3d-upstream to build libbox3d"
@@ -4276,7 +4598,18 @@ function prepare_vendored_sdl3(roots: span[str]) -> Result[bool, string.String]:
 ## Build the vendored Flecs static library from third_party/flecs-upstream.
 ## Flecs ships a single-source amalgamation in distr/flecs.c.  Produces
 ## tmp/vendored-flecs/libflecs.a.
-function prepare_vendored_flecs(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_flecs(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        return prepare_vendored_single_source_android(
+            roots, "flecs-upstream", "flecs", "Flecs", "libflecs.a",
+            "third_party/flecs-upstream/distr", "flecs.c",
+            "third_party/flecs-upstream/distr", span[str](), android_min_sdk, android_abi,
+        )
     let root = vendored_source_root(roots, "flecs-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored Flecs source not found: the flecs binding needs third_party/flecs-upstream to build libflecs"
@@ -4347,7 +4680,26 @@ function prepare_vendored_flecs(roots: span[str]) -> Result[bool, string.String]
 
 ## Build the vendored PCRE2 static library from third_party/pcre2-upstream via
 ## CMake + Ninja.  Produces tmp/vendored-pcre2-prefix/lib/libpcre2-8.a.
-function prepare_vendored_pcre2(roots: span[str]) -> Result[bool, string.String]:
+function prepare_vendored_pcre2(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+) -> Result[bool, string.String]:
+    if platform == resolver.Platform.android:
+        let pcre2_android_args = array[str, 6](
+            "-DPCRE2_BUILD_PCRE2_8=ON",
+            "-DPCRE2_BUILD_PCRE2_16=OFF",
+            "-DPCRE2_BUILD_PCRE2_32=OFF",
+            "-DPCRE2_BUILD_PCRE2GREP=OFF",
+            "-DPCRE2_BUILD_PCRE2TEST=OFF",
+            "-DPCRE2_BUILD_TESTS=OFF",
+        )
+        return prepare_vendored_cmake_android(
+            roots, "pcre2-upstream", "pcre2", "PCRE2", "lib/libpcre2-8.a",
+            "third_party/pcre2-upstream", pcre2_android_args.as_span(),
+            android_min_sdk, android_abi,
+        )
     let root = vendored_source_root(roots, "pcre2-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored PCRE2 source not found: the pcre2 binding needs third_party/pcre2-upstream to build libpcre2-8"
@@ -4950,18 +5302,34 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.cjson"):
         match vendored_source_root(roots, "cjson-upstream"):
             Option.some as cjson_root:
-                var lib_dir = path_ops.join(cjson_root.value, "tmp/vendored-cjson")
+                var lib_dir: string.String
+                if platform == resolver.Platform.android:
+                    lib_dir = android_vendored_flat_dir(
+                        cjson_root.value, "cjson", android_abi, android_min_sdk, android_ndk_key
+                    )
+                else:
+                    lib_dir = path_ops.join(cjson_root.value, "tmp/vendored-cjson")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
+                if platform == resolver.Platform.android:
+                    result.push(string.String.from_str("-lm"))
             Option.none:
                 pass
 
     if uses_binding_module(program, "std.c.box3d"):
         match vendored_source_root(roots, "box3d-upstream"):
             Option.some as box3d_root:
-                var box3d_lib_dir = path_ops.join(box3d_root.value, "tmp/vendored-box3d-prefix/lib")
+                var box3d_lib_dir: string.String
+                if platform == resolver.Platform.android:
+                    var box3d_prefix = android_vendored_cmake_prefix(
+                        box3d_root.value, "box3d", android_abi, android_min_sdk, android_ndk_key
+                    )
+                    box3d_lib_dir = path_ops.join(box3d_prefix.as_str(), "lib")
+                    box3d_prefix.release()
+                else:
+                    box3d_lib_dir = path_ops.join(box3d_root.value, "tmp/vendored-box3d-prefix/lib")
                 var box3d_lib_flag = string.String.from_str("-L")
                 box3d_lib_flag.append(box3d_lib_dir.as_str())
                 result.push(box3d_lib_flag)
@@ -4974,7 +5342,15 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.c.box2d"):
         match vendored_source_root(roots, "box2d-upstream"):
             Option.some as box2d_root:
-                var lib_dir = path_ops.join(box2d_root.value, "tmp/vendored-box2d-prefix/lib")
+                var lib_dir: string.String
+                if platform == resolver.Platform.android:
+                    var box2d_prefix = android_vendored_cmake_prefix(
+                        box2d_root.value, "box2d", android_abi, android_min_sdk, android_ndk_key
+                    )
+                    lib_dir = path_ops.join(box2d_prefix.as_str(), "lib")
+                    box2d_prefix.release()
+                else:
+                    lib_dir = path_ops.join(box2d_root.value, "tmp/vendored-box2d-prefix/lib")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
@@ -5001,13 +5377,22 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.c.flecs"):
         match vendored_source_root(roots, "flecs-upstream"):
             Option.some as flecs_root:
-                var lib_dir = path_ops.join(flecs_root.value, "tmp/vendored-flecs")
+                var lib_dir: string.String
+                if platform == resolver.Platform.android:
+                    lib_dir = android_vendored_flat_dir(
+                        flecs_root.value, "flecs", android_abi, android_min_sdk, android_ndk_key
+                    )
+                else:
+                    lib_dir = path_ops.join(flecs_root.value, "tmp/vendored-flecs")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
-                result.push(string.String.from_str("-lrt"))
-                result.push(string.String.from_str("-lpthread"))
+                if platform == resolver.Platform.android:
+                    result.push(string.String.from_str("-ldl"))
+                else:
+                    result.push(string.String.from_str("-lrt"))
+                    result.push(string.String.from_str("-lpthread"))
                 result.push(string.String.from_str("-lm"))
             Option.none:
                 pass
@@ -5015,7 +5400,15 @@ function collect_vendored_link_flags(
     if uses_binding_module(program, "std.c.pcre2"):
         match vendored_source_root(roots, "pcre2-upstream"):
             Option.some as pcre2_root:
-                var lib_dir = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/lib")
+                var lib_dir: string.String
+                if platform == resolver.Platform.android:
+                    var pcre2_prefix = android_vendored_cmake_prefix(
+                        pcre2_root.value, "pcre2", android_abi, android_min_sdk, android_ndk_key
+                    )
+                    lib_dir = path_ops.join(pcre2_prefix.as_str(), "lib")
+                    pcre2_prefix.release()
+                else:
+                    lib_dir = path_ops.join(pcre2_root.value, "tmp/vendored-pcre2-prefix/lib")
                 var search_flag = string.String.from_str("-L")
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()

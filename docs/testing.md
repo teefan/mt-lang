@@ -57,7 +57,7 @@ Options:
 - `-n SUBSTRING` — run only tests whose name contains SUBSTRING
 - `--format tap|junit` — machine-readable results for CI
 - `--sanitize` — build with AddressSanitizer/UBSan; any sanitizer error fails the run
-- `--profile debug|release`, `--platform linux|windows|wasm|android`, `--cc COMPILER` — build controls, same as `mtc build` (`--platform android` is rejected by `mtc test`; use `mtc-tools android_smoke`, which covers console + native builds, multi-ABI APK/AAB packaging, release signing, clean/cache checks, live streaming/crash/asset-cache/platform-API, Phase 7 crypto/gzip/durable/SQLite/HTTPS, and native raylib window/texture/audio checks on-device, and runs in CI when the SDK/NDK are installed)
+- `--profile debug|release`, `--platform linux|windows|wasm|android`, `--cc COMPILER` — build controls, same as `mtc build` (`--platform android` is rejected by `mtc test`; use `mtc-tools android_smoke`, which covers console + native builds, multi-ABI APK/AAB packaging, release signing, clean/cache checks, live streaming/crash/asset-cache/platform-API, Phase 7 crypto/gzip/durable/SQLite/HTTPS, Phase 9 PCRE2/cJSON/std.json/Flecs/Box2D/Box3D/miniaudio binding checks, and native raylib window/texture/audio checks on-device, and runs in CI when the SDK/NDK are installed)
 
 A file containing `# expect-error: <text>` is a compile-fail fixture: `mtc test` requires the compiler to reject it with a diagnostic containing that text, instead of running it. The canonical negative-diagnostic corpus is `test/mt/diagnostics/`, one fixture per rejected construct; the expected text is deliberately short enough to survive message wording changes.
 

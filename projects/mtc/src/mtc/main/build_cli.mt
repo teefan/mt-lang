@@ -3032,7 +3032,9 @@ function compute_build_cache_key(
             var error = failure.error
             error.release()
 
-    var header_fp = build_driver.program_header_fingerprint(read(program), roots, options.platform)
+    var header_fp = build_driver.program_header_fingerprint(
+        read(program), roots, options.platform, native.android_min_sdk, native.android_abi
+    )
     defer: header_fp.release()
     var target_material = string.String.create()
     defer: target_material.release()

@@ -145,7 +145,7 @@ function test_header_fingerprint_tracks_local_header_content() -> void:
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 0)
 
-    var before = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux)
+    var before = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux, 28, "arm64-v8a")
     defer: before.release()
     expect(before.as_str().contains_substring("header:probe.h="), "fingerprint names the local header")
     expect(not before.as_str().contains_substring("header:probe.h=missing"), "local header resolved")
@@ -153,7 +153,7 @@ function test_header_fingerprint_tracks_local_header_content() -> void:
     if not write_file(root.as_str(), "probe.h", "typedef long probe_t;\n"):
         expect(false, "rewrite header")
         return
-    var after = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux)
+    var after = build.program_header_fingerprint(program, roots.as_span(), resolver.Platform.linux, 28, "arm64-v8a")
     defer: after.release()
     expect(not before.as_str().equal(after.as_str()), "header content changes the fingerprint")
 

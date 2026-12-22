@@ -881,12 +881,32 @@ controls, and the Android raylib media checks:
   `android_smoke`'s native fixture verifies window creation, APK asset texture
   loading, audio device initialization, sound loading, and drawing on-device.
 
-The legacy cjson-backed `std.json` remains rejected on Android, while
-`std.json.strict`/`std.json.codec` are available. Other unported external
-bindings remain rejected: `std.c.curl`, `std.c.enet`, `std.c.zstd`,
-`std.c.miniaudio`, `std.c.glfw`, `std.c.sdl3`, `std.c.box2d`/`box3d`,
-`std.c.flecs`, `std.c.pcre2`, `std.c.cjson`, `std.c.tracy`,
-`std.c.steamworks`, and `std.c.stable_diffusion`.
+Phase 9 ports the optional vendored third-party bindings that are meaningful
+on Android:
+
+- **PCRE2:** `std.pcre2`/`std.c.pcre2` cross-builds `libpcre2-8.a` with the NDK
+  CMake toolchain (`tmp/vendored-pcre2-android-<abi>-<min_sdk>-<ndk-key>-prefix`).
+- **cJSON / `std.json`:** `std.cjson`/`std.c.cjson` builds `libcjson.a` from the
+  pinned single-source tree (`tmp/vendored-cjson-android-<abi>-<min_sdk>-<ndk-key>`),
+  which also makes the legacy cjson-backed `std.json` available alongside
+  `std.json.strict`/`std.json.codec`.
+- **Flecs:** `std.flecs`/`std.c.flecs` builds `libflecs.a` from the vendored
+  amalgamation (`tmp/vendored-flecs-android-<abi>-<min_sdk>-<ndk-key>`).
+- **Box2D / Box3D:** `std.box2d` and `std.box3d` cross-build their static
+  archives with the NDK CMake toolchain (`tmp/vendored-box2d-android-...-prefix`
+  and `tmp/vendored-box3d-android-...-prefix`).
+- **miniaudio:** `std.miniaudio`/`std.c.miniaudio` emits one
+  `MINIAUDIO_IMPLEMENTATION` unit, uses the vendored header, and maps Android's
+  `link "pthread"` directive to `-pthread` (bionic includes pthread in libc);
+  miniaudio's AAudio/OpenSL ES Android backends are selected at runtime.
+
+`android_smoke` runs on-device checks for all six ports (PCRE2 compile/match,
+cJSON parse/access, legacy `std.json` parse, Flecs entity/progress, Box2D and
+Box3D world create/step/destroy, and miniaudio version/engine init). Bindings
+still rejected on Android are the non-Android/unsupported-runtime packages:
+`std.c.glfw` (desktop-only), `std.c.sdl3` (needs an SDL Android shell),
+`std.c.curl`, `std.c.enet`, `std.c.zstd` (no pinned Android library),
+`std.c.tracy`, `std.c.steamworks`, and `std.c.stable_diffusion`.
 
 When targeting linux or windows with `build.assets`, Milk Tea also stages each configured file or directory next to the output binary using its basename. On android, `build.assets` entries are packed into the APK's `assets/` directory using the same basenames.
 
@@ -1049,7 +1069,7 @@ The preview server sends the cross-origin isolation headers required by the curr
   build of vendored raylib, while `std/fs.mt` is backed by libuv and the
   vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
-- **Android (Phases 1–8)** — `--platform android` builds a console APK/AAB using
+- **Android (Phases 1–9)** — `--platform android` builds a console APK/AAB using
   the NDK, a JNI shim, and a lifecycle-safe Java Activity, or a raylib program
   using the `org.mtlang.runtime.NativeShellActivity` shell with
   NDK-cross-built raylib + `android_native_app_glue` and OpenGL ES 2.0
@@ -1061,7 +1081,9 @@ The preview server sends the cross-origin isolation headers required by the curr
   mbedTLS-backed TLS/HTTPS, NDK zlib/gzip, and vendored SQLite to the runtime
   matrix. Phase 8 adds multi-ABI APKs/App Bundles (`format = "aab"`, `--aab`),
   `orientation` and Play-oriented manifest controls, and full raylib media
-  codec parity with on-device texture/audio verification. Both shells stream
+  codec parity with on-device texture/audio verification. Phase 9 adds Android
+  ports of PCRE2, cJSON (including legacy `std.json`), Flecs, Box2D, Box3D, and
+  miniaudio, verified by on-device smoke checks. Both shells stream
   stdout/stderr to logcat live and log fatal signals as
   `MTAPP_CRASH`; the console worker/transcript survives Activity recreation.
   Debug and configured release signing validated before cache lookup,

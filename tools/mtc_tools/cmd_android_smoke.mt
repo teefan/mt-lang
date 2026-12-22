@@ -474,15 +474,22 @@ function write_fixture(dir: str, abi: str, signing: str, tls_cert_path: str) -> 
     let main_text = <<-MAIN
         import std.android as android
         import std.async as aio
+        import std.box2d as b2
+        import std.box3d as b3
+        import std.cjson as cjson_mod
         import std.crypto as crypto
         import std.env as env
+        import std.flecs as flecs
         import std.fs as fs
         import std.fs.durable as durable
         import std.gzip as gzip
         import std.http as http
+        import std.json as legacy_json
         import std.mem.heap as heap
+        import std.miniaudio as miniaudio
         import std.net as net
         import std.path as path_ops
+        import std.pcre2 as pcre2
         import std.process as process
         import std.c.sqlite3 as raw_sqlite
         import std.stdio as stdio
@@ -724,6 +731,106 @@ function write_fixture(dir: str, abi: str, signing: str, tls_cert_path: str) -> 
             stdio.print_line("ANDROID_SMOKE_PHASE7_OK")
             return 0
 
+        function smoke_phase9() -> int:
+            var error_code = 0
+            var error_offset: ptr_uint = 0
+            let code = pcre2.compile_bytes(
+                text.as_byte_span("^hello ([0-9]+)$"), 0u, error_code, error_offset, null
+            ) else:
+                stdio.print_line("ANDROID_SMOKE_PCRE2_COMPILE_FAIL")
+                return 1
+            defer: pcre2.code_free_8(code)
+            let match_data = pcre2.match_data_create_from_pattern_8(code, null)
+            defer: pcre2.match_data_free_8(match_data)
+            let match_count = pcre2.match_bytes(
+                code, text.as_byte_span("hello 42"), 0, 0u, match_data, null
+            )
+            if match_count != 2:
+                stdio.print_line("ANDROID_SMOKE_PCRE2_MATCH_FAIL")
+                return 2
+
+            let json_item = cjson_mod.parse("{\"answer\": 42}") else:
+                stdio.print_line("ANDROID_SMOKE_CJSON_PARSE_FAIL")
+                return 3
+            defer: cjson_mod.delete(json_item)
+            let number_item = cjson_mod.get_object_item(json_item, "answer") else:
+                stdio.print_line("ANDROID_SMOKE_CJSON_ITEM_FAIL")
+                return 4
+            if cjson_mod.is_number(number_item) == 0 or int<-cjson_mod.get_number_value(number_item) != 42:
+                stdio.print_line("ANDROID_SMOKE_CJSON_VALUE_FAIL")
+                return 5
+
+            match legacy_json.parse("{\"name\": \"android\"}"):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    stdio.print_line("ANDROID_SMOKE_JSON_PARSE_FAIL")
+                    return 6
+                Result.success as payload:
+                    var value = payload.value
+                    let object_ptr = value.as_object() else:
+                        value.release()
+                        stdio.print_line("ANDROID_SMOKE_JSON_OBJECT_FAIL")
+                        return 7
+                    let object_value = unsafe: read(object_ptr)
+                    match object_value.get_string("name"):
+                        Option.some as name:
+                            if name.value != "android":
+                                value.release()
+                                stdio.print_line("ANDROID_SMOKE_JSON_VALUE_FAIL")
+                                return 8
+                        Option.none:
+                            value.release()
+                            stdio.print_line("ANDROID_SMOKE_JSON_STRING_FAIL")
+                            return 9
+                    value.release()
+
+            let world = flecs.init()
+            defer:
+                let fini_result = flecs.fini(world)
+                let _ = fini_result
+            let entity = flecs.new(world)
+            if entity == 0:
+                stdio.print_line("ANDROID_SMOKE_FLECS_ENTITY_FAIL")
+                return 10
+            let progressed = flecs.progress(world, 0.016)
+            let _ = progressed
+
+            let box2d_version = b2.get_version()
+            if box2d_version.major != 3:
+                stdio.print_line("ANDROID_SMOKE_BOX2D_VERSION_FAIL")
+                return 11
+            var box2d_world_def = b2.default_world_def()
+            box2d_world_def.workerCount = 1
+            let box2d_world = b2.create_world(box2d_world_def)
+            if not b2.world_is_valid(box2d_world):
+                b2.destroy_world(box2d_world)
+                stdio.print_line("ANDROID_SMOKE_BOX2D_WORLD_FAIL")
+                return 12
+            b2.world_step(box2d_world, 1.0 / 60.0, 2)
+            b2.destroy_world(box2d_world)
+
+            let box3d_world_def = b3.default_world_def()
+            let box3d_world = b3.create_world(box3d_world_def)
+            if not b3.world_is_valid(box3d_world):
+                stdio.print_line("ANDROID_SMOKE_BOX3D_WORLD_FAIL")
+                return 13
+            b3.world_step(box3d_world, 1.0 / 60.0, 1)
+            b3.destroy_world(box3d_world)
+
+            if text.cstr_as_str(miniaudio.version_string()).len == 0:
+                stdio.print_line("ANDROID_SMOKE_MINIAUDIO_VERSION_FAIL")
+                return 14
+            let engine_ptr = heap.must_alloc[miniaudio.engine](1)
+            defer: heap.release(engine_ptr)
+            let engine_status = miniaudio.engine_init(null, engine_ptr)
+            if engine_status != miniaudio.result.MA_SUCCESS:
+                stdio.print_line("ANDROID_SMOKE_MINIAUDIO_INIT_FAIL")
+                return 15
+            miniaudio.engine_uninit(engine_ptr)
+            stdio.print_line("ANDROID_SMOKE_PHASE9_OK")
+            return 0
+
         function smoke_worker() -> void:
             let _ = smoke_counter.fetch_add(1u)
 
@@ -839,6 +946,9 @@ function write_fixture(dir: str, abi: str, signing: str, tls_cert_path: str) -> 
             let phase7_status = smoke_phase7()
             if phase7_status != 0:
                 return 30 + phase7_status
+            let phase9_status = smoke_phase9()
+            if phase9_status != 0:
+                return 80 + phase9_status
             if args.len > 3 and args[3].starts_with("https://"):
                 var cwd = fs.current_directory() else as failure:
                     var error = failure
@@ -1795,6 +1905,7 @@ function wait_console_stream_and_exit(
                 and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_OK")
                 and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_LOG")
                 and text_value.contains_substring("ANDROID_SMOKE_PHASE7_OK")
+                and text_value.contains_substring("ANDROID_SMOKE_PHASE9_OK")
                 and text_value.contains_substring("ANDROID_SMOKE_TLS_OK")
                 and text_value.contains_substring(token)
                 and text_value.contains_substring("two words")
@@ -1975,6 +2086,7 @@ function exercise_device(
             pass
     if verbose:
         io.print_line("android smoke: device logcat matched")
+        io.print_line("android smoke: device phase9=ok")
 
     let stop_console = array[str, 4]("shell", "am", "force-stop", SMOKE_PACKAGE)
     adb_ignore(adb, serial, stop_console.as_span())

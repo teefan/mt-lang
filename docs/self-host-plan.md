@@ -13108,3 +13108,48 @@ refusals.
 - **Remaining/out of scope:** Phase 9 optional third-party binding ports remain;
   emulator/physical Xiaomi constraints unchanged; unported Android bindings
   remain rejected.
+
+### Session 369 — Android Phase 9 (optional third-party binding ports)
+
+- **Ports:** added Android support for `std.c.pcre2` (CMake + NDK static
+  `libpcre2-8.a`), `std.c.cjson` (single-source NDK `libcjson.a`, which also
+  enables legacy cjson-backed `std.json`), `std.c.flecs` (single-source NDK
+  `libflecs.a`), `std.c.box2d` and `std.c.box3d` (CMake + NDK static archives),
+  and `std.c.miniaudio` (vendored header implementation via
+  `-DMINIAUDIO_IMPLEMENTATION`, Android `link "pthread"` mapped to `-pthread`,
+  AAudio/OpenSL ES runtime backends). Removed those six modules from the
+  Android unsupported list; remaining rejected bindings are `std.c.glfw`,
+  `std.c.sdl3`, `std.c.curl`, `std.c.enet`, `std.c.zstd`, `std.c.tracy`,
+  `std.c.steamworks`, and `std.c.stable_diffusion`.
+- **Vendored build/cache plumbing:** added shared
+  `android_vendored_flat_dir`/`android_vendored_cmake_prefix` helpers,
+  `prepare_vendored_cmake_android` (NDK CMake toolchain, per-ABI/min_sdk/NDK-key
+  prefix/build dirs), and `prepare_vendored_single_source_android` (NDK compiler
+  + `ar`). Host builders for cJSON, Flecs, PCRE2, Box2D, and Box3D now dispatch
+  to the Android builders when `platform == android`; Android link flags point
+  at the per-target archives with their bionic system libraries. Miniaudio
+  source is ensured on demand for header-only builds, and the binding emits one
+  implementation unit so split builds do not duplicate symbols.
+- **Smoke/tests/docs:** the console `android_smoke` fixture now exercises
+  PCRE2 compile/match, cJSON parse/access, legacy `std.json` parse, Flecs
+  entity/progress, Box2D/Box3D world create/step/destroy, and miniaudio
+  version/engine init, logging `ANDROID_SMOKE_PHASE9_OK`; device logcat
+  verification requires that marker. Updated `docs/build-guide.md`,
+  `docs/testing.md`, and `docs/plan-status.md`. Refreshed the reviewed refactor
+  baseline (total code 185851, files >= 2000 code lines 19, functions >= 200
+  lines 64, duplicated lines 10305).
+- **Verification:** bootstrap fixed point holds (`stage2.c == stage3.c`,
+  `projects/mtc/test` 30/0); `test/mt` 250/0; golden CLI 292/292;
+  `golden_diag`/`golden_lint` differ=0; `format_lint.sh` 1011 files clean;
+  strict C `-Werror` self-build ok; strict types 0; conformance 87/87; split
+  build ok; examples 320/0; `watch_smoke --soak 100` ok; host `box2d_smoke`
+  `3.2.0 ok`; `docs_smoke` ok; `refactor_guard --check --strict --ratchet` and
+  `guard_tests` 15/0 ok. A host Linux fixture importing all six bindings built
+  and ran (`ANDROID_SMOKE_PHASE9_OK`). `android_smoke --self build/stage2/mtc`
+  passed offline arm64 and Android 14 x86_64 emulator Device runs including
+  `ANDROID_SMOKE_PHASE9_OK`; arm64 `projects/tetris` APK passes
+  `apksigner verify` + `zipalign -c -P 16 4` and its AAB validates with
+  `bundletool validate`.
+- **Remaining/out of scope:** the remaining binding rejections listed above,
+  physical Xiaomi install restriction, and no further Android phases are
+  defined.
