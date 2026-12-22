@@ -1,6 +1,6 @@
 # Milk Tea Language Manual
 
-This manual documents the Milk Tea language as implemented today (0.44.0) in the lexer, parser, semantic checker, and compiler tests.
+This manual documents the Milk Tea language as implemented today (0.45.0) in the lexer, parser, semantic checker, and compiler tests.
 
 See the [build guide](build-guide.md) for package resolution and the [migration guide](migration-guide.md) for upgrade instructions. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
 

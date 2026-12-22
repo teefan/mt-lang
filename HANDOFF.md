@@ -1,75 +1,67 @@
 # Milk Tea implementation handoff
 
-- **Base:** `9ed5221414387bfaae9c9b2c65e86ca2f71bdfd7` (docs alignment on top of `v0.43.0`)
-- **Android implementation commits (Phases 1–9):** `2b1f1b7d`, `df9cec45`,
-  `0d8a9b32`, `2c40acb5`, `51730802`, `8f995525` (rebased onto the docs
-  alignment commit; release commit is tagged `v0.44.0`).
-- **Release:** version `0.44.0`, tag `v0.44.0`, pushed to `origin/main` and
-  published as GitHub release `v0.44.0` with
-  `mtc-0.44.0-linux-x86_64.tar.gz` and its `.sha256` sidecar.
+- **Base:** `9de42469` (Windows-capable bindings on top of the Windows target
+  work in `0e94ae31` and CI fix `7e183c65`) on top of `v0.44.0`.
+- **Windows target commits:** `0e94ae31` (MinGW cross-build, static PE
+  executables, runtime portability, Wine/Proton verification) and `9de42469`
+  (Windows vendored builds and verification for Box2D, Box3D, PCRE2, SQLite,
+  Flecs, GLFW, SDL3, Tracy, miniaudio, raylib family, cgltf/stb, plus rpng/rres
+  header implementations and `std.gl` loader selection).
+- **Release:** version `0.45.0`, tag `v0.45.0`, pushed to `origin/main` and
+  published as GitHub release `v0.45.0` with
+  `mtc-0.45.0-linux-x86_64.tar.gz` and its `.sha256` sidecar.
 - **Candidate executable:** release artifact
-  `dist/mtc-0.44.0-linux-x86_64.tar.gz` (13,780,585 bytes, SHA-256
-  `11bfaf697c8a58d89f3162495bf30817aaced414fcc90e6151bf002338a55fd0`, `mtc 0.44.0`, linux x86_64); seed
-  `vendor/bootstrap/linux-x86_64/mtc` (9,092,088 bytes, SHA-256
-  `394d7da2738e3238278dabf4d5a8f30dbde5277edbd1c1a8d25b8cb9c45eeab1`), matching `std/` at the release commit (bootstrap fixed point:
+  `dist/mtc-0.45.0-linux-x86_64.tar.gz` (13,796,169 bytes, SHA-256
+  `56728e3f282043b540f66fbab36b4cc9a59669dad44ffb43845bd7745f191fc8`, `mtc 0.45.0`, linux x86_64); seed
+  `vendor/bootstrap/linux-x86_64/mtc` (9,122,432 bytes, SHA-256
+  `6a7f8f95e937c0e9278513a22e7a3f30521fbba1b13c5d88fb5dde10c6d39bba`),
+  matching `std/` at the release commit (bootstrap fixed point:
   `build/stage2.c == build/stage3.c`). Installed locally as `~/.local/bin/mtc`
-  (`mtc 0.44.0`).
+  (`mtc 0.45.0`).
 - **Release verification:** deterministic repackaging checksum matched;
   clean-path release smoke passed; Ubuntu 24.04 and Arch container release
   smokes passed; bootstrap fixed point holds with the refreshed seed;
   `test/mt` 250/250; `projects/mtc/test` 30/30; conformance 87/87;
   strict-types 0; `tools/inspect_smoke.sh` OK; golden CLI 292/292
-  (20 version-bearing rows re-recorded for 0.44.0); golden diag/lint/format
-  differ=0; format_lint 1011 clean; docs_smoke OK; split_build full OK; strict
-  refactor guard ok. Arm64 `projects/tetris` APK rebuilt with 0.44.0 passes
-  `apksigner verify` + `zipalign -c -P 16 4`.
+  (20 version-bearing rows re-recorded for 0.45.0); golden diag/lint/format
+  differ=0; format_lint 1018 clean; docs_smoke OK; split_build full OK; strict
+  refactor guard ok.
 
-## Android target summary (Phases 1–9)
+## Windows target summary
 
-- **Platform and packaging:** `--platform android` and `.android.mt` variants
-  build console APKs and raylib NativeActivity APKs/App Bundles via
-  SDK/NDK/build-tools directly. Supports `arm64-v8a`/`x86_64`, multi-ABI
-  `[android] abi` arrays, `format = "aab"`/`--aab`, 16 KB alignment,
-  debug/release signing, Play manifest controls (`orientation`,
-  `extractNativeLibs="false"`, OpenGL ES 2.0, permissions), atomic output
-  publishing, Android-aware building/caching, `mtc run` deploy/argument
-  forwarding, `mtc watch --platform android`, `.idsig`-aware `--clean`, and
-  ABI-aware `inspect`.
-- **Runtime/stdlib:** lifecycle-safe console/native shells with live
-  stdout/stderr streaming, crash logcat routing, digest-stamped APK asset
-  extraction and cache; vendored libuv-backed `std.fs`/thread/sync/async/
-  process/net; `std.android` platform APIs; durable POSIX fs/locks;
-  self-contained SHA-256/HMAC/random crypto; vendored mbedTLS-backed
-  TLS/HTTP(S) with CA verification; NDK zlib/gzip; vendored SQLite.
-- **Raylib media:** Android raylib shares the desktop full-media codec set
-  (images, TTF/FNT/BDF fonts, WAV/OGG/MP3/QOA/FLAC/XM/MOD audio) with on-device
-  window/texture/audio verification.
-- **Phase 9 bindings:** `std.c.pcre2`, `std.c.cjson` (also enabling legacy
-  `std.json`), `std.c.flecs`, `std.c.box2d`, `std.c.box3d`, and
-  `std.c.miniaudio` are ported and covered by the on-device
-  `ANDROID_SMOKE_PHASE9_OK` marker. Remaining rejected Android bindings:
-  `std.c.glfw`, `std.c.sdl3`, `std.c.curl`, `std.c.enet`, `std.c.zstd`,
-  `std.c.tracy`, `std.c.steamworks`, `std.c.stable_diffusion`.
-- **Hosts:** Android builds require Linux or macOS with Android SDK/NDK;
-  Windows hosts are diagnosed as unsupported.
+- **Cross-build:** `--platform windows` defaults to `x86_64-w64-mingw32-gcc`
+  when `cc` is selected, links `-static` so executables depend only on Windows
+  system DLLs, and cross-builds vendored libuv, raylib (Win32/GLFW, OpenGL
+  media codecs), cJSON, and mbedTLS on demand.
+- **Runtime/stdlib:** portable heap/thread/sleep/env/process wrappers, Windows
+  socket/poll handling, self-contained SHA-256/HMAC/random crypto,
+  mbedTLS-backed TLS/HTTP(S) with Windows ROOT-store or
+  `SSL_CERT_FILE`/`SSL_CERT_DIR` CA loading, and C preamble Windows macro
+  hygiene so raylib bindings coexist with `windows.h`.
+- **Bindings:** Windows vendored builds/link flags for Box2D, Box3D, PCRE2
+  (`PCRE2_STATIC`), SQLite, Flecs, GLFW, SDL3, Tracy, miniaudio,
+  raylib/raygui/raymath/rlgl/rpng/rres, cgltf, and the stb family; `std.gl`
+  defines only the loader family actually in use; rpng/rres enable their
+  header implementations; POSIX-only `-ldl`/`-lpthread`/`-lrt` flags are
+  skipped.
+- **Verification:** Wine 10 and Steam Proton 10.0 console/runtime/TLS/raylib
+  probes plus Windows PE binding smokes (`box2d_api_smoke`, Box3D, Flecs,
+  PCRE2, SQLite, miniaudio, GLFW + `std.gl`, SDL3, raylib family, cgltf/stb,
+  Tracy).
+- **Hosts:** Windows hosts are still not supported as build hosts; cross-build
+  from Linux with MinGW-w64. `std.c.zlib`/`std.gzip` and unbundled external
+  bindings (`std.c.curl`, `std.c.enet`, `std.c.zstd`, `std.c.steamworks`,
+  `std.c.stable_diffusion`) remain unverified on Windows.
 
 ## Exact build, test and reproduction commands
 
 ```sh
-# Android SDK smoke (host build + optional device)
-tools/mtc-tools android_smoke --self build/stage2/mtc --no-device --verbose
-ANDROID_SERIAL=<serial> tools/mtc-tools android_smoke --self build/stage2/mtc --verbose
-
-# Tetris Android APK/AAB
-build/stage2/mtc build projects/tetris --platform android \
-  -o tmp/tetris-android-arm64.apk --no-cache
-build/stage2/mtc build projects/tetris --platform android --aab \
-  -o tmp/tetris-android-arm64.aab --no-cache
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify tmp/tetris-android-arm64.apk
-"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 tmp/tetris-android-arm64.apk
+# Windows cross-build smoke (host compiler)
+tmp/mtc-wincheck build exe.mt --platform windows --no-cache -o tmp/exe.exe
+wine tmp/exe.exe
 
 # Release and compiler gates
-tools/release.sh --version 0.44.0
+tools/release.sh --version 0.45.0
 tools/bootstrap.sh
 build/stage2/mtc test test/mt -I . --jobs 4
 tools/mtc-tools golden_cli --self build/stage2/mtc --expect tools/golden/cli.json -q
@@ -81,13 +73,14 @@ tools/format_lint.sh
 
 ## Open issues and follow-up
 
-- **Physical Xiaomi dogfooding:** previous install attempts failed with
-  `INSTALL_FAILED_USER_RESTRICTED` due to the device-side MIUI "Install via
-  USB" permission; Android 14 x86_64 emulator covers device verification.
-  Dogfooding with the 0.44.0 tetris arm64 APK is the next step.
-- **Remaining rejected bindings:** listed above; no further Android phase is
-  defined.
-- **Golden digest rows:** `golden_diag`/`golden_lint`/`golden_format` report
-  `differ=0` with digest-keyed changed/unrecorded skips; only reviewed
-  `tools/golden/cli.json` version rows were re-recorded.
-- **Hosted CI:** triggered by the `v0.44.0` main push (not awaited locally).
+- **Remaining unported Windows bindings:** `std.c.zlib`/`std.gzip` need MinGW
+  zlib headers/archives or a vendored zlib source; `curl`, `enet`, `zstd`,
+  `steamworks`, and `stable_diffusion` need external Windows-capable
+  libraries/SDKs not currently bundled.
+- **Windows build hosts:** still unsupported; only cross-build from Linux is
+  supported and verified.
+- **Notcurses TUI binding:** not added; third_party/notcurses-upstream exists
+  locally as an untracked fetch but is not part of the toolchain.  A binding
+  would need a vendored/pinned MinGW build and runtime terminal integration
+  work, and is better evaluated separately from the Windows target release.
+- **Hosted CI:** triggered by the `v0.45.0` main push (not awaited locally).

@@ -7,12 +7,12 @@ It compiles to readable C and gives you direct control over data layout, allocat
 
 ### Run your first package on Linux x86-64
 
-Download the 0.44.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
+Download the 0.45.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
 In the download directory, choose an unused package name such as `hello`.
 
 ```sh
-tar xzf mtc-0.44.0-linux-x86_64.tar.gz
-./mtc-0.44.0-linux-x86_64/install.sh
+tar xzf mtc-0.45.0-linux-x86_64.tar.gz
+./mtc-0.45.0-linux-x86_64/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mtc --version
 mtc new hello
@@ -42,6 +42,10 @@ Building the toolchain from source needs the same libraries — see
 The compiler can also build Android APKs and App Bundles (`--platform android`,
 arm64-v8a/x86_64) when the Android SDK and NDK are installed; see the
 [Android section](docs/build-guide.md#android-builds-console--raylib-nativeactivity-apk) of the build guide.
+It can cross-build static Windows x86-64 executables (`--platform windows`)
+with MinGW-w64, including raylib, libuv, mbedTLS/TLS/HTTPS, and the ported
+bindings; see the [Windows target section](docs/build-guide.md#8a-platform-support-status)
+of the build guide.
 
 `install.sh` installs the complete archive under `~/.local/opt/mtc/<version>`,
 points `~/.local/opt/mtc/current` at it, and links `~/.local/bin/mtc`. Use
@@ -1432,7 +1436,7 @@ mtc check --format json src/main.mt
 ```
 
 ```json
-{"schema":"mtc.check.v1","version":"0.44.0","ok":false,"files":1,
+{"schema":"mtc.check.v1","version":"0.45.0","ok":false,"files":1,
  "summary":{"errors":1,"warnings":0,"notes":0},
  "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
    "severity":"error","code":"sema/error","message":"unknown type floa"}]}

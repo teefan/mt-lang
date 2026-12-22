@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.44.0 (released)*, *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.45.0 (released)*, *0.44.0 (released)*, *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -24,6 +24,49 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.45.0 (released) — Windows x86_64 cross-build target and bindings
+
+Feature release adding a usable Windows x86_64 target, cross-built from Linux
+with MinGW-w64 and verified under Wine and Steam Proton:
+
+- **Windows cross-build:** `--platform windows` defaults to
+  `x86_64-w64-mingw32-gcc`, links `-static` so executables depend only on
+  Windows system DLLs, and cross-builds vendored libuv, raylib (Win32/GLFW,
+  OpenGL media codecs), cJSON and mbedTLS on demand in separate Windows
+  build/prefix directories.
+- **Runtime portability:** portable heap/thread/sleep/env/process wrappers,
+  Windows socket/poll handling, self-contained SHA-256/HMAC/random crypto,
+  mbedTLS-backed TLS/HTTP(S) with Windows ROOT-store or
+  `SSL_CERT_FILE`/`SSL_CERT_DIR` CA loading, and C preamble Windows macro
+  hygiene so raylib bindings coexist with `windows.h`.
+- **Windows bindings:** vendored MinGW cross-builds and link flags for Box2D,
+  Box3D, PCRE2 (`PCRE2_STATIC`), SQLite, Flecs, GLFW, SDL3, Tracy, miniaudio,
+  raylib/raygui/raymath/rlgl/rpng/rres, cgltf and the stb family; `rpng`/`rres`
+  enable their header implementations, `std.gl` selects the active loader
+  family, and POSIX-only `-ldl`/`-lpthread`/`-lrt` flags are skipped on
+  Windows.
+- **Verification:** Wine 10 and Steam Proton 10.0 console/runtime/TLS/raylib
+  probes plus Windows PE binding smokes (`box2d_api_smoke`, Box3D, Flecs,
+  PCRE2, SQLite, miniaudio, GLFW + `std.gl`, SDL3, raylib family, cgltf/stb,
+  Tracy), and the standing host gates.
+- **Out of scope:** Windows build hosts, `std.c.zlib`/`std.gzip`, and
+  unbundled external bindings (`curl`, `enet`, `zstd`, `steamworks`,
+  `stable_diffusion`).
+
+See *Sessions 371–373* for implementation and release records.  Release: tag
+`v0.45.0`; artifact `dist/mtc-0.45.0-linux-x86_64.tar.gz` (13,796,169 bytes,
+sha256
+`56728e3f282043b540f66fbab36b4cc9a59669dad44ffb43845bd7745f191fc8`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (9,122,432 bytes, sha256
+`6a7f8f95e937c0e9278513a22e7a3f30521fbba1b13c5d88fb5dde10c6d39bba`);
+golden_cli 292/292 (20 version-bearing rows re-recorded for 0.45.0);
+deterministic repackaging checksum matched; clean-path release smoke and
+Ubuntu 24.04/Arch container smokes passed; installed locally as `mtc 0.45.0`;
+bootstrap fixed point holds with the refreshed seed; `test/mt` 250/0,
+`projects/mtc/test` 30/0, conformance 87/87, strict-types 0, inspect smoke OK,
+golden diag/lint/format differ=0, format_lint 1018 clean, docs_smoke OK,
+split_build full OK, refactor guard ok.
 
 ## 0.44.0 (released) — Android APK/AAB target (Phases 1–9)
 
@@ -13289,3 +13332,30 @@ refusals.
   installed for MinGW (`std.c.zlib`/`std.gzip`, `std.c.curl`, `std.c.enet`,
   `std.c.zstd`, `std.c.steamworks`, `std.c.stable_diffusion`) remain
   unverified on Windows.
+
+### Session 373 — Release 0.45.0
+
+- **Version/release:** bumped `cli_help.VERSION` and general help banner plus
+  active README/docs-index/language-manual/LSP-plan/compiler-inspect/docker
+  version references and `test/inspect/example.inspect.json` to 0.45.0;
+  re-recorded the 20 version-bearing golden CLI rows (292/292 review: only
+  version strings changed).  Added the 0.45.0 Windows release section to the
+  ledger and `docs/plan-status.md`, noted Windows cross-builds in README, and
+  refreshed `HANDOFF.md`.  `tools/release.sh --version 0.45.0 --refresh-seed
+  --install` built the release compiler, produced archive
+  `dist/mtc-0.45.0-linux-x86_64.tar.gz` (13,796,169 bytes, sha256
+  `56728e3f282043b540f66fbab36b4cc9a59669dad44ffb43845bd7745f191fc8`), passed
+  release smoke, refreshed `vendor/bootstrap/linux-x86_64/mtc` (9,122,432
+  bytes, sha256
+  `6a7f8f95e937c0e9278513a22e7a3f30521fbba1b13c5d88fb5dde10c6d39bba`) and
+  installed `mtc 0.45.0` locally.  A second `--skip-build` packaging produced
+  the same checksum.
+- **Verification:** bootstrap fixed point holds with the refreshed seed;
+  `test/mt` 250/250; `projects/mtc/test` 30/30; conformance 87/87; strict-types
+  0; `tools/inspect_smoke.sh` OK; golden CLI 292/292; golden diag/lint/format
+  differ=0; format_lint 1018 clean; docs_smoke OK; split_build full OK;
+  refactor guard strict/ratchet OK; Ubuntu 24.04 and Arch container release
+  smokes passed.
+- **Repository flow:** release commit tagged `v0.45.0`; `main` and the tag
+  pushed to `origin`; GitHub release `v0.45.0` published with the archive and
+  checksum sidecar; hosted CI triggered by the `main` push.
