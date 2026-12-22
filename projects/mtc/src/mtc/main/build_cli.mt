@@ -75,6 +75,8 @@ struct BuildOptions:
     kind: build_driver.BuildKind
     bundle_mode: bool
     archive_mode: bool
+    ## Android output format override (`--aab`); explicit .aab output wins too.
+    android_aab: bool
     locked_flag: bool
     frozen_flag: bool
     strict_types: bool
@@ -458,11 +460,9 @@ function native_build_options(
         Option.some as package_ref:
             android_min_sdk = package_ref.value.android_min_sdk
             android_activity = package_ref.value.android_activity
-            match package_ref.value.android_abi:
-                Option.some as abi:
-                    android_abi = abi.value.as_str()
-                Option.none:
-                    pass
+            let abi_ptr = package_ref.value.android_abis.get(0) else:
+                fatal(c"Android ABI list is empty")
+            android_abi = unsafe: read(abi_ptr).as_str()
         Option.none:
             pass
     return build_driver.NativeBuildOptions(
@@ -514,6 +514,7 @@ function parse_command_options(
         kind = build_driver.BuildKind.executable,
         bundle_mode = false,
         archive_mode = false,
+        android_aab = false,
         locked_flag = false,
         frozen_flag = false,
         strict_types = true,
@@ -561,6 +562,10 @@ function parse_command_options(
         if arg == "--archive":
             options.bundle_mode = true
             options.archive_mode = true
+            ai += 1
+            continue
+        if arg == "--aab" and mode == BuildCommandMode.build:
+            options.android_aab = true
             ai += 1
             continue
         if mode == BuildCommandMode.build and arg == "--kind":
@@ -881,6 +886,9 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     ) else:
         return 1
     let effective = build_output.effective
+    if options.android_aab and options.platform != resolver.Platform.android:
+        main.eprint_line("error: --aab is supported only for --platform android")
+        return 1
 
     # --clean removes the generated output artifact without compiling.
     if options.clean_mode:
@@ -964,7 +972,8 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     defer: cache_key.release()
     if cache_enabled:
         var computed_key = compute_build_cache_key(
-            ref_of(program), options, roots.as_span(), package_opt, project_name_owner.as_str()
+            ref_of(program), options, roots.as_span(), package_opt, project_name_owner.as_str(),
+            output_owner.as_str(),
         )
         defer: computed_key.release()
         cache_key.append(computed_key.as_str())
@@ -1075,7 +1084,9 @@ struct AndroidBuildConfig:
     package_name: string.String
     label: string.String
     version_name: string.String
-    abi: string.String
+    abis: vec.Vec[string.String]
+    format: string.String
+    orientation: string.String
     activity: string.String
     signing: string.String
     keystore: string.String
@@ -1087,11 +1098,23 @@ struct AndroidBuildConfig:
     version_code: int
 
 
+function release_android_string_list(values: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < values.len():
+        let item = values.get(index) else:
+            break
+        unsafe: read(item).release()
+        index += 1
+    values.release()
+
+
 function release_android_build_config(config: ref[AndroidBuildConfig]) -> void:
     config.package_name.release()
     config.label.release()
     config.version_name.release()
-    config.abi.release()
+    release_android_string_list(ref_of(config.abis))
+    config.format.release()
+    config.orientation.release()
     config.activity.release()
     config.signing.release()
     config.keystore.release()
@@ -1109,7 +1132,9 @@ function make_android_build_config(
         package_name = android_pack.default_package_name(project_name),
         label = string.String.from_str(project_name),
         version_name = string.String.from_str("1.0"),
-        abi = string.String.from_str(android_pack.ANDROID_ABI),
+        abis = vec.Vec[string.String].create(),
+        format = string.String.from_str("apk"),
+        orientation = string.String.from_str("unspecified"),
         activity = string.String.from_str(activity),
         signing = string.String.from_str("debug"),
         keystore = string.String.create(),
@@ -1141,12 +1166,16 @@ function make_android_build_config(
                     config.version_name = string.String.from_str(value.value.as_str())
                 Option.none:
                     pass
-            match pkg.android_abi:
-                Option.some as value:
-                    config.abi.release()
-                    config.abi = string.String.from_str(value.value.as_str())
-                Option.none:
-                    pass
+            var abi_index: ptr_uint = 0
+            while abi_index < pkg.android_abis.len():
+                let item = pkg.android_abis.get(abi_index) else:
+                    break
+                config.abis.push(string.String.from_str(unsafe: read(item).as_str()))
+                abi_index += 1
+            config.format.release()
+            config.format = string.String.from_str(pkg.android_format)
+            config.orientation.release()
+            config.orientation = string.String.from_str(pkg.android_orientation)
             config.signing.release()
             config.signing = string.String.from_str(pkg.android_signing)
             match pkg.android_keystore:
@@ -1178,17 +1207,14 @@ function make_android_build_config(
             config.version_code = pkg.android_version_code
         Option.none:
             pass
+    if config.abis.len() == 0:
+        config.abis.push(string.String.from_str(android_pack.ANDROID_ABI))
     return config
 
 
-function release_android_permission_list(values: ref[vec.Vec[string.String]]) -> void:
-    var index: ptr_uint = 0
-    while index < values.len():
-        let item = values.get(index) else:
-            break
-        unsafe: read(item).release()
-        index += 1
-    values.release()
+function set_android_config_format(config: ref[AndroidBuildConfig], format: str) -> void:
+    read(config).format.release()
+    read(config).format = string.String.from_str(format)
 
 
 function collect_android_permissions(
@@ -1227,7 +1253,9 @@ function package_config_from_android(
         target_sdk = config.target_sdk,
         version_code = config.version_code,
         version_name = config.version_name.as_str(),
-        abi = config.abi.as_str(),
+        abis = config.abis.as_span(),
+        format = config.format.as_str(),
+        orientation = config.orientation.as_str(),
         activity = config.activity.as_str(),
         signing = config.signing.as_str(),
         keystore = config.keystore.as_str(),
@@ -1251,14 +1279,45 @@ function android_cache_material(
     program: loader.Program,
     package_opt: Option[package_manifest.PackageBuild],
     project_name: str,
+    output_path: str,
 ) -> string.String:
     let activity = build_driver.resolve_android_activity(program, android_requested_activity(package_opt))
     var config = make_android_build_config(package_opt, project_name, activity)
     defer: release_android_build_config(ref_of(config))
+    set_android_config_format(ref_of(config), if output_path.ends_with(".aab"): "aab" else: "apk")
     var permissions = collect_android_permissions(program, package_opt)
-    defer: release_android_permission_list(ref_of(permissions))
+    defer: release_android_string_list(ref_of(permissions))
     let package_config = package_config_from_android(config, permissions.as_span())
-    return android_pack.package_key_material(package_config, android_package_assets(package_opt))
+    var material = android_pack.package_key_material(package_config, android_package_assets(package_opt))
+    match android_pack.ndk_cache_key():
+        Result.success as key_payload:
+            material.append("ndk:")
+            material.append(key_payload.value.as_str())
+            material.push_byte(10)
+            key_payload.value.release()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            material.append("ndk:unavailable\n")
+    var abi_index: ptr_uint = 0
+    while abi_index < config.abis.len():
+        let item = config.abis.get(abi_index) else:
+            break
+        let abi = unsafe: read(item)
+        material.append("ndk_compiler:")
+        material.append(abi.as_str())
+        material.push_byte(58)
+        match android_pack.resolve_ndk_compiler(config.min_sdk, abi.as_str()):
+            Result.success as compiler_payload:
+                material.append(compiler_payload.value.as_str())
+                material.push_byte(10)
+                compiler_payload.value.release()
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+                material.append("unavailable\n")
+        abi_index += 1
+    return material
 
 
 function check_android_signing_for_cache(
@@ -1286,8 +1345,8 @@ function check_android_signing_for_cache(
             return true
 
 
-function package_android_apk(
-    native_library_path: str,
+function package_android_artifact(
+    native_libraries: span[android_pack.NativeLibrary],
     output_path: str,
     package_opt: Option[package_manifest.PackageBuild],
     project_name: str,
@@ -1297,13 +1356,15 @@ function package_android_apk(
 ) -> Result[bool, string.String]:
     var config = make_android_build_config(package_opt, project_name, activity)
     defer: release_android_build_config(ref_of(config))
+    set_android_config_format(ref_of(config), if output_path.ends_with(".aab"): "aab" else: "apk")
     let package_config = package_config_from_android(config, permissions)
-    return android_pack.package_apk(native_library_path, output_path, package_config, assets)
+    return android_pack.package_artifact(native_libraries, output_path, package_config, assets)
 
 
 ## Build the final artifact for the selected platform.  Native and WASM builds
-## call the build driver directly; Android builds a shared library into a
-## temporary directory and packages it into the requested `.apk`.
+## call the build driver directly; Android builds one shared library per
+## configured ABI into a temporary directory and packages them into the
+## requested `.apk` or `.aab`.
 function build_target(
     program: loader.Program,
     ir_program: ir.Program,
@@ -1346,26 +1407,70 @@ function build_target(
             Result.success:
                 pass
 
-    var library_path = path_ops.join(temp_dir.as_str(), android_pack.ANDROID_LIBRARY_NAME)
-    defer: library_path.release()
-    match build_driver.build(
-        program, ir_program, library_path.as_str(), options.c_compiler, roots, options.sanitize,
-        options.profile_name, options.debug_guards, options.kind, options.platform, native_options,
-        build_template, build_assets, options.keep_c_path, options.split, options.shared_runtime,
-        options.use_cache, options.jobs, announce_split, unit_cache, explain,
-    ):
-        Result.failure as failure:
-            return Result[string.String, string.String].failure(error = failure.error)
-        Result.success as built:
-            var ignored_output = built.value
-            ignored_output.release()
+    var abi_values = vec.Vec[str].create()
+    defer: abi_values.release()
+    match package_opt:
+        Option.some as package_ref:
+            let pkg = package_ref.value
+            var abi_index: ptr_uint = 0
+            while abi_index < pkg.android_abis.len():
+                let item = pkg.android_abis.get(abi_index) else:
+                    break
+                abi_values.push(unsafe: read(item).as_str())
+                abi_index += 1
+        Option.none:
+            pass
+    if abi_values.len() == 0:
+        abi_values.push(android_pack.ANDROID_ABI)
+
+    var library_paths = vec.Vec[string.String].create()
+    defer: release_android_string_list(ref_of(library_paths))
+    var abi_index: ptr_uint = 0
+    while abi_index < abi_values.len():
+        let abi_ptr = abi_values.get(abi_index) else:
+            break
+        let abi = unsafe: read(abi_ptr)
+        var file_name = string.String.from_str("libmtapp-")
+        file_name.append(abi)
+        file_name.append(".so")
+        var library_path = path_ops.join(temp_dir.as_str(), file_name.as_str())
+        file_name.release()
+        library_paths.push(library_path)
+        abi_index += 1
+
+    var libraries = vec.Vec[android_pack.NativeLibrary].create()
+    defer: libraries.release()
+    abi_index = 0
+    while abi_index < abi_values.len():
+        let abi_ptr = abi_values.get(abi_index) else:
+            break
+        let abi = unsafe: read(abi_ptr)
+        let path_ptr = library_paths.get(abi_index) else:
+            break
+        let library_path = unsafe: read(path_ptr)
+        var per_abi_native = native_options
+        per_abi_native.android_abi = abi
+        match build_driver.build(
+            program, ir_program, library_path.as_str(), options.c_compiler, roots, options.sanitize,
+            options.profile_name, options.debug_guards, options.kind, options.platform, per_abi_native,
+            build_template, build_assets, options.keep_c_path, options.split, options.shared_runtime,
+            options.use_cache, options.jobs, announce_split, unit_cache, explain,
+        ):
+            Result.failure as failure:
+                return Result[string.String, string.String].failure(error = failure.error)
+            Result.success as built:
+                var ignored_output = built.value
+                ignored_output.release()
+        libraries.push(android_pack.NativeLibrary(abi = abi, path = library_path.as_str()))
+        abi_index += 1
+
     let activity = build_driver.resolve_android_activity(
         program, android_requested_activity(package_opt)
     )
     var permissions = collect_android_permissions(program, package_opt)
-    defer: release_android_permission_list(ref_of(permissions))
-    match package_android_apk(
-        library_path.as_str(), output_path, package_opt, project_name, build_assets, activity,
+    defer: release_android_string_list(ref_of(permissions))
+    match package_android_artifact(
+        libraries.as_span(), output_path, package_opt, project_name, build_assets, activity,
         permissions.as_span(),
     ):
         Result.failure as failure:
@@ -1950,6 +2055,10 @@ function watch_temp_output_path(final_output: str, platform: resolver.Platform) 
         var result = string.String.from_str(final_output.slice(0, final_output.len - 4))
         result.append(".watch-tmp.apk")
         return result
+    if platform == resolver.Platform.android and final_output.ends_with(".aab"):
+        var result = string.String.from_str(final_output.slice(0, final_output.len - 4))
+        result.append(".watch-tmp.aab")
+        return result
     if platform == resolver.Platform.wasm and final_output.ends_with(".html"):
         var result = string.String.from_str(final_output.slice(0, final_output.len - 5))
         result.append(".watch-tmp.html")
@@ -1957,6 +2066,36 @@ function watch_temp_output_path(final_output: str, platform: resolver.Platform) 
     var result = string.String.from_str(final_output)
     result.append(".watch-tmp")
     return result
+
+
+function watch_has_flag(build_args: ref[vec.Vec[str]], flag: str) -> bool:
+    var index: ptr_uint = 1
+    while index < build_args.len():
+        let arg_ptr = build_args.get(index) else:
+            break
+        if unsafe: read(arg_ptr).equal(flag):
+            return true
+        index += 1
+    return false
+
+
+function watch_android_default_format(source: str, build_args: ref[vec.Vec[str]]) -> str:
+    if watch_has_flag(build_args, "--aab"):
+        return "aab"
+    var source_abs = loader.absolute_path(source)
+    defer: source_abs.release()
+    match package_manifest.load_package_for(source_abs.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_payload:
+                    var package = package_payload.value
+                    defer: package.release()
+                    return package.android_format
+                Option.none:
+                    pass
+        Result.failure as failure:
+            failure.error.release()
+    return "apk"
 
 
 function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -> string.String:
@@ -2001,7 +2140,10 @@ function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -
                     else if platform == "wasm":
                         result.append(".html")
                     else if platform == "android":
-                        result.append(".apk")
+                        if package.android_format == "aab" or watch_has_flag(build_args, "--aab"):
+                            result.append(".aab")
+                        else:
+                            result.append(".apk")
                     return result
                 Option.none:
                     pass
@@ -2012,7 +2154,8 @@ function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -
     var build_dir = path_ops.join(path_ops.dirname(source_abs.as_str()), "build")
     defer: build_dir.release()
     var result = path_ops.join(build_dir.as_str(), stem)
-    result.append(artifact_extension(watch_platform_for(source, build_args)))
+    var android_format = if watch_has_flag(build_args, "--aab"): "aab" else: "apk"
+    result.append(artifact_extension(watch_platform_for(source, build_args), android_format))
     return result
 
 
@@ -2193,7 +2336,10 @@ public function watch_command(args: span[str]) -> int:
         defer: default_output.release()
         output.append(default_output.as_str())
     if watch_platform_value == resolver.Platform.android:
-        match normalize_android_output_path(ref_of(output)):
+        let android_format = watch_android_default_format(source.as_str(), ref_of(build_args))
+        match normalize_android_output_path(
+            ref_of(output), android_format, watch_has_flag(ref_of(build_args), "--aab")
+        ):
             Result.failure as failure:
                 main.eprint_line(failure.error.as_str())
                 failure.error.release()
@@ -2391,30 +2537,62 @@ function resolve_bundle_paths(
         entry_output.append(".exe")
 
 
-## The host's `Build#artifact_extension`: `.html` for wasm, `.apk` for
+function android_default_format(
+    package_opt: Option[package_manifest.PackageBuild],
+    cli_aab: bool,
+) -> str:
+    if cli_aab:
+        return "aab"
+    match package_opt:
+        Option.some as package_ref:
+            return package_ref.value.android_format
+        Option.none:
+            pass
+    return "apk"
+
+
+## The host's `Build#artifact_extension`: `.html` for wasm, `.apk`/`.aab` for
 ## android, `.exe` for windows.
-function artifact_extension(platform: resolver.Platform) -> str:
+function artifact_extension(platform: resolver.Platform, android_format: str) -> str:
     if platform == resolver.Platform.wasm:
         return ".html"
     if platform == resolver.Platform.android:
+        if android_format == "aab":
+            return ".aab"
         return ".apk"
     if platform == resolver.Platform.windows:
         return ".exe"
     return ""
 
 
-## Normalize an android output path: `.apk` is required, an extensionless path
-## gets `.apk`, any other extension is rejected.
-function normalize_android_output_path(path: ref[string.String]) -> Result[bool, string.String]:
+## Normalize an android output path: `.apk`/`.aab` is required, an
+## extensionless path gets the default format extension, any other extension
+## is rejected.  `--aab` conflicts with an explicit `.apk` output path.
+function normalize_android_output_path(
+    path: ref[string.String],
+    default_format: str,
+    cli_aab: bool,
+) -> Result[bool, string.String]:
     if read(path).ends_with(".apk"):
+        if cli_aab:
+            var conflict = string.String.from_str("android output path conflicts with --aab: ")
+            conflict.append(read(path).as_str())
+            return Result[bool, string.String].failure(error = conflict)
+        return Result[bool, string.String].success(value = true)
+    if read(path).ends_with(".aab"):
         return Result[bool, string.String].success(value = true)
     match path_ops.extension(read(path).as_str()):
         Option.some:
-            var message = string.String.from_str("android output path must end with .apk or omit the extension: ")
+            var message = string.String.from_str(
+                "android output path must end with .apk or .aab or omit the extension: "
+            )
             message.append(read(path).as_str())
             return Result[bool, string.String].failure(error = message)
         Option.none:
-            read(path).append(".apk")
+            if default_format == "aab":
+                read(path).append(".aab")
+            else:
+                read(path).append(".apk")
             return Result[bool, string.String].success(value = true)
 
 
@@ -2631,7 +2809,10 @@ function resolve_build_output(
                 read(options).profile_name = pkg.profile
             if not read(options).has_cli_platform:
                 read(options).platform = platform_from_manifest(pkg.platform)
-            let extension = artifact_extension(read(options).platform)
+            let extension = artifact_extension(
+                read(options).platform,
+                android_default_format(package_opt, read(options).android_aab),
+            )
             if read(options).bundle_mode:
                 if (
                     read(options).platform == resolver.Platform.wasm
@@ -2710,7 +2891,11 @@ function resolve_build_output(
             Result.success:
                 pass
     if read(options).platform == resolver.Platform.android:
-        match normalize_android_output_path(output_owner):
+        match normalize_android_output_path(
+            output_owner,
+            android_default_format(package_opt, read(options).android_aab),
+            read(options).android_aab,
+        ):
             Result.failure as android_failure:
                 let message = android_failure.error.as_str()
                 main.eprint_line(message)
@@ -2824,6 +3009,7 @@ function compute_build_cache_key(
     roots: span[str],
     package_opt: Option[package_manifest.PackageBuild],
     project_name: str,
+    output_path: str,
 ) -> string.String:
     var build_guards = options.profile_name == "debug"
     match options.debug_guards:
@@ -2851,7 +3037,7 @@ function compute_build_cache_key(
     var target_material = string.String.create()
     defer: target_material.release()
     if options.platform == resolver.Platform.android:
-        var material = android_cache_material(read(program), package_opt, project_name)
+        var material = android_cache_material(read(program), package_opt, project_name, output_path)
         target_material.release()
         target_material = material
     return build_cache.compute_key(
@@ -3026,7 +3212,7 @@ function resolve_run_output(
             Result.success:
                 pass
     if options.platform == resolver.Platform.android:
-        match normalize_android_output_path(output_path):
+        match normalize_android_output_path(output_path, "apk", false):
             Result.failure as android_failure:
                 let message = android_failure.error.as_str()
                 main.eprint_line(message)
@@ -3034,6 +3220,11 @@ function resolve_run_output(
                 return false
             Result.success:
                 pass
+        if read(output_path).ends_with(".aab"):
+            main.eprint_line(
+                "error: Android App Bundle (.aab) cannot be run directly; use mtc build --aab or upload it to Play"
+            )
+            return false
     return true
 
 
@@ -3206,6 +3397,15 @@ public function run_command(args: span[str]) -> int:
     if main.reject_external_root(program):
         return 1
 
+    if (
+        options.platform == resolver.Platform.android
+        and android_default_format(package_opt, false) == "aab"
+    ):
+        main.eprint_line(
+            "error: Android App Bundle (.aab) cannot be run directly; use mtc build --aab or upload it to Play"
+        )
+        return 1
+
     let run_android_activity = build_driver.resolve_android_activity(
         program, android_requested_activity(package_opt)
     )
@@ -3253,7 +3453,8 @@ public function run_command(args: span[str]) -> int:
     defer: cache_key.release()
     if run_cache_enabled:
         var computed_key = compute_build_cache_key(
-            ref_of(program), options, roots.as_span(), package_opt, run_project_name_owner.as_str()
+            ref_of(program), options, roots.as_span(), package_opt, run_project_name_owner.as_str(),
+            output_path.as_str(),
         )
         defer: computed_key.release()
         cache_key.append(computed_key.as_str())

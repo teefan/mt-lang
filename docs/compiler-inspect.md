@@ -80,7 +80,8 @@ inspection leaves stdout empty and exits `1`.
   filesystem.
 - `compiler.target` is `linux-x86_64`, `windows-x86_64`, `wasm32`, or
   `android-<abi>` for Android packages (using `android.abi`, default
-  `arm64-v8a`).
+  `arm64-v8a`; multi-ABI packages join configured ABIs with `+`, e.g.
+  `android-arm64-v8a+x86_64`).
 - `root_module` is the entry module's resolved logical name; `root.path` is the
   entry's path relative to the path root.
 - `external_modules` is the sorted unique list of external modules directly

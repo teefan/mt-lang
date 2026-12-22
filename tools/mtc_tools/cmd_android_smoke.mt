@@ -23,6 +23,8 @@ const SMOKE_PACKAGE: str = "com.mtlang.android_smoke"
 const SMOKE_ACTIVITY: str = "org.mtlang.runtime.ConsoleActivity"
 const NATIVE_SMOKE_PACKAGE: str = "com.mtlang.android_native_smoke"
 const NATIVE_SMOKE_ACTIVITY: str = "org.mtlang.runtime.NativeShellActivity"
+const MULTI_SMOKE_PACKAGE: str = "com.mtlang.android_multi_smoke"
+const MULTI_SMOKE_ACTIVITY: str = "org.mtlang.runtime.ConsoleActivity"
 const MIN_BUILD_TOOLS_VERSION: str = "35.0.0"
 const SMOKE_KS_ENV: str = "MT_ANDROID_SMOKE_KS_PASS"
 const SMOKE_KEY_ENV: str = "MT_ANDROID_SMOKE_KEY_PASS"
@@ -257,6 +259,21 @@ function find_adb(sdk: str) -> string.String:
 
 function write_file_checked(path: str, content: str) -> Option[string.String]:
     match fs.write_text(path, content):
+        Result.success:
+            return Option[string.String].none
+        Result.failure as failure:
+            var error = failure.error
+            var message = string.String.create()
+            message.append("cannot write ")
+            message.append(path)
+            message.append(": ")
+            message.append(error.message.as_str())
+            error.release()
+            return Option[string.String].some(value = message)
+
+
+function write_bytes_checked(path: str, content: const_span[ubyte]) -> Option[string.String]:
+    match fs.write_bytes(path, content):
         Result.success:
             return Option[string.String].none
         Result.failure as failure:
@@ -891,6 +908,86 @@ function write_fixture(dir: str, abi: str, signing: str, tls_cert_path: str) -> 
     return Option[string.String].none
 
 
+function push_u16le(bytes: ref[vec.Vec[ubyte]], value: int) -> void:
+    read(bytes).push(ubyte<-(value & 255))
+    read(bytes).push(ubyte<-((value >> 8) & 255))
+
+
+function push_u32le(bytes: ref[vec.Vec[ubyte]], value: int) -> void:
+    read(bytes).push(ubyte<-(value & 255))
+    read(bytes).push(ubyte<-((value >> 8) & 255))
+    read(bytes).push(ubyte<-((value >> 16) & 255))
+    read(bytes).push(ubyte<-((value >> 24) & 255))
+
+
+function push_ascii_bytes(bytes: ref[vec.Vec[ubyte]], text: str) -> void:
+    var index: ptr_uint = 0
+    while index < text.len:
+        read(bytes).push(ubyte<-text.byte_at(index))
+        index += 1
+
+
+function write_native_media_assets(assets_dir: str) -> Option[string.String]:
+    var bmp_path = path_ops.join(assets_dir, "pixel.bmp")
+    defer: bmp_path.release()
+    var bmp = vec.Vec[ubyte].create()
+    defer: bmp.release()
+    push_ascii_bytes(ref_of(bmp), "BM")
+    push_u32le(ref_of(bmp), 58)
+    push_u32le(ref_of(bmp), 0)
+    push_u32le(ref_of(bmp), 54)
+    push_u32le(ref_of(bmp), 40)
+    push_u32le(ref_of(bmp), 1)
+    push_u32le(ref_of(bmp), 1)
+    push_u16le(ref_of(bmp), 1)
+    push_u16le(ref_of(bmp), 24)
+    push_u32le(ref_of(bmp), 0)
+    push_u32le(ref_of(bmp), 4)
+    push_u32le(ref_of(bmp), 0)
+    push_u32le(ref_of(bmp), 0)
+    push_u32le(ref_of(bmp), 0)
+    push_u32le(ref_of(bmp), 0)
+    push_u16le(ref_of(bmp), 0)
+    push_u16le(ref_of(bmp), 0)
+    push_u16le(ref_of(bmp), 255)
+    read(ref_of(bmp)).push(0)
+    match write_bytes_checked(bmp_path.as_str(), bmp.as_span()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    var wav_path = path_ops.join(assets_dir, "tone.wav")
+    defer: wav_path.release()
+    var wav = vec.Vec[ubyte].create()
+    defer: wav.release()
+    let sample_count = 3200
+    push_ascii_bytes(ref_of(wav), "RIFF")
+    push_u32le(ref_of(wav), 36 + sample_count * 2)
+    push_ascii_bytes(ref_of(wav), "WAVE")
+    push_ascii_bytes(ref_of(wav), "fmt ")
+    push_u32le(ref_of(wav), 16)
+    push_u16le(ref_of(wav), 1)
+    push_u16le(ref_of(wav), 1)
+    push_u32le(ref_of(wav), 8000)
+    push_u32le(ref_of(wav), 16000)
+    push_u16le(ref_of(wav), 2)
+    push_u16le(ref_of(wav), 16)
+    push_ascii_bytes(ref_of(wav), "data")
+    push_u32le(ref_of(wav), sample_count * 2)
+    var sample_index = 0
+    while sample_index < sample_count:
+        let sample = if (sample_index % 64) < 32: 3000 else: 62536
+        push_u16le(ref_of(wav), sample)
+        sample_index += 1
+    match write_bytes_checked(wav_path.as_str(), wav.as_span()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    return Option[string.String].none
+
+
 function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
     var src_dir = path_ops.join(dir, "src")
     defer: src_dir.release()
@@ -1076,6 +1173,38 @@ function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
                 return 18
             stdio.print_line("ANDROID_NATIVE_SMOKE_PHASE7_OK")
             rl.init_window(64, 64, "android native smoke")
+            if not rl.is_window_ready():
+                stdio.print_line("ANDROID_NATIVE_SMOKE_WINDOW_FAIL")
+                return 19
+            let texture = rl.load_texture("assets/pixel.bmp")
+            if not rl.is_texture_valid(texture):
+                rl.close_window()
+                stdio.print_line("ANDROID_NATIVE_SMOKE_TEXTURE_FAIL")
+                return 20
+            rl.init_audio_device()
+            if not rl.is_audio_device_ready():
+                rl.unload_texture(texture)
+                rl.close_window()
+                stdio.print_line("ANDROID_NATIVE_SMOKE_AUDIO_FAIL")
+                return 21
+            let sound = rl.load_sound("assets/tone.wav")
+            if not rl.is_sound_valid(sound):
+                rl.close_audio_device()
+                rl.unload_texture(texture)
+                rl.close_window()
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SOUND_FAIL")
+                return 22
+            rl.begin_drawing()
+            rl.clear_background(rl.BLACK)
+            rl.draw_texture(texture, 0, 0, rl.WHITE)
+            rl.draw_text("mt", 2, 2, 10, rl.WHITE)
+            rl.end_drawing()
+            rl.play_sound(sound)
+            rl.unload_sound(sound)
+            rl.close_audio_device()
+            rl.unload_texture(texture)
+            stdio.print_line("ANDROID_NATIVE_SMOKE_MEDIA_OK")
+            rl.close_window()
             stdio.print_line("ANDROID_NATIVE_SMOKE_OK")
             return 0
     MAIN
@@ -1085,6 +1214,61 @@ function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
         Option.none:
             pass
     match write_file_checked(asset_path.as_str(), "ok\n"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_native_media_assets(assets_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    return Option[string.String].none
+
+
+function write_multi_abi_fixture(dir: str) -> Option[string.String]:
+    var src_dir = path_ops.join(dir, "src")
+    defer: src_dir.release()
+    var assets_dir = path_ops.join(dir, "assets")
+    defer: assets_dir.release()
+    var package_path = path_ops.join(dir, "package.toml")
+    defer: package_path.release()
+    var main_path = path_ops.join(src_dir.as_str(), "main.mt")
+    defer: main_path.release()
+    var asset_path = path_ops.join(assets_dir.as_str(), "multi.txt")
+    defer: asset_path.release()
+    match ensure_directory(src_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match ensure_directory(assets_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    var package_text = string.String.create()
+    defer: package_text.release()
+    package_text.append("[package]\nname = \"android_multi_smoke\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n")
+    package_text.append("[platform]\ndefault = \"android\"\n\n")
+    package_text.append("[build]\nentry = \"src/main.mt\"\nassets = [\"assets\"]\n\n")
+    package_text.append("[android]\npackage = \"")
+    package_text.append(MULTI_SMOKE_PACKAGE)
+    package_text.append(
+        "\"\nlabel = \"Android Multi Smoke\"\nabi = [\"arm64-v8a\", \"x86_64\"]\nformat = \"aab\"\norientation = \"landscape\"\nmin_sdk = 28\ntarget_sdk = 36\nversion_code = 7\nversion_name = \"7.0\"\npermissions = [\"VIBRATE\"]\n"
+    )
+    match write_file_checked(package_path.as_str(), package_text.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let main_text = "function main() -> int:\n    return 0\n"
+    match write_file_checked(main_path.as_str(), main_text):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_file_checked(asset_path.as_str(), "multi\n"):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
         Option.none:
@@ -1274,7 +1458,7 @@ function build_fixture_apk(
 function verify_apk(
     tools: str,
     apk_path: str,
-    abi: str,
+    abis: span[str],
     expected_package: str,
     expected_activity: str,
 ) -> Option[string.String]:
@@ -1328,14 +1512,22 @@ function verify_apk(
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the generated launcher icon")
         )
-    var expected_abi = string.String.from_str("native-code: '")
-    defer: expected_abi.release()
-    expected_abi.append(abi)
-    expected_abi.push_byte(39)
-    if not text_value.contains_substring(expected_abi.as_str()):
+    if not text_value.contains_substring("native-code: '"):
         return Option[string.String].some(
-            value = string.String.from_str("aapt2 badging is missing the expected native ABI")
+            value = string.String.from_str("aapt2 badging is missing native-code")
         )
+    var abi_index: ptr_uint = 0
+    while abi_index < abis.len:
+        var expected_abi = string.String.from_str("'")
+        expected_abi.append(unsafe: read(abis.data + abi_index))
+        expected_abi.push_byte(39)
+        let present = text_value.contains_substring(expected_abi.as_str())
+        expected_abi.release()
+        if not present:
+            return Option[string.String].some(
+                value = string.String.from_str("aapt2 badging is missing an expected native ABI")
+            )
+        abi_index += 1
     if not text_value.contains_substring("uses-permission: name='android.permission.VIBRATE'"):
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the configured VIBRATE permission")
@@ -1349,6 +1541,60 @@ function verify_apk(
     if not text_value.contains_substring("minSdkVersion:'28'"):
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing minSdkVersion 28")
+        )
+    return Option[string.String].none
+
+
+function verify_aab(
+    aab_path: str,
+    abis: span[str],
+    expected_asset: str,
+) -> Option[string.String]:
+    var jarsigner = java_tool_path("jarsigner")
+    defer: jarsigner.release()
+    var verify_cmd = array[str, 3](jarsigner.as_str(), "-verify", aab_path)
+    var verify_result = common_mod.run_capture(verify_cmd.as_span(), ".", 60, false)
+    if verify_result.status.exit_code != 0 or verify_result.status.term_signal != 0:
+        let message = failure_from_capture(verify_result, "jarsigner verify")
+        common_mod.release_capture_result(ref_of(verify_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(verify_result))
+
+    var jar = java_tool_path("jar")
+    defer: jar.release()
+    var list_cmd = array[str, 3](jar.as_str(), "tf", aab_path)
+    var list_result = common_mod.run_capture(list_cmd.as_span(), ".", 60, false)
+    defer: common_mod.release_capture_result(ref_of(list_result))
+    if list_result.status.exit_code != 0 or list_result.status.term_signal != 0:
+        return Option[string.String].some(value = failure_from_capture(list_result, "jar tf AAB"))
+    let listing = list_result.stdout.as_str()
+    if not listing.contains_substring("BundleConfig.pb\n") or not listing.contains_substring(
+        "base/manifest/AndroidManifest.xml\n"
+    ) or not listing.contains_substring("base/resources.pb\n") or not listing.contains_substring(
+        "base/dex/classes.dex\n"
+    ) or not listing.contains_substring("base/res/drawable/ic_launcher.xml\n"):
+        return Option[string.String].some(
+            value = string.String.from_str("AAB is missing required base module entries")
+        )
+    if expected_asset.len > 0 and not listing.contains_substring(expected_asset):
+        return Option[string.String].some(
+            value = string.String.from_str("AAB is missing the expected staged asset")
+        )
+    var abi_index: ptr_uint = 0
+    while abi_index < abis.len:
+        var expected = string.String.from_str("base/lib/")
+        expected.append(unsafe: read(abis.data + abi_index))
+        expected.append("/libmtapp.so\n")
+        let present = listing.contains_substring(expected.as_str())
+        expected.release()
+        if not present:
+            return Option[string.String].some(
+                value = string.String.from_str("AAB is missing a configured ABI native library")
+            )
+        abi_index += 1
+    if listing.contains_substring("\nbase/\n") or listing.starts_with("base/\n"):
+        return Option[string.String].some(
+            value = string.String.from_str("AAB contains a forbidden directory zip entry")
         )
     return Option[string.String].none
 
@@ -1808,8 +2054,9 @@ function exercise_native_device(
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
-    let first_markers = array[str, 3](
-        "ANDROID_NATIVE_SMOKE_PHASE7_OK", "ANDROID_NATIVE_SMOKE_OK", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG"
+    let first_markers = array[str, 4](
+        "ANDROID_NATIVE_SMOKE_PHASE7_OK", "ANDROID_NATIVE_SMOKE_MEDIA_OK",
+        "ANDROID_NATIVE_SMOKE_OK", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG",
     )
     match wait_for_logcat_markers(
         adb, serial, first_markers.as_span(), 25000, "native smoke logcat"
@@ -1828,8 +2075,9 @@ function exercise_native_device(
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
-    let cached_markers = array[str, 2](
-        "ANDROID_NATIVE_SMOKE_ASSET_CACHED", "ANDROID_NATIVE_SMOKE_OK"
+    let cached_markers = array[str, 3](
+        "ANDROID_NATIVE_SMOKE_ASSET_CACHED", "ANDROID_NATIVE_SMOKE_MEDIA_OK",
+        "ANDROID_NATIVE_SMOKE_OK",
     )
     match wait_for_logcat_markers(
         adb, serial, cached_markers.as_span(), 25000, "native cached-asset logcat"
@@ -1887,8 +2135,9 @@ function exercise_native_smoke(
         return Option[string.String].some(
             value = string.String.from_str("native android build did not produce an APK")
         )
+    let native_abis = array[str, 1](abi)
     match verify_apk(
-        tools, apk_path.as_str(), abi, NATIVE_SMOKE_PACKAGE, NATIVE_SMOKE_ACTIVITY
+        tools, apk_path.as_str(), native_abis.as_span(), NATIVE_SMOKE_PACKAGE, NATIVE_SMOKE_ACTIVITY
     ):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
@@ -1915,17 +2164,20 @@ function resolve_self_path(root: str, explicit: Option[str]) -> string.String:
     return common_mod.resolve_path(root, selected)
 
 
-function java_keytool_path() -> string.String:
+function java_tool_path(name: str) -> string.String:
     match env_mod.get("JAVA_HOME"):
         Option.some as home:
             if home.value.len > 0:
-                var candidate = path_ops.join(home.value, "bin/keytool")
-                if fs.is_file(candidate.as_str()):
-                    return candidate
+                var candidate = path_ops.join(home.value, "bin")
+                var tool_path = path_ops.join(candidate.as_str(), name)
+                let exists = fs.is_file(tool_path.as_str())
                 candidate.release()
+                if exists:
+                    return tool_path
+                tool_path.release()
         Option.none:
             pass
-    return string.String.from_str("keytool")
+    return string.String.from_str(name)
 
 
 function exercise_release_signing(
@@ -1949,7 +2201,7 @@ function exercise_release_signing(
             pass
     var keystore = path_ops.join(fixture_dir.as_str(), "release.jks")
     defer: keystore.release()
-    var keytool = java_keytool_path()
+    var keytool = java_tool_path("keytool")
     defer: keytool.release()
     var key_cmd = vec.Vec[string.String].create()
     defer: common_mod.release_arg_strings(ref_of(key_cmd))
@@ -2038,6 +2290,154 @@ function exercise_release_signing(
     if not rejected:
         return Option[string.String].some(
             value = string.String.from_str("cached release build succeeded without signing environment variables")
+        )
+
+    var signed_aab = path_ops.join(temp_dir, "android-smoke-release.aab")
+    defer: signed_aab.release()
+    let single_file = array[str, 1]("--single-file")
+    var aab_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), signed_aab.as_str(), single_file.as_span(),
+        env_entries.as_span(),
+    )
+    if aab_result.status.exit_code != 0 or aab_result.status.term_signal != 0:
+        var message = failure_from_capture(aab_result, "release-signed Android App Bundle build")
+        common_mod.release_capture_result(ref_of(aab_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(aab_result))
+    if not fs.is_file(signed_aab.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("release-signed AAB build did not produce an .aab")
+        )
+    var release_abis = array[str, 1](abi)
+    match verify_aab(signed_aab.as_str(), release_abis.as_span(), "base/assets/assets/smoke.txt\n"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    var jarsigner = java_tool_path("jarsigner")
+    defer: jarsigner.release()
+    var cert_cmd = array[str, 5](
+        jarsigner.as_str(), "-verify", "-verbose", "-certs", signed_aab.as_str()
+    )
+    var cert_result = common_mod.run_capture(cert_cmd.as_span(), root, 60, false)
+    defer: common_mod.release_capture_result(ref_of(cert_result))
+    if cert_result.status.exit_code != 0 or cert_result.status.term_signal != 0:
+        return Option[string.String].some(value = failure_from_capture(cert_result, "jarsigner AAB cert verify"))
+    if not cert_result.stdout.as_str().contains_substring("CN=Android Smoke Release"):
+        return Option[string.String].some(
+            value = string.String.from_str("release-signed AAB certificate does not match the release key")
+        )
+    var cached_aab_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), signed_aab.as_str(), single_file.as_span(),
+        env_entries.as_span(),
+    )
+    let aab_cached = (
+        cached_aab_result.status.exit_code == 0
+        and cached_aab_result.status.term_signal == 0
+        and (
+            cached_aab_result.stderr.as_str().contains_substring("[cached]")
+            or cached_aab_result.stdout.as_str().contains_substring("[cached]")
+        )
+    )
+    common_mod.release_capture_result(ref_of(cached_aab_result))
+    if not aab_cached:
+        return Option[string.String].some(
+            value = string.String.from_str("second identical release-signed AAB build was not reported as [cached]")
+        )
+    return Option[string.String].none
+
+
+function exercise_multi_abi_and_aab(
+    self_path: str,
+    root: str,
+    temp_dir: str,
+    tools: str,
+) -> Option[string.String]:
+    var fixture_dir = path_ops.join(temp_dir, "multi_fixture")
+    defer: fixture_dir.release()
+    match ensure_directory(fixture_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_multi_abi_fixture(fixture_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    var command = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(command))
+    common_mod.push_arg(ref_of(command), self_path)
+    common_mod.push_arg(ref_of(command), "build")
+    common_mod.push_arg(ref_of(command), fixture_dir.as_str())
+    common_mod.push_arg(ref_of(command), "-I")
+    common_mod.push_arg(ref_of(command), root)
+    common_mod.push_arg(ref_of(command), "--platform")
+    common_mod.push_arg(ref_of(command), "android")
+    common_mod.push_arg(ref_of(command), "--no-cache")
+    var default_result = capture_with_env(
+        ref_of(command), root, 600, span[process_mod.EnvironmentEntry]()
+    )
+    if default_result.status.exit_code != 0 or default_result.status.term_signal != 0:
+        let message = failure_from_capture(default_result, "multi-ABI default AAB build")
+        common_mod.release_capture_result(ref_of(default_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(default_result))
+
+    var aab_path = path_ops.join(
+        fixture_dir.as_str(), "build/bin/android/debug/android_multi_smoke.aab"
+    )
+    defer: aab_path.release()
+    if not fs.is_file(aab_path.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("android.format = \"aab\" did not produce a default .aab output")
+        )
+    let multi_abis = array[str, 2]("arm64-v8a", "x86_64")
+    match verify_aab(aab_path.as_str(), multi_abis.as_span(), "base/assets/assets/multi.txt\n"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    var apk_path = path_ops.join(temp_dir, "android-multi-smoke.apk")
+    defer: apk_path.release()
+    let no_cache = array[str, 1]("--no-cache")
+    var apk_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), apk_path.as_str(), no_cache.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    if apk_result.status.exit_code != 0 or apk_result.status.term_signal != 0:
+        let message = failure_from_capture(apk_result, "multi-ABI APK build")
+        common_mod.release_capture_result(ref_of(apk_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(apk_result))
+    if not fs.is_file(apk_path.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("multi-ABI APK build did not produce an APK")
+        )
+    match verify_apk(
+        tools, apk_path.as_str(), multi_abis.as_span(), MULTI_SMOKE_PACKAGE, MULTI_SMOKE_ACTIVITY
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    var conflict_path = path_ops.join(temp_dir, "android-multi-conflict.apk")
+    defer: conflict_path.release()
+    let conflict_args = array[str, 2]("--no-cache", "--aab")
+    var conflict_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), conflict_path.as_str(), conflict_args.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    let conflict_rejected = (
+        conflict_result.status.exit_code != 0 or conflict_result.status.term_signal != 0
+    )
+    common_mod.release_capture_result(ref_of(conflict_result))
+    if not conflict_rejected:
+        return Option[string.String].some(
+            value = string.String.from_str("--aab unexpectedly accepted an .apk output path")
         )
     return Option[string.String].none
 
@@ -2323,10 +2723,11 @@ public function run(args: span[str]) -> int:
         io.print_err_line("android smoke: compiler did not produce an APK")
         return 1
 
+    let fixture_abis = array[str, 1](abi_owner.as_str())
     match verify_apk(
         tools_owner.as_str(),
         apk_path.as_str(),
-        abi_owner.as_str(),
+        fixture_abis.as_span(),
         SMOKE_PACKAGE,
         SMOKE_ACTIVITY,
     ):
@@ -2340,6 +2741,16 @@ public function run(args: span[str]) -> int:
 
     match exercise_release_signing(
         self_path.as_str(), root.as_str(), temp_dir.as_str(), abi_owner.as_str(), tools_owner.as_str()
+    ):
+        Option.some as failed:
+            cleanup_temp(temp_dir.as_str(), keep)
+            io.print_err_line(failed.value.as_str())
+            failed.value.release()
+            return 1
+        Option.none:
+            pass
+    match exercise_multi_abi_and_aab(
+        self_path.as_str(), root.as_str(), temp_dir.as_str(), tools_owner.as_str()
     ):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
@@ -2410,6 +2821,8 @@ public function run(args: span[str]) -> int:
         line.append(abi_owner.as_str())
         io.print_line(line.as_str())
         line.release()
+        io.print_line("android smoke: multi-abi=ok")
+        io.print_line("android smoke: aab=ok")
         io.print_line("android smoke: release-signing=ok")
         io.print_line("android smoke: clean=ok")
         io.print_line("android smoke: cache=ok")

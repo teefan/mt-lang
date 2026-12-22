@@ -457,6 +457,7 @@ Common options:
 - `--no-cache` — skip the build cache and interface-cache reads, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
 - `--archive` for native package builds when you also want a `.tar.gz` archive of the bundle; this implies `--bundle`
+- `--aab` for Android builds when you want a signed `.aab` Android App Bundle instead of an APK
 
 Debug profile builds enable runtime debug guards:
 
@@ -647,9 +648,9 @@ Platform-specific extensions are added automatically:
 - Linux: no extension
 - Windows: `.exe`
 - wasm: `.html`
-- android: `.apk`
+- android: `.apk`, or `.aab` when `--aab` or `[android] format = "aab"` selects an App Bundle
 
-For direct source builds, the default output is the source path without `.mt`, except wasm builds (a sibling `.html` file) and android builds (a sibling `.apk` file). Package Android builds default to `build/bin/android/<profile>/<name>.apk`.
+For direct source builds, the default output is the source path without `.mt`, except wasm builds (a sibling `.html` file) and android builds (a sibling `.apk` or `.aab` file). Package Android builds default to `build/bin/android/<profile>/<name>.apk`, or `.aab` when `format = "aab"`.
 
 When you pass `mtc build --bundle` or `mtc build --archive` for a native package build, `-o OUTPUT` becomes the bundle directory path instead of the executable file path.
 
@@ -667,18 +668,20 @@ When targeting wasm, Milk Tea emits an Emscripten bundle next to the HTML entry 
 
 For android outputs:
 
-- the explicit output path must end with `.apk`, or an extensionless path gets `.apk` appended
-- the APK contains `lib/<abi>/libmtapp.so`, the compiled manifest, a generated launcher icon, and `classes.dex` with the console or native platform shell (the native shell is a thin `NativeShellActivity` subclass of `android.app.NativeActivity`)
-- `build.assets` entries are packed into the APK's `assets/`; console shells extract them into the app's private files directory on launch, while raylib's Android `fopen` wrapper reads them directly from the APK
+- the explicit output path must end with `.apk` or `.aab`, or an extensionless path gets the default extension (`.aab` with `--aab` or `[android] format = "aab"`, otherwise `.apk`); an explicit extension overrides the manifest `format`, while `--aab` with an explicit `.apk` path is rejected
+- a multi-ABI APK contains one `lib/<abi>/libmtapp.so` per configured ABI, the compiled manifest, a generated launcher icon, and `classes.dex` with the console or native platform shell (the native shell is a thin `NativeShellActivity` subclass of `android.app.NativeActivity`)
+- an Android App Bundle contains `BundleConfig.pb`, `base/manifest/AndroidManifest.xml` (protobuf XML from `aapt2 link --proto-format`), `base/resources.pb`, `base/res/...`, `base/dex/classes.dex`, `base/assets/...`, and `base/lib/<abi>/libmtapp.so` for every configured ABI
+- `build.assets` entries are packed into `assets/`; console shells extract them into the app's private files directory on launch, while raylib's Android `fopen` wrapper reads them directly from the APK
 
 ### Android builds (console + raylib NativeActivity APK)
 
 `mtc build --platform android` compiles the program with the Android NDK
 (`aarch64-linux-android<min_sdk>-clang` for `arm64-v8a`, or
-`x86_64-linux-android<min_sdk>-clang` for `x86_64`), links it into
-`libmtapp.so` with a JNI shim, and packages a signed APK (debug key by default,
-or a configured release key) using the Android SDK build-tools (`aapt2`, `d8`,
-`zipalign`, `apksigner`) directly, without Gradle.
+`x86_64-linux-android<min_sdk>-clang` for `x86_64`), links one `libmtapp.so`
+per configured ABI with a JNI shim, and packages a signed APK or signed
+Android App Bundle (debug key by default, or a configured release key) using
+the Android SDK build-tools (`aapt2`, `d8`, `zipalign`, `apksigner`) and JDK
+tools (`javac`, `jar`, `jarsigner`) directly, without Gradle.
 
 Prerequisites:
 
@@ -690,9 +693,9 @@ Prerequisites:
   `platform-tools` (`adb`); set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`).
 - Android NDK under `$ANDROID_HOME/ndk/<version>` (or set `ANDROID_NDK_HOME` /
   `ANDROID_NDK_ROOT` / `ANDROID_NDK`).
-- JDK (`javac`, `keytool`); when `JAVA_HOME` is set its `bin` directory is
-  preferred for the JDK tools and the build-tools launchers.
-- `zip` on `PATH` for the final APK payload step.
+- JDK (`javac`, `keytool`, `jar`, `jarsigner`); when `JAVA_HOME` is set its
+  `bin` directory is preferred for the JDK tools and the build-tools launchers.
+- `zip` on `PATH` for the final APK / App Bundle payload step.
 
 Optional `[android]` package settings:
 
@@ -705,6 +708,12 @@ target_sdk = 36                 # default 36
 version_code = 1                # default 1
 version_name = "1.0"            # default "1.0"
 abi = "arm64-v8a"               # arm64-v8a (default) | x86_64 (emulator)
+# abi = ["arm64-v8a", "x86_64"] # multi-ABI APK/AAB; string or array, duplicates deduplicated
+format = "apk"                  # apk (default) | aab; also selectable with --aab or .aab output
+orientation = "unspecified"     # unspecified (default) | portrait | landscape | sensor |
+                                # sensorLandscape | sensorPortrait | reverseLandscape |
+                                # reversePortrait | fullSensor | user | userPortrait |
+                                # userLandscape | behind | nosensor | locked
 activity = "auto"               # auto | console | native (default: auto)
 permissions = ["VIBRATE"]       # extra manifest permissions; bare names get android.permission.
 signing = "debug"               # debug (default) | release
@@ -719,12 +728,14 @@ key_password_env = "ANDROID_KEY_PASSWORD"           # default: same env as keyst
 extra permissions can be listed in `permissions` (already-qualified custom names
 such as `com.example.permission.SPECIAL` are kept as written).
 
-Release signing passes passwords to `apksigner` through `env:<NAME>` references,
-so secrets stay in the environment and never appear in `package.toml`, build
-logs, or cache keys. The release keystore's path and content digest are part of
-the APK cache key. Debug builds auto-create and use `~/.android/debug.keystore`.
-Every build self-checks the signed APK with `apksigner verify` and
-`zipalign -c -P 16 4`.
+Release signing passes passwords to `apksigner` (APK) and `jarsigner`
+(App Bundle) through `env:<NAME>` references, so secrets stay in the
+environment and never appear in `package.toml`, build logs, or cache keys. The
+release keystore's path and content digest are part of the build cache key.
+Debug builds auto-create and use `~/.android/debug.keystore`. Every APK build
+self-checks the signed artifact with `apksigner verify` and
+`zipalign -c -P 16 4`; every App Bundle build self-checks it with
+`jarsigner -verify`.
 
 `activity = "auto"` selects the native shell for programs that import
 `std.raylib` and the console shell for everything else. `console` runs the
@@ -735,17 +746,22 @@ and logs each line live to logcat tag `MilkTea`; completion logs
 `MTAPP_EXIT <code>`. It sets the app's files directory as the working
 directory and `HOME`/`TMPDIR`, and extracts APK assets there.
 
-`activity = "native"` (or `auto` with raylib) packages a raylib APK using
+`activity = "native"` (or `auto` with raylib) packages a raylib APK/AAB using
 `org.mtlang.runtime.NativeShellActivity` (a thin `android.app.NativeActivity`
 subclass providing the platform bridge) plus the NDK's
 `android_native_app_glue` linked into raylib's Android archive. Raylib is
 cross-built with the NDK (`PLATFORM_ANDROID`, OpenGL ES 2.0) and linked with
 `-landroid -llog -lEGL -lGLESv2 -lOpenSLES -Wl,--wrap=fopen`, so raylib's
 `LoadTexture("assets/...")` and other `fopen`-based asset loads read APK
-assets directly. Native stdout/stderr are also routed live to logcat tag
-`MilkTea`, and fatal signals log `MTAPP_CRASH signal=<n> name=<signal>` before
-continuing the platform crash path. `std.raylib` programs
-(`examples/raylib/core/basic_window.mt`, etc.) select this mode automatically.
+assets directly. The vendored raylib archive enables the same full media
+codec set on Android and desktop: PNG/BMP/GIF/QOI/DDS/TGA/JPG/PSD/HDR/KTX/
+ASTC/PKM/PVR images, TTF/FNT/BDF fonts, and WAV/OGG/MP3/QOA/FLAC/XM/MOD audio.
+Native stdout/stderr are also routed live to logcat tag `MilkTea`, and fatal
+signals log `MTAPP_CRASH signal=<n> name=<signal>` before continuing the
+platform crash path. The native manifest declares OpenGL ES 2.0
+(`uses-feature`) and `android:extractNativeLibs="false"`. `std.raylib`
+programs (`examples/raylib/core/basic_window.mt`, etc.) select this mode
+automatically.
 
 Both shells use a content-digest asset stamp (`.mt-assets.stamp`): extraction
 runs only when the packaged asset digest changes, writes each file to a
@@ -771,27 +787,37 @@ the raylib activity does not expose an argv vector. Console output is logged to
 logcat tag `MilkTea` followed by `MTAPP_EXIT <code>`. If a physical device
 blocks installation with `INSTALL_FAILED_USER_RESTRICTED`, confirm the device's
 USB install prompt or enable "Install via USB" and retry. `mtc test --platform
-android` is rejected; use a console APK or `mtc-tools android_smoke` (which now
-exercises on-device std.fs write/read/temp, thread/sync atomics, async sleep,
-process capture, and net address handling alongside release signing, clean,
-and cache checks).
+android` is rejected; use a console APK or `mtc-tools android_smoke` (which
+exercises console and raylib native builds, multi-ABI APK/AAB packaging,
+release signing, clean and cache checks, and on-device std.fs/thread/sync/
+async/process/net, streaming, crash log, asset-cache, platform APIs, raylib
+window/texture/audio media checks, and Phase 7 crypto/gzip/durable/SQLite/
+HTTPS checks).
 
-`mtc watch --platform android` rebuilds the APK atomically from a same-directory
-temporary `.apk` path and moves the `.apk`/`.idsig` sidecars into place;
-`watch --run` is rejected for Android because supervised child processes do not
-map to installed Android activities (use `mtc run --platform android`).
-`mtc build --clean` removes the APK and its `.idsig` sidecar, including
-extensionless output paths normalized to `.apk`.
+`mtc watch --platform android` rebuilds the APK or AAB atomically from a
+same-directory temporary `.apk`/`.aab` path and moves the `.apk`/`.idsig`
+sidecars into place; `watch --run` is rejected for Android because supervised
+child processes do not map to installed Android activities (use `mtc run
+--platform android`). `mtc run --platform android` rejects App Bundle output
+(`[android] format = "aab"`, `--aab`, or an explicit `.aab` output) because an
+`.aab` cannot be installed directly; use `mtc build --aab` and upload it to
+Play or convert it with `bundletool`. `mtc build --clean` removes the APK/AAB
+and its `.idsig` sidecar, including extensionless output paths normalized to
+the default extension.
 
 Native libraries are linked with `-Wl,-z,max-page-size=16384` and stored
 uncompressed in the APK so ELF LOAD segments and `.so` entries are 16 KB
-page-aligned. Single-file builds (`--single-file`) cache the built APK keyed by
-the compiler, resolved NDK Clang, platform/ABI/min_sdk/target_sdk, Android
-manifest settings, permissions, signing config and release keystore digest,
-debug keystore digest, asset content digests, profile, and module sources.
-Signing prerequisites are validated before cache lookup. Default split builds
-reuse the per-module object cache (keyed by the resolved NDK compiler and
-flags). Vendored Android archives are keyed per ABI, API level, and NDK
+page-aligned; App Bundles carry an `Optimizations.uncompress_native_libraries`
+`BundleConfig.pb` entry with 16 KB alignment so `bundletool`/Play preserve the
+same alignment. Multi-ABI builds compile one shared library per configured ABI
+before packaging them together. Single-file builds (`--single-file`) cache the
+built APK/AAB keyed by the compiler, resolved NDK Clang identity, all
+configured ABIs, platform/min_sdk/target_sdk, output format, orientation,
+Android manifest settings, permissions, signing config and release keystore
+digest, debug keystore digest, asset content digests, profile, and module
+sources. Signing prerequisites are validated before cache lookup. Default
+split builds reuse the per-module object cache (keyed by the resolved NDK
+compiler and flags for each ABI). Vendored Android archives are keyed per ABI, API level, and NDK
 identity hash (`<ndk-key>`): `tmp/vendored-raylib-android-<abi>-<min_sdk>-<ndk-key>`,
 `tmp/vendored-libuv-android-<abi>-<min_sdk>-<ndk-key>-prefix`,
 `tmp/vendored-mbedtls-android-<abi>-<min_sdk>-<ndk-key>-prefix`, and
@@ -829,6 +855,31 @@ Phase 7 extends the Android runtime support matrix:
   amalgamation on demand (`third_party/sqlite3-upstream`; archive
   `tmp/vendored-sqlite3-android-<abi>-<min_sdk>-<ndk-key>/libsqlite3.a`,
   `SQLITE_THREADSAFE=1`, extension loading omitted).
+
+Phase 8 adds multi-ABI packaging, Android App Bundles, Play-oriented manifest
+controls, and the Android raylib media checks:
+
+- **Multi-ABI:** `[android] abi` accepts a string or an array
+  (`abi = ["arm64-v8a", "x86_64"]`; duplicates are deduplicated). Each ABI is
+  compiled with its own NDK Clang and vendored archives and packaged into one
+  APK or App Bundle. `mtc inspect` reports `android-<abi>` for a single ABI or
+  `android-<abi1>+<abi2>` for multiple ABIs.
+- **App Bundles:** `[android] format = "aab"`, `--aab`, or an explicit `.aab`
+  output path produces a signed `.aab` containing protobuf
+  manifest/resources, resources, dex, assets, and per-ABI native libraries.
+  `BundleConfig.pb` requests uncompressed 16 KB-aligned native libraries.
+  Output publishing is staged and atomic; signing uses `jarsigner` with
+  `env:`-referenced release passwords and is verified with `jarsigner -verify`.
+- **Manifest/Play controls:** `orientation` maps to
+  `android:screenOrientation`; native apps declare OpenGL ES 2.0 and
+  `android:extractNativeLibs="false"`; `version_code`, `version_name`,
+  `min_sdk` (28 default), `target_sdk` (36 default), `permissions`, and release
+  signing remain configurable for Play uploads.
+- **Raylib media:** the Android raylib archive shares the desktop full-media
+  codec set (images, TTF/FNT/BDF fonts, WAV/OGG/MP3/QOA/FLAC/XM/MOD audio) and
+  also links the NDK `android_native_app_glue`, OpenGL ES 2.0, and OpenSL ES.
+  `android_smoke`'s native fixture verifies window creation, APK asset texture
+  loading, audio device initialization, sound loading, and drawing on-device.
 
 The legacy cjson-backed `std.json` remains rejected on Android, while
 `std.json.strict`/`std.json.codec` are available. Other unported external
@@ -998,16 +1049,19 @@ The preview server sends the cross-origin isolation headers required by the curr
   build of vendored raylib, while `std/fs.mt` is backed by libuv and the
   vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
-- **Android (Phases 1–7)** — `--platform android` builds a console APK using
+- **Android (Phases 1–8)** — `--platform android` builds a console APK/AAB using
   the NDK, a JNI shim, and a lifecycle-safe Java Activity, or a raylib program
   using the `org.mtlang.runtime.NativeShellActivity` shell with
   NDK-cross-built raylib + `android_native_app_glue` and OpenGL ES 2.0
-  (`arm64-v8a` by default, `x86_64` for the emulator). Vendored libuv is
-  cross-built with the NDK CMake toolchain, enabling
-  `std.fs`/thread/sync/async/process/net (min_sdk >= 28), with digest-stamped,
-  atomic asset extraction into app-private storage. Phase 7 adds durable POSIX
-  filesystem/locks, self-contained crypto, vendored mbedTLS-backed TLS/HTTPS,
-  NDK zlib/gzip, and vendored SQLite to the runtime matrix. Both shells stream
+  (`arm64-v8a` by default, `x86_64` for the emulator; multi-ABI via
+  `abi = [...]`). Vendored libuv is cross-built with the NDK CMake toolchain,
+  enabling `std.fs`/thread/sync/async/process/net (min_sdk >= 28), with
+  digest-stamped, atomic asset extraction into app-private storage. Phase 7
+  adds durable POSIX filesystem/locks, self-contained crypto, vendored
+  mbedTLS-backed TLS/HTTPS, NDK zlib/gzip, and vendored SQLite to the runtime
+  matrix. Phase 8 adds multi-ABI APKs/App Bundles (`format = "aab"`, `--aab`),
+  `orientation` and Play-oriented manifest controls, and full raylib media
+  codec parity with on-device texture/audio verification. Both shells stream
   stdout/stderr to logcat live and log fatal signals as
   `MTAPP_CRASH`; the console worker/transcript survives Activity recreation.
   Debug and configured release signing validated before cache lookup,
@@ -1017,8 +1071,9 @@ The preview server sends the cross-origin isolation headers required by the curr
   version selection with build-tools >= 35.0.0, `mtc watch --platform android`,
   `.idsig`-aware `--clean`, Android-aware APK caching, `mtc run`
   deploy/argument forwarding, `std.android` platform APIs (logcat/device/
-  permissions/toast), and the `mtc-tools android_smoke` gate (release signing,
-  clean, cache reuse, console and native runtime matrices, streaming, crash
+  permissions/toast), and the `mtc-tools android_smoke` gate (multi-ABI and
+  AAB packaging, release signing, clean, cache reuse, console and native
+  runtime matrices, raylib window/texture/audio media checks, streaming, crash
   logging, asset-cache reuse, Phase 7 crypto/gzip/durable/SQLite/HTTPS checks,
   and install/launch/logcat checks when a device is available; skips when the
   SDK/NDK is absent) are implemented. Verified on an Android 14 x86_64

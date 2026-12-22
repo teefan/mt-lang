@@ -3463,10 +3463,18 @@ function prepare_vendored_raylib(
     var archive = path_ops.join(build_dir.as_str(), "libraylib.a")
     defer: archive.release()
     # A stale archive built before rglfw.c joined the object set lacks the
-    # bundled GLFW symbols; require its object marker before reusing one.
+    # bundled GLFW symbols; require its object marker before reusing one.  The
+    # media-codecs marker invalidates archives built without the full
+    # image/font/audio decoder set.
     var rglfw_object = path_ops.join(build_dir.as_str(), "rglfw.c.o")
     defer: rglfw_object.release()
-    if fs.is_file(archive.as_str()) and fs.is_file(rglfw_object.as_str()):
+    var media_marker = path_ops.join(build_dir.as_str(), "media-codecs-v1")
+    defer: media_marker.release()
+    if (
+        fs.is_file(archive.as_str())
+        and fs.is_file(rglfw_object.as_str())
+        and fs.is_file(media_marker.as_str())
+    ):
         return Result[bool, string.String].success(value = true)
 
     match fs.create_directories(build_dir.as_str()):
@@ -3528,19 +3536,7 @@ function prepare_vendored_raylib(
         compile.push("-D_GLFW_X11")
         compile.push("-DPLATFORM_DESKTOP_GLFW")
         compile.push("-DGRAPHICS_API_OPENGL_43")
-        # raylib's config.h disables several image decoders by default.  The
-        # `std.raylib` binding exposes `LoadImage`, so a format the library
-        # documents but this archive omits is a std defect: Veil found that
-        # every JPEG rendered NO PREVIEW.  Enable the full image set so the
-        # vendored archive matches the binding surface.
-        compile.push("-DSUPPORT_FILEFORMAT_TGA=1")
-        compile.push("-DSUPPORT_FILEFORMAT_JPG=1")
-        compile.push("-DSUPPORT_FILEFORMAT_PSD=1")
-        compile.push("-DSUPPORT_FILEFORMAT_HDR=1")
-        compile.push("-DSUPPORT_FILEFORMAT_KTX=1")
-        compile.push("-DSUPPORT_FILEFORMAT_ASTC=1")
-        compile.push("-DSUPPORT_FILEFORMAT_PKM=1")
-        compile.push("-DSUPPORT_FILEFORMAT_PVR=1")
+        append_raylib_media_defines(ref_of(compile))
         compile.push("-o")
         compile.push(object_file)
         match run_build_tool(compile.as_span(), "vendored raylib compile"):
@@ -3562,13 +3558,25 @@ function prepare_vendored_raylib(
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored raylib build did not produce libraylib.a"
         ))
+    match fs.write_text(media_marker.as_str(), "1\n"):
+        Result.failure as marker_failure:
+            var marker_error = marker_failure.error
+            var message = string.String.from_str("could not write raylib media marker: ")
+            message.append(marker_error.message.as_str())
+            marker_error.release()
+            return Result[bool, string.String].failure(error = message)
+        Result.success:
+            pass
 
     return Result[bool, string.String].success(value = true)
 
 
-function append_raylib_android_defines(compile: ref[vec.Vec[str]]) -> void:
-    read(compile).push("-DPLATFORM_ANDROID")
-    read(compile).push("-DGRAPHICS_API_OPENGL_ES2")
+## raylib's config.h disables several image, font, and audio decoders by
+## default.  The `std.raylib` binding exposes LoadImage/LoadFont/LoadSound, so
+## a documented format the vendored archive omits is a std defect.  Both the
+## desktop and Android archives enable the full media set so they behave the
+## same way.
+function append_raylib_media_defines(compile: ref[vec.Vec[str]]) -> void:
     read(compile).push("-DSUPPORT_FILEFORMAT_TGA=1")
     read(compile).push("-DSUPPORT_FILEFORMAT_JPG=1")
     read(compile).push("-DSUPPORT_FILEFORMAT_PSD=1")
@@ -3577,6 +3585,14 @@ function append_raylib_android_defines(compile: ref[vec.Vec[str]]) -> void:
     read(compile).push("-DSUPPORT_FILEFORMAT_ASTC=1")
     read(compile).push("-DSUPPORT_FILEFORMAT_PKM=1")
     read(compile).push("-DSUPPORT_FILEFORMAT_PVR=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_BDF=1")
+    read(compile).push("-DSUPPORT_FILEFORMAT_FLAC=1")
+
+
+function append_raylib_android_defines(compile: ref[vec.Vec[str]]) -> void:
+    read(compile).push("-DPLATFORM_ANDROID")
+    read(compile).push("-DGRAPHICS_API_OPENGL_ES2")
+    append_raylib_media_defines(compile)
 
 
 function prepare_vendored_raylib_android(
@@ -3604,7 +3620,13 @@ function prepare_vendored_raylib_android(
     defer: archive.release()
     var glue_marker = path_ops.join(build_dir.as_str(), "android_native_app_glue.c.o")
     defer: glue_marker.release()
-    if fs.is_file(archive.as_str()) and fs.is_file(glue_marker.as_str()):
+    var media_marker = path_ops.join(build_dir.as_str(), "media-codecs-v1")
+    defer: media_marker.release()
+    if (
+        fs.is_file(archive.as_str())
+        and fs.is_file(glue_marker.as_str())
+        and fs.is_file(media_marker.as_str())
+    ):
         return Result[bool, string.String].success(value = true)
 
     match fs.create_directories(build_dir.as_str()):
@@ -3711,6 +3733,15 @@ function prepare_vendored_raylib_android(
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored Android raylib build did not produce libraylib.a"
         ))
+    match fs.write_text(media_marker.as_str(), "1\n"):
+        Result.failure as marker_failure:
+            var marker_error = marker_failure.error
+            var message = string.String.from_str("could not write Android raylib media marker: ")
+            message.append(marker_error.message.as_str())
+            marker_error.release()
+            return Result[bool, string.String].failure(error = message)
+        Result.success:
+            pass
     return Result[bool, string.String].success(value = true)
 
 

@@ -97,12 +97,18 @@ function resolve_platform_default(
                                 read(platform) = parsed.value
                             Option.none:
                                 return 1
-                    match package.android_abi:
-                        Option.some as abi:
-                            read(android_abi).release()
-                            read(android_abi) = string.String.from_str(abi.value.as_str())
-                        Option.none:
-                            pass
+                    if package.android_abis.len() > 0:
+                        var joined = string.String.create()
+                        var abi_index: ptr_uint = 0
+                        while abi_index < package.android_abis.len():
+                            let item = package.android_abis.get(abi_index) else:
+                                break
+                            if abi_index > 0:
+                                joined.push_byte('+')
+                            joined.append(unsafe: read(item).as_str())
+                            abi_index += 1
+                        read(android_abi).release()
+                        read(android_abi) = joined
                 Option.none:
                     pass
     return 0

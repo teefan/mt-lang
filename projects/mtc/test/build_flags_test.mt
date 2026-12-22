@@ -300,11 +300,13 @@ function test_package_manifest_parses_android_fields() -> void:
                             expect_eq(version_name.value.as_str(), "1.5")
                         Option.none:
                             expect(false, "android version_name missing")
-                    match pkg.android_abi:
-                        Option.some as abi:
-                            expect_eq(abi.value.as_str(), "arm64-v8a")
-                        Option.none:
-                            expect(false, "android abi missing")
+                    expect_eq(int<-pkg.android_abis.len(), 1)
+                    let abi_ptr = pkg.android_abis.get(0) else:
+                        expect(false, "android abi missing")
+                        return
+                    expect_eq(unsafe: read(abi_ptr).as_str(), "arm64-v8a")
+                    expect_eq(pkg.android_format, "apk")
+                    expect_eq(pkg.android_orientation, "unspecified")
                 Option.none:
                     expect(false, "package did not load")
         Result.failure as failure:
@@ -351,6 +353,130 @@ function test_package_manifest_rejects_unknown_android_abi() -> void:
             var message = failure.error
             defer: message.release()
             expect(message.as_str().contains_substring("unknown android.abi mips64"))
+
+
+@[test]
+function test_package_manifest_parses_android_multi_abi_format_and_orientation() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_android_multi_abi_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "android_multi_abi"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        package = "com.example.multi"
+        abi = ["arm64", "x86-64", "arm64-v8a"]
+        format = "aab"
+        orientation = "landscape"
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_opt:
+                    var pkg = package_opt.value
+                    defer: pkg.release()
+                    expect_eq(pkg.android_format, "aab")
+                    expect_eq(pkg.android_orientation, "landscape")
+                    expect_eq(int<-pkg.android_abis.len(), 2)
+                    let first = pkg.android_abis.get(0) else:
+                        expect(false, "first ABI missing")
+                        return
+                    let second = pkg.android_abis.get(1) else:
+                        expect(false, "second ABI missing")
+                        return
+                    expect_eq(unsafe: read(first).as_str(), "arm64-v8a")
+                    expect_eq(unsafe: read(second).as_str(), "x86_64")
+                Option.none:
+                    expect(false, "package did not load")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(false, message.as_str())
+
+    let bad_format = <<-SRC
+        [package]
+        name = "android_multi_abi"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        format = "zip"
+    SRC
+    if not write_file(root.as_str(), "package.toml", bad_format):
+        expect(false, "write bad format package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "invalid Android format should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("unknown android.format zip"))
+
+    let bad_orientation = <<-SRC
+        [package]
+        name = "android_multi_abi"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        orientation = "diagonal"
+    SRC
+    if not write_file(root.as_str(), "package.toml", bad_orientation):
+        expect(false, "write bad orientation package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "invalid Android orientation should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("unknown android.orientation diagonal"))
+
+    let empty_abis = <<-SRC
+        [package]
+        name = "android_multi_abi"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        abi = []
+    SRC
+    if not write_file(root.as_str(), "package.toml", empty_abis):
+        expect(false, "write empty abi package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "empty Android abi list should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("android.abi must contain at least one ABI"))
 
 
 @[test]
@@ -483,6 +609,13 @@ function test_android_missing_release_keystore_validated_at_signing() -> void:
                     let keystore = pkg.android_keystore else:
                         expect(false, "android keystore path missing")
                         return
+                    var abis = vec.Vec[string.String].create()
+                    abis.push(string.String.from_str("arm64-v8a"))
+                    defer:
+                        let item = abis.get(0) else:
+                            fatal(c"missing test ABI")
+                        unsafe: read(item).release()
+                        abis.release()
                     let config = android_pack.PackageConfig(
                         package_name = "com.example.bad_signing",
                         label = "Bad Signing",
@@ -490,7 +623,9 @@ function test_android_missing_release_keystore_validated_at_signing() -> void:
                         target_sdk = pkg.android_target_sdk,
                         version_code = pkg.android_version_code,
                         version_name = "1.0",
-                        abi = "arm64-v8a",
+                        abis = abis.as_span(),
+                        format = "apk",
+                        orientation = "unspecified",
                         activity = "console",
                         signing = pkg.android_signing,
                         keystore = keystore.as_str(),
@@ -645,6 +780,13 @@ function test_android_manifest_renders_permissions() -> void:
         permissions.release()
     permissions.push(string.String.from_str("android.permission.INTERNET"))
     permissions.push(string.String.from_str("android.permission.CAMERA"))
+    var abis = vec.Vec[string.String].create()
+    abis.push(string.String.from_str("x86_64"))
+    defer:
+        let item = abis.get(0) else:
+            fatal(c"missing test ABI")
+        unsafe: read(item).release()
+        abis.release()
     let config = android_pack.PackageConfig(
         package_name = "com.example.manifest",
         label = "Manifest Test",
@@ -652,7 +794,9 @@ function test_android_manifest_renders_permissions() -> void:
         target_sdk = 36,
         version_code = 2,
         version_name = "2.0",
-        abi = "x86_64",
+        abis = abis.as_span(),
+        format = "aab",
+        orientation = "landscape",
         activity = "native",
         signing = "debug",
         keystore = "",
@@ -670,7 +814,15 @@ function test_android_manifest_renders_permissions() -> void:
     expect(rendered.contains_substring("android:value=\"mtapp\""))
     expect(rendered.contains_substring("android:icon=\"@drawable/ic_launcher\""))
     expect(rendered.contains_substring("android:launchMode=\"singleTask\""))
+    expect(rendered.contains_substring("android:extractNativeLibs=\"false\""))
+    expect(rendered.contains_substring("android:screenOrientation=\"landscape\""))
+    expect(rendered.contains_substring("android:glEsVersion=\"0x00020000\""))
     expect(rendered.contains_substring("android:configChanges=\"mcc|mnc|locale|"))
+    var key_material = android_pack.package_key_material(config, span[string.String]())
+    defer: key_material.release()
+    expect(key_material.as_str().contains_substring("format:aab\n"))
+    expect(key_material.as_str().contains_substring("orientation:landscape\n"))
+    expect(key_material.as_str().contains_substring("abi:x86_64\n"))
     var console_java = android_pack.render_console_java("abc123digest")
     defer: console_java.release()
     expect(console_java.as_str().contains_substring("ASSET_DIGEST = \"abc123digest\""))

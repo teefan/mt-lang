@@ -13042,3 +13042,69 @@ refusals.
   graphics/audio packages) and legacy cjson-backed `std.json` remain rejected;
   physical Xiaomi install is still blocked by the device-side USB install
   permission.
+
+### Session 368 — Android Phase 8 (raylib/media polish, multi-ABI, AAB/Play distribution)
+
+- **Multi-ABI:** `[android] abi` accepts a string or an array of ABIs
+  (`arm64-v8a`/`x86_64`, aliases normalized, duplicates deduplicated); the
+  loader stores the canonical list.  `mtc build` compiles one `libmtapp.so`
+  per ABI in the temporary build directory and `android_pack.package_artifact`
+  stages all of them into a single APK (`lib/<abi>/libmtapp.so`) or App Bundle
+  (`base/lib/<abi>/libmtapp.so`).  `NativeLibrary` carries per-ABI inputs;
+  packaging validates the ABI/library bijection, and the Android build cache
+  key includes every ABI, format, orientation, NDK identity, and per-ABI NDK
+  compiler path.  `mtc inspect` reports `android-<abi>` or
+  `android-<abi1>+<abi2>`.
+- **AAB / Play distribution:** added `[android] format = "apk"|"aab"`,
+  `--aab` for `build`/`watch`, and `.aab` output normalization (explicit
+  `.aab`/`.apk` wins; `--aab` conflicts with explicit `.apk`).  Package
+  defaults use `.aab` for `format = "aab"`.  The App Bundle pipeline reuses the
+  Java/dex, asset, and resource compilation stages, links with
+  `aapt2 link --proto-format`, extracts the proto manifest/resources, writes
+  `BundleConfig.pb` (protobuf: bundletool version plus
+  `uncompress_native_libraries` enabled with 16 KB alignment), zips without
+  directory entries (`zip -D`), signs with `jarsigner` (`env:`-referenced
+  release passwords or the debug keystore), verifies with `jarsigner -verify`,
+  and publishes atomically.  `mtc run` rejects App Bundle output; `--clean` and
+  `watch` handle `.aab` (including atomic `.watch-tmp.aab` publishing).
+- **Manifest/Play controls:** added `[android] orientation` mapping to
+  `android:screenOrientation` (unspecified default; portrait/landscape/sensor
+  and related values); native manifests declare the OpenGL ES 2.0
+  `uses-feature`; applications set `android:extractNativeLibs="false"` while
+  APK native libraries stay uncompressed and 16 KB aligned.  Compiler contract
+  tests cover multi-ABI parsing, format/orientation validation, manifest
+  rendering, and cache key material.
+- **Raylib/media polish:** desktop and Android vendored raylib builds now share
+  `append_raylib_media_defines` (full image codecs, TTF/FNT/BDF fonts, and
+  WAV/OGG/MP3/QOA/FLAC/XM/MOD audio); a `media-codecs-v1` marker invalidates
+  stale archives built without the decoder set.  The native smoke fixture
+  generates BMP and WAV assets and verifies window readiness, APK-asset texture
+  loading, audio device readiness, sound loading, drawing/text rendering, and
+  clean window/audio teardown.
+- **Smoke/tests/docs:** `android_smoke` adds a multi-ABI fixture built with
+  `[android] abi = ["arm64-v8a", "x86_64"]`, `format = "aab"`,
+  `orientation = "landscape"`: it checks the default `.aab` output, `jarsigner`
+  signature, AAB structure/ABIs/assets (and no directory entries), an explicit
+  multi-ABI `.apk` build, and the `--aab`/`.apk` conflict.  Release signing also
+  builds/verifies/caches a release-signed `.aab`.  CLI help, build-guide,
+  compiler-inspect, testing, and plan-status docs were updated.  Refreshed the
+  reviewed refactor baseline (total code 185474, files >= 2000 code lines 19,
+  functions >= 200 lines 64, duplicated lines 10305).
+- **Verification:** bootstrap fixed point holds (`stage2.c == stage3.c`,
+  `projects/mtc/test` 30/0); `test/mt` 250/0; golden CLI 292/292 (help/build/
+  watch usage and help-topic rows re-recorded); `golden_diag`/`golden_lint`
+  differ=0; `format_lint.sh` 1011 files clean; strict C `-Werror` ok; strict
+  types 0; conformance 87/87; split build ok; examples 320/0;
+  `watch_smoke --soak 100` ok; `refactor_guard --check --strict --ratchet` and
+  `guard_tests` 15/0 ok.  `android_smoke --self build/stage2/mtc` passed the
+  offline arm64 run and Android 14 x86_64 emulator device run, including
+  multi-ABI APK/AAB, release AAB signing/cache, raylib native media checks,
+  Phase 7 crypto/gzip/durable/SQLite/HTTPS, streaming, crash logcat,
+  asset-cache, clean, and cache checks.  `projects/tetris` arm64 APK passes
+  `apksigner verify` and `zipalign -c -P 16 4`; its arm64 AAB validates with
+  `bundletool validate` and `jarsigner -verify`; a `bundletool build-apks`
+  universal APK from the multi-ABI smoke AAB installed and ran on the emulator
+  (`MTAPP_START`/`MTAPP_EXIT 0`).
+- **Remaining/out of scope:** Phase 9 optional third-party binding ports remain;
+  emulator/physical Xiaomi constraints unchanged; unported Android bindings
+  remain rejected.

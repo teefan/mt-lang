@@ -278,6 +278,13 @@ function test_inspect_android_target_label_uses_abi() -> void:
     expect(outcome.ok, outcome.json.as_str())
     expect(outcome.json.as_str().contains_substring("\"target\":\"android-x86_64\""))
 
+    var multi = inspect_mod.inspect_path_with_abi(
+        entry.as_str(), roots, resolver.Platform.android, "arm64-v8a+x86_64"
+    )
+    defer: multi.release()
+    expect(multi.ok, multi.json.as_str())
+    expect(multi.json.as_str().contains_substring("\"target\":\"android-arm64-v8a+x86_64\""))
+
 
 @[test]
 function test_inspect_private_declaration_and_cli_help() -> void:

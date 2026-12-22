@@ -128,7 +128,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 9:
         return UsageEntry(
             command = "build",
-            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--aab] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
         )
     if index == 10:
         return UsageEntry(
@@ -148,7 +148,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 13:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch [PATH] [--run [--restart]] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [-I PATH]",
+            text = "       mtc watch [PATH] [--run [--restart]] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [--aab] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm|android] [-I PATH]",
         )
     if index == 14:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
@@ -406,6 +406,10 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             to_err,
             "    --archive                    Also write a .tar.gz archive for the native bundle (implies --bundle).",
         )
+        emit_line(
+            to_err,
+            "    --aab                        Build an Android App Bundle (.aab) instead of an APK.",
+        )
         emit_line(to_err, "     --locked                     Resolve dependencies from package.lock.")
         emit_line(to_err, "     --frozen                     Require a current package.lock and use locked resolution.")
         emit_line(to_err, "     --no-cache                   Skip build cache, force rebuild from source.")
@@ -539,6 +543,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
         emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm | android.")
+        emit_line(to_err, "    --aab                        Build an Android App Bundle (.aab) instead of an APK.")
         emit_line(to_err, "    -I, --include-path PATH      Add an extra module root to watch.")
         if to_err:
             let _ = terminal.flush_stderr()

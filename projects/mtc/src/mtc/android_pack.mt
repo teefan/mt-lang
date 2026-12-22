@@ -1322,7 +1322,11 @@ public struct PackageConfig:
     target_sdk: int
     version_code: int
     version_name: str
-    abi: str
+    abis: span[string.String]
+    ## Canonical output format: `apk` or `aab`.
+    format: str
+    ## Canonical screen orientation (`unspecified` omits the attribute).
+    orientation: str
     activity: str
     signing: str
     keystore: str
@@ -1330,6 +1334,11 @@ public struct PackageConfig:
     keystore_password_env: str
     key_password_env: str
     permissions: span[string.String]
+
+## One ABI's compiled shared library staged into an APK or App Bundle.
+public struct NativeLibrary:
+    abi: str
+    path: str
 
 
 public function default_package_name(project_name: str) -> string.String:
@@ -1722,6 +1731,10 @@ public function ndk_cmake_toolchain_file() -> Result[string.String, string.Strin
     return Result[string.String, string.String].failure(error = message)
 
 
+function android_abi_supported(abi: str) -> bool:
+    return abi == "arm64-v8a" or abi == "x86_64"
+
+
 public function resolve_ndk_compiler(min_sdk: int, abi: str) -> Result[string.String, string.String]:
     var target: str = ""
     if abi == "arm64-v8a":
@@ -2035,6 +2048,8 @@ public function render_manifest(config: PackageConfig) -> string.String:
     builder.append("\" android:targetSdkVersion=\"")
     fmt.append_int(ref_of(builder), config.target_sdk)
     builder.append("\" />\n")
+    if config.activity == "native":
+        builder.append("    <uses-feature android:glEsVersion=\"0x00020000\" android:required=\"true\" />\n")
     var pi: ptr_uint = 0
     while pi < config.permissions.len:
         let permission_ptr = unsafe: read(config.permissions.data + pi)
@@ -2049,6 +2064,7 @@ public function render_manifest(config: PackageConfig) -> string.String:
     builder.append("\"\n")
     builder.append("        android:icon=\"@drawable/ic_launcher\"\n")
     builder.append("        android:allowBackup=\"false\"\n")
+    builder.append("        android:extractNativeLibs=\"false\"\n")
     builder.append("        android:supportsRtl=\"true\">\n")
     builder.append("        <activity android:name=\"")
     if config.activity == "native":
@@ -2056,6 +2072,10 @@ public function render_manifest(config: PackageConfig) -> string.String:
         builder.append("\"\n")
         builder.append("            android:exported=\"true\"\n")
         builder.append("            android:launchMode=\"singleTask\"\n")
+        if config.orientation != "unspecified":
+            builder.append("            android:screenOrientation=\"")
+            builder.append(config.orientation)
+            builder.append("\"\n")
         builder.append("            android:configChanges=\"")
         builder.append(config_changes)
         builder.append("\"\n")
@@ -2068,6 +2088,10 @@ public function render_manifest(config: PackageConfig) -> string.String:
         builder.append("\"\n")
         builder.append("            android:exported=\"true\"\n")
         builder.append("            android:launchMode=\"singleTask\"\n")
+        if config.orientation != "unspecified":
+            builder.append("            android:screenOrientation=\"")
+            builder.append(config.orientation)
+            builder.append("\"\n")
         builder.append("            android:configChanges=\"")
         builder.append(config_changes)
         builder.append("\"\n")
@@ -2281,7 +2305,7 @@ public function package_key_material(
     assets: span[string.String],
 ) -> string.String:
     var builder = string.String.create()
-    builder.append("android-package-v2\n")
+    builder.append("android-package-v3\n")
     append_identity_field(ref_of(builder), "package", config.package_name)
     append_identity_field(ref_of(builder), "label", config.label)
     var min_sdk = fmt.to_string_int(config.min_sdk)
@@ -2294,7 +2318,14 @@ public function package_key_material(
     defer: version_code.release()
     append_identity_field(ref_of(builder), "version_code", version_code.as_str())
     append_identity_field(ref_of(builder), "version_name", config.version_name)
-    append_identity_field(ref_of(builder), "abi", config.abi)
+    append_identity_field(ref_of(builder), "format", config.format)
+    append_identity_field(ref_of(builder), "orientation", config.orientation)
+    var abi_index: ptr_uint = 0
+    while abi_index < config.abis.len:
+        let abi_ptr = unsafe: read(config.abis.data + abi_index)
+        let abi_value = abi_ptr.as_str()
+        append_identity_field(ref_of(builder), "abi", abi_value)
+        abi_index += 1
     append_identity_field(ref_of(builder), "activity", config.activity)
     append_identity_field(ref_of(builder), "signing", config.signing)
     append_identity_field(ref_of(builder), "key_alias", config.key_alias)
@@ -2389,12 +2420,28 @@ public function validate_signing(config: PackageConfig) -> Result[bool, string.S
             return Result[bool, string.String].failure(error = failure.error)
 
 
-public function package_apk(
-    native_library_path: str,
-    output_path: str,
-    config: PackageConfig,
-    assets: span[string.String],
-) -> Result[bool, string.String]:
+function android_orientation_supported(value: str) -> bool:
+    if value == "unspecified":
+        return true
+    return (
+        value == "portrait"
+        or value == "landscape"
+        or value == "sensor"
+        or value == "sensorLandscape"
+        or value == "sensorPortrait"
+        or value == "reverseLandscape"
+        or value == "reversePortrait"
+        or value == "fullSensor"
+        or value == "user"
+        or value == "userPortrait"
+        or value == "userLandscape"
+        or value == "behind"
+        or value == "nosensor"
+        or value == "locked"
+    )
+
+
+function validate_package_config(config: PackageConfig) -> Result[bool, string.String]:
     if config.package_name.len == 0:
         return Result[bool, string.String].failure(
             error = string.String.from_str("android package name must not be empty")
@@ -2411,10 +2458,36 @@ public function package_apk(
         return Result[bool, string.String].failure(
             error = string.String.from_str("invalid Android min_sdk/target_sdk configuration")
         )
-    if config.abi != "arm64-v8a" and config.abi != "x86_64":
-        var unsupported = string.String.from_str("unsupported Android ABI ")
-        unsupported.append(config.abi)
-        unsupported.append("; expected arm64-v8a|x86_64")
+    if config.abis.len == 0:
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("android package must contain at least one ABI")
+        )
+    var abi_index: ptr_uint = 0
+    while abi_index < config.abis.len:
+        let abi_ptr = unsafe: read(config.abis.data + abi_index)
+        let abi = abi_ptr.as_str()
+        if not android_abi_supported(abi):
+            var unsupported = string.String.from_str("unsupported Android ABI ")
+            unsupported.append(abi)
+            unsupported.append("; expected arm64-v8a|x86_64")
+            return Result[bool, string.String].failure(error = unsupported)
+        var previous: ptr_uint = 0
+        while previous < abi_index:
+            let previous_ptr = unsafe: read(config.abis.data + previous)
+            if previous_ptr.as_str().equal(abi):
+                var duplicate = string.String.from_str("duplicate Android ABI ")
+                duplicate.append(abi)
+                return Result[bool, string.String].failure(error = duplicate)
+            previous += 1
+        abi_index += 1
+    if config.format != "apk" and config.format != "aab":
+        var unsupported = string.String.from_str("unsupported Android format ")
+        unsupported.append(config.format)
+        unsupported.append("; expected apk|aab")
+        return Result[bool, string.String].failure(error = unsupported)
+    if not android_orientation_supported(config.orientation):
+        var unsupported = string.String.from_str("unsupported Android orientation ")
+        unsupported.append(config.orientation)
         return Result[bool, string.String].failure(error = unsupported)
     if config.activity != "console" and config.activity != "native":
         var unsupported = string.String.from_str("unsupported Android activity mode ")
@@ -2426,8 +2499,498 @@ public function package_apk(
         unsupported.append(config.signing)
         unsupported.append("; expected debug|release")
         return Result[bool, string.String].failure(error = unsupported)
-    let is_native = config.activity == "native"
+    return Result[bool, string.String].success(value = true)
 
+
+function stage_android_assets(
+    work: str,
+    assets: span[string.String],
+    assets_root: str,
+) -> Result[bool, string.String]:
+    if assets.len == 0:
+        return Result[bool, string.String].success(value = true)
+    match fs.create_directories(assets_root):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android APK assets directory", failure.error)
+            )
+        Result.success:
+            pass
+    var ai: ptr_uint = 0
+    while ai < assets.len:
+        let asset_ptr = unsafe: read(assets.data + ai)
+        let asset_path = asset_ptr.as_str()
+        var staged_asset = path_ops.join(assets_root, path_ops.basename(asset_path))
+        match fs.copy_entry(asset_path, staged_asset.as_str()):
+            Result.failure as failure:
+                var message = fs_error_message("could not stage Android asset", failure.error)
+                staged_asset.release()
+                return Result[bool, string.String].failure(error = message)
+            Result.success:
+                pass
+        staged_asset.release()
+        ai += 1
+    return Result[bool, string.String].success(value = true)
+
+
+function write_android_shell_sources(
+    work: str,
+    is_native: bool,
+    asset_digest: str,
+) -> Result[bool, string.String]:
+    var source_dir = path_ops.join(work, "java/org/mtlang/runtime")
+    defer: source_dir.release()
+    match fs.create_directories(source_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android Java source directory", failure.error)
+            )
+        Result.success:
+            pass
+    var platform_java_path = path_ops.join(source_dir.as_str(), "AndroidPlatform.java")
+    defer: platform_java_path.release()
+    match fs.write_text(platform_java_path.as_str(), ANDROID_PLATFORM_JAVA_SOURCE):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write Android platform source", failure.error)
+            )
+        Result.success:
+            pass
+    var activity_class_name = if is_native: "NativeShellActivity.java" else: "ConsoleActivity.java"
+    var activity_java_path = path_ops.join(source_dir.as_str(), activity_class_name)
+    defer: activity_java_path.release()
+    if is_native:
+        match fs.write_text(activity_java_path.as_str(), NATIVE_ACTIVITY_JAVA_SOURCE):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not write Android native Activity source", failure.error)
+                )
+            Result.success:
+                pass
+    else:
+        var console_java = render_console_java(asset_digest)
+        defer: console_java.release()
+        match fs.write_text(activity_java_path.as_str(), console_java.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not write Android console Activity source", failure.error)
+                )
+            Result.success:
+                pass
+    return Result[bool, string.String].success(value = true)
+
+
+function compile_android_shell_dex(
+    work: str,
+    dex_output: str,
+    is_native: bool,
+    asset_digest: str,
+    android_jar: str,
+    build_tools: str,
+    min_sdk: int,
+) -> Result[bool, string.String]:
+    var source_result = write_android_shell_sources(work, is_native, asset_digest)
+    match source_result:
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var source_dir = path_ops.join(work, "java/org/mtlang/runtime")
+    defer: source_dir.release()
+    var activity_class_name = if is_native: "NativeShellActivity.java" else: "ConsoleActivity.java"
+    var platform_java_path = path_ops.join(source_dir.as_str(), "AndroidPlatform.java")
+    defer: platform_java_path.release()
+    var activity_java_path = path_ops.join(source_dir.as_str(), activity_class_name)
+    defer: activity_java_path.release()
+
+    var classes_dir = path_ops.join(work, "classes")
+    defer: classes_dir.release()
+    var dex_dir = path_ops.join(work, "dex")
+    defer: dex_dir.release()
+    match fs.create_directories(classes_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android classes directory", failure.error)
+            )
+        Result.success:
+            pass
+    match fs.create_directories(dex_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android dex directory", failure.error)
+            )
+        Result.success:
+            pass
+
+    var javac = java_tool("javac")
+    defer: javac.release()
+    var javac_cmd = vec.Vec[str].create()
+    defer: javac_cmd.release()
+    javac_cmd.push(javac.as_str())
+    javac_cmd.push("-encoding")
+    javac_cmd.push("UTF-8")
+    javac_cmd.push("-source")
+    javac_cmd.push("8")
+    javac_cmd.push("-target")
+    javac_cmd.push("8")
+    javac_cmd.push("-Xlint:-options")
+    javac_cmd.push("-classpath")
+    javac_cmd.push(android_jar)
+    javac_cmd.push("-d")
+    javac_cmd.push(classes_dir.as_str())
+    javac_cmd.push(platform_java_path.as_str())
+    javac_cmd.push(activity_java_path.as_str())
+    let _ = (try run_tool(javac_cmd.as_span(), Option[str].none, "javac Android shell"))
+
+    match fs.list_files_recursive(classes_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not list compiled Android Java classes", failure.error)
+            )
+        Result.success as compiled:
+            var classes = compiled.value
+            defer: classes.release()
+            if classes.len() == 0:
+                return Result[bool, string.String].failure(
+                    error = string.String.from_str("javac produced no Android Java class files")
+                )
+            var d8 = path_ops.join(build_tools, "d8")
+            defer: d8.release()
+            var min_sdk_text = fmt.to_string_int(min_sdk)
+            defer: min_sdk_text.release()
+            var d8_cmd = vec.Vec[str].create()
+            defer: d8_cmd.release()
+            d8_cmd.push(d8.as_str())
+            d8_cmd.push("--min-api")
+            d8_cmd.push(min_sdk_text.as_str())
+            d8_cmd.push("--lib")
+            d8_cmd.push(android_jar)
+            d8_cmd.push("--output")
+            d8_cmd.push(dex_dir.as_str())
+            var class_index: ptr_uint = 0
+            while class_index < classes.len():
+                match classes.get(class_index):
+                    Option.some as class_path:
+                        d8_cmd.push(class_path.value)
+                    Option.none:
+                        pass
+                class_index += 1
+            let _ = (try run_tool(d8_cmd.as_span(), Option[str].none, "d8 Android dex compilation"))
+
+    var dex_path = path_ops.join(dex_dir.as_str(), "classes.dex")
+    defer: dex_path.release()
+    if not fs.is_file(dex_path.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("d8 did not produce classes.dex")
+        )
+    match copy_file_or_error(dex_path.as_str(), dex_output, "could not stage Android classes.dex"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if not fs.is_file(dex_output):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("could not stage Android classes.dex")
+        )
+    return Result[bool, string.String].success(value = true)
+
+
+function compile_android_resources(
+    work: str,
+    build_tools: str,
+    res_root: str,
+    compiled_res: str,
+) -> Result[bool, string.String]:
+    var drawable_dir = path_ops.join(res_root, "drawable")
+    defer: drawable_dir.release()
+    match fs.create_directories(drawable_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android resource directory", failure.error)
+            )
+        Result.success:
+            pass
+    var icon_path = path_ops.join(drawable_dir.as_str(), "ic_launcher.xml")
+    defer: icon_path.release()
+    match fs.write_text(icon_path.as_str(), ANDROID_ICON_XML):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write Android launcher icon", failure.error)
+            )
+        Result.success:
+            pass
+    var aapt2 = path_ops.join(build_tools, "aapt2")
+    defer: aapt2.release()
+    var compile_res_cmd = vec.Vec[str].create()
+    defer: compile_res_cmd.release()
+    compile_res_cmd.push(aapt2.as_str())
+    compile_res_cmd.push("compile")
+    compile_res_cmd.push("--dir")
+    compile_res_cmd.push(res_root)
+    compile_res_cmd.push("-o")
+    compile_res_cmd.push(compiled_res)
+    let _ = (try run_tool(compile_res_cmd.as_span(), Option[str].none, "aapt2 Android resource compilation"))
+    if not fs.is_file(compiled_res):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("aapt2 did not produce compiled Android resources")
+        )
+    return Result[bool, string.String].success(value = true)
+
+
+function link_android_base_apk(
+    build_tools: str,
+    android_jar: str,
+    manifest_path: str,
+    output_apk: str,
+    config: PackageConfig,
+    assets_root: str,
+    have_assets: bool,
+    compiled_res: str,
+    proto_format: bool,
+) -> Result[bool, string.String]:
+    var aapt2 = path_ops.join(build_tools, "aapt2")
+    defer: aapt2.release()
+    var min_sdk_text = fmt.to_string_int(config.min_sdk)
+    defer: min_sdk_text.release()
+    var target_sdk_text = fmt.to_string_int(config.target_sdk)
+    defer: target_sdk_text.release()
+    var version_code_text = fmt.to_string_int(config.version_code)
+    defer: version_code_text.release()
+    var aapt2_cmd = vec.Vec[str].create()
+    defer: aapt2_cmd.release()
+    aapt2_cmd.push(aapt2.as_str())
+    aapt2_cmd.push("link")
+    if proto_format:
+        aapt2_cmd.push("--proto-format")
+    aapt2_cmd.push("-o")
+    aapt2_cmd.push(output_apk)
+    aapt2_cmd.push("-I")
+    aapt2_cmd.push(android_jar)
+    aapt2_cmd.push("--manifest")
+    aapt2_cmd.push(manifest_path)
+    aapt2_cmd.push("--min-sdk-version")
+    aapt2_cmd.push(min_sdk_text.as_str())
+    aapt2_cmd.push("--target-sdk-version")
+    aapt2_cmd.push(target_sdk_text.as_str())
+    aapt2_cmd.push("--version-code")
+    aapt2_cmd.push(version_code_text.as_str())
+    aapt2_cmd.push("--version-name")
+    aapt2_cmd.push(config.version_name)
+    if have_assets:
+        aapt2_cmd.push("-A")
+        aapt2_cmd.push(assets_root)
+    aapt2_cmd.push(compiled_res)
+    let _ = (try run_tool(aapt2_cmd.as_span(), Option[str].none, "aapt2 Android manifest link"))
+    if not fs.is_file(output_apk):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("aapt2 did not produce the base APK")
+        )
+    return Result[bool, string.String].success(value = true)
+
+
+function validate_native_libraries(
+    config: PackageConfig,
+    libraries: span[NativeLibrary],
+) -> Result[bool, string.String]:
+    if libraries.len != config.abis.len:
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("Android native library list does not match the configured ABIs")
+        )
+    var index: ptr_uint = 0
+    while index < libraries.len:
+        let library = unsafe: read(libraries.data + index)
+        if not android_abi_supported(library.abi):
+            var unsupported = string.String.from_str("unsupported Android ABI ")
+            unsupported.append(library.abi)
+            return Result[bool, string.String].failure(error = unsupported)
+        var previous: ptr_uint = 0
+        while previous < index:
+            let other = unsafe: read(libraries.data + previous)
+            if other.abi.equal(library.abi):
+                var duplicate = string.String.from_str("duplicate Android native library for ABI ")
+                duplicate.append(library.abi)
+                return Result[bool, string.String].failure(error = duplicate)
+            if other.abi.equal(library.abi):
+                pass
+            previous += 1
+        var configured = false
+        var abi_index: ptr_uint = 0
+        while abi_index < config.abis.len:
+            if unsafe: read(config.abis.data + abi_index).as_str().equal(library.abi):
+                configured = true
+                break
+            abi_index += 1
+        if not configured:
+            var unknown = string.String.from_str("Android native library has unconfigured ABI ")
+            unknown.append(library.abi)
+            return Result[bool, string.String].failure(error = unknown)
+        index += 1
+    return Result[bool, string.String].success(value = true)
+
+
+function stage_android_native_libraries(
+    destination_root: str,
+    config: PackageConfig,
+    libraries: span[NativeLibrary],
+) -> Result[bool, string.String]:
+    match validate_native_libraries(config, libraries):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var lib_root = path_ops.join(destination_root, "lib")
+    defer: lib_root.release()
+    var index: ptr_uint = 0
+    while index < libraries.len:
+        let library = unsafe: read(libraries.data + index)
+        if not fs.is_file(library.path):
+            var missing = string.String.from_str("Android native library not found for ")
+            missing.append(library.abi)
+            missing.append(": ")
+            missing.append(library.path)
+            return Result[bool, string.String].failure(error = missing)
+        var abi_dir = path_ops.join(lib_root.as_str(), library.abi)
+        defer: abi_dir.release()
+        match fs.create_directories(abi_dir.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not create Android library staging directory", failure.error)
+                )
+            Result.success:
+                pass
+        var staged_lib = path_ops.join(abi_dir.as_str(), ANDROID_LIBRARY_NAME)
+        defer: staged_lib.release()
+        match copy_file_or_error(library.path, staged_lib.as_str(), "could not stage Android native library"):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+        index += 1
+    return Result[bool, string.String].success(value = true)
+
+
+function sign_and_publish_android_apk(
+    aligned_apk: str,
+    output_path: str,
+    build_tools: str,
+    config: PackageConfig,
+    keystore: str,
+) -> Result[bool, string.String]:
+    var output_dir = string.String.from_str(path_ops.dirname(output_path))
+    defer: output_dir.release()
+    match fs.create_directories(output_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android output directory", failure.error)
+            )
+        Result.success:
+            pass
+
+    var output_name = path_ops.basename(output_path)
+    var stage_dir = (try create_staging_directory(
+        output_dir.as_str(),
+        "mtc-android-out-",
+        "could not create Android output staging directory",
+    ))
+    defer: stage_dir.release()
+    defer: remove_tree_quiet(stage_dir.as_str())
+    var staged_output = path_ops.join(stage_dir.as_str(), output_name)
+    defer: staged_output.release()
+    var idsig_name = strings_join_sidecar(output_name, ".idsig")
+    defer: idsig_name.release()
+    var staged_idsig = path_ops.join(stage_dir.as_str(), idsig_name.as_str())
+    defer: staged_idsig.release()
+    var final_idsig = path_ops.join(output_dir.as_str(), idsig_name.as_str())
+    defer: final_idsig.release()
+
+    var apksigner = path_ops.join(build_tools, "apksigner")
+    defer: apksigner.release()
+    var sign_cmd = vec.Vec[str].create()
+    defer: sign_cmd.release()
+    sign_cmd.push(apksigner.as_str())
+    sign_cmd.push("sign")
+    sign_cmd.push("--ks")
+    sign_cmd.push(keystore)
+    var ks_pass = string.String.from_str("env:")
+    defer: ks_pass.release()
+    var key_pass = string.String.from_str("env:")
+    defer: key_pass.release()
+    if config.signing == "release":
+        ks_pass.append(config.keystore_password_env)
+        key_pass.append(config.key_password_env)
+        sign_cmd.push("--ks-pass")
+        sign_cmd.push(ks_pass.as_str())
+        sign_cmd.push("--ks-key-alias")
+        sign_cmd.push(config.key_alias)
+        sign_cmd.push("--key-pass")
+        sign_cmd.push(key_pass.as_str())
+    else:
+        sign_cmd.push("--ks-pass")
+        sign_cmd.push("pass:android")
+        sign_cmd.push("--ks-key-alias")
+        sign_cmd.push("androiddebugkey")
+        sign_cmd.push("--key-pass")
+        sign_cmd.push("pass:android")
+    sign_cmd.push("--out")
+    sign_cmd.push(staged_output.as_str())
+    sign_cmd.push(aligned_apk)
+    let _ = (try run_tool(sign_cmd.as_span(), Option[str].none, "apksigner Android APK signing"))
+
+    if not fs.is_file(staged_output.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("apksigner did not produce the signed APK")
+        )
+
+    var verify_cmd = vec.Vec[str].create()
+    defer: verify_cmd.release()
+    verify_cmd.push(apksigner.as_str())
+    verify_cmd.push("verify")
+    verify_cmd.push(staged_output.as_str())
+    let _ = (try run_tool(verify_cmd.as_span(), Option[str].none, "apksigner verify"))
+    var zipalign = path_ops.join(build_tools, "zipalign")
+    defer: zipalign.release()
+    var align_verify = vec.Vec[str].create()
+    defer: align_verify.release()
+    align_verify.push(zipalign.as_str())
+    align_verify.push("-c")
+    align_verify.push("-P")
+    align_verify.push("16")
+    align_verify.push("4")
+    align_verify.push(staged_output.as_str())
+    let _ = (try run_tool(align_verify.as_span(), Option[str].none, "zipalign verification"))
+
+    match fs.rename(staged_output.as_str(), output_path):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not replace existing Android APK", failure.error)
+            )
+        Result.success:
+            pass
+    if fs.is_file(staged_idsig.as_str()):
+        match fs.rename(staged_idsig.as_str(), final_idsig.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not publish Android APK idsig", failure.error)
+                )
+            Result.success:
+                pass
+    else if fs.exists(final_idsig.as_str()):
+        match fs.remove(final_idsig.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                pass
+    return Result[bool, string.String].success(value = true)
+
+
+function package_android_apk_impl(
+    libraries: span[NativeLibrary],
+    output_path: str,
+    config: PackageConfig,
+    assets: span[string.String],
+) -> Result[bool, string.String]:
+    let is_native = config.activity == "native"
     var build_tools = (try find_build_tools())
     defer: build_tools.release()
     var android_jar = (try find_platform_jar(config.target_sdk))
@@ -2483,264 +3046,73 @@ public function package_apk(
         Result.success:
             pass
 
-    var android_asset_digest = assets_fingerprint(assets)
-    defer: android_asset_digest.release()
-    var source_dir = path_ops.join(work.as_str(), "java/org/mtlang/runtime")
-    defer: source_dir.release()
-    match fs.create_directories(source_dir.as_str()):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not create Android Java source directory", failure.error)
-            )
-        Result.success:
-            pass
-    var platform_java_path = path_ops.join(source_dir.as_str(), "AndroidPlatform.java")
-    defer: platform_java_path.release()
-    match fs.write_text(platform_java_path.as_str(), ANDROID_PLATFORM_JAVA_SOURCE):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not write Android platform source", failure.error)
-            )
-        Result.success:
-            pass
-    var activity_class_name = if is_native: "NativeShellActivity.java" else: "ConsoleActivity.java"
-    var activity_java_path = path_ops.join(source_dir.as_str(), activity_class_name)
-    defer: activity_java_path.release()
-    if is_native:
-        match fs.write_text(activity_java_path.as_str(), NATIVE_ACTIVITY_JAVA_SOURCE):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not write Android native Activity source", failure.error)
-                )
-            Result.success:
-                pass
-    else:
-        var console_java = render_console_java(android_asset_digest.as_str())
-        defer: console_java.release()
-        match fs.write_text(activity_java_path.as_str(), console_java.as_str()):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not write Android console Activity source", failure.error)
-                )
-            Result.success:
-                pass
-
-    var classes_dir = path_ops.join(work.as_str(), "classes")
-    defer: classes_dir.release()
-    var dex_dir = path_ops.join(work.as_str(), "dex")
-    defer: dex_dir.release()
-    match fs.create_directories(classes_dir.as_str()):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not create Android classes directory", failure.error)
-            )
-        Result.success:
-            pass
-    match fs.create_directories(dex_dir.as_str()):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not create Android dex directory", failure.error)
-            )
-        Result.success:
-            pass
-
-    var javac = java_tool("javac")
-    defer: javac.release()
-    var javac_cmd = vec.Vec[str].create()
-    defer: javac_cmd.release()
-    javac_cmd.push(javac.as_str())
-    javac_cmd.push("-encoding")
-    javac_cmd.push("UTF-8")
-    javac_cmd.push("-source")
-    javac_cmd.push("8")
-    javac_cmd.push("-target")
-    javac_cmd.push("8")
-    javac_cmd.push("-Xlint:-options")
-    javac_cmd.push("-classpath")
-    javac_cmd.push(android_jar.as_str())
-    javac_cmd.push("-d")
-    javac_cmd.push(classes_dir.as_str())
-    javac_cmd.push(platform_java_path.as_str())
-    javac_cmd.push(activity_java_path.as_str())
-    let _ = (try run_tool(javac_cmd.as_span(), Option[str].none, "javac Android shell"))
-
-    match fs.list_files_recursive(classes_dir.as_str()):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not list compiled Android Java classes", failure.error)
-            )
-        Result.success as compiled:
-            var classes = compiled.value
-            defer: classes.release()
-            if classes.len() == 0:
-                return Result[bool, string.String].failure(
-                    error = string.String.from_str("javac produced no Android Java class files")
-                )
-            var d8 = path_ops.join(build_tools.as_str(), "d8")
-            defer: d8.release()
-            var min_sdk_text = fmt.to_string_int(config.min_sdk)
-            defer: min_sdk_text.release()
-            var d8_cmd = vec.Vec[str].create()
-            defer: d8_cmd.release()
-            d8_cmd.push(d8.as_str())
-            d8_cmd.push("--min-api")
-            d8_cmd.push(min_sdk_text.as_str())
-            d8_cmd.push("--lib")
-            d8_cmd.push(android_jar.as_str())
-            d8_cmd.push("--output")
-            d8_cmd.push(dex_dir.as_str())
-            var class_index: ptr_uint = 0
-            while class_index < classes.len():
-                match classes.get(class_index):
-                    Option.some as class_path:
-                        d8_cmd.push(class_path.value)
-                    Option.none:
-                        pass
-                class_index += 1
-            let _ = (try run_tool(d8_cmd.as_span(), Option[str].none, "d8 Android dex compilation"))
-
-    var dex_path = path_ops.join(dex_dir.as_str(), "classes.dex")
-    defer: dex_path.release()
-    if not fs.is_file(dex_path.as_str()):
-        return Result[bool, string.String].failure(
-            error = string.String.from_str("d8 did not produce classes.dex")
-        )
+    var asset_digest = assets_fingerprint(assets)
+    defer: asset_digest.release()
     var staged_dex = path_ops.join(apk_root.as_str(), "classes.dex")
     defer: staged_dex.release()
-    let _ = (try copy_file_or_error(dex_path.as_str(), staged_dex.as_str(), "could not stage Android classes.dex"))
-
-    var lib_root = path_ops.join(apk_root.as_str(), "lib")
-    defer: lib_root.release()
-    var lib_dir = path_ops.join(lib_root.as_str(), config.abi)
-    defer: lib_dir.release()
-    match fs.create_directories(lib_dir.as_str()):
+    match compile_android_shell_dex(
+        work.as_str(), staged_dex.as_str(), is_native, asset_digest.as_str(),
+        android_jar.as_str(), build_tools.as_str(), config.min_sdk,
+    ):
         Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not create Android library staging directory", failure.error)
-            )
+            return Result[bool, string.String].failure(error = failure.error)
         Result.success:
             pass
-    var staged_lib = path_ops.join(lib_dir.as_str(), ANDROID_LIBRARY_NAME)
-    defer: staged_lib.release()
-    var lib_relative = string.String.from_str("lib/")
-    defer: lib_relative.release()
-    lib_relative.append(config.abi)
-    lib_relative.push_byte('/')
-    lib_relative.append(ANDROID_LIBRARY_NAME)
-    let _ = (try copy_file_or_error(native_library_path, staged_lib.as_str(), "could not stage Android native library"))
-    if not fs.is_file(staged_lib.as_str()):
-        return Result[bool, string.String].failure(
-            error = string.String.from_str("native Android library was not produced")
-        )
+    match stage_android_native_libraries(apk_root.as_str(), config, libraries):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
 
-    var assets_root = string.String.create()
+    var assets_root = path_ops.join(work.as_str(), "assets")
     defer: assets_root.release()
-    var have_assets = assets.len > 0
+    let have_assets = assets.len > 0
     if have_assets:
-        assets_root.release()
-        assets_root = path_ops.join(work.as_str(), "assets")
-        match fs.create_directories(assets_root.as_str()):
+        match stage_android_assets(work.as_str(), assets, assets_root.as_str()):
             Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not create Android APK assets directory", failure.error)
-                )
+                return Result[bool, string.String].failure(error = failure.error)
             Result.success:
                 pass
-        var ai: ptr_uint = 0
-        while ai < assets.len:
-            let asset_ptr = unsafe: read(assets.data + ai)
-            let asset_path = asset_ptr.as_str()
-            var staged_asset = path_ops.join(assets_root.as_str(), path_ops.basename(asset_path))
-            match fs.copy_entry(asset_path, staged_asset.as_str()):
-                Result.failure as failure:
-                    var message = fs_error_message("could not stage Android asset", failure.error)
-                    staged_asset.release()
-                    return Result[bool, string.String].failure(error = message)
-                Result.success:
-                    pass
-            staged_asset.release()
-            ai += 1
-    if fs.is_directory(assets_root.as_str()):
-        # Keep an empty assets directory harmless; aapt2 accepts it.
-        pass
 
-    var aapt2 = path_ops.join(build_tools.as_str(), "aapt2")
-    defer: aapt2.release()
     var res_root = path_ops.join(work.as_str(), "res")
     defer: res_root.release()
-    var drawable_dir = path_ops.join(res_root.as_str(), "drawable")
-    defer: drawable_dir.release()
-    match fs.create_directories(drawable_dir.as_str()):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not create Android resource directory", failure.error)
-            )
-        Result.success:
-            pass
-    var icon_path = path_ops.join(drawable_dir.as_str(), "ic_launcher.xml")
-    defer: icon_path.release()
-    match fs.write_text(icon_path.as_str(), ANDROID_ICON_XML):
-        Result.failure as failure:
-            return Result[bool, string.String].failure(
-                error = fs_error_message("could not write Android launcher icon", failure.error)
-            )
-        Result.success:
-            pass
     var compiled_res = path_ops.join(work.as_str(), "compiled-res.zip")
     defer: compiled_res.release()
-    var compile_res_cmd = vec.Vec[str].create()
-    defer: compile_res_cmd.release()
-    compile_res_cmd.push(aapt2.as_str())
-    compile_res_cmd.push("compile")
-    compile_res_cmd.push("--dir")
-    compile_res_cmd.push(res_root.as_str())
-    compile_res_cmd.push("-o")
-    compile_res_cmd.push(compiled_res.as_str())
-    let _ = (try run_tool(compile_res_cmd.as_span(), Option[str].none, "aapt2 Android resource compilation"))
-    if not fs.is_file(compiled_res.as_str()):
-        return Result[bool, string.String].failure(
-            error = string.String.from_str("aapt2 did not produce compiled Android resources")
-        )
+    match compile_android_resources(work.as_str(), build_tools.as_str(), res_root.as_str(), compiled_res.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
 
     var base_apk = path_ops.join(work.as_str(), "base.apk")
     defer: base_apk.release()
-    var min_sdk_text = fmt.to_string_int(config.min_sdk)
-    defer: min_sdk_text.release()
-    var target_sdk_text = fmt.to_string_int(config.target_sdk)
-    defer: target_sdk_text.release()
-    var version_code_text = fmt.to_string_int(config.version_code)
-    defer: version_code_text.release()
-    var aapt2_cmd = vec.Vec[str].create()
-    defer: aapt2_cmd.release()
-    aapt2_cmd.push(aapt2.as_str())
-    aapt2_cmd.push("link")
-    aapt2_cmd.push("-o")
-    aapt2_cmd.push(base_apk.as_str())
-    aapt2_cmd.push("-I")
-    aapt2_cmd.push(android_jar.as_str())
-    aapt2_cmd.push("--manifest")
-    aapt2_cmd.push(manifest_path.as_str())
-    aapt2_cmd.push("--min-sdk-version")
-    aapt2_cmd.push(min_sdk_text.as_str())
-    aapt2_cmd.push("--target-sdk-version")
-    aapt2_cmd.push(target_sdk_text.as_str())
-    aapt2_cmd.push("--version-code")
-    aapt2_cmd.push(version_code_text.as_str())
-    aapt2_cmd.push("--version-name")
-    aapt2_cmd.push(config.version_name)
-    if have_assets:
-        aapt2_cmd.push("-A")
-        aapt2_cmd.push(assets_root.as_str())
-    aapt2_cmd.push(compiled_res.as_str())
-    let _ = (try run_tool(aapt2_cmd.as_span(), Option[str].none, "aapt2 Android manifest link"))
-    if not fs.is_file(base_apk.as_str()):
-        return Result[bool, string.String].failure(
-            error = string.String.from_str("aapt2 did not produce the base APK")
-        )
+    match link_android_base_apk(
+        build_tools.as_str(), android_jar.as_str(), manifest_path.as_str(), base_apk.as_str(),
+        config, assets_root.as_str(), have_assets, compiled_res.as_str(), false,
+    ):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
 
     var unsigned_apk = path_ops.join(work.as_str(), "unsigned.apk")
     defer: unsigned_apk.release()
-    let _ = (try copy_file_or_error(base_apk.as_str(), unsigned_apk.as_str(), "could not prepare unsigned APK"))
+    match copy_file_or_error(base_apk.as_str(), unsigned_apk.as_str(), "could not prepare unsigned APK"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var relative_libs = vec.Vec[string.String].create()
+    defer: release_owned_string_list(ref_of(relative_libs))
+    var abi_index: ptr_uint = 0
+    while abi_index < config.abis.len:
+        var relative = string.String.from_str("lib/")
+        relative.append(unsafe: read(config.abis.data + abi_index).as_str())
+        relative.push_byte('/')
+        relative.append(ANDROID_LIBRARY_NAME)
+        relative_libs.push(relative)
+        abi_index += 1
     var zip_cmd = vec.Vec[str].create()
     defer: zip_cmd.release()
     zip_cmd.push("zip")
@@ -2748,8 +3120,17 @@ public function package_apk(
     zip_cmd.push("-q")
     zip_cmd.push(unsigned_apk.as_str())
     zip_cmd.push("classes.dex")
-    zip_cmd.push(lib_relative.as_str())
-    let _ = (try run_tool(zip_cmd.as_span(), Option[str].some(value = apk_root.as_str()), "zip APK payload"))
+    var lib_index: ptr_uint = 0
+    while lib_index < relative_libs.len():
+        let entry = relative_libs.get(lib_index) else:
+            break
+        zip_cmd.push(unsafe: read(entry).as_str())
+        lib_index += 1
+    let _ = (try run_tool(
+        zip_cmd.as_span(),
+        Option[str].some(value = apk_root.as_str()),
+        "zip APK payload",
+    ))
 
     var aligned_apk = path_ops.join(work.as_str(), "aligned.apk")
     defer: aligned_apk.release()
@@ -2766,6 +3147,84 @@ public function package_apk(
     align_cmd.push(aligned_apk.as_str())
     let _ = (try run_tool(align_cmd.as_span(), Option[str].none, "zipalign APK"))
 
+    return sign_and_publish_android_apk(
+        aligned_apk.as_str(), output_path, build_tools.as_str(), config, keystore.as_str(),
+    )
+
+
+function append_protobuf_varint(output: ref[string.String], value: ptr_uint) -> void:
+    var remaining = value
+    while true:
+        let low = remaining & 127
+        remaining = remaining >> 7
+        if remaining != 0:
+            read(output).push_byte(ubyte<-(low + 128))
+        else:
+            read(output).push_byte(ubyte<-low)
+            return
+
+
+function append_protobuf_message(
+    output: ref[string.String],
+    field_number: ptr_uint,
+    payload: str,
+) -> void:
+    read(output).push_byte(ubyte<-((field_number << 3) + 2))
+    append_protobuf_varint(output, payload.len)
+    read(output).append(payload)
+
+
+function append_protobuf_string(
+    output: ref[string.String],
+    field_number: ptr_uint,
+    value: str,
+) -> void:
+    append_protobuf_message(output, field_number, value)
+
+
+function append_protobuf_varint_field(
+    output: ref[string.String],
+    field_number: ptr_uint,
+    value: ptr_uint,
+) -> void:
+    read(output).push_byte(ubyte<-((field_number << 3) + 0))
+    append_protobuf_varint(output, value)
+
+
+function write_bundle_config_pb(path: str) -> Result[bool, string.String]:
+    var bundletool = string.String.create()
+    defer: bundletool.release()
+    append_protobuf_string(ref_of(bundletool), 2, "1.18.1")
+
+    var uncompress_native = string.String.create()
+    defer: uncompress_native.release()
+    append_protobuf_varint_field(ref_of(uncompress_native), 1, 1)
+    append_protobuf_varint_field(ref_of(uncompress_native), 2, 2)
+
+    var optimizations = string.String.create()
+    defer: optimizations.release()
+    append_protobuf_message(ref_of(optimizations), 2, uncompress_native.as_str())
+
+    var bytes_builder = string.String.create()
+    defer: bytes_builder.release()
+    append_protobuf_message(ref_of(bytes_builder), 1, bundletool.as_str())
+    append_protobuf_message(ref_of(bytes_builder), 2, optimizations.as_str())
+
+    match fs.write_bytes(path, str_ops.as_byte_span(bytes_builder.as_str())):
+        Result.success:
+            return Result[bool, string.String].success(value = true)
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write Android BundleConfig.pb", failure.error)
+            )
+
+
+function sign_and_publish_android_aab(
+    unsigned_aab: str,
+    output_path: str,
+    config: PackageConfig,
+    keystore: str,
+) -> Result[bool, string.String]:
     var output_dir = string.String.from_str(path_ops.dirname(output_path))
     defer: output_dir.release()
     match fs.create_directories(output_dir.as_str()):
@@ -2786,90 +3245,297 @@ public function package_apk(
     defer: remove_tree_quiet(stage_dir.as_str())
     var staged_output = path_ops.join(stage_dir.as_str(), output_name)
     defer: staged_output.release()
-    var idsig_name = strings_join_sidecar(output_name, ".idsig")
-    defer: idsig_name.release()
-    var staged_idsig = path_ops.join(stage_dir.as_str(), idsig_name.as_str())
-    defer: staged_idsig.release()
-    var final_idsig = path_ops.join(output_dir.as_str(), idsig_name.as_str())
-    defer: final_idsig.release()
 
-    var apksigner = path_ops.join(build_tools.as_str(), "apksigner")
-    defer: apksigner.release()
+    var jarsigner = java_tool("jarsigner")
+    defer: jarsigner.release()
     var sign_cmd = vec.Vec[str].create()
     defer: sign_cmd.release()
-    sign_cmd.push(apksigner.as_str())
-    sign_cmd.push("sign")
-    sign_cmd.push("--ks")
-    sign_cmd.push(keystore.as_str())
-    var ks_pass = string.String.from_str("env:")
-    defer: ks_pass.release()
-    var key_pass = string.String.from_str("env:")
-    defer: key_pass.release()
-    if config.signing == "release":
-        ks_pass.append(config.keystore_password_env)
-        key_pass.append(config.key_password_env)
-        sign_cmd.push("--ks-pass")
-        sign_cmd.push(ks_pass.as_str())
-        sign_cmd.push("--ks-key-alias")
-        sign_cmd.push(config.key_alias)
-        sign_cmd.push("--key-pass")
-        sign_cmd.push(key_pass.as_str())
-    else:
-        sign_cmd.push("--ks-pass")
-        sign_cmd.push("pass:android")
-        sign_cmd.push("--ks-key-alias")
-        sign_cmd.push("androiddebugkey")
-        sign_cmd.push("--key-pass")
-        sign_cmd.push("pass:android")
-    sign_cmd.push("--out")
+    sign_cmd.push(jarsigner.as_str())
+    sign_cmd.push("-keystore")
+    sign_cmd.push(keystore)
+    sign_cmd.push("-sigalg")
+    sign_cmd.push("SHA256withRSA")
+    sign_cmd.push("-digestalg")
+    sign_cmd.push("SHA-256")
+    sign_cmd.push("-signedjar")
     sign_cmd.push(staged_output.as_str())
-    sign_cmd.push(aligned_apk.as_str())
-    let _ = (try run_tool(sign_cmd.as_span(), Option[str].none, "apksigner Android APK signing"))
+    if config.signing == "release":
+        sign_cmd.push("-storepass:env")
+        sign_cmd.push(config.keystore_password_env)
+        sign_cmd.push("-keypass:env")
+        sign_cmd.push(config.key_password_env)
+        sign_cmd.push(unsigned_aab)
+        sign_cmd.push(config.key_alias)
+    else:
+        sign_cmd.push("-storepass")
+        sign_cmd.push("android")
+        sign_cmd.push("-keypass")
+        sign_cmd.push("android")
+        sign_cmd.push(unsigned_aab)
+        sign_cmd.push("androiddebugkey")
+    let _ = (try run_tool(sign_cmd.as_span(), Option[str].none, "jarsigner Android App Bundle signing"))
 
     if not fs.is_file(staged_output.as_str()):
         return Result[bool, string.String].failure(
-            error = string.String.from_str("apksigner did not produce the signed APK")
+            error = string.String.from_str("jarsigner did not produce the signed Android App Bundle")
         )
-
     var verify_cmd = vec.Vec[str].create()
     defer: verify_cmd.release()
-    verify_cmd.push(apksigner.as_str())
-    verify_cmd.push("verify")
+    verify_cmd.push(jarsigner.as_str())
+    verify_cmd.push("-verify")
     verify_cmd.push(staged_output.as_str())
-    let _ = (try run_tool(verify_cmd.as_span(), Option[str].none, "apksigner verify"))
-    var align_verify = vec.Vec[str].create()
-    defer: align_verify.release()
-    align_verify.push(zipalign.as_str())
-    align_verify.push("-c")
-    align_verify.push("-P")
-    align_verify.push("16")
-    align_verify.push("4")
-    align_verify.push(staged_output.as_str())
-    let _ = (try run_tool(align_verify.as_span(), Option[str].none, "zipalign verification"))
+    let _ = (try run_tool(verify_cmd.as_span(), Option[str].none, "jarsigner Android App Bundle verification"))
 
     match fs.rename(staged_output.as_str(), output_path):
         Result.failure as failure:
             return Result[bool, string.String].failure(
-                error = fs_error_message("could not replace existing Android APK", failure.error)
+                error = fs_error_message("could not replace existing Android App Bundle", failure.error)
             )
         Result.success:
             pass
-    if fs.is_file(staged_idsig.as_str()):
-        match fs.rename(staged_idsig.as_str(), final_idsig.as_str()):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not publish Android APK idsig", failure.error)
-                )
-            Result.success:
-                pass
-    else if fs.exists(final_idsig.as_str()):
-        match fs.remove(final_idsig.as_str()):
+    return Result[bool, string.String].success(value = true)
+
+
+function package_android_aab_impl(
+    libraries: span[NativeLibrary],
+    output_path: str,
+    config: PackageConfig,
+    assets: span[string.String],
+) -> Result[bool, string.String]:
+    let is_native = config.activity == "native"
+    var build_tools = (try find_build_tools())
+    defer: build_tools.release()
+    var android_jar = (try find_platform_jar(config.target_sdk))
+    defer: android_jar.release()
+    var keystore = string.String.create()
+    match resolve_android_keystore(config):
+        Result.success as resolved:
+            keystore.release()
+            keystore = resolved.value
+        Result.failure as failure:
+            keystore.release()
+            return Result[bool, string.String].failure(error = failure.error)
+    defer: keystore.release()
+
+    var work = string.String.create()
+    match fs.create_temporary_directory_in_system_temp("mtc_android_bundle_"):
+        Result.failure as failure:
+            work.release()
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android bundle directory", failure.error)
+            )
+        Result.success as payload:
+            work.release()
+            work = payload.value
+    defer: work.release()
+    defer:
+        match fs.remove_tree(work.as_str()):
             Result.failure as failure:
                 var error = failure.error
                 error.release()
             Result.success:
                 pass
-    return Result[bool, string.String].success(value = true)
+
+    var manifest_path = path_ops.join(work.as_str(), "AndroidManifest.xml")
+    defer: manifest_path.release()
+    var manifest = render_manifest(config)
+    defer: manifest.release()
+    match fs.write_text(manifest_path.as_str(), manifest.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write AndroidManifest.xml", failure.error)
+            )
+        Result.success:
+            pass
+
+    var bundle_root = path_ops.join(work.as_str(), "bundle")
+    defer: bundle_root.release()
+    var base_root = path_ops.join(bundle_root.as_str(), "base")
+    defer: base_root.release()
+    match fs.create_directories(base_root.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android bundle staging directory", failure.error)
+            )
+        Result.success:
+            pass
+
+    var asset_digest = assets_fingerprint(assets)
+    defer: asset_digest.release()
+    var dex_path = path_ops.join(base_root.as_str(), "dex/classes.dex")
+    defer: dex_path.release()
+    match compile_android_shell_dex(
+        work.as_str(), dex_path.as_str(), is_native, asset_digest.as_str(),
+        android_jar.as_str(), build_tools.as_str(), config.min_sdk,
+    ):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    match stage_android_native_libraries(base_root.as_str(), config, libraries):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var assets_root = path_ops.join(work.as_str(), "assets")
+    defer: assets_root.release()
+    let have_assets = assets.len > 0
+    if have_assets:
+        match stage_android_assets(work.as_str(), assets, assets_root.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    var res_root = path_ops.join(work.as_str(), "res")
+    defer: res_root.release()
+    var compiled_res = path_ops.join(work.as_str(), "compiled-res.zip")
+    defer: compiled_res.release()
+    match compile_android_resources(work.as_str(), build_tools.as_str(), res_root.as_str(), compiled_res.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var proto_apk = path_ops.join(work.as_str(), "proto.apk")
+    defer: proto_apk.release()
+    match link_android_base_apk(
+        build_tools.as_str(), android_jar.as_str(), manifest_path.as_str(), proto_apk.as_str(),
+        config, assets_root.as_str(), have_assets, compiled_res.as_str(), true,
+    ):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var proto_dir = path_ops.join(work.as_str(), "proto_extracted")
+    defer: proto_dir.release()
+    match fs.create_directories(proto_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android proto staging directory", failure.error)
+            )
+        Result.success:
+            pass
+    var jar = java_tool("jar")
+    defer: jar.release()
+    var extract_cmd = array[str, 3](jar.as_str(), "xf", proto_apk.as_str())
+    match run_tool(extract_cmd.as_span(), Option[str].some(value = proto_dir.as_str()), "jar extract proto APK"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var proto_manifest = path_ops.join(proto_dir.as_str(), "AndroidManifest.xml")
+    defer: proto_manifest.release()
+    var proto_resources = path_ops.join(proto_dir.as_str(), "resources.pb")
+    defer: proto_resources.release()
+    if not fs.is_file(proto_manifest.as_str()) or not fs.is_file(proto_resources.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("aapt2 proto APK is missing AndroidManifest.xml or resources.pb")
+        )
+    var base_manifest = path_ops.join(base_root.as_str(), "manifest/AndroidManifest.xml")
+    defer: base_manifest.release()
+    match copy_file_or_error(
+        proto_manifest.as_str(), base_manifest.as_str(), "could not stage bundle manifest"
+    ):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var base_resources = path_ops.join(base_root.as_str(), "resources.pb")
+    defer: base_resources.release()
+    match copy_file_or_error(
+        proto_resources.as_str(), base_resources.as_str(), "could not stage bundle resources"
+    ):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    var proto_res_dir = path_ops.join(proto_dir.as_str(), "res")
+    defer: proto_res_dir.release()
+    if fs.is_directory(proto_res_dir.as_str()):
+        var base_res_dir = path_ops.join(base_root.as_str(), "res")
+        defer: base_res_dir.release()
+        match fs.copy_entry(proto_res_dir.as_str(), base_res_dir.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not stage bundle resources", failure.error)
+                )
+            Result.success:
+                pass
+    if have_assets:
+        var proto_assets_dir = path_ops.join(proto_dir.as_str(), "assets")
+        defer: proto_assets_dir.release()
+        if not fs.is_directory(proto_assets_dir.as_str()):
+            return Result[bool, string.String].failure(
+                error = string.String.from_str("aapt2 proto APK is missing staged assets")
+            )
+        var base_assets_dir = path_ops.join(base_root.as_str(), "assets")
+        defer: base_assets_dir.release()
+        match fs.copy_entry(proto_assets_dir.as_str(), base_assets_dir.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not stage bundle assets", failure.error)
+                )
+            Result.success:
+                pass
+
+    var bundle_config = path_ops.join(bundle_root.as_str(), "BundleConfig.pb")
+    defer: bundle_config.release()
+    match write_bundle_config_pb(bundle_config.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var unsigned_aab = path_ops.join(work.as_str(), "unsigned.aab")
+    defer: unsigned_aab.release()
+    var zip_cmd = vec.Vec[str].create()
+    defer: zip_cmd.release()
+    zip_cmd.push("zip")
+    zip_cmd.push("-D")
+    zip_cmd.push("-q")
+    zip_cmd.push("-r")
+    zip_cmd.push(unsigned_aab.as_str())
+    zip_cmd.push(".")
+    let _ = (try run_tool(
+        zip_cmd.as_span(),
+        Option[str].some(value = bundle_root.as_str()),
+        "zip Android App Bundle",
+    ))
+    if not fs.is_file(unsigned_aab.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("zip did not produce the unsigned Android App Bundle")
+        )
+
+    return sign_and_publish_android_aab(unsigned_aab.as_str(), output_path, config, keystore.as_str())
+
+
+## Package staged ABI libraries into a signed APK or Android App Bundle.
+public function package_artifact(
+    libraries: span[NativeLibrary],
+    output_path: str,
+    config: PackageConfig,
+    assets: span[string.String],
+) -> Result[bool, string.String]:
+    match validate_package_config(config):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if config.format == "aab":
+        if not output_path.ends_with(".aab"):
+            var message = string.String.from_str("Android App Bundle output path must end with .aab: ")
+            message.append(output_path)
+            return Result[bool, string.String].failure(error = message)
+        return package_android_aab_impl(libraries, output_path, config, assets)
+    if not output_path.ends_with(".apk"):
+        var message = string.String.from_str("Android APK output path must end with .apk: ")
+        message.append(output_path)
+        return Result[bool, string.String].failure(error = message)
+    return package_android_apk_impl(libraries, output_path, config, assets)
 
 
 public function adb_path() -> Result[string.String, string.String]:

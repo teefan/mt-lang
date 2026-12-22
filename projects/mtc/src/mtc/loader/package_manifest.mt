@@ -119,7 +119,12 @@ public struct PackageBuild:
     android_target_sdk: int
     android_version_code: int
     android_version_name: Option[string.String]
-    android_abi: Option[string.String]
+    ## Canonical Android ABIs from `[android] abi` (default `arm64-v8a`).
+    android_abis: vec.Vec[string.String]
+    ## Canonical `[android] format`: `apk`/`aab`.
+    android_format: str
+    ## Canonical `[android] orientation` (default `unspecified`).
+    android_orientation: str
     ## Canonical `[android] activity`: `auto`/`console`/`native`.
     android_activity: str
     ## Extra manifest permissions, normalized to `android.permission.*` or a
@@ -203,11 +208,14 @@ extending PackageBuild:
                 version_name.value.release()
             Option.none:
                 pass
-        match this.android_abi:
-            Option.some as abi:
-                abi.value.release()
-            Option.none:
-                pass
+        var abi_index: ptr_uint = 0
+        while abi_index < this.android_abis.len():
+            let abi = this.android_abis.get(abi_index) else:
+                break
+            unsafe:
+                read(abi).release()
+            abi_index += 1
+        this.android_abis.release()
         var android_index: ptr_uint = 0
         while android_index < this.android_permissions.len():
             let permission = this.android_permissions.get(android_index) else:
@@ -523,7 +531,9 @@ struct AndroidSettings:
     target_sdk: int
     version_code: int
     version_name: Option[string.String]
-    abi: Option[string.String]
+    abis: vec.Vec[string.String]
+    format: str
+    orientation: str
     activity: str
     permissions: vec.Vec[string.String]
     signing: str
@@ -541,22 +551,22 @@ function release_optional_android_string(opt: ref[Option[string.String]]) -> voi
             pass
 
 
-function release_android_permissions(permissions: ref[vec.Vec[string.String]]) -> void:
+function release_owned_string_list(values: ref[vec.Vec[string.String]]) -> void:
     var index: ptr_uint = 0
-    while index < permissions.len():
-        let permission = permissions.get(index) else:
+    while index < values.len():
+        let value = values.get(index) else:
             break
-        unsafe: read(permission).release()
+        unsafe: read(value).release()
         index += 1
-    permissions.release()
+    values.release()
 
 
 function release_android_settings(settings: ref[AndroidSettings]) -> void:
     release_optional_android_string(ref_of(settings.package_name))
     release_optional_android_string(ref_of(settings.label))
     release_optional_android_string(ref_of(settings.version_name))
-    release_optional_android_string(ref_of(settings.abi))
-    release_android_permissions(ref_of(settings.permissions))
+    release_owned_string_list(ref_of(settings.abis))
+    release_owned_string_list(ref_of(settings.permissions))
     release_optional_android_string(ref_of(settings.keystore))
     release_optional_android_string(ref_of(settings.key_alias))
     release_optional_android_string(ref_of(settings.keystore_password_env))
@@ -568,6 +578,37 @@ function normalize_android_abi(value: str) -> Option[str]:
         return Option[str].some(value = "arm64-v8a")
     if value == "x86_64" or value == "x86-64":
         return Option[str].some(value = "x86_64")
+    return Option[str].none
+
+
+function normalize_android_format(value: str) -> Option[str]:
+    if value == "" or value == "apk":
+        return Option[str].some(value = "apk")
+    if value == "aab" or value == "bundle":
+        return Option[str].some(value = "aab")
+    return Option[str].none
+
+
+function normalize_android_orientation(value: str) -> Option[str]:
+    if value == "" or value == "auto" or value == "unspecified":
+        return Option[str].some(value = "unspecified")
+    if (
+        value == "portrait"
+        or value == "landscape"
+        or value == "sensor"
+        or value == "sensorLandscape"
+        or value == "sensorPortrait"
+        or value == "reverseLandscape"
+        or value == "reversePortrait"
+        or value == "fullSensor"
+        or value == "user"
+        or value == "userPortrait"
+        or value == "userLandscape"
+        or value == "behind"
+        or value == "nosensor"
+        or value == "locked"
+    ):
+        return Option[str].some(value = value)
     return Option[str].none
 
 
@@ -657,6 +698,19 @@ function push_android_permission(
     permissions.push(owned)
 
 
+function push_android_abi(abis: ref[vec.Vec[string.String]], normalized: string.String) -> void:
+    var owned = normalized
+    var index: ptr_uint = 0
+    while index < abis.len():
+        let existing = abis.get(index) else:
+            break
+        if unsafe: read(existing).as_str().equal(owned.as_str()):
+            owned.release()
+            return
+        index += 1
+    abis.push(owned)
+
+
 function table_integer(table: ptr[toml.Table]?, key: str) -> Option[long]:
     if table == null:
         return Option[long].none
@@ -672,7 +726,9 @@ function parse_android_settings(table: ptr[toml.Table]?, root: str) -> Result[An
         target_sdk = 36,
         version_code = 1,
         version_name = Option[string.String].none,
-        abi = Option[string.String].none,
+        abis = vec.Vec[string.String].create(),
+        format = "apk",
+        orientation = "unspecified",
         activity = "auto",
         permissions = vec.Vec[string.String].create(),
         signing = "debug",
@@ -714,15 +770,71 @@ function parse_android_settings(table: ptr[toml.Table]?, root: str) -> Result[An
         Option.none:
             pass
 
-    match table_string(table, "abi"):
-        Option.some as declared:
-            match normalize_android_abi(declared.value):
-                Option.some as canonical:
-                    settings.abi = Option[string.String].some(value = string.String.from_str(canonical.value))
+    let abi_array = table_array(table, "abi")
+    if abi_array != null:
+        let values = unsafe: read(abi_array)
+        var abi_index: ptr_uint = 0
+        while abi_index < values.len():
+            match values.get_string(abi_index):
+                Option.some as raw:
+                    match normalize_android_abi(raw.value):
+                        Option.some as canonical:
+                            push_android_abi(ref_of(settings.abis), string.String.from_str(canonical.value))
+                        Option.none:
+                            var message = string.String.from_str("unknown android.abi ")
+                            message.append(raw.value)
+                            message.append("; expected arm64-v8a|x86_64")
+                            release_android_settings(ref_of(settings))
+                            return Result[AndroidSettings, string.String].failure(error = message)
                 Option.none:
-                    var message = string.String.from_str("unknown android.abi ")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(
+                        error = string.String.from_str("android.abi entries must be strings")
+                    )
+            abi_index += 1
+        if settings.abis.len() == 0:
+            release_android_settings(ref_of(settings))
+            return Result[AndroidSettings, string.String].failure(
+                error = string.String.from_str("android.abi must contain at least one ABI")
+            )
+    else:
+        match table_string(table, "abi"):
+            Option.some as declared:
+                match normalize_android_abi(declared.value):
+                    Option.some as canonical:
+                        push_android_abi(ref_of(settings.abis), string.String.from_str(canonical.value))
+                    Option.none:
+                        var message = string.String.from_str("unknown android.abi ")
+                        message.append(declared.value)
+                        message.append("; expected arm64-v8a|x86_64")
+                        release_android_settings(ref_of(settings))
+                        return Result[AndroidSettings, string.String].failure(error = message)
+            Option.none:
+                push_android_abi(ref_of(settings.abis), string.String.from_str("arm64-v8a"))
+
+    match table_string(table, "format"):
+        Option.some as declared:
+            match normalize_android_format(declared.value):
+                Option.some as canonical:
+                    settings.format = canonical.value
+                Option.none:
+                    var message = string.String.from_str("unknown android.format ")
                     message.append(declared.value)
-                    message.append("; expected arm64-v8a|x86_64")
+                    message.append("; expected apk|aab")
+                    release_android_settings(ref_of(settings))
+                    return Result[AndroidSettings, string.String].failure(error = message)
+        Option.none:
+            pass
+
+    match table_string(table, "orientation"):
+        Option.some as declared:
+            match normalize_android_orientation(declared.value):
+                Option.some as canonical:
+                    settings.orientation = canonical.value
+                Option.none:
+                    var message = string.String.from_str("unknown android.orientation ")
+                    message.append(declared.value)
+                    message.append("; expected unspecified|portrait|landscape|sensor|sensorLandscape|sensorPortrait|reverseLandscape|reversePortrait|fullSensor|user|userPortrait|userLandscape|behind|nosensor|locked")
                     release_android_settings(ref_of(settings))
                     return Result[AndroidSettings, string.String].failure(error = message)
         Option.none:
@@ -1070,7 +1182,9 @@ function finish_package_build(
         android_target_sdk = android_settings.target_sdk,
         android_version_code = android_settings.version_code,
         android_version_name = android_settings.version_name,
-        android_abi = android_settings.abi,
+        android_abis = android_settings.abis,
+        android_format = android_settings.format,
+        android_orientation = android_settings.orientation,
         android_activity = android_settings.activity,
         android_permissions = android_settings.permissions,
         android_signing = android_settings.signing,
