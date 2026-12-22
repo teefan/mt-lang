@@ -76,6 +76,8 @@ jobs:
         run: |
           sudo apt-get install -y -qq --no-install-recommends \
             libzstd-dev libbrotli-dev valgrind python3
+      - name: Install released 0.41.0 compiler for Boba pin
+        run: bash tools/install.sh 0.41.0
       - name: Bootstrap candidate fixed point
         run: tools/bootstrap.sh --fast
       - name: Run live inspection integration and Boba pinned verification

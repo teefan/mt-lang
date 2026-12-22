@@ -150,7 +150,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install Android SDK platform, build-tools, NDK, and platform-tools
         run: |
           yes | sdkmanager --licenses > /dev/null || true
