@@ -31,7 +31,7 @@ typedef struct mt_tls_error {
 typedef struct mt_tls_client {
   SSL_CTX* ctx;
   SSL* ssl;
-  int fd;
+  intptr_t fd;
 } mt_tls_client;
 
 static inline void mt_tls_reset_bytes(mt_tls_bytes* value) {
@@ -233,7 +233,7 @@ static inline int mt_tls_ssl_io_status(SSL* ssl, int io_status, const char* pref
   return -1;
 }
 
-static inline int mt_tls_client_create(const char* host, int fd, mt_tls_client** out_client, mt_tls_error* out_error) {
+static inline int mt_tls_client_create(const char* host, intptr_t fd, mt_tls_client** out_client, mt_tls_error* out_error) {
   if (out_client != NULL) {
     *out_client = NULL;
   }
@@ -282,7 +282,7 @@ static inline int mt_tls_client_create(const char* host, int fd, mt_tls_client**
     return out_error == NULL ? -1 : out_error->code;
   }
 
-  if (SSL_set_fd(ssl, fd) != 1) {
+  if (SSL_set_fd(ssl, (int) fd) != 1) {
     mt_tls_client_cleanup(ctx, ssl);
     return mt_tls_set_ssl_error(out_error, -1, "tls connect failed");
   }

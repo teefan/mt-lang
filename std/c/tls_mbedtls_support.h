@@ -1,12 +1,11 @@
-#ifndef MT_TLS_ANDROID_SUPPORT_H
-#define MT_TLS_ANDROID_SUPPORT_H
+#ifndef MT_TLS_MBEDTLS_SUPPORT_H
+#define MT_TLS_MBEDTLS_SUPPORT_H
 
-/* Android TLS backend over the vendored mbedTLS static libraries.  It
- * implements the same raw ABI as tls_support.h (OpenSSL on desktop hosts),
- * preserving std.tls's nonblocking status codes: 0 ready, 1 want-read,
- * 2 want-write, 3 EOF, negative failure. */
+/* mbedTLS TLS backend for Android and Windows over the vendored static
+ * libraries.  It implements the same raw ABI as tls_support.h (OpenSSL on
+ * desktop hosts), preserving std.tls's nonblocking status codes: 0 ready,
+ * 1 want-read, 2 want-write, 3 EOF, negative failure. */
 
-#include <arpa/inet.h>
 #include <errno.h>
 #include <limits.h>
 #include <mbedtls/ctr_drbg.h>
@@ -15,15 +14,24 @@
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
-#include <netdb.h>
-#include <netinet/in.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <wincrypt.h>
+#else
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#endif
 
 typedef struct mt_tls_bytes {
   uint8_t* data;
@@ -42,7 +50,7 @@ typedef struct mt_tls_client {
   mbedtls_x509_crt ca_chain;
   mbedtls_ctr_drbg_context ctr_drbg;
   mbedtls_entropy_context entropy;
-  int fd;
+  intptr_t fd;
 } mt_tls_client;
 
 static inline void mt_tls_reset_bytes(mt_tls_bytes* value) {
@@ -104,7 +112,16 @@ static inline int mt_tls_set_mbed_error(mt_tls_error* error, int code, const cha
 }
 
 static inline int mt_tls_set_errno_error(mt_tls_error* error, int code, const char* prefix) {
+#if defined(_WIN32)
+  if (code == 0) {
+    code = WSAGetLastError();
+  }
+  char detail[64];
+  snprintf(detail, sizeof(detail), "winsock error %d", code);
+  return mt_tls_set_message(error, code == 0 ? -1 : code, prefix, detail);
+#else
   return mt_tls_set_message(error, code == 0 ? -1 : code, prefix, strerror(code == 0 ? errno : code));
+#endif
 }
 
 static inline const char* mt_tls_env_or_null(const char* name) {
@@ -116,6 +133,18 @@ static inline const char* mt_tls_env_or_null(const char* name) {
 }
 
 static inline int mt_tls_mbed_send(void* context, const unsigned char* buffer, size_t length) {
+#if defined(_WIN32)
+  SOCKET fd = (SOCKET) (uintptr_t) context;
+  int sent = send(fd, (const char*) buffer, (int) length, 0);
+  if (sent >= 0) {
+    return sent;
+  }
+  int error = WSAGetLastError();
+  if (error == WSAEWOULDBLOCK || error == WSAEINTR || error == WSAEINPROGRESS) {
+    return MBEDTLS_ERR_SSL_WANT_WRITE;
+  }
+  return MBEDTLS_ERR_NET_SEND_FAILED;
+#else
   int fd = (int) (intptr_t) context;
   ssize_t sent = send(fd, buffer, length, MSG_NOSIGNAL);
   if (sent >= 0) {
@@ -125,9 +154,22 @@ static inline int mt_tls_mbed_send(void* context, const unsigned char* buffer, s
     return MBEDTLS_ERR_SSL_WANT_WRITE;
   }
   return MBEDTLS_ERR_NET_SEND_FAILED;
+#endif
 }
 
 static inline int mt_tls_mbed_recv(void* context, unsigned char* buffer, size_t length) {
+#if defined(_WIN32)
+  SOCKET fd = (SOCKET) (uintptr_t) context;
+  int received = recv(fd, (char*) buffer, (int) length, 0);
+  if (received >= 0) {
+    return received;
+  }
+  int error = WSAGetLastError();
+  if (error == WSAEWOULDBLOCK || error == WSAEINTR || error == WSAEINPROGRESS) {
+    return MBEDTLS_ERR_SSL_WANT_READ;
+  }
+  return MBEDTLS_ERR_NET_RECV_FAILED;
+#else
   int fd = (int) (intptr_t) context;
   ssize_t received = recv(fd, buffer, length, 0);
   if (received >= 0) {
@@ -137,6 +179,7 @@ static inline int mt_tls_mbed_recv(void* context, unsigned char* buffer, size_t 
     return MBEDTLS_ERR_SSL_WANT_READ;
   }
   return MBEDTLS_ERR_NET_RECV_FAILED;
+#endif
 }
 
 static inline int mt_tls_mbed_has_certs(const mbedtls_x509_crt* chain) {
@@ -165,6 +208,27 @@ static inline int mt_tls_load_verify_paths(mbedtls_x509_crt* chain, mt_tls_error
     return 0;
   }
 
+#if defined(_WIN32)
+  HCERTSTORE store = CertOpenSystemStoreA(0, "ROOT");
+  if (store != NULL) {
+    PCCERT_CONTEXT certificate = NULL;
+    while ((certificate = CertEnumCertificatesInStore(store, certificate)) != NULL) {
+      if (certificate->pbCertEncoded != NULL && certificate->cbCertEncoded > 0) {
+        (void) mbedtls_x509_crt_parse_der(
+            chain, certificate->pbCertEncoded, certificate->cbCertEncoded);
+      }
+    }
+    CertCloseStore(store, 0);
+    if (mt_tls_mbed_has_certs(chain)) {
+      return 0;
+    }
+  }
+  return mt_tls_set_message(
+      out_error,
+      -1,
+      "tls connect failed",
+      "no CA certificates found in the Windows ROOT store (set SSL_CERT_FILE or SSL_CERT_DIR)");
+#else
   static const char* const default_dirs[] = {
       "/apex/com.android.conscrypt/cacerts",
       "/system/etc/security/cacerts",
@@ -185,6 +249,7 @@ static inline int mt_tls_load_verify_paths(mbedtls_x509_crt* chain, mt_tls_error
       -1,
       "tls connect failed",
       "no CA certificates found (set SSL_CERT_FILE or SSL_CERT_DIR)");
+#endif
 }
 
 static inline void mt_tls_client_cleanup(mt_tls_client* client) {
@@ -200,7 +265,7 @@ static inline void mt_tls_client_cleanup(mt_tls_client* client) {
   free(client);
 }
 
-static inline int mt_tls_client_create(const char* host, int fd, mt_tls_client** out_client, mt_tls_error* out_error) {
+static inline int mt_tls_client_create(const char* host, intptr_t fd, mt_tls_client** out_client, mt_tls_error* out_error) {
   if (out_client != NULL) {
     *out_client = NULL;
   }
@@ -208,7 +273,11 @@ static inline int mt_tls_client_create(const char* host, int fd, mt_tls_client**
   if (host == NULL || host[0] == '\0') {
     return mt_tls_set_message(out_error, -1, "tls connect failed", "host is required");
   }
+#if defined(_WIN32)
+  if (fd == (intptr_t) INVALID_SOCKET) {
+#else
   if (fd < 0) {
+#endif
     return mt_tls_set_message(out_error, -1, "tls connect failed", "socket fd must be non-negative");
   }
 
@@ -433,7 +502,7 @@ static inline int mt_tls_grow_buffer(uint8_t** data, size_t* capacity, size_t mi
   return 0;
 }
 
-static inline int mt_tls_exchange(const char* host, int port, const uint8_t* request_data, uintptr_t request_len, mt_tls_bytes* out_response, mt_tls_error* out_error) {
+static inline int mt_tls_exchange_impl(const char* host, int port, const uint8_t* request_data, uintptr_t request_len, mt_tls_bytes* out_response, mt_tls_error* out_error) {
   mt_tls_reset_bytes(out_response);
   mt_tls_reset_error(out_error);
   if (host == NULL || host[0] == '\0') {
@@ -459,10 +528,26 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
     return mt_tls_set_message(out_error, status, "tls connect failed", gai_strerror(status));
   }
 
+#if defined(_WIN32)
+  SOCKET fd = INVALID_SOCKET;
+#else
   int fd = -1;
+#endif
   int last_errno = 0;
   for (struct addrinfo* current = addresses; current != NULL; current = current->ai_next) {
     fd = socket(current->ai_family, current->ai_socktype, current->ai_protocol);
+#if defined(_WIN32)
+    if (fd == INVALID_SOCKET) {
+      last_errno = WSAGetLastError();
+      continue;
+    }
+    if (connect(fd, current->ai_addr, (int) current->ai_addrlen) == 0) {
+      break;
+    }
+    last_errno = WSAGetLastError();
+    closesocket(fd);
+    fd = INVALID_SOCKET;
+#else
     if (fd < 0) {
       last_errno = errno;
       continue;
@@ -473,22 +558,35 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
     last_errno = errno;
     close(fd);
     fd = -1;
+#endif
   }
   freeaddrinfo(addresses);
+#if defined(_WIN32)
+  if (fd == INVALID_SOCKET) {
+#else
   if (fd < 0) {
+#endif
     return mt_tls_set_errno_error(out_error, last_errno, "tls connect failed");
   }
 
   mt_tls_client* client = NULL;
-  if (mt_tls_client_create(host, fd, &client, out_error) != 0) {
+  if (mt_tls_client_create(host, (intptr_t) fd, &client, out_error) != 0) {
+#if defined(_WIN32)
+    closesocket(fd);
+#else
     close(fd);
+#endif
     return out_error == NULL ? -1 : out_error->code;
   }
 
   int connect_status = mt_tls_client_handshake(client, out_error);
   if (connect_status != 0) {
     mt_tls_client_release(client);
+#if defined(_WIN32)
+    closesocket(fd);
+#else
     close(fd);
+#endif
     return out_error == NULL ? -1 : out_error->code;
   }
 
@@ -506,7 +604,11 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
       continue;
     }
     mt_tls_client_release(client);
+#if defined(_WIN32)
+    closesocket(fd);
+#else
     close(fd);
+#endif
     return out_error == NULL ? -1 : out_error->code;
   }
 
@@ -518,7 +620,11 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
       if (mt_tls_grow_buffer(&response_data, &response_capacity, response_len + 4096, out_error) != 0) {
         free(response_data);
         mt_tls_client_release(client);
+#if defined(_WIN32)
+        closesocket(fd);
+#else
         close(fd);
+#endif
         return out_error == NULL ? -1 : out_error->code;
       }
     }
@@ -535,12 +641,20 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
     }
     free(response_data);
     mt_tls_client_release(client);
+#if defined(_WIN32)
+    closesocket(fd);
+#else
     close(fd);
+#endif
     return out_error == NULL ? -1 : out_error->code;
   }
 
   mt_tls_client_release(client);
+#if defined(_WIN32)
+  closesocket(fd);
+#else
   close(fd);
+#endif
   if (response_len == 0) {
     free(response_data);
     response_data = NULL;
@@ -548,6 +662,25 @@ static inline int mt_tls_exchange(const char* host, int port, const uint8_t* req
   out_response->data = response_data;
   out_response->len = (uintptr_t) response_len;
   return 0;
+}
+
+static inline int mt_tls_exchange(const char* host, int port, const uint8_t* request_data, uintptr_t request_len, mt_tls_bytes* out_response, mt_tls_error* out_error) {
+#if defined(_WIN32)
+  WSADATA wsa_data;
+  int startup_status = WSAStartup(MAKEWORD(2, 2), &wsa_data);
+  if (startup_status != 0) {
+    mt_tls_reset_bytes(out_response);
+    mt_tls_reset_error(out_error);
+    char detail[64];
+    snprintf(detail, sizeof(detail), "WSAStartup failed with error %d", startup_status);
+    return mt_tls_set_message(out_error, startup_status, "tls connect failed", detail);
+  }
+  int result = mt_tls_exchange_impl(host, port, request_data, request_len, out_response, out_error);
+  WSACleanup();
+  return result;
+#else
+  return mt_tls_exchange_impl(host, port, request_data, request_len, out_response, out_error);
+#endif
 }
 
 #endif

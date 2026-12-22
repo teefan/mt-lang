@@ -2,17 +2,22 @@
 #define MT_CRYPTO_SUPPORT_H
 
 #include <stdint.h>
+#if defined(_WIN32) && !defined(_CRT_RAND_S)
+#define _CRT_RAND_S
+#endif
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(_WIN32)
 
 /* Android NDK builds ship no public OpenSSL/BoringSSL C ABI.  Provide the
  * small std.crypto surface (SHA-256, HMAC-SHA-256, secure random) directly so
  * apps do not need a cross-built crypto provider. */
+#if !defined(_WIN32)
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 
 #ifndef SHA256_DIGEST_LENGTH
 #define SHA256_DIGEST_LENGTH 32
@@ -255,6 +260,30 @@ static inline int mt_hmac_sha256(const uint8_t* key, uintptr_t key_len, const ui
   return 1;
 }
 
+#if defined(_WIN32)
+extern int rand_s(unsigned int* random_value);
+
+static inline int mt_random_bytes(uint8_t* buffer, uintptr_t count) {
+  if (buffer == NULL || count == 0) {
+    return 0;
+  }
+  uint8_t* destination = buffer;
+  uintptr_t offset = 0;
+  while (offset < count) {
+    unsigned int random_value = 0;
+    if (rand_s(&random_value) != 0) {
+      return 0;
+    }
+    size_t chunk = (size_t) (count - offset);
+    if (chunk > sizeof(random_value)) {
+      chunk = sizeof(random_value);
+    }
+    memcpy(destination + offset, &random_value, chunk);
+    offset += (uintptr_t) chunk;
+  }
+  return 1;
+}
+#else
 static inline int mt_random_bytes(uint8_t* buffer, uintptr_t count) {
   if (buffer == NULL || count == 0) {
     return 0;
@@ -288,6 +317,7 @@ static inline int mt_random_bytes(uint8_t* buffer, uintptr_t count) {
   }
   return 1;
 }
+#endif
 
 #else
 

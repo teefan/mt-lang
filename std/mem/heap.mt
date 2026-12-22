@@ -249,12 +249,12 @@ extending Region:
                 next_capacity = 4
             unsafe:
                 let grown = libc.realloc(ptr[void]<-this.blocks, next_capacity * size_of (RegionBlock)) else:
-                    libc.free(memory)
+                    heap_c.mt_heap_free(memory)
                     return null
                 this.blocks = ptr[RegionBlock]<-grown
                 this.block_capacity = next_capacity
         let blocks = this.blocks else:
-            libc.free(memory)
+            heap_c.mt_heap_free(memory)
             return null
         unsafe:
             read(blocks + this.block_count) = RegionBlock(
@@ -389,7 +389,7 @@ public function alloc_bytes(size_bytes: ptr_uint) -> ptr[void]?:
                 return null
             return ptr[void]<-memory
 
-    return libc.malloc(size_bytes)
+    return heap_c.mt_heap_alloc(size_bytes)
 
 
 public function must_alloc_bytes(size_bytes: ptr_uint) -> ptr[void]:
@@ -417,12 +417,7 @@ public function alloc_bytes_aligned(size_bytes: ptr_uint, alignment: ptr_uint) -
                 return null
             return ptr[void]<-memory
 
-    let mask = normalized_alignment - 1
-    if size_bytes > ptr_uint_max - mask:
-        return null
-
-    let rounded_size = (size_bytes + mask) & ~mask
-    return libc.aligned_alloc(normalized_alignment, rounded_size)
+    return heap_c.mt_heap_alloc_aligned(size_bytes, normalized_alignment)
 
 
 public function must_alloc_bytes_aligned(size_bytes: ptr_uint, alignment: ptr_uint) -> ptr[void]:
@@ -454,7 +449,7 @@ public function alloc_zeroed_bytes(count: ptr_uint, element_size_bytes: ptr_uint
             cstring.set_bytes(ptr[void]<-memory, 0, count * element_size_bytes)
             return ptr[void]<-memory
 
-    return libc.calloc(count, element_size_bytes)
+    return heap_c.mt_heap_calloc(count, element_size_bytes)
 
 
 public function must_alloc_zeroed_bytes(count: ptr_uint, element_size_bytes: ptr_uint) -> ptr[void]:
@@ -505,7 +500,7 @@ public function resize_bytes(memory: ptr[void]?, size_bytes: ptr_uint) -> ptr[vo
     if belongs_to_live_region(memory):
         fatal(c"heap.resize_bytes: pointer belongs to a live region that is not active; resize it inside that region's scope")
 
-    return libc.realloc(memory, size_bytes)
+    return heap_c.mt_heap_realloc(memory, size_bytes)
 
 
 public function must_resize_bytes(memory: ptr[void]?, size_bytes: ptr_uint) -> ptr[void]:
@@ -539,7 +534,7 @@ public function release_bytes(memory: ptr[void]?) -> void:
     if belongs_to_live_region(memory):
         return
 
-    libc.free(memory)
+    heap_c.mt_heap_free(memory)
 
 
 public function alloc[T](count: ptr_uint) -> own[T]?:

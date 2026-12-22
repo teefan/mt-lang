@@ -349,8 +349,8 @@ public function build(
             if not owned_flag_seen(ref_of(compiler_flags), raw_flag):
                 compiler_flags.push(string.String.from_str(raw_flag))
         nfi += 1
-    push_target_compiler_flags(effective_native, ref_of(compiler_flags))
-    if is_android and uses_binding_module(program, "std.c.tls"):
+    push_target_compiler_flags(effective_native, platform, ref_of(compiler_flags))
+    if (is_android or platform == resolver.Platform.windows) and uses_binding_module(program, "std.c.tls"):
         match vendored_source_root(roots, "mbedtls-upstream"):
             Option.some as mbed_root:
                 var include_dir = path_ops.join(mbed_root.value, "third_party/mbedtls-upstream/include")
@@ -1796,6 +1796,16 @@ public function resolve_target_compiler(
             unsupported.append("; use the default NDK Clang or pass an NDK android-target compiler")
             return Result[string.String, string.String].failure(error = unsupported)
         return Result[string.String, string.String].success(value = string.String.from_str(c_compiler))
+    if platform == resolver.Platform.windows:
+        let default_cc = env_or_default("CC", "cc")
+        if c_compiler.equal("cc") or c_compiler.equal(default_cc):
+            if compiler_available("x86_64-w64-mingw32-gcc"):
+                return Result[
+                    string.String, string.String
+                ].success(value = string.String.from_str("x86_64-w64-mingw32-gcc"))
+        return Result[
+            string.String, string.String
+        ].success(value = string.String.from_str(c_compiler))
     let is_wasm = platform == resolver.Platform.wasm
     return Result[
         string.String, string.String
@@ -1849,7 +1859,9 @@ function prepare_build_toolchain(
     # Vendored static libraries (GLFW, the Tracy client, raylib) must exist
     # before the link step; build them on demand for raw bindings that require
     # them.
-    match prepare_vendored_libraries(program, roots, platform, android_min_sdk, android_abi):
+    match prepare_vendored_libraries(
+        program, roots, platform, android_min_sdk, android_abi, compiler.as_str()
+    ):
         Result.failure as prep_failure:
             compiler.release()
             return Result[string.String, string.String].failure(error = prep_failure.error)
@@ -2003,7 +2015,11 @@ function prepare_wasm_shell(
 
 ## Add target-profile defaults to the compiler flag set.  Flags land in the
 ## shared compile vector so single-unit, split, and object-cache keys all agree.
-function push_target_compiler_flags(native: NativeBuildOptions, compiler_flags: ref[vec.Vec[string.String]]) -> void:
+function push_target_compiler_flags(
+    native: NativeBuildOptions,
+    platform: resolver.Platform,
+    compiler_flags: ref[vec.Vec[string.String]],
+) -> void:
     match native.target:
         Option.some as target_name:
             if target_name.value == target_mod.X86_64_UNKNOWN_NONE:
@@ -2011,6 +2027,9 @@ function push_target_compiler_flags(native: NativeBuildOptions, compiler_flags: 
                     compiler_flags.push(string.String.from_str("-mno-red-zone"))
         Option.none:
             pass
+    if platform == resolver.Platform.windows:
+        if not owned_flag_seen(compiler_flags, "-static"):
+            compiler_flags.push(string.String.from_str("-static"))
 
 
 ## Build the compiler command line for the selected target and artifact kind.
@@ -2959,7 +2978,14 @@ function uses_binding_module(program: loader.Program, name: str) -> bool:
 ## The raw libuv module and the fs/process/sync support headers all include
 ## <uv.h> and link libuv, so each one needs the vendored include and archive.
 function is_libuv_support_module(name: str) -> bool:
-    return name == "std.c.libuv" or name == "std.c.fs" or name == "std.c.process" or name == "std.c.sync"
+    return (
+        name == "std.c.libuv"
+        or name == "std.c.fs"
+        or name == "std.c.process"
+        or name == "std.c.sync"
+        or name == "std.c.thread"
+        or name == "std.c.net"
+    )
 
 
 function uses_libuv_support(program: loader.Program) -> bool:
@@ -2977,7 +3003,11 @@ function uses_libuv_support(program: loader.Program) -> bool:
         return true
     if uses_binding_module(program, "std.c.process"):
         return true
-    return uses_binding_module(program, "std.c.sync")
+    if uses_binding_module(program, "std.c.sync"):
+        return true
+    if uses_binding_module(program, "std.c.thread"):
+        return true
+    return uses_binding_module(program, "std.c.net")
 
 
 ## True when the program's module closure performs network I/O and therefore
@@ -3264,6 +3294,7 @@ function prepare_vendored_libraries(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     # Include the compiler's data root so a tree fetched there is visible to the
     # `prepare_vendored_*` steps below.
@@ -3299,7 +3330,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_raylib(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_raylib(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3335,7 +3366,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_cjson(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_cjson(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3438,7 +3469,7 @@ function prepare_vendored_libraries(
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_libuv(roots, platform, android_min_sdk, android_abi):
+        match prepare_vendored_libuv(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3456,17 +3487,26 @@ function prepare_vendored_libraries(
             Result.success:
                 pass
 
-    if platform == resolver.Platform.android and uses_binding_module(program, "std.c.tls"):
+    if (platform == resolver.Platform.android or platform == resolver.Platform.windows) and uses_binding_module(
+        program, "std.c.tls"
+    ):
         match ensure_vendored_source(roots, "mbedtls-upstream", "mbedtls"):
             Result.failure as missing:
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
-        match prepare_vendored_mbedtls_android(roots, android_min_sdk, android_abi):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(error = failure.error)
-            Result.success:
-                pass
+        if platform == resolver.Platform.android:
+            match prepare_vendored_mbedtls_android(roots, android_min_sdk, android_abi):
+                Result.failure as failure:
+                    return Result[bool, string.String].failure(error = failure.error)
+                Result.success:
+                    pass
+        else:
+            match prepare_vendored_mbedtls_windows(roots, c_compiler):
+                Result.failure as failure:
+                    return Result[bool, string.String].failure(error = failure.error)
+                Result.success:
+                    pass
 
     return Result[bool, string.String].success(value = true)
 
@@ -3487,6 +3527,7 @@ function prepare_vendored_raylib(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         return prepare_vendored_raylib_android(roots, android_min_sdk, android_abi)
@@ -3494,8 +3535,11 @@ function prepare_vendored_raylib(
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored raylib source not found: the raylib binding needs third_party/raylib-upstream to build libraylib"
         ))
+    let is_windows = platform == resolver.Platform.windows
 
-    var build_dir = path_ops.join(root, "tmp/vendored-raylib-opengl43")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-raylib-windows" else: "tmp/vendored-raylib-opengl43"
+    )
     defer: build_dir.release()
     var archive = path_ops.join(build_dir.as_str(), "libraylib.a")
     defer: archive.release()
@@ -3562,15 +3606,18 @@ function prepare_vendored_raylib(
 
         var compile = vec.Vec[str].create()
         defer: compile.release()
-        compile.push("cc")
+        compile.push(if is_windows: c_compiler else: "cc")
         compile.push("-c")
         compile.push(source_file)
         compile.push(include_flag.as_str())
         compile.push(glfw_include_flag.as_str())
         # raylib's rglfw.c compiles its bundled GLFW into the archive, so no
-        # system GLFW headers or shared library are needed.  _GLFW_X11 selects
-        # the X11 backend, matching raylib's default desktop GLFW build.
-        compile.push("-D_GLFW_X11")
+        # system GLFW headers or shared library are needed.  Select the host
+        # desktop backend: X11 on Linux, Win32 on Windows cross builds.
+        if is_windows:
+            compile.push("-D_GLFW_WIN32")
+        else:
+            compile.push("-D_GLFW_X11")
         compile.push("-DPLATFORM_DESKTOP_GLFW")
         compile.push("-DGRAPHICS_API_OPENGL_43")
         append_raylib_media_defines(ref_of(compile))
@@ -4158,6 +4205,7 @@ function prepare_vendored_cjson(
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     if platform == resolver.Platform.android:
         return prepare_vendored_single_source_android(
@@ -4169,8 +4217,10 @@ function prepare_vendored_cjson(
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored cJSON source not found: std.json needs third_party/cjson-upstream to build libcjson"
         ))
-
-    var lib_dir = path_ops.join(root, "tmp/vendored-cjson")
+    let is_windows = platform == resolver.Platform.windows
+    var lib_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-cjson-windows" else: "tmp/vendored-cjson"
+    )
     defer: lib_dir.release()
     var archive = path_ops.join(lib_dir.as_str(), "libcjson.a")
     defer: archive.release()
@@ -4200,7 +4250,7 @@ function prepare_vendored_cjson(
 
     var compile = vec.Vec[str].create()
     defer: compile.release()
-    compile.push("cc")
+    compile.push(if is_windows: c_compiler else: "cc")
     compile.push("-c")
     compile.push(source_file.as_str())
     compile.push(include_flag.as_str())
@@ -4950,12 +5000,14 @@ function prepare_vendored_libuv_android(
 
 ## Build the vendored libuv static library from third_party/libuv-upstream via
 ## CMake + Ninja.  Produces tmp/vendored-libuv-prefix/lib/libuv.a on the host,
-## or the per-ABI/toolchain-prefixed Android archive on Android.
+## tmp/vendored-libuv-windows-prefix/lib/libuv.a for Windows cross builds, or
+## the per-ABI/toolchain-prefixed Android archive on Android.
 function prepare_vendored_libuv(
     roots: span[str],
     platform: resolver.Platform,
     android_min_sdk: int,
     android_abi: str,
+    c_compiler: str,
 ) -> Result[bool, string.String]:
     let root = vendored_source_root(roots, "libuv-upstream") else:
         return Result[bool, string.String].failure(error = string.String.from_str(
@@ -4969,7 +5021,10 @@ function prepare_vendored_libuv(
             root, android_source_dir.as_str(), android_min_sdk, android_abi
         )
 
-    var prefix = path_ops.join(root, "tmp/vendored-libuv-prefix")
+    let is_windows = platform == resolver.Platform.windows
+    var prefix = path_ops.join(
+        root, if is_windows: "tmp/vendored-libuv-windows-prefix" else: "tmp/vendored-libuv-prefix"
+    )
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libuv.a")
     defer: archive.release()
@@ -4979,11 +5034,17 @@ function prepare_vendored_libuv(
 
     var source_dir = path_ops.join(root, "third_party/libuv-upstream")
     defer: source_dir.release()
-    var build_dir = path_ops.join(root, "tmp/vendored-libuv")
+    var build_dir = path_ops.join(
+        root, if is_windows: "tmp/vendored-libuv-windows" else: "tmp/vendored-libuv"
+    )
     defer: build_dir.release()
     var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
     prefix_define.append(prefix.as_str())
     defer: prefix_define.release()
+
+    var windows_compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    windows_compiler_define.append(c_compiler)
+    defer: windows_compiler_define.release()
 
     var configure = vec.Vec[str].create()
     defer: configure.release()
@@ -4998,8 +5059,12 @@ function prepare_vendored_libuv(
     configure.push("-DCMAKE_BUILD_TYPE=Release")
     configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
     configure.push("-DBUILD_SHARED_LIBS=OFF")
+    configure.push("-DLIBUV_BUILD_SHARED=OFF")
     configure.push("-DLIBUV_BUILD_TESTS=OFF")
     configure.push("-DLIBUV_BUILD_BENCH=OFF")
+    if is_windows:
+        configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+        configure.push(windows_compiler_define.as_str())
     match run_build_tool(configure.as_span(), "vendored libuv cmake configure"):
         Result.failure as failure:
             return Result[bool, string.String].failure(error = failure.error)
@@ -5215,6 +5280,94 @@ function prepare_vendored_mbedtls_android(
     return Result[bool, string.String].success(value = true)
 
 
+## Build the vendored mbedTLS static libraries for a Windows MinGW target via
+## CMake + Ninja.  Produces tmp/vendored-mbedtls-windows-prefix/lib/.
+function prepare_vendored_mbedtls_windows(
+    roots: span[str],
+    c_compiler: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "mbedtls-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored mbedTLS source not found: the tls binding needs third_party/mbedtls-upstream"
+        ))
+    var prefix = path_ops.join(root, "tmp/vendored-mbedtls-windows-prefix")
+    defer: prefix.release()
+    var archive = path_ops.join(prefix.as_str(), "lib/libmbedtls.a")
+    defer: archive.release()
+    var x509_archive = path_ops.join(prefix.as_str(), "lib/libmbedx509.a")
+    defer: x509_archive.release()
+    var crypto_archive = path_ops.join(prefix.as_str(), "lib/libmbedcrypto.a")
+    defer: crypto_archive.release()
+    if (
+        fs.is_file(archive.as_str())
+        and fs.is_file(x509_archive.as_str())
+        and fs.is_file(crypto_archive.as_str())
+    ):
+        return Result[bool, string.String].success(value = true)
+    var build_dir = path_ops.join(root, "tmp/vendored-mbedtls-windows")
+    defer: build_dir.release()
+    var source_dir = path_ops.join(root, "third_party/mbedtls-upstream")
+    defer: source_dir.release()
+    var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
+    prefix_define.append(prefix.as_str())
+    defer: prefix_define.release()
+    var compiler_define = string.String.from_str("-DCMAKE_C_COMPILER=")
+    compiler_define.append(c_compiler)
+    defer: compiler_define.release()
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir.as_str())
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(prefix_define.as_str())
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
+    configure.push("-DUSE_SHARED_MBEDTLS_LIBRARY=OFF")
+    configure.push("-DUSE_STATIC_MBEDTLS_LIBRARY=ON")
+    configure.push("-DENABLE_PROGRAMS=OFF")
+    configure.push("-DENABLE_TESTING=OFF")
+    configure.push("-DMBEDTLS_FATAL_WARNINGS=OFF")
+    # mbedTLS 3.6.3 relies on partial union initialization zeroing the whole
+    # PSA MAC operation context, which GCC 15+ leaves indeterminate; zero-init
+    # automatic variables so the TLS 1.3 finished-message HMAC setup starts
+    # from a clean hash context.
+    configure.push("-DCMAKE_C_FLAGS=-ftrivial-auto-var-init=zero")
+    configure.push("-DCMAKE_SYSTEM_NAME=Windows")
+    configure.push(compiler_define.as_str())
+    match run_build_tool(configure.as_span(), "vendored Windows mbedTLS cmake configure"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    match run_build_tool(build_cmd.as_span(), "vendored Windows mbedTLS build"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+    if (
+        not fs.is_file(archive.as_str())
+        or not fs.is_file(x509_archive.as_str())
+        or not fs.is_file(crypto_archive.as_str())
+    ):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Windows mbedTLS build did not produce static libraries"
+        ))
+    return Result[bool, string.String].success(value = true)
+
+
 ## Vendored library link flags: the `-L` search path for each vendored archive
 ## the program's raw bindings need, plus the static-link system dependencies the
 ## vendored pkg-config metadata declares (GLFW's `Libs.private: -lrt -lm -ldl`).
@@ -5249,6 +5402,9 @@ function collect_vendored_link_flags(
                     fmt.append_int(ref_of(lib_dir), android_min_sdk)
                     lib_dir.push_byte('-')
                     lib_dir.append(android_ndk_key)
+                else if platform == resolver.Platform.windows:
+                    lib_dir.append(raylib_root.value)
+                    lib_dir.append("/tmp/vendored-raylib-windows")
                 else:
                     lib_dir.append(raylib_root.value)
                     lib_dir.append("/tmp/vendored-raylib-opengl43")
@@ -5266,6 +5422,12 @@ function collect_vendored_link_flags(
                     result.push(string.String.from_str("-Wl,--wrap=fopen"))
                     result.push(string.String.from_str("-Wl,-u,ANativeActivity_onCreate"))
                     result.push(string.String.from_str("-Wl,--wrap=android_main"))
+                else if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lopengl32"))
+                    result.push(string.String.from_str("-lgdi32"))
+                    result.push(string.String.from_str("-lwinmm"))
+                    result.push(string.String.from_str("-luser32"))
+                    result.push(string.String.from_str("-lshell32"))
                 else:
                     result.push(string.String.from_str("-ldl"))
                     result.push(string.String.from_str("-lpthread"))
@@ -5307,6 +5469,8 @@ function collect_vendored_link_flags(
                     lib_dir = android_vendored_flat_dir(
                         cjson_root.value, "cjson", android_abi, android_min_sdk, android_ndk_key
                     )
+                else if platform == resolver.Platform.windows:
+                    lib_dir = path_ops.join(cjson_root.value, "tmp/vendored-cjson-windows")
                 else:
                     lib_dir = path_ops.join(cjson_root.value, "tmp/vendored-cjson")
                 var search_flag = string.String.from_str("-L")
@@ -5470,6 +5634,20 @@ function collect_vendored_link_flags(
             Option.none:
                 pass
 
+    if platform == resolver.Platform.windows and uses_binding_module(program, "std.c.tls"):
+        match vendored_source_root(roots, "mbedtls-upstream"):
+            Option.some as mbed_root:
+                var lib_dir = path_ops.join(mbed_root.value, "tmp/vendored-mbedtls-windows-prefix/lib")
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                lib_dir.release()
+                result.push(search_flag)
+                result.push(string.String.from_str("-lws2_32"))
+                result.push(string.String.from_str("-lcrypt32"))
+                result.push(string.String.from_str("-lbcrypt"))
+            Option.none:
+                pass
+
     if platform == resolver.Platform.android and uses_binding_module(program, "std.c.sqlite3"):
         match vendored_source_root(roots, "sqlite3-upstream"):
             Option.some as sqlite_root:
@@ -5502,6 +5680,9 @@ function collect_vendored_link_flags(
                     lib_dir.push_byte('-')
                     lib_dir.append(android_ndk_key)
                     lib_dir.append("-prefix/lib")
+                else if platform == resolver.Platform.windows:
+                    lib_dir.append(uv_root.value)
+                    lib_dir.append("/tmp/vendored-libuv-windows-prefix/lib")
                 else:
                     lib_dir.append(uv_root.value)
                     lib_dir.append("/tmp/vendored-libuv-prefix/lib")
@@ -5512,6 +5693,17 @@ function collect_vendored_link_flags(
                 if platform == resolver.Platform.android:
                     result.push(string.String.from_str("-ldl"))
                     result.push(string.String.from_str("-llog"))
+                if platform == resolver.Platform.windows:
+                    result.push(string.String.from_str("-lpsapi"))
+                    result.push(string.String.from_str("-luser32"))
+                    result.push(string.String.from_str("-ladvapi32"))
+                    result.push(string.String.from_str("-liphlpapi"))
+                    result.push(string.String.from_str("-luserenv"))
+                    result.push(string.String.from_str("-lws2_32"))
+                    result.push(string.String.from_str("-ldbghelp"))
+                    result.push(string.String.from_str("-lole32"))
+                    result.push(string.String.from_str("-lshell32"))
+                    result.push(string.String.from_str("-lsynchronization"))
             Option.none:
                 pass
 

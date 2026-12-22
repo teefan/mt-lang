@@ -2,6 +2,7 @@ import std.async as aio
 import std.async.libuv_runtime as aio_backend
 import std.bytes as bytes
 import std.c.libuv as libuv_c
+import std.c.net as c_net
 import std.cstring as cstring
 import std.libuv as libuv
 import std.mem.arena as arena
@@ -15,6 +16,8 @@ const address_name_capacity: ptr_uint = 128
 public type NativeSocketStorage = libuv.sockaddr_storage
 public type NativeTcpHandle = libuv.uv_tcp_t
 public type NativeUdpHandle = libuv.uv_udp_t
+
+public type SocketFd = ptr_int
 
 
 type NativeSockAddr = libuv.sockaddr
@@ -54,9 +57,6 @@ type NativeBuffer = libuv.uv_buf_t
 
 
 type NativeAddrInfo = libuv.addrinfo
-
-
-type NativeOsFd = libuv.uv_os_fd_t
 
 public struct TcpStream:
     handle: ptr[NativeTcpHandle]?
@@ -546,16 +546,16 @@ function tcp_socket_address_from_getpeername(handle: ptr[NativeTcpHandle]?) -> R
     )
 
 
-function tcp_socket_fd(handle: ptr[NativeTcpHandle]?) -> Result[int, Error]:
+function tcp_socket_fd(handle: ptr[NativeTcpHandle]?) -> Result[SocketFd, Error]:
     let live_handle = handle else:
-        return Result[int, Error].failure(error = net_error("tcp handle is released"))
+        return Result[SocketFd, Error].failure(error = net_error("tcp handle is released"))
 
-    var fd = zero[NativeOsFd]
-    let status_code = libuv.fileno(tcp_as_handle(live_handle), fd)
+    var fd: SocketFd = 0
+    let status_code = c_net.mt_net_tcp_socket_fd(unsafe: ptr[void]<-live_handle, fd)
     if status_code != 0:
-        return Result[int, Error].failure(error = libuv_error(status_code))
+        return Result[SocketFd, Error].failure(error = libuv_error(status_code))
 
-    return Result[int, Error].success(value = fd)
+    return Result[SocketFd, Error].success(value = fd)
 
 
 function udp_socket_address_from_getsockname(handle: ptr[NativeUdpHandle]?) -> Result[SocketAddress, Error]:
@@ -2789,7 +2789,7 @@ extending TcpStream:
     public function peer_address() -> Result[SocketAddress, Error]:
         return tcp_socket_address_from_getpeername(this.handle)
 
-    public function socket_fd() -> Result[int, Error]:
+    public function socket_fd() -> Result[SocketFd, Error]:
         return tcp_socket_fd(this.handle)
 
     public function write_bytes(content: const_span[ubyte]) -> Task[Result[ptr_uint, Error]]:

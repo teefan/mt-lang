@@ -1,6 +1,7 @@
 import std.async as aio
 import std.async.libuv_runtime as aio_backend
 import std.bytes as bytes
+import std.c.net as c_net
 import std.c.tls as c
 import std.fmt as fmt
 import std.libuv as libuv
@@ -33,7 +34,7 @@ public struct Stream:
 struct StreamState:
     client: ptr[c.mt_tls_client]?
     tcp: net.TcpStream
-    fd: int
+    fd: net.SocketFd
     pending_operation: bool
 
 
@@ -271,7 +272,7 @@ function poll_events_for_status(status_code: int) -> int:
     fatal(c"tls.poll_events_for_status requires WANT_READ or WANT_WRITE")
 
 
-function poll_on(runtime: aio.Runtime, fd: int, events: int) -> Task[Result[int, Error]]:
+function poll_on(runtime: aio.Runtime, fd: net.SocketFd, events: int) -> Task[Result[int, Error]]:
     let loop = aio_backend.runtime_loop(runtime)
     let state = heap.must_alloc_zeroed[PollState](1)
     let poll = alloc_poll_handle()
@@ -289,7 +290,7 @@ function poll_on(runtime: aio.Runtime, fd: int, events: int) -> Task[Result[int,
     state.closed = false
     state.released = false
 
-    let init_status = libuv.poll_init(loop, poll, fd)
+    let init_status = c_net.mt_net_poll_init_socket(unsafe: ptr[void]<-loop, unsafe: ptr[void]<-poll, fd)
     if init_status != 0:
         unsafe:
             heap.release_bytes(ptr[void]<-poll)
@@ -308,7 +309,7 @@ function poll_on(runtime: aio.Runtime, fd: int, events: int) -> Task[Result[int,
     return poll_task(state)
 
 
-async function wait_for_io(runtime: aio.Runtime, fd: int, status_code: int) -> Result[bool, Error]:
+async function wait_for_io(runtime: aio.Runtime, fd: net.SocketFd, status_code: int) -> Result[bool, Error]:
     let poll_result = await poll_on(runtime, fd, poll_events_for_status(status_code))
     (try poll_result)
     return Result[bool, Error].success(value = true)

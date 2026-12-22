@@ -13225,3 +13225,36 @@ refusals.
 - **Repository flow:** release commit tagged `v0.44.0`; `main` and the tag
   pushed to `origin`; GitHub release `v0.44.0` published with the archive and
   checksum sidecar; hosted CI triggered by the `main` push.
+
+### Session 371 — Windows target cross-build and Wine/Proton verification
+
+- **Cross-build:** `--platform windows` now resolves
+  `x86_64-w64-mingw32-gcc` by default, links `-static`, and cross-builds
+  vendored libuv, raylib (Win32/GLFW, OpenGL 4.3 media codecs), cJSON, and
+  mbedTLS on demand with separate Windows build/prefix directories.
+- **Runtime portability:** portable heap wrappers (`_aligned_*` on Windows),
+  libuv-backed thread/sleep wrappers, `_putenv_s`-based env variants, Windows
+  POSIX process stubs, self-contained SHA-256/HMAC/random crypto without
+  OpenSSL, Windows `net` socket-fd/poll wrappers for 64-bit `SOCKET` handles,
+  mbedTLS-backed TLS/HTTP(S) with Windows ROOT-store or
+  `SSL_CERT_FILE`/`SSL_CERT_DIR` CA loading, and C preamble macro hygiene
+  (`WIN32_LEAN_AND_MEAN`/`NOGDI`/`NOUSER` and `stdin`/`stdout`/`stderr`
+  undefs) so raylib bindings compile alongside Windows headers. The Windows
+  mbedTLS build adds `-ftrivial-auto-var-init=zero` to work around mbedTLS
+  3.6.3's partial-union-init TLS 1.3 PSA MAC context bug under GCC 15+.
+- **Verification:** built the compiler from the verified seed and tested
+  Windows PE console executables under Wine and Steam Proton 10.0 (Proton
+  Experimental for multithreading/crypto): `string_test`,
+  `language_baseline`, `integration_test`, `event_stress_test`,
+  `multithreading_test`, `async_stress_test` (32/32), `std.fs`, `std.env`,
+  `std.time`, standalone `std.thread`, `std.sync`, `std.process` capture,
+  loopback TCP/UDP, plain HTTP, HTTPS with local CA and example.com via the
+  Windows ROOT store, `std.crypto`, cJSON/strict JSON, and `projects/tetris`
+  raylib smoke frames. Re-recorded the `emit-c-multiple` golden CLI row for the
+  Windows preamble text (292/292); dev build/tests (30/30), `test/mt` (250
+  files, 0 failed), strict C, golden diag/lint/format (differ=0), format/lint
+  clean, and bootstrap fixed point pass. Refreshed the reviewed refactor
+  baseline (total code 186053, duplicated lines 10365, functions/files over
+  limit unchanged).
+- **Remaining/out of scope:** Windows build hosts, `std.c.zlib`/`std.gzip`,
+  and unported external bindings remain unsupported or unverified.

@@ -394,6 +394,23 @@ public function emit_preamble(
         emit_line(e, "#endif")
         emit_line(e, "")
 
+    # MinGW's <windows.h> defines GDI/User32 names (Rectangle, CloseWindow,
+    # DrawText, PlaySound, ...) that collide with binding headers such as
+    # raylib.h.  Support headers only need kernel32/ws2_32, so keep the
+    # Windows headers lean and exclude GDI/User32 declarations.
+    emit_line(e, "#if defined(_WIN32)")
+    emit_line(e, "#ifndef WIN32_LEAN_AND_MEAN")
+    emit_line(e, "#define WIN32_LEAN_AND_MEAN")
+    emit_line(e, "#endif")
+    emit_line(e, "#ifndef NOGDI")
+    emit_line(e, "#define NOGDI")
+    emit_line(e, "#endif")
+    emit_line(e, "#ifndef NOUSER")
+    emit_line(e, "#define NOUSER")
+    emit_line(e, "#endif")
+    emit_line(e, "#endif")
+    emit_line(e, "")
+
     # Emit the include set deduplicated (mirrors Ruby's `headers.uniq`).
     # `<stddef.h>` (offsetof) follows `<string.h>` to match Ruby's ordering.
     if e.scratch_runtime and not e.unit_mode and not e.extern_helpers:
@@ -506,6 +523,20 @@ public function emit_preamble(
         else:
             equality.emit_str_equality_helper(e)
         emit_line(e, "")
+    # Windows libc headers define stdin/stdout/stderr as macros; generated
+    # struct fields (for example std.process.CaptureResult.stdout) must keep
+    # those identifiers.  Runtime helpers that use the streams are emitted
+    # above, before these undefs.
+    emit_line(e, "#ifdef stdin")
+    emit_line(e, "#undef stdin")
+    emit_line(e, "#endif")
+    emit_line(e, "#ifdef stdout")
+    emit_line(e, "#undef stdout")
+    emit_line(e, "#endif")
+    emit_line(e, "#ifdef stderr")
+    emit_line(e, "#undef stderr")
+    emit_line(e, "#endif")
+    emit_line(e, "")
 
 
 public function uses_scratch_runtime(program: ir.Program) -> bool:

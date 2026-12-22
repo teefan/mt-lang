@@ -115,7 +115,7 @@ infer_area() {
         tools/mtc_tools/cmd_wasm_smoke.mt) echo wasm ;;
         tools/mtc_tools/smoke_http_*.mt) echo wasm; echo docs_cli ;;
         tools/mtc_tools/cmd_docs_smoke.mt) echo docs_cli ;;
-        std/fs.mt|std/c/fs.mt|std/c/fs_support.h|std/c/android_compat.h|std/fs/durable.mt|std/fs/durable.linux.mt|std/c/durable.mt|std/c/durable_support.h|std/android.mt|std/c/android.mt|std/c/android_support.h|std/crypto.mt|std/c/crypto.mt|std/c/crypto.android.mt|std/c/crypto_support.h|std/tls.mt|std/c/tls.mt|std/c/tls.android.mt|std/c/tls_android_support.h|std/http.mt|std/http/*|std/gzip.mt|std/c/zlib.mt|std/c/zlib_support.h|std/sqlite3.mt|std/c/sqlite3.mt) echo std; echo android ;;
+        std/fs.mt|std/c/fs.mt|std/c/fs_support.h|std/c/android_compat.h|std/fs/durable.mt|std/fs/durable.linux.mt|std/c/durable.mt|std/c/durable_support.h|std/android.mt|std/c/android.mt|std/c/android_support.h|std/crypto.mt|std/c/crypto.mt|std/c/crypto.android.mt|std/c/crypto_support.h|std/tls.mt|std/c/tls.mt|std/c/tls.android.mt|std/c/tls_mbedtls_support.h|std/c/tls.windows.mt|std/c/net.mt|std/c/net_support.h|std/http.mt|std/http/*|std/gzip.mt|std/c/zlib.mt|std/c/zlib_support.h|std/sqlite3.mt|std/c/sqlite3.mt) echo std; echo android ;;
         projects/mtc/src/mtc/upstream_sources.mt) echo bindings; echo android ;;
         std/*)                                    echo std ;;
         examples/*)                               echo examples ;;

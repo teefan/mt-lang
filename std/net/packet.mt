@@ -137,7 +137,7 @@ extending Stream:
     public function peer_address() -> Result[net.SocketAddress, net.Error]:
         return this.stream.peer_address()
 
-    public function socket_fd() -> Result[int, net.Error]:
+    public function socket_fd() -> Result[net.SocketFd, net.Error]:
         return this.stream.socket_fd()
 
     public function max_packet_bytes() -> ptr_uint:

@@ -1108,12 +1108,21 @@ The preview server sends the cross-origin isolation headers required by the curr
   `projects/tetris` title-screen asset loading. Linux/macOS hosts are supported;
   Windows hosts are rejected with an
   explicit diagnostic.
-- **Windows** — platform-specific sources (`*.windows.mt`), path resolution,
-  and the ABI/layout model are implemented, but this checkout was not
-  cross-compiled or natively executed on Windows locally: no
-  `x86_64-w64-mingw32-gcc`, `clang` Windows target, or `zig` toolchain is
-  installed, and CI is Linux-only. Treat Windows native execution as unverified
-  rather than claiming it as tested.
+- **Windows target (cross-compiled from Linux)** — `--platform windows`
+  resolves `*.windows.mt` sources and defaults to `x86_64-w64-mingw32-gcc` when
+  `cc` is selected and MinGW is installed (`--cc` still overrides; MSVC-style
+  `cl.exe`/`clang-cl` remain unsupported). Windows executables link `-static`
+  so they depend only on Windows system DLLs, and vendored libuv, raylib
+  (Win32/GLFW + OpenGL), cJSON, and mbedTLS are cross-built on demand.
+  Verified locally under Wine 10 and Steam Proton 10.0: console executables,
+  `std.fs`/process/env/time/thread/sync/async/net, loopback TCP/UDP and HTTP,
+  HTTPS/TLS 1.3 with Windows ROOT-store verification (or
+  `SSL_CERT_FILE`/`SSL_CERT_DIR`), self-contained SHA-256/HMAC/random crypto,
+  cJSON and `std.json`, and `projects/tetris` (raylib window, OpenGL, assets,
+  audio, and smoke frames). Windows hosts are still not supported as build
+  hosts (the compiler itself is Linux/macOS-hosted); `std.c.zlib`/`std.gzip`
+  and bindings requiring unbundled external libraries remain unverified on
+  Windows.
 
 ## 9. Generated JavaScript
 
