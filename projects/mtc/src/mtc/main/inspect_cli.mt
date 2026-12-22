@@ -73,13 +73,16 @@ function resolve_platform_default(
     path: str,
     explicit_platform: bool,
     platform: ref[resolver.Platform],
+    android_abi: ref[string.String],
 ) -> int:
-    if explicit_platform:
-        return 0
     var abs_owned = loader.absolute_path(path)
     defer: abs_owned.release()
     match package_manifest.load_package_for(abs_owned.as_str()):
         Result.failure as failure:
+            if explicit_platform:
+                var error = failure.error
+                error.release()
+                return 0
             main.eprint_line(failure.error.as_str())
             failure.error.release()
             return 1
@@ -88,11 +91,18 @@ function resolve_platform_default(
                 Option.some as package_opt:
                     var package = package_opt.value
                     defer: package.release()
-                    match main.parse_platform_name(package.platform):
-                        Option.some as parsed:
-                            read(platform) = parsed.value
+                    if not explicit_platform:
+                        match main.parse_platform_name(package.platform):
+                            Option.some as parsed:
+                                read(platform) = parsed.value
+                            Option.none:
+                                return 1
+                    match package.android_abi:
+                        Option.some as abi:
+                            read(android_abi).release()
+                            read(android_abi) = string.String.from_str(abi.value.as_str())
                         Option.none:
-                            return 1
+                            pass
                 Option.none:
                     pass
     return 0
@@ -179,7 +189,9 @@ public function inspect_command(args: span[str]) -> int:
         input, locked, frozen, ref_of(roots), ref_of(owned_roots)
     ) != 0:
         return 1
-    if resolve_platform_default(input, platform_explicit, ref_of(platform)) != 0:
+    var android_abi = string.String.create()
+    defer: android_abi.release()
+    if resolve_platform_default(input, platform_explicit, ref_of(platform), ref_of(android_abi)) != 0:
         return 1
 
     var entry_owner = string.String.create()
@@ -198,7 +210,9 @@ public function inspect_command(args: span[str]) -> int:
         main.eprint_line(missing.as_str())
         return 1
 
-    var outcome = inspect_mod.inspect_path(effective, roots.as_span(), platform)
+    var outcome = inspect_mod.inspect_path_with_abi(
+        effective, roots.as_span(), platform, android_abi.as_str()
+    )
     defer: outcome.release()
     if outcome.ok:
         let json_text = outcome.json.as_str()

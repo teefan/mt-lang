@@ -1907,15 +1907,15 @@
     ]
   },
   "sizes": {
-    "total_code": 182972,
+    "total_code": 183331,
     "functions_over_limit": 62,
     "files_over_limit": 18,
     "files": {
       "projects/mtc/src/mtc/android_pack.mt": {
-        "lines": 1915,
-        "code": 1739,
-        "max_line": 135,
-        "max_function": 400
+        "lines": 2058,
+        "code": 1869,
+        "max_line": 168,
+        "max_function": 422
       },
       "projects/mtc/src/mtc/bindgen.mt": {
         "lines": 3219,
@@ -1960,8 +1960,8 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 4827,
-        "code": 4036,
+        "lines": 4848,
+        "code": 4059,
         "max_line": 121,
         "max_function": 423
       },
@@ -2194,10 +2194,10 @@
         "max_function": 0
       },
       "projects/mtc/src/mtc/inspect.mt": {
-        "lines": 531,
-        "code": 462,
+        "lines": 541,
+        "code": 471,
         "max_line": 105,
-        "max_function": 36
+        "max_function": 40
       },
       "projects/mtc/src/mtc/inspect/attributes.mt": {
         "lines": 689,
@@ -2392,10 +2392,10 @@
         "max_function": 335
       },
       "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "lines": 1285,
-        "code": 1124,
+        "lines": 1307,
+        "code": 1144,
         "max_line": 119,
-        "max_function": 246
+        "max_function": 239
       },
       "projects/mtc/src/mtc/loader/path_resolver.mt": {
         "lines": 270,
@@ -2890,8 +2890,8 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 3368,
-        "code": 3000,
+        "lines": 3545,
+        "code": 3163,
         "max_line": 233,
         "max_function": 265
       },
@@ -2914,10 +2914,10 @@
         "max_function": 54
       },
       "projects/mtc/src/mtc/main/inspect_cli.mt": {
-        "lines": 214,
-        "code": 188,
-        "max_line": 100,
-        "max_function": 110
+        "lines": 228,
+        "code": 202,
+        "max_line": 102,
+        "max_function": 114
       },
       "projects/mtc/src/mtc/main/pack_cli.mt": {
         "lines": 190,

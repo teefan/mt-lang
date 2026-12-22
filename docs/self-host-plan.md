@@ -12876,3 +12876,53 @@ refusals.
   rejected, `std.fs.durable` stays on its unsupported fallback, and the
   physical Xiaomi device was not used for install verification (emulator
   covered the deploy path).
+
+### Session 365 — Android Phase 5 (hardening, CLI parity, tests, CI)
+
+- **Watch/clean/CLI:** `mtc watch --platform android` normalizes explicit and
+  default outputs to `.apk`, builds through a sibling `.watch-tmp.apk`, moves
+  the `.apk`/`.apk.idsig` sidecars into place after success, rejects `--run`,
+  and removes temporary artifacts on failure/SIGINT; raw-source watch defaults
+  now include the target artifact extension. `mtc build --clean` normalizes
+  extensionless Android targets and removes `.idsig`; cached APK
+  materialization drops stale `.idsig` sidecars.
+- **Toolchain/cache/signing/packaging:** shared numeric version ordering
+  (`std.path.compare_version_names`) selects the highest NDK/build-tools/platform
+  instead of lexicographic order; Android build-tools must be >= 35.0.0 for
+  `zipalign -P 16`; vendored raylib/libuv archives are keyed by ABI, min_sdk,
+  and NDK identity hash; debug keystore generation is staged and atomically
+  published; signing prerequisites (keystore and env passwords) are validated
+  before cache lookup; APK packaging stages in the output directory, verifies
+  signed/aligned output, then atomically publishes the APK and `.idsig`.
+  Linux/macOS hosts are supported and Windows hosts get an explicit diagnostic.
+- **Manifest/inspect/hygiene:** Android package names and permissions use
+  dotted-name validation, default package-name sanitization handles
+  punctuation/digits/empty names, manifest-time release keystore checks moved
+  to build/signing validation, `inspect` reports `android-<manifest abi>` target
+  labels, the native asset path collection leak was fixed, and durable fallback
+  docs cover Android.
+- **Tests/smoke/CI:** compiler contract tests cover version ordering, default
+  package names, signing validation, asset fingerprints, and inspect ABI
+  labels. `android_smoke` adds release signing (`apksigner --print-certs`),
+  release cache hit plus missing-env pre-cache rejection, single-file cache hit
+  and asset invalidation, extensionless build + clean/`.idsig` cleanup, and an
+  expanded on-device runtime fixture (std.fs write/read/temp, thread/sync
+  atomic, async sleep, process capture, net ipv4). Gate area inference maps
+  Android-touching compiler/runtime paths to `android_smoke`; CI adds an
+  Android SDK/NDK job running `android_smoke --no-device` and arm64 tetris APK
+  verification. Docs cover host support, minimum build-tools, watch/clean/idsig
+  behavior, NDK-keyed paths, and ABI inspect labels. Refreshed the reviewed
+  refactor baseline (total code 183331, duplicated lines 9929 unchanged).
+- **Verification:** bootstrap fixed point holds (`projects/mtc/test` 30/0);
+  `test/mt` 249/0; `golden_cli` 292/292; `golden_diag`/`golden_lint` differ=0;
+  `refactor_guard --check --strict --ratchet` and `guard_tests` 15/0 ok;
+  `format_lint.sh` 1006 files clean; strict C `-Werror` self-build ok;
+  `watch_smoke --soak 100` ok; `android_smoke` on the Android 14 x86_64
+  emulator passed release/cache/clean checks and the expanded runtime matrix
+  with forwarded arguments and `MTAPP_EXIT 0`; arm64 `projects/tetris` APK
+  passes `apksigner verify` and `zipalign -c -P 16 4`. Manual Android watch
+  edit/rebuild/temp-cleanup and inspect ABI checks also verified.
+- **Remaining/out of scope:** Phase 6 runtime shell/lifecycle/observability/
+  assets/platform APIs and later phases remain; TLS/OpenSSL and unported
+  external bindings remain rejected; physical Xiaomi install is still blocked
+  by the device-side USB install permission.

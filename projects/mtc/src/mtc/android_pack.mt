@@ -19,6 +19,7 @@ import std.string as string
 import std.vec as vec
 
 public const ANDROID_ABI: str = "arm64-v8a"
+public const ANDROID_MIN_BUILD_TOOLS_VERSION: str = "35.0.0"
 public const ANDROID_LIBRARY_NAME: str = "libmtapp.so"
 public const ANDROID_ACTIVITY_CLASS: str = "org.mtlang.runtime.ConsoleActivity"
 public const ANDROID_NATIVE_ACTIVITY_CLASS: str = "android.app.NativeActivity"
@@ -407,9 +408,10 @@ public struct PackageConfig:
 
 
 public function default_package_name(project_name: str) -> string.String:
-    var result = string.String.from_str("com.mtlang.")
-    var started = false
+    var suffix = string.String.create()
+    defer: suffix.release()
     var index: ptr_uint = 0
+    var last_underscore = false
     while index < project_name.len:
         let raw = project_name.byte_at(index)
         var value = raw
@@ -421,18 +423,57 @@ public function default_package_name(project_name: str) -> string.String:
             or value == 95
         )
         if valid:
-            if not started and value >= 48 and value <= 57:
-                result.push_byte(95)
-            result.push_byte(value)
-            started = true
+            if value == 95:
+                if suffix.len > 0 and not last_underscore:
+                    suffix.push_byte(95)
+                    last_underscore = true
+            else:
+                suffix.push_byte(value)
+                last_underscore = false
         else:
-            if started:
-                result.push_byte(95)
-            started = true
+            if suffix.len > 0 and not last_underscore:
+                suffix.push_byte(95)
+                last_underscore = true
         index += 1
-    if not started:
+    while suffix.len > 0 and suffix.as_str().byte_at(suffix.len - 1) == 95:
+        suffix.truncate(suffix.len - 1)
+    var result = string.String.from_str("com.mtlang.")
+    if suffix.len == 0:
         result.append("app")
+    else:
+        let first = suffix.as_str().byte_at(0)
+        if first >= 48 and first <= 57:
+            result.append("app_")
+        result.append(suffix.as_str())
     return result
+
+
+## Deterministic short key for the active NDK (path plus source.properties
+## contents), used to key vendored Android libraries and build directories.
+public function ndk_cache_key() -> Result[string.String, string.String]:
+    var ndk = (try ndk_root())
+    defer: ndk.release()
+    var source_path = path_ops.join(ndk.as_str(), "source.properties")
+    defer: source_path.release()
+    var material = string.String.create()
+    defer: material.release()
+    material.append("ndk:")
+    material.append(ndk.as_str())
+    material.push_byte(10)
+    match fs.read_text(source_path.as_str()):
+        Result.success as payload:
+            var text_value = payload.value
+            defer: text_value.release()
+            material.append(text_value.as_str())
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            material.append("source.properties missing")
+    var digest = crypto.sha256_to_str(str_ops.as_byte_span(material.as_str()))
+    defer: digest.release()
+    return Result[string.String, string.String].success(
+        value = string.String.from_str(digest.as_str().slice(0, 16))
+    )
 
 
 public function write_jni_shim(path: str) -> Result[bool, string.String]:
@@ -499,6 +540,7 @@ function collect_native_asset_paths(
                                         joined.push_byte('/')
                                         joined.append(relative.value.as_str())
                                         result.push(joined)
+                                        relative.value.release()
                                     Option.none:
                                         pass
                         fi += 1
@@ -618,7 +660,7 @@ function highest_child_directory(parent: str, required_file: str) -> Option[stri
                     var marker = path_ops.join(candidate.as_str(), required_file)
                     let valid = fs.is_directory(candidate.as_str()) and fs.is_file(marker.as_str())
                     marker.release()
-                    if valid and (best.len == 0 or name.value.compare(best.as_str()) > 0):
+                    if valid and (best.len == 0 or path_ops.compare_version_names(name.value, best.as_str()) > 0):
                         best.release()
                         best = string.String.from_str(name.value)
                     candidate.release()
@@ -691,7 +733,9 @@ function host_prebuilt_dir(ndk: str) -> Result[string.String, string.String]:
         full.release()
         index += 1
     return Result[string.String, string.String].failure(
-        error = string.String.from_str("Android NDK has no supported host LLVM prebuilt toolchain")
+        error = string.String.from_str(
+            "Android NDK has no supported host LLVM prebuilt toolchain (supported hosts: Linux x86_64/aarch64, macOS x86_64/arm64; Windows hosts are not supported yet)"
+        ),
     )
 
 
@@ -797,7 +841,7 @@ public function find_build_tools() -> Result[string.String, string.String]:
                 if name.value.len > 0 and name.value.byte_at(0) != 46:
                     var candidate = path_ops.join(root.as_str(), name.value)
                     let valid = is_build_tools_dir(candidate.as_str())
-                    if valid and (best.len == 0 or name.value.compare(best.as_str()) > 0):
+                    if valid and (best.len == 0 or path_ops.compare_version_names(name.value, best.as_str()) > 0):
                         best.release()
                         best = string.String.from_str(name.value)
                     candidate.release()
@@ -807,6 +851,14 @@ public function find_build_tools() -> Result[string.String, string.String]:
         return Result[string.String, string.String].failure(
             error = string.String.from_str("Android build-tools not found; install build-tools with sdkmanager")
         )
+    if path_ops.compare_version_names(best.as_str(), ANDROID_MIN_BUILD_TOOLS_VERSION) < 0:
+        var message = string.String.from_str("Android build-tools ")
+        message.append(best.as_str())
+        message.append(" are too old; install build-tools >= ")
+        message.append(ANDROID_MIN_BUILD_TOOLS_VERSION)
+        message.append(" for 16 KB page alignment (zipalign -P 16)")
+        best.release()
+        return Result[string.String, string.String].failure(error = message)
     var result = path_ops.join(root.as_str(), best.as_str())
     best.release()
     return Result[string.String, string.String].success(value = result)
@@ -845,6 +897,10 @@ public function find_platform_jar(target_sdk: int) -> Result[string.String, stri
         return Result[string.String, string.String].success(value = direct_jar)
     direct_jar.release()
 
+    var best_name = string.String.create()
+    defer: best_name.release()
+    var best_jar = string.String.create()
+    defer: best_jar.release()
     match fs.list_entries(platforms.as_str()):
         Result.failure as failure:
             var error = failure.error
@@ -867,13 +923,20 @@ public function find_platform_jar(target_sdk: int) -> Result[string.String, stri
                             )
                         )
                         if prefix_match:
-                            var dir = path_ops.join(platforms.as_str(), name.value)
-                            var jar = path_ops.join(dir.as_str(), "android.jar")
-                            dir.release()
-                            if fs.is_file(jar.as_str()):
-                                return Result[string.String, string.String].success(value = jar)
-                            jar.release()
+                            if best_name.len == 0 or path_ops.compare_version_names(name.value, best_name.as_str()) > 0:
+                                var dir = path_ops.join(platforms.as_str(), name.value)
+                                var jar = path_ops.join(dir.as_str(), "android.jar")
+                                dir.release()
+                                if fs.is_file(jar.as_str()):
+                                    best_name.release()
+                                    best_name = string.String.from_str(name.value)
+                                    best_jar.release()
+                                    best_jar = jar
+                                else:
+                                    jar.release()
                 index += 1
+    if best_jar.len > 0:
+        return Result[string.String, string.String].success(value = best_jar)
 
     var message = string.String.from_str("Android platform android-")
     message.append(target_text.as_str())
@@ -956,6 +1019,29 @@ function run_tool(command: span[str], cwd: Option[str], label: str) -> Result[bo
             result.stdout.release()
             result.stderr.release()
             return Result[bool, string.String].failure(error = message)
+
+
+function create_staging_directory(
+    parent: str,
+    prefix: str,
+    label: str,
+) -> Result[string.String, string.String]:
+    match fs.create_temporary_directory(parent, prefix):
+        Result.failure as failure:
+            return Result[string.String, string.String].failure(
+                error = fs_error_message(label, failure.error)
+            )
+        Result.success as payload:
+            return Result[string.String, string.String].success(value = payload.value)
+
+
+function remove_tree_quiet(path: str) -> void:
+    match fs.remove_tree(path):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+        Result.success:
+            pass
 
 
 function fs_error_message(prefix: str, failure: fs.Error) -> string.String:
@@ -1062,8 +1148,18 @@ function ensure_debug_keystore() -> Result[string.String, string.String]:
                 Result.success:
                     pass
             var keystore = path_ops.join(android_dir.as_str(), "debug.keystore")
+            defer: keystore.release()
             if fs.is_file(keystore.as_str()):
-                return Result[string.String, string.String].success(value = keystore)
+                return Result[string.String, string.String].success(value = string.String.from_str(keystore.as_str()))
+            var stage_dir = (try create_staging_directory(
+                android_dir.as_str(),
+                "mtc-debug-key-",
+                "could not create Android debug keystore staging directory",
+            ))
+            defer: stage_dir.release()
+            defer: remove_tree_quiet(stage_dir.as_str())
+            var staged_keystore = path_ops.join(stage_dir.as_str(), "debug.keystore")
+            defer: staged_keystore.release()
             var keytool = java_tool("keytool")
             defer: keytool.release()
             var command = vec.Vec[str].create()
@@ -1071,7 +1167,7 @@ function ensure_debug_keystore() -> Result[string.String, string.String]:
             command.push(keytool.as_str())
             command.push("-genkeypair")
             command.push("-keystore")
-            command.push(keystore.as_str())
+            command.push(staged_keystore.as_str())
             command.push("-storepass")
             command.push("android")
             command.push("-alias")
@@ -1088,11 +1184,26 @@ function ensure_debug_keystore() -> Result[string.String, string.String]:
             command.push("10000")
             match run_tool(command.as_span(), Option[str].none, "Android debug keystore generation"):
                 Result.failure as failure:
-                    keystore.release()
                     return Result[string.String, string.String].failure(error = failure.error)
                 Result.success:
                     pass
-            return Result[string.String, string.String].success(value = keystore)
+            if fs.is_file(keystore.as_str()):
+                return Result[string.String, string.String].success(value = string.String.from_str(keystore.as_str()))
+            match fs.rename(staged_keystore.as_str(), keystore.as_str()):
+                Result.success:
+                    return Result[string.String, string.String].success(
+                        value = string.String.from_str(keystore.as_str())
+                    )
+                Result.failure as failure:
+                    return Result[string.String, string.String].failure(
+                        error = fs_error_message("could not publish Android debug keystore", failure.error)
+                    )
+
+
+function strings_join_sidecar(name: str, suffix: str) -> string.String:
+    var result = string.String.from_str(name)
+    result.append(suffix)
+    return result
 
 
 function copy_file_or_error(source: str, target: str, label: str) -> Result[bool, string.String]:
@@ -1315,6 +1426,16 @@ function resolve_android_keystore(config: PackageConfig) -> Result[string.String
                 missing.append(config.key_password_env)
                 return Result[string.String, string.String].failure(error = missing)
     return Result[string.String, string.String].success(value = string.String.from_str(config.keystore))
+
+
+public function validate_signing(config: PackageConfig) -> Result[bool, string.String]:
+    match resolve_android_keystore(config):
+        Result.success as resolved:
+            var keystore = resolved.value
+            keystore.release()
+            return Result[bool, string.String].success(value = true)
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
 
 
 public function package_apk(
@@ -1635,7 +1756,9 @@ public function package_apk(
     align_cmd.push(aligned_apk.as_str())
     let _ = (try run_tool(align_cmd.as_span(), Option[str].none, "zipalign APK"))
 
-    match fs.create_directories(path_ops.dirname(output_path)):
+    var output_dir = string.String.from_str(path_ops.dirname(output_path))
+    defer: output_dir.release()
+    match fs.create_directories(output_dir.as_str()):
         Result.failure as failure:
             return Result[bool, string.String].failure(
                 error = fs_error_message("could not create Android output directory", failure.error)
@@ -1643,14 +1766,22 @@ public function package_apk(
         Result.success:
             pass
 
-    if fs.exists(output_path):
-        match fs.remove(output_path):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not replace existing Android APK", failure.error)
-                )
-            Result.success:
-                pass
+    var output_name = path_ops.basename(output_path)
+    var stage_dir = (try create_staging_directory(
+        output_dir.as_str(),
+        "mtc-android-out-",
+        "could not create Android output staging directory",
+    ))
+    defer: stage_dir.release()
+    defer: remove_tree_quiet(stage_dir.as_str())
+    var staged_output = path_ops.join(stage_dir.as_str(), output_name)
+    defer: staged_output.release()
+    var idsig_name = strings_join_sidecar(output_name, ".idsig")
+    defer: idsig_name.release()
+    var staged_idsig = path_ops.join(stage_dir.as_str(), idsig_name.as_str())
+    defer: staged_idsig.release()
+    var final_idsig = path_ops.join(output_dir.as_str(), idsig_name.as_str())
+    defer: final_idsig.release()
 
     var apksigner = path_ops.join(build_tools.as_str(), "apksigner")
     defer: apksigner.release()
@@ -1681,22 +1812,11 @@ public function package_apk(
         sign_cmd.push("--key-pass")
         sign_cmd.push("pass:android")
     sign_cmd.push("--out")
-    sign_cmd.push(output_path)
+    sign_cmd.push(staged_output.as_str())
     sign_cmd.push(aligned_apk.as_str())
-    match run_tool(sign_cmd.as_span(), Option[str].none, "apksigner Android APK signing"):
-        Result.failure as failure:
-            if fs.exists(output_path):
-                match fs.remove(output_path):
-                    Result.success:
-                        pass
-                    Result.failure as remove_failure:
-                        var remove_error = remove_failure.error
-                        remove_error.release()
-            return Result[bool, string.String].failure(error = failure.error)
-        Result.success:
-            pass
+    let _ = (try run_tool(sign_cmd.as_span(), Option[str].none, "apksigner Android APK signing"))
 
-    if not fs.is_file(output_path):
+    if not fs.is_file(staged_output.as_str()):
         return Result[bool, string.String].failure(
             error = string.String.from_str("apksigner did not produce the signed APK")
         )
@@ -1705,7 +1825,7 @@ public function package_apk(
     defer: verify_cmd.release()
     verify_cmd.push(apksigner.as_str())
     verify_cmd.push("verify")
-    verify_cmd.push(output_path)
+    verify_cmd.push(staged_output.as_str())
     let _ = (try run_tool(verify_cmd.as_span(), Option[str].none, "apksigner verify"))
     var align_verify = vec.Vec[str].create()
     defer: align_verify.release()
@@ -1714,8 +1834,31 @@ public function package_apk(
     align_verify.push("-P")
     align_verify.push("16")
     align_verify.push("4")
-    align_verify.push(output_path)
+    align_verify.push(staged_output.as_str())
     let _ = (try run_tool(align_verify.as_span(), Option[str].none, "zipalign verification"))
+
+    match fs.rename(staged_output.as_str(), output_path):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not replace existing Android APK", failure.error)
+            )
+        Result.success:
+            pass
+    if fs.is_file(staged_idsig.as_str()):
+        match fs.rename(staged_idsig.as_str(), final_idsig.as_str()):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(
+                    error = fs_error_message("could not publish Android APK idsig", failure.error)
+                )
+            Result.success:
+                pass
+    else if fs.exists(final_idsig.as_str()):
+        match fs.remove(final_idsig.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                pass
     return Result[bool, string.String].success(value = true)
 
 

@@ -88,6 +88,7 @@ infer_area() {
         projects/mtc/src/mtc/lowering/*|projects/mtc/src/mtc/c_backend/*|projects/mtc/src/mtc/c_naming.mt|projects/mtc/src/mtc/pretty_printer/*) echo codegen ;;
         projects/mtc/src/mtc/parser/*)            echo parser ;;
         projects/mtc/src/mtc/lexer/*)             echo parser ;;
+        projects/mtc/src/mtc/loader/package_manifest.mt|projects/mtc/src/mtc/loader/path_resolver.mt) echo loader; echo android ;;
         projects/mtc/src/mtc/loader/*)            echo loader ;;
         projects/mtc/src/mtc/formatter/*)         echo formatter ;;
         projects/mtc/src/mtc/dap/*)               echo dap ;;
@@ -97,6 +98,8 @@ infer_area() {
         projects/mtc/src/mtc/wasm*.mt|projects/mtc/src/mtc/wasm/*) echo wasm ;;
         projects/mtc/src/mtc/android_pack.mt|tools/mtc_tools/cmd_android_smoke.mt) echo android ;;
         projects/mtc/src/mtc/toolchain_cli.mt)    echo toolchain ;;
+        projects/mtc/src/mtc/build.mt)             echo cli; echo android ;;
+        projects/mtc/src/mtc/main/build_cli.mt)     echo cli; echo android ;;
         projects/mtc/src/mtc/main.mt|projects/mtc/src/mtc/build*.mt|projects/mtc/src/mtc/build_cache.mt) echo cli ;;
         projects/mtc/src/mtc/main/*)              echo cli ;;
         projects/mtc/src/mtc/pack/*)              echo cli ;;
@@ -112,6 +115,7 @@ infer_area() {
         tools/mtc_tools/cmd_wasm_smoke.mt) echo wasm ;;
         tools/mtc_tools/smoke_http_*.mt) echo wasm; echo docs_cli ;;
         tools/mtc_tools/cmd_docs_smoke.mt) echo docs_cli ;;
+        std/fs.mt|std/c/fs.mt|std/c/fs_support.h|std/c/android_compat.h|std/fs/durable.mt) echo std; echo android ;;
         std/*)                                    echo std ;;
         examples/*)                               echo examples ;;
         docs/*)                                   echo docs ;;

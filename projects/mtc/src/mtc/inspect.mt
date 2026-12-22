@@ -432,6 +432,7 @@ function write_header(
     root_name: str,
     root_path: str,
     platform: resolver.Platform,
+    android_abi: str,
     external_names: vec.Vec[string.String],
 ) -> void:
     output.append("{\"schema\":")
@@ -443,7 +444,13 @@ function write_header(
     defer: commit.release()
     inspect_json.value_string(output, commit.as_str())
     output.append(",\"target\":")
-    inspect_json.value_string(output, target_label(platform))
+    if platform == resolver.Platform.android and android_abi.len > 0:
+        var target = string.String.from_str("android-")
+        defer: target.release()
+        target.append(android_abi)
+        inspect_json.value_string(output, target.as_str())
+    else:
+        inspect_json.value_string(output, target_label(platform))
     output.append("},\"root_module\":")
     inspect_json.value_string(output, root_name)
     output.append(",\"root\":{\"module\":")
@@ -467,6 +474,7 @@ function write_document(
     ctx: ref[inspect_ctx.Context],
     program: ref[loader.Program],
     platform: resolver.Platform,
+    android_abi: str,
 ) -> void:
     let root_name = program.root_module_name()
     var root_entry = find_root_entry(ctx, root_name)
@@ -478,7 +486,7 @@ function write_document(
     var external_names = vec.Vec[string.String].create()
     defer: release_owned_str_vec(ref_of(external_names))
     collect_external_names(ctx, project_indices, ref_of(external_names))
-    write_header(output, root_name, root_path, platform, external_names)
+    write_header(output, root_name, root_path, platform, android_abi, external_names)
     var index: ptr_uint = 0
     while index < project_indices.len():
         if index > 0:
@@ -492,12 +500,14 @@ function write_document(
     output.append("]}")
 
 
-## Inspect the program rooted at `entry_path` with the given module roots and
-## platform.  Never executes or links user code.
-public function inspect_path(
+## Inspect the program rooted at `entry_path` with the given module roots,
+## platform, and optional Android ABI target label (ignored for other
+## platforms).  Never executes or links user code.
+public function inspect_path_with_abi(
     entry_path: str,
     roots: span[str],
     platform: resolver.Platform,
+    android_abi: str,
 ) -> Outcome:
     var abs_entry = loader.absolute_path(entry_path)
     defer: abs_entry.release()
@@ -516,7 +526,7 @@ public function inspect_path(
             diagnostics = inspect_ctx.take_diagnostics(ref_of(ctx)),
         )
     var output = string.String.create()
-    write_document(ref_of(output), ref_of(ctx), ref_of(program), platform)
+    write_document(ref_of(output), ref_of(ctx), ref_of(program), platform, android_abi)
     if ctx.failed:
         output.release()
         return Outcome(

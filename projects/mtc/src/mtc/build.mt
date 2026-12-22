@@ -316,8 +316,18 @@ public function build(
     # archive wins over a same-named system shared library.
     var link_flags = collect_link_flags(program, unit_cache.force_parallel_runtime)
     defer: release_owned_strings(ref_of(link_flags))
+    var android_ndk_key = string.String.create()
+    defer: android_ndk_key.release()
+    if is_android:
+        match android_pack.ndk_cache_key():
+            Result.success as key_payload:
+                android_ndk_key.release()
+                android_ndk_key = key_payload.value
+            Result.failure as failure:
+                return Result[string.String, string.String].failure(error = failure.error)
     var vendored_flags = collect_vendored_link_flags(
-        program, roots, platform, effective_native.android_abi, effective_native.android_min_sdk
+        program, roots, platform, effective_native.android_abi, effective_native.android_min_sdk,
+        android_ndk_key.as_str(),
     )
     defer: release_owned_strings(ref_of(vendored_flags))
     # `compiler_flag "..."` directives.  Compile flags reach every unit; link
@@ -1675,14 +1685,13 @@ function create_split_directory(object_cache: bool) -> Option[string.String]:
             return Option[string.String].none
 
 
-## Phase 1 Android builds support the console runtime and pure core std
-## modules.  Reject modules whose integration needs desktop vendored archives
-## or libuv until their Android cross-builds exist, with an explicit reason.
+## Reject Android combinations whose native integration is unavailable or
+## needs an API level newer than the target.
 function validate_android_program(program: loader.Program, min_sdk: int) -> Result[bool, string.String]:
     if uses_libuv_support(program) and min_sdk < 28:
         return Result[bool, string.String].failure(
             error = string.String.from_str(
-                "Android libuv modules (std.fs/thread/sync/async/process) require android.min_sdk >= 28"
+                "Android libuv/parallel-for modules (std.fs/net/thread/sync/async/process) require android.min_sdk >= 28"
             ),
         )
     let unsupported = array[str, 18](
@@ -3535,6 +3544,8 @@ function prepare_vendored_raylib_android(
         return Result[bool, string.String].failure(error = string.String.from_str(
             "vendored raylib source not found: the raylib binding needs third_party/raylib-upstream to build libraylib"
         ))
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
 
     var build_dir = string.String.create()
     build_dir.append(root)
@@ -3542,6 +3553,8 @@ function prepare_vendored_raylib_android(
     build_dir.append(android_abi)
     build_dir.push_byte('-')
     fmt.append_int(ref_of(build_dir), android_min_sdk)
+    build_dir.push_byte('-')
+    build_dir.append(ndk_key.as_str())
     defer: build_dir.release()
     var archive = path_ops.join(build_dir.as_str(), "libraylib.a")
     defer: archive.release()
@@ -4420,10 +4433,14 @@ function prepare_vendored_libuv_android(
     android_min_sdk: int,
     android_abi: str,
 ) -> Result[bool, string.String]:
+    var ndk_key = (try android_pack.ndk_cache_key())
+    defer: ndk_key.release()
     var suffix = string.String.from_str("-")
     suffix.append(android_abi)
     suffix.push_byte('-')
     fmt.append_int(ref_of(suffix), android_min_sdk)
+    suffix.push_byte('-')
+    suffix.append(ndk_key.as_str())
     defer: suffix.release()
     var prefix = string.String.from_str(root)
     prefix.append("/tmp/vendored-libuv-android")
@@ -4432,14 +4449,13 @@ function prepare_vendored_libuv_android(
     defer: prefix.release()
     var archive = path_ops.join(prefix.as_str(), "lib/libuv.a")
     defer: archive.release()
-    if fs.is_file(archive.as_str()):
-        remove_stale_shared_libuv(prefix.as_str())
-        return Result[bool, string.String].success(value = true)
-
     var build_dir = string.String.from_str(root)
     build_dir.append("/tmp/vendored-libuv-android")
     build_dir.append(suffix.as_str())
     defer: build_dir.release()
+    if fs.is_file(archive.as_str()):
+        remove_stale_shared_libuv(prefix.as_str())
+        return Result[bool, string.String].success(value = true)
     var toolchain_file = (try android_pack.ndk_cmake_toolchain_file())
     defer: toolchain_file.release()
     var abi_define = string.String.from_str("-DANDROID_ABI=")
@@ -4597,6 +4613,7 @@ function collect_vendored_link_flags(
     platform: resolver.Platform,
     android_abi: str,
     android_min_sdk: int,
+    android_ndk_key: str,
 ) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
 
@@ -4616,6 +4633,8 @@ function collect_vendored_link_flags(
                     lib_dir.append(android_abi)
                     lib_dir.push_byte('-')
                     fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                    lib_dir.push_byte('-')
+                    lib_dir.append(android_ndk_key)
                 else:
                     lib_dir.append(raylib_root.value)
                     lib_dir.append("/tmp/vendored-raylib-opengl43")
@@ -4786,6 +4805,8 @@ function collect_vendored_link_flags(
                     lib_dir.append(android_abi)
                     lib_dir.push_byte('-')
                     fmt.append_int(ref_of(lib_dir), android_min_sdk)
+                    lib_dir.push_byte('-')
+                    lib_dir.append(android_ndk_key)
                     lib_dir.append("-prefix/lib")
                 else:
                     lib_dir.append(uv_root.value)

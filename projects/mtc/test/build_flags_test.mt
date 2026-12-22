@@ -442,7 +442,7 @@ function test_package_manifest_android_signing_and_permissions() -> void:
 
 
 @[test]
-function test_package_manifest_rejects_missing_release_keystore() -> void:
+function test_android_missing_release_keystore_validated_at_signing() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_android_missing_ks_") else:
         expect(false, "temp dir")
         return
@@ -475,12 +475,161 @@ function test_package_manifest_rejects_missing_release_keystore() -> void:
         return
 
     match package_manifest.load_package_for(root.as_str()):
-        Result.success:
-            expect(false, "missing release keystore should be rejected")
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_opt:
+                    var pkg = package_opt.value
+                    defer: pkg.release()
+                    let keystore = pkg.android_keystore else:
+                        expect(false, "android keystore path missing")
+                        return
+                    let config = android_pack.PackageConfig(
+                        package_name = "com.example.bad_signing",
+                        label = "Bad Signing",
+                        min_sdk = pkg.android_min_sdk,
+                        target_sdk = pkg.android_target_sdk,
+                        version_code = pkg.android_version_code,
+                        version_name = "1.0",
+                        abi = "arm64-v8a",
+                        activity = "console",
+                        signing = pkg.android_signing,
+                        keystore = keystore.as_str(),
+                        key_alias = "release",
+                        keystore_password_env = "MT_KS_ENV",
+                        key_password_env = "MT_KEY_ENV",
+                        permissions = span[string.String](),
+                    )
+                    match android_pack.validate_signing(config):
+                        Result.success:
+                            expect(false, "missing release keystore should fail signing validation")
+                        Result.failure as failure:
+                            var message = failure.error
+                            defer: message.release()
+                            expect(message.as_str().contains_substring("Android release keystore not found"))
+                Option.none:
+                    expect(false, "package did not load")
         Result.failure as failure:
             var message = failure.error
             defer: message.release()
-            expect(message.as_str().contains_substring("android.keystore not found"))
+            expect(false, message.as_str())
+
+
+@[test]
+function test_android_version_comparison_and_default_package_names() -> void:
+    expect(path_ops.compare_version_names("9.0.0", "36.0.0") < 0)
+    expect(path_ops.compare_version_names("36.0.0", "9.0.0") > 0)
+    expect(path_ops.compare_version_names("36.0.0", "36.0.0") == 0)
+    expect(path_ops.compare_version_names("37.0.0", "36.0.1") > 0)
+    expect(path_ops.compare_version_names("36.10.0", "36.9.9") > 0)
+
+    var packaged = android_pack.default_package_name("My-App")
+    defer: packaged.release()
+    expect_eq(packaged.as_str(), "com.mtlang.my_app")
+    var numeric = android_pack.default_package_name("123")
+    defer: numeric.release()
+    expect_eq(numeric.as_str(), "com.mtlang.app_123")
+    var empty = android_pack.default_package_name("---")
+    defer: empty.release()
+    expect_eq(empty.as_str(), "com.mtlang.app")
+
+
+@[test]
+function test_package_manifest_rejects_invalid_android_package_and_permissions() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_bad_android_fields_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let package_manifest_text = <<-SRC
+        [package]
+        name = "bad_android_fields"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        package = "bad-package"
+    SRC
+    if not write_file(root.as_str(), "package.toml", package_manifest_text):
+        expect(false, "write package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "invalid Android package should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("invalid android.package bad-package"))
+
+    let permission_manifest_text = <<-SRC
+        [package]
+        name = "bad_android_fields"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+
+        [android]
+        package = "com.example.bad_fields"
+        permissions = ["bad..permission"]
+    SRC
+    if not write_file(root.as_str(), "package.toml", permission_manifest_text):
+        expect(false, "write invalid permission package.toml")
+        return
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "invalid Android permission should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("invalid android.permissions entry bad..permission"))
+
+
+@[test]
+function test_android_assets_fingerprint_tracks_content() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_android_assets_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+    if not write_file(root.as_str(), "assets/file.txt", "one\n"):
+        expect(false, "write asset")
+        return
+    var assets_dir = path_ops.join(root.as_str(), "assets")
+    defer: assets_dir.release()
+    var assets = vec.Vec[string.String].create()
+    defer:
+        var index: ptr_uint = 0
+        while index < assets.len():
+            let item = assets.get(index) else:
+                break
+            unsafe: read(item).release()
+            index += 1
+        assets.release()
+    assets.push(string.String.from_str(assets_dir.as_str()))
+    var before = android_pack.assets_fingerprint(assets.as_span())
+    defer: before.release()
+    if not write_file(root.as_str(), "assets/file.txt", "two\n"):
+        expect(false, "rewrite asset")
+        return
+    var after = android_pack.assets_fingerprint(assets.as_span())
+    defer: after.release()
+    expect(not before.as_str().equal(after.as_str()))
 
 
 @[test]

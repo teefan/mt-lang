@@ -139,6 +139,44 @@ jobs:
       - name: WASM build smoke
         run: build/stage2/mtc build examples/string_test.mt --platform wasm -I . -o tmp/string-test-wasm.html
 
+  android:
+    name: Android APK build and smoke
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK platform, build-tools, NDK, and platform-tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;30.0.16248370" \
+            "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage2
+          path: build/stage2
+      - name: Make stage2 executable
+        run: chmod +x build/stage2/mtc
+      - name: Android console/release/cache/clean smoke
+        run: tools/mtc-tools android_smoke --self build/stage2/mtc --no-device --verbose
+      - name: Android raylib NativeActivity arm64 APK build
+        run: |
+          build/stage2/mtc build projects/tetris --platform android \
+            -o tmp/tetris-android-arm64.apk --no-cache
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify tmp/tetris-android-arm64.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 tmp/tetris-android-arm64.apk
+
   examples:
     name: Examples and area smokes
     needs: bootstrap

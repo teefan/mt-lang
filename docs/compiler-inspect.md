@@ -79,7 +79,8 @@ inspection leaves stdout empty and exits `1`.
   otherwise `"unknown"`.  It is never read from a source-tree path or the
   filesystem.
 - `compiler.target` is `linux-x86_64`, `windows-x86_64`, `wasm32`, or
-  `android-arm64-v8a` for the selected platform.
+  `android-<abi>` for Android packages (using `android.abi`, default
+  `arm64-v8a`).
 - `root_module` is the entry module's resolved logical name; `root.path` is the
   entry's path relative to the path root.
 - `external_modules` is the sorted unique list of external modules directly

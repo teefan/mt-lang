@@ -19,6 +19,11 @@ import common as common_mod
 
 const SMOKE_PACKAGE: str = "com.mtlang.android_smoke"
 const SMOKE_ACTIVITY: str = "org.mtlang.runtime.ConsoleActivity"
+const MIN_BUILD_TOOLS_VERSION: str = "35.0.0"
+const SMOKE_KS_ENV: str = "MT_ANDROID_SMOKE_KS_PASS"
+const SMOKE_KEY_ENV: str = "MT_ANDROID_SMOKE_KEY_PASS"
+const SMOKE_KEY_PASS: str = "smoke-release-pass"
+const SMOKE_KEY_ALIAS: str = "android_smoke_release"
 
 
 struct DeviceSelection:
@@ -92,7 +97,7 @@ function find_highest_child(parent: str, required_file: str) -> Option[string.St
                     var marker = path_ops.join(candidate.as_str(), required_file)
                     let valid = fs.is_directory(candidate.as_str()) and fs.is_file(marker.as_str())
                     marker.release()
-                    if valid and (best.len == 0 or name.value.compare(best.as_str()) > 0):
+                    if valid and (best.len == 0 or path_ops.compare_version_names(name.value, best.as_str()) > 0):
                         best.release()
                         best = string.String.from_str(name.value)
                     candidate.release()
@@ -153,12 +158,15 @@ function find_build_tools(sdk: str) -> Option[string.String]:
                 pass
             Option.some as name:
                 var candidate = path_ops.join(parent.as_str(), name.value)
-                if is_build_tools_dir(candidate.as_str()) and (best.len == 0 or name.value.compare(best.as_str()) > 0):
+                if (
+                    is_build_tools_dir(candidate.as_str())
+                    and (best.len == 0 or path_ops.compare_version_names(name.value, best.as_str()) > 0)
+                ):
                     best.release()
                     best = string.String.from_str(name.value)
                 candidate.release()
         index += 1
-    if best.len == 0:
+    if best.len == 0 or path_ops.compare_version_names(best.as_str(), MIN_BUILD_TOOLS_VERSION) < 0:
         best.release()
         return Option[string.String].none
     var result = path_ops.join(parent.as_str(), best.as_str())
@@ -275,7 +283,7 @@ function ensure_directory(path: str) -> Option[string.String]:
             return Option[string.String].some(value = message)
 
 
-function write_fixture(dir: str, abi: str) -> Option[string.String]:
+function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String]:
     var src_dir = path_ops.join(dir, "src")
     defer: src_dir.release()
     var assets_dir = path_ops.join(dir, "assets")
@@ -308,14 +316,33 @@ function write_fixture(dir: str, abi: str) -> Option[string.String]:
     package_text.append("\"\nlabel = \"Android Smoke\"\nabi = \"")
     package_text.append(abi)
     package_text.append("\"\nmin_sdk = 28\ntarget_sdk = 36\npermissions = [\"VIBRATE\"]\n")
+    if signing == "release":
+        package_text.append("signing = \"release\"\nkeystore = \"release.jks\"\nkey_alias = \"")
+        package_text.append(SMOKE_KEY_ALIAS)
+        package_text.append("\"\nkeystore_password_env = \"")
+        package_text.append(SMOKE_KS_ENV)
+        package_text.append("\"\nkey_password_env = \"")
+        package_text.append(SMOKE_KEY_ENV)
+        package_text.append("\"\n")
     match write_file_checked(package_path.as_str(), package_text.as_str()):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
         Option.none:
             pass
 
-    let main_text = "import std.fs as fs\n"
-        "import std.stdio as stdio\n\n"
+    let main_text = "import std.async as aio\n"
+        "import std.fs as fs\n"
+        "import std.net as net\n"
+        "import std.process as process\n"
+        "import std.stdio as stdio\n"
+        "import std.sync as sync\n"
+        "import std.thread as thread\n\n"
+        "var smoke_counter: sync.AtomicUint\n\n"
+        "function smoke_worker() -> void:\n"
+        "    let _ = smoke_counter.fetch_add(1u)\n\n"
+        "async function smoke_async_value() -> int:\n"
+        "    let _ = await aio.sleep(0)\n"
+        "    return 7\n\n"
         "function main(args: span[str]) -> int:\n"
         "    match fs.read_text(\"assets/smoke.txt\"):\n"
         "        Result.failure:\n"
@@ -327,6 +354,68 @@ function write_fixture(dir: str, abi: str) -> Option[string.String]:
         "            if content.as_str().trim_ascii_whitespace() != \"ok\":\n"
         "                stdio.print_line(\"ANDROID_SMOKE_BAD_ASSET\")\n"
         "                return 3\n"
+        "    match fs.write_text(\"smoke_runtime.txt\", \"ok\\n\"):\n"
+        "        Result.failure:\n"
+        "            stdio.print_line(\"ANDROID_SMOKE_FS_WRITE_FAIL\")\n"
+        "            return 4\n"
+        "        Result.success:\n"
+        "            pass\n"
+        "    match fs.read_text(\"smoke_runtime.txt\"):\n"
+        "        Result.failure:\n"
+        "            stdio.print_line(\"ANDROID_SMOKE_FS_READ_FAIL\")\n"
+        "            return 5\n"
+        "        Result.success as payload:\n"
+        "            var content = payload.value\n"
+        "            if content.as_str().trim_ascii_whitespace() != \"ok\":\n"
+        "                content.release()\n"
+        "                stdio.print_line(\"ANDROID_SMOKE_FS_BAD\")\n"
+        "                return 6\n"
+        "            content.release()\n"
+        "    var temp_dir = fs.temporary_directory()\n"
+        "    if temp_dir.len == 0:\n"
+        "        temp_dir.release()\n"
+        "        stdio.print_line(\"ANDROID_SMOKE_TMP_FAIL\")\n"
+        "        return 7\n"
+        "    temp_dir.release()\n"
+        "    smoke_counter = sync.create_atomic_uint(0)\n"
+        "    var worker = thread.spawn(smoke_worker) else:\n"
+        "        smoke_counter.release()\n"
+        "        stdio.print_line(\"ANDROID_SMOKE_THREAD_SPAWN_FAIL\")\n"
+        "        return 8\n"
+        "    let joined = worker.join()\n"
+        "    worker.release()\n"
+        "    match joined:\n"
+        "        Result.failure:\n"
+        "            smoke_counter.release()\n"
+        "            stdio.print_line(\"ANDROID_SMOKE_THREAD_JOIN_FAIL\")\n"
+        "            return 9\n"
+        "        Result.success:\n"
+        "            pass\n"
+        "    if smoke_counter.load() != 1u:\n"
+        "        smoke_counter.release()\n"
+        "        stdio.print_line(\"ANDROID_SMOKE_ATOMIC_FAIL\")\n"
+        "        return 10\n"
+        "    smoke_counter.release()\n"
+        "    if aio.wait[int](smoke_async_value()) != 7:\n"
+        "        stdio.print_line(\"ANDROID_SMOKE_ASYNC_FAIL\")\n"
+        "        return 11\n"
+        "    var command = array[str, 2](\"/system/bin/getprop\", \"ro.build.version.sdk\")\n"
+        "    match process.capture(command.as_span()):\n"
+        "        Result.failure:\n"
+        "            stdio.print_line(\"ANDROID_SMOKE_PROCESS_FAIL\")\n"
+        "            return 12\n"
+        "        Result.success as captured:\n"
+        "            var result = captured.value\n"
+        "            let ok = result.status.exit_code == 0\n"
+        "            result.release()\n"
+        "            if not ok:\n"
+        "                stdio.print_line(\"ANDROID_SMOKE_PROCESS_STATUS_FAIL\")\n"
+        "                return 13\n"
+        "    let address = net.ipv4(\"127.0.0.1\", 0) else:\n"
+        "        stdio.print_line(\"ANDROID_SMOKE_NET_FAIL\")\n"
+        "        return 14\n"
+        "    var addr = address\n"
+        "    addr.release()\n"
         "    stdio.print_line(\"ANDROID_SMOKE_OK\")\n"
         "    if args.len > 1:\n"
         "        stdio.print_line(args[1])\n"
@@ -471,6 +560,60 @@ function make_token() -> string.String:
     return token
 
 
+function capture_with_env(
+    args: ref[vec.Vec[string.String]],
+    cwd: str,
+    timeout_s: int,
+    env_entries: span[process_mod.EnvironmentEntry],
+) -> process_mod.CaptureResult:
+    var plan = common_mod.make_run_plan_strings(args, timeout_s, false)
+    var result: process_mod.CaptureResult
+    match process_mod.capture_inheriting_env(
+        plan.argv.as_span(), Option[str].some(value = cwd), env_entries
+    ):
+        Result.success as payload:
+            result = payload.value
+        Result.failure as failure:
+            var error = failure.error
+            var message = string.String.create()
+            message.append("error: command failed: ")
+            message.append(error.message.as_str())
+            error.release()
+            result = process_mod.CaptureResult(
+                stdout = string.String.create(),
+                stderr = message,
+                status = process_mod.ExitStatus(exit_code = -1, term_signal = 0),
+            )
+    common_mod.release_run_plan(ref_of(plan))
+    return result
+
+
+function build_fixture_apk(
+    self_path: str,
+    root: str,
+    fixture_dir: str,
+    output_path: str,
+    extra_args: span[str],
+    env_entries: span[process_mod.EnvironmentEntry],
+) -> process_mod.CaptureResult:
+    var command = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(command))
+    common_mod.push_arg(ref_of(command), self_path)
+    common_mod.push_arg(ref_of(command), "build")
+    common_mod.push_arg(ref_of(command), fixture_dir)
+    common_mod.push_arg(ref_of(command), "-I")
+    common_mod.push_arg(ref_of(command), root)
+    common_mod.push_arg(ref_of(command), "--platform")
+    common_mod.push_arg(ref_of(command), "android")
+    common_mod.push_arg(ref_of(command), "-o")
+    common_mod.push_arg(ref_of(command), output_path)
+    var ei: ptr_uint = 0
+    while ei < extra_args.len:
+        common_mod.push_arg(ref_of(command), unsafe: read(extra_args.data + ei))
+        ei += 1
+    return capture_with_env(ref_of(command), root, 600, env_entries)
+
+
 function verify_apk(tools: str, apk_path: str, abi: str) -> Option[string.String]:
     var apksigner = path_ops.join(tools, "apksigner")
     defer: apksigner.release()
@@ -510,7 +653,11 @@ function verify_apk(tools: str, apk_path: str, abi: str) -> Option[string.String
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the console launchable activity")
         )
-    if not text_value.contains_substring("native-code: '") or not text_value.contains_substring(abi):
+    var expected_abi = string.String.from_str("native-code: '")
+    defer: expected_abi.release()
+    expected_abi.append(abi)
+    expected_abi.push_byte(39)
+    if not text_value.contains_substring(expected_abi.as_str()):
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the expected native ABI")
         )
@@ -663,6 +810,262 @@ function resolve_self_path(root: str, explicit: Option[str]) -> string.String:
     return common_mod.resolve_path(root, selected)
 
 
+function java_keytool_path() -> string.String:
+    match env_mod.get("JAVA_HOME"):
+        Option.some as home:
+            if home.value.len > 0:
+                var candidate = path_ops.join(home.value, "bin/keytool")
+                if fs.is_file(candidate.as_str()):
+                    return candidate
+                candidate.release()
+        Option.none:
+            pass
+    return string.String.from_str("keytool")
+
+
+function exercise_release_signing(
+    self_path: str,
+    root: str,
+    temp_dir: str,
+    abi: str,
+    tools: str,
+) -> Option[string.String]:
+    var fixture_dir = path_ops.join(temp_dir, "release_fixture")
+    defer: fixture_dir.release()
+    match ensure_directory(fixture_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_fixture(fixture_dir.as_str(), abi, "release"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    var keystore = path_ops.join(fixture_dir.as_str(), "release.jks")
+    defer: keystore.release()
+    var keytool = java_keytool_path()
+    defer: keytool.release()
+    var key_cmd = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(key_cmd))
+    common_mod.push_arg(ref_of(key_cmd), keytool.as_str())
+    common_mod.push_arg(ref_of(key_cmd), "-genkeypair")
+    common_mod.push_arg(ref_of(key_cmd), "-keystore")
+    common_mod.push_arg(ref_of(key_cmd), keystore.as_str())
+    common_mod.push_arg(ref_of(key_cmd), "-storepass")
+    common_mod.push_arg(ref_of(key_cmd), SMOKE_KEY_PASS)
+    common_mod.push_arg(ref_of(key_cmd), "-alias")
+    common_mod.push_arg(ref_of(key_cmd), SMOKE_KEY_ALIAS)
+    common_mod.push_arg(ref_of(key_cmd), "-keypass")
+    common_mod.push_arg(ref_of(key_cmd), SMOKE_KEY_PASS)
+    common_mod.push_arg(ref_of(key_cmd), "-dname")
+    common_mod.push_arg(ref_of(key_cmd), "CN=Android Smoke Release,O=MTLang,C=US")
+    common_mod.push_arg(ref_of(key_cmd), "-keyalg")
+    common_mod.push_arg(ref_of(key_cmd), "RSA")
+    common_mod.push_arg(ref_of(key_cmd), "-keysize")
+    common_mod.push_arg(ref_of(key_cmd), "2048")
+    common_mod.push_arg(ref_of(key_cmd), "-validity")
+    common_mod.push_arg(ref_of(key_cmd), "10000")
+    var key_result = common_mod.run_capture_strings(ref_of(key_cmd), root, 60, false)
+    if key_result.status.exit_code != 0 or key_result.status.term_signal != 0:
+        let message = failure_from_capture(key_result, "keytool release keystore")
+        common_mod.release_capture_result(ref_of(key_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(key_result))
+
+    var signed_apk = path_ops.join(temp_dir, "android-smoke-release.apk")
+    defer: signed_apk.release()
+    let env_entries = array[process_mod.EnvironmentEntry, 2](
+        process_mod.EnvironmentEntry(name = SMOKE_KS_ENV, value = SMOKE_KEY_PASS),
+        process_mod.EnvironmentEntry(name = SMOKE_KEY_ENV, value = SMOKE_KEY_PASS),
+    )
+    let extra = array[str, 1]("--single-file")
+    var build_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), signed_apk.as_str(), extra.as_span(), env_entries.as_span()
+    )
+    if build_result.status.exit_code != 0 or build_result.status.term_signal != 0:
+        var message = failure_from_capture(build_result, "release-signed android build")
+        common_mod.release_capture_result(ref_of(build_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(build_result))
+    if not fs.is_file(signed_apk.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("release-signed build did not produce an APK")
+        )
+    var apksigner = path_ops.join(tools, "apksigner")
+    defer: apksigner.release()
+    var verify_cmd = array[str, 4](apksigner.as_str(), "verify", "--print-certs", signed_apk.as_str())
+    var verify_result = common_mod.run_capture(verify_cmd.as_span(), root, 60, false)
+    defer: common_mod.release_capture_result(ref_of(verify_result))
+    if verify_result.status.exit_code != 0 or verify_result.status.term_signal != 0:
+        return Option[string.String].some(value = failure_from_capture(verify_result, "apksigner release verify"))
+    if not verify_result.stdout.as_str().contains_substring("CN=Android Smoke Release"):
+        return Option[string.String].some(
+            value = string.String.from_str("release-signed APK certificate does not match the configured release key")
+        )
+
+    var cached_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), signed_apk.as_str(), extra.as_span(), env_entries.as_span()
+    )
+    let release_cached = (
+        cached_result.status.exit_code == 0
+        and cached_result.status.term_signal == 0
+        and (
+            cached_result.stderr.as_str().contains_substring("[cached]")
+            or cached_result.stdout.as_str().contains_substring("[cached]")
+        )
+    )
+    common_mod.release_capture_result(ref_of(cached_result))
+    if not release_cached:
+        return Option[string.String].some(
+            value = string.String.from_str("second identical release-signed build was not reported as [cached]")
+        )
+
+    let empty_env = array[process_mod.EnvironmentEntry, 2](
+        process_mod.EnvironmentEntry(name = SMOKE_KS_ENV, value = ""),
+        process_mod.EnvironmentEntry(name = SMOKE_KEY_ENV, value = ""),
+    )
+    var rejected_result = build_fixture_apk(
+        self_path, root, fixture_dir.as_str(), signed_apk.as_str(), extra.as_span(), empty_env.as_span()
+    )
+    let rejected = rejected_result.status.exit_code != 0 or rejected_result.status.term_signal != 0
+    common_mod.release_capture_result(ref_of(rejected_result))
+    if not rejected:
+        return Option[string.String].some(
+            value = string.String.from_str("cached release build succeeded without signing environment variables")
+        )
+    return Option[string.String].none
+
+
+function exercise_cache_reuse(
+    self_path: str,
+    root: str,
+    fixture_dir: str,
+    temp_dir: str,
+) -> Option[string.String]:
+    var cache_apk = path_ops.join(temp_dir, "android-smoke-cache.apk")
+    defer: cache_apk.release()
+    let extra = array[str, 1]("--single-file")
+    var first_result = build_fixture_apk(
+        self_path, root, fixture_dir, cache_apk.as_str(), extra.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    if first_result.status.exit_code != 0 or first_result.status.term_signal != 0:
+        let message = failure_from_capture(first_result, "android cache build")
+        common_mod.release_capture_result(ref_of(first_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(first_result))
+    var second_result = build_fixture_apk(
+        self_path, root, fixture_dir, cache_apk.as_str(), extra.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    if second_result.status.exit_code != 0 or second_result.status.term_signal != 0:
+        let message = failure_from_capture(second_result, "android cached build")
+        common_mod.release_capture_result(ref_of(second_result))
+        return Option[string.String].some(value = message)
+    let cached = (
+        second_result.stderr.as_str().contains_substring("[cached]")
+        or second_result.stdout.as_str().contains_substring("[cached]")
+    )
+    common_mod.release_capture_result(ref_of(second_result))
+    if not cached:
+        return Option[string.String].some(
+            value = string.String.from_str("second identical single-file Android build was not reported as [cached]")
+        )
+
+    var asset_path = path_ops.join(fixture_dir, "assets/smoke.txt")
+    defer: asset_path.release()
+    match write_file_checked(asset_path.as_str(), "ok \n"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    var third_result = build_fixture_apk(
+        self_path, root, fixture_dir, cache_apk.as_str(), extra.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    let third_cached = (
+        third_result.status.exit_code == 0
+        and third_result.status.term_signal == 0
+        and (
+            third_result.stderr.as_str().contains_substring("[cached]")
+            or third_result.stdout.as_str().contains_substring("[cached]")
+        )
+    )
+    let third_ok = third_result.status.exit_code == 0 and third_result.status.term_signal == 0
+    var third_message = if third_ok: string.String.create() else: failure_from_capture(
+        third_result, "android asset cache invalidation build"
+    )
+    common_mod.release_capture_result(ref_of(third_result))
+    match write_file_checked(asset_path.as_str(), "ok\n"):
+        Option.some as failed:
+            third_message.release()
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if not third_ok:
+        return Option[string.String].some(value = third_message)
+    third_message.release()
+    if third_cached:
+        return Option[string.String].some(
+            value = string.String.from_str("asset content change did not invalidate the single-file Android cache")
+        )
+    return Option[string.String].none
+
+
+function exercise_clean_outputs(
+    self_path: str,
+    root: str,
+    fixture_dir: str,
+    temp_dir: str,
+) -> Option[string.String]:
+    var clean_base = path_ops.join(temp_dir, "android-smoke-clean")
+    defer: clean_base.release()
+    var clean_apk = string.String.from_str(clean_base.as_str())
+    defer: clean_apk.release()
+    clean_apk.append(".apk")
+    var clean_idsig = string.String.from_str(clean_apk.as_str())
+    defer: clean_idsig.release()
+    clean_idsig.append(".idsig")
+    let extra = array[str, 1]("--no-cache")
+    var build_result = build_fixture_apk(
+        self_path, root, fixture_dir, clean_base.as_str(), extra.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    if build_result.status.exit_code != 0 or build_result.status.term_signal != 0:
+        var message = failure_from_capture(build_result, "extensionless android build")
+        common_mod.release_capture_result(ref_of(build_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(build_result))
+    if not fs.is_file(clean_apk.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("extensionless Android output did not normalize to .apk")
+        )
+    var clean_cmd = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(clean_cmd))
+    common_mod.push_arg(ref_of(clean_cmd), self_path)
+    common_mod.push_arg(ref_of(clean_cmd), "build")
+    common_mod.push_arg(ref_of(clean_cmd), fixture_dir)
+    common_mod.push_arg(ref_of(clean_cmd), "-I")
+    common_mod.push_arg(ref_of(clean_cmd), root)
+    common_mod.push_arg(ref_of(clean_cmd), "--platform")
+    common_mod.push_arg(ref_of(clean_cmd), "android")
+    common_mod.push_arg(ref_of(clean_cmd), "-o")
+    common_mod.push_arg(ref_of(clean_cmd), clean_base.as_str())
+    common_mod.push_arg(ref_of(clean_cmd), "--clean")
+    var clean_result = common_mod.run_capture_strings(ref_of(clean_cmd), root, 60, false)
+    if clean_result.status.exit_code != 0 or clean_result.status.term_signal != 0:
+        let message = failure_from_capture(clean_result, "android --clean")
+        common_mod.release_capture_result(ref_of(clean_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(clean_result))
+    if fs.exists(clean_apk.as_str()) or fs.exists(clean_idsig.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("android --clean left the .apk or .idsig artifact behind")
+        )
+    return Option[string.String].none
+
+
 function cleanup_temp(path: str, keep: bool) -> void:
     if keep:
         var line = string.String.create()
@@ -725,7 +1128,7 @@ public function run(args: span[str]) -> int:
         io.print_line("android smoke: skipped (Android NDK not found)")
         return 0
     var tools_owner = find_build_tools(sdk_owner.as_str()) else:
-        io.print_line("android smoke: skipped (Android build-tools not found)")
+        io.print_line("android smoke: skipped (Android build-tools >= 35.0.0 not found)")
         return 0
     defer: tools_owner.release()
     if not sdk_has_platform_jar(sdk_owner.as_str(), 36):
@@ -775,7 +1178,7 @@ public function run(args: span[str]) -> int:
             return 1
         Option.none:
             pass
-    match write_fixture(fixture_dir.as_str(), abi_owner.as_str()):
+    match write_fixture(fixture_dir.as_str(), abi_owner.as_str(), ""):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
             io.print_err_line(failed.value.as_str())
@@ -784,19 +1187,11 @@ public function run(args: span[str]) -> int:
         Option.none:
             pass
 
-    var build_cmd = vec.Vec[string.String].create()
-    defer: common_mod.release_arg_strings(ref_of(build_cmd))
-    common_mod.push_arg(ref_of(build_cmd), self_path.as_str())
-    common_mod.push_arg(ref_of(build_cmd), "build")
-    common_mod.push_arg(ref_of(build_cmd), fixture_dir.as_str())
-    common_mod.push_arg(ref_of(build_cmd), "-I")
-    common_mod.push_arg(ref_of(build_cmd), root.as_str())
-    common_mod.push_arg(ref_of(build_cmd), "--platform")
-    common_mod.push_arg(ref_of(build_cmd), "android")
-    common_mod.push_arg(ref_of(build_cmd), "-o")
-    common_mod.push_arg(ref_of(build_cmd), apk_path.as_str())
-    common_mod.push_arg(ref_of(build_cmd), "--no-cache")
-    var build_result = common_mod.run_capture_strings(ref_of(build_cmd), root.as_str(), 600, false)
+    let no_cache = array[str, 1]("--no-cache")
+    var build_result = build_fixture_apk(
+        self_path.as_str(), root.as_str(), fixture_dir.as_str(), apk_path.as_str(),
+        no_cache.as_span(), span[process_mod.EnvironmentEntry](),
+    )
     if build_result.status.exit_code != 0 or build_result.status.term_signal != 0:
         var message = failure_from_capture(build_result, "android build")
         common_mod.release_capture_result(ref_of(build_result))
@@ -811,6 +1206,37 @@ public function run(args: span[str]) -> int:
         return 1
 
     match verify_apk(tools_owner.as_str(), apk_path.as_str(), abi_owner.as_str()):
+        Option.some as failed:
+            cleanup_temp(temp_dir.as_str(), keep)
+            io.print_err_line(failed.value.as_str())
+            failed.value.release()
+            return 1
+        Option.none:
+            pass
+
+    match exercise_release_signing(
+        self_path.as_str(), root.as_str(), temp_dir.as_str(), abi_owner.as_str(), tools_owner.as_str()
+    ):
+        Option.some as failed:
+            cleanup_temp(temp_dir.as_str(), keep)
+            io.print_err_line(failed.value.as_str())
+            failed.value.release()
+            return 1
+        Option.none:
+            pass
+    match exercise_clean_outputs(
+        self_path.as_str(), root.as_str(), fixture_dir.as_str(), temp_dir.as_str()
+    ):
+        Option.some as failed:
+            cleanup_temp(temp_dir.as_str(), keep)
+            io.print_err_line(failed.value.as_str())
+            failed.value.release()
+            return 1
+        Option.none:
+            pass
+    match exercise_cache_reuse(
+        self_path.as_str(), root.as_str(), fixture_dir.as_str(), temp_dir.as_str()
+    ):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
             io.print_err_line(failed.value.as_str())
@@ -834,6 +1260,9 @@ public function run(args: span[str]) -> int:
         line.append(abi_owner.as_str())
         io.print_line(line.as_str())
         line.release()
+        io.print_line("android smoke: release-signing=ok")
+        io.print_line("android smoke: clean=ok")
+        io.print_line("android smoke: cache=ok")
 
     io.print_line("android smoke: ok")
     cleanup_temp(temp_dir.as_str(), keep)

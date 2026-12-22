@@ -12,6 +12,61 @@ public function is_absolute(path: str) -> bool:
     return root_length(path) != 0
 
 
+function parse_version_number(
+    value: str,
+    cursor: ref[ptr_uint],
+    has_digits: ref[bool],
+) -> ulong:
+    var index = read(cursor)
+    while index < value.len:
+        let byte_value = value.byte_at(index)
+        if byte_value >= 48 and byte_value <= 57:
+            break
+        index += 1
+    if index >= value.len:
+        read(cursor) = index
+        read(has_digits) = false
+        return 0
+    read(has_digits) = true
+    var result: ulong = 0
+    while index < value.len:
+        let byte_value = value.byte_at(index)
+        if byte_value < 48 or byte_value > 57:
+            break
+        let digit = ulong<-(byte_value - 48)
+        if result < 1844674407370955161 or (result == 1844674407370955161 and digit <= 5):
+            result = result * 10 + digit
+        index += 1
+    read(cursor) = index
+    return result
+
+
+## Compare dotted/dash-separated version names numerically (`9.0.0` <
+## `36.0.0`), falling back to lexicographic order when numeric components tie.
+public function compare_version_names(left: str, right: str) -> int:
+    var li: ptr_uint = 0
+    var ri: ptr_uint = 0
+    while true:
+        var lhas = false
+        var rhas = false
+        let lv = parse_version_number(left, ref_of(li), ref_of(lhas))
+        let rv = parse_version_number(right, ref_of(ri), ref_of(rhas))
+        if not lhas and not rhas:
+            return left.compare(right)
+        if not lhas:
+            if rv == 0:
+                continue
+            return -1
+        if not rhas:
+            if lv == 0:
+                continue
+            return 1
+        if lv < rv:
+            return -1
+        if lv > rv:
+            return 1
+
+
 public function normalize_separators(path: str) -> string.String:
     var result = string.String.with_capacity(path.len)
 

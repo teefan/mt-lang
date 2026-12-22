@@ -401,7 +401,10 @@ is replaced. Builds compile to a temporary output and switch to the final
 binary only on success; default raw-file executables and matching
 `.mtdbg.json` debug maps live under `<source-dir>/build/<stem>`, while package
 defaults use the normal package `build/bin/<platform>/<profile>/<name>` path.
-An explicit `-o` is honored.
+Android and wasm defaults include their artifact extension (`.apk`/`.html`); an
+Android watch builds through a sibling `.watch-tmp.apk` path and moves the
+`.apk` and `.apk.idsig` sidecars into place, while `watch --run` is rejected for
+Android. An explicit `-o` is honored.
 
 `--run` streams the supervised child's stdout/stderr. A failed rebuild leaves
 the previous child alive. Plain `--run` keeps the running child and starts the
@@ -679,9 +682,12 @@ or a configured release key) using the Android SDK build-tools (`aapt2`, `d8`,
 
 Prerequisites:
 
-- Android SDK with `build-tools`, a matching `platforms/android-<target_sdk>`
-  (`android.jar`), and `platform-tools` (`adb`); set `ANDROID_HOME` (or
-  `ANDROID_SDK_ROOT`).
+- Linux x86_64/aarch64 or macOS x86_64/arm64 host; Windows hosts are not
+  supported for Android builds yet (the NDK host prebuilt lookup rejects them
+  with an explicit diagnostic).
+- Android SDK with `build-tools` **>= 35.0.0** (required for `zipalign -P 16`),
+  a matching `platforms/android-<target_sdk>` (`android.jar`), and
+  `platform-tools` (`adb`); set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`).
 - Android NDK under `$ANDROID_HOME/ndk/<version>` (or set `ANDROID_NDK_HOME` /
   `ANDROID_NDK_ROOT` / `ANDROID_NDK`).
 - JDK (`javac`, `keytool`); when `JAVA_HOME` is set its `bin` directory is
@@ -745,18 +751,31 @@ the raylib activity does not expose an argv vector. Console output is logged to
 logcat tag `MilkTea` followed by `MTAPP_EXIT <code>`. If a physical device
 blocks installation with `INSTALL_FAILED_USER_RESTRICTED`, confirm the device's
 USB install prompt or enable "Install via USB" and retry. `mtc test --platform
-android` is rejected; use a console APK or `mtc-tools android_smoke`.
+android` is rejected; use a console APK or `mtc-tools android_smoke` (which now
+exercises on-device std.fs write/read/temp, thread/sync atomics, async sleep,
+process capture, and net address handling alongside release signing, clean,
+and cache checks).
+
+`mtc watch --platform android` rebuilds the APK atomically from a same-directory
+temporary `.apk` path and moves the `.apk`/`.idsig` sidecars into place;
+`watch --run` is rejected for Android because supervised child processes do not
+map to installed Android activities (use `mtc run --platform android`).
+`mtc build --clean` removes the APK and its `.idsig` sidecar, including
+extensionless output paths normalized to `.apk`.
 
 Native libraries are linked with `-Wl,-z,max-page-size=16384` and stored
 uncompressed in the APK so ELF LOAD segments and `.so` entries are 16 KB
 page-aligned. Single-file builds (`--single-file`) cache the built APK keyed by
 the compiler, resolved NDK Clang, platform/ABI/min_sdk/target_sdk, Android
 manifest settings, permissions, signing config and release keystore digest,
-asset content digests, profile, and module sources. Default split builds reuse
-the per-module object cache (keyed by the resolved NDK compiler and flags).
-Vendored Android archives are keyed per ABI and API level:
-`tmp/vendored-raylib-android-<abi>-<min_sdk>` and
-`tmp/vendored-libuv-android-<abi>-<min_sdk>-prefix`.
+debug keystore digest, asset content digests, profile, and module sources.
+Signing prerequisites are validated before cache lookup. Default split builds
+reuse the per-module object cache (keyed by the resolved NDK compiler and
+flags). Vendored Android archives are keyed per ABI, API level, and NDK
+identity hash (`<ndk-key>`): `tmp/vendored-raylib-android-<abi>-<min_sdk>-<ndk-key>`
+and `tmp/vendored-libuv-android-<abi>-<min_sdk>-<ndk-key>-prefix`. The
+existing vendored-build lock serializes concurrent preparation of these
+archives.
 
 Android now cross-builds vendored libuv with the NDK CMake toolchain for each
 ABI/min_sdk, enabling `std.fs`, `std.thread`, `std.sync`, `std.async`, and
@@ -768,8 +787,9 @@ Android still deliberately rejects `glfw`, `sdl3`, `box2d`/`box3d`, `flecs`,
 `pcre2`, `cjson`, `tracy`, `steamworks`, `stable-diffusion`, and the
 external-library bindings `std.c.curl`/`crypto`/`tls`/`sqlite3`/`enet`/
 `zlib`/`zstd`/`miniaudio` (so `std.http` is not available until Android
-TLS/OpenSSL support is added). `std.fs.durable` keeps its explicit
-`ErrorKind.unsupported` fallback on Android for now.
+TLS/OpenSSL support is added; legacy cjson-backed `std.json` is also rejected,
+while `std.json.strict`/`std.json.codec` remain available). `std.fs.durable`
+keeps its explicit `ErrorKind.unsupported` fallback on Android for now.
 
 When targeting linux or windows with `build.assets`, Milk Tea also stages each configured file or directory next to the output binary using its basename. On android, `build.assets` entries are packed into the APK's `assets/` directory using the same basenames.
 
@@ -932,22 +952,27 @@ The preview server sends the cross-origin isolation headers required by the curr
   build of vendored raylib, while `std/fs.mt` is backed by libuv and the
   vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
-- **Android (Phase 1–4)** — `--platform android` builds a console APK using
+- **Android (Phases 1–5)** — `--platform android` builds a console APK using
   the NDK, a JNI shim, and a minimal Java Activity, or a raylib program using
   a pure-native `android.app.NativeActivity` shell with NDK-cross-built raylib
   + `android_native_app_glue` and OpenGL ES 2.0 (`arm64-v8a` by default,
   `x86_64` for the emulator). Vendored libuv is cross-built with the NDK CMake
-  toolchain, enabling `std.fs`/thread/sync/async/process (min_sdk >= 28), with
-  assets extracted to app-private storage by both shells. Debug and configured
-  release signing, APK/manifest permission handling, 16 KB page-size alignment,
-  Android-aware APK caching, `mtc run` deploy/argument forwarding, and the
-  conditional `mtc-tools android_smoke` gate (build + `apksigner`/`zipalign`/
-  `aapt2` verification, plus install/launch/logcat checks when a device is
-  available; skips when the SDK/NDK is absent) are implemented. Verified on an
-  Android 14 x86_64 emulator: console output/exit capture and argument
-  forwarding (including spaces/quotes), console + native asset extraction,
-  `std.fs` read/write/metadata/temp APIs, raylib rendering and asset loading,
-  and `projects/tetris` title-screen asset loading.
+  toolchain, enabling `std.fs`/thread/sync/async/process/net (min_sdk >= 28),
+  with assets extracted to app-private storage by both shells. Debug and
+  configured release signing validated before cache lookup, APK/manifest
+  permission and package-name handling, 16 KB page-size alignment and staged
+  atomic APK/`.idsig` publishing, NDK-keyed vendored archives, numeric SDK
+  tool version selection with build-tools >= 35.0.0, `mtc watch --platform
+  android`, `.idsig`-aware `--clean`, Android-aware APK caching, `mtc run`
+  deploy/argument forwarding, and the `mtc-tools android_smoke` gate (release
+  signing, clean, cache reuse, runtime matrix, and install/launch/logcat checks
+  when a device is available; skips when the SDK/NDK is absent) are
+  implemented. Verified on an Android 14 x86_64 emulator: console output/exit
+  capture and argument forwarding (including spaces/quotes), console + native
+  asset extraction, `std.fs` read/write/metadata/temp APIs, thread/sync,
+  async/process/net smoke, raylib rendering and asset loading, and
+  `projects/tetris` title-screen asset loading. Linux/macOS hosts are supported;
+  Windows hosts are rejected with an explicit diagnostic.
 - **Windows** — platform-specific sources (`*.windows.mt`), path resolution,
   and the ABI/layout model are implemented, but this checkout was not
   cross-compiled or natively executed on Windows locally: no

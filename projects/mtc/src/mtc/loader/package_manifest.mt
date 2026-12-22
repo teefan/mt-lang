@@ -589,6 +589,35 @@ function normalize_android_signing(value: str) -> Option[str]:
     return Option[str].none
 
 
+function valid_android_dotted_name(value: str, min_segments: ptr_uint) -> bool:
+    if value.len == 0:
+        return false
+    var segments: ptr_uint = 0
+    var segment_len: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < value.len:
+        let byte_value = value.byte_at(index)
+        if byte_value == 46:
+            if segment_len == 0:
+                return false
+            segments += 1
+            segment_len = 0
+        else:
+            let upper = byte_value >= 65 and byte_value <= 90
+            let lower = byte_value >= 97 and byte_value <= 122
+            let digit = byte_value >= 48 and byte_value <= 57
+            if segment_len == 0 and not (upper or lower):
+                return false
+            if not (upper or lower or digit or byte_value == 95):
+                return false
+            segment_len += 1
+        index += 1
+    if segment_len == 0:
+        return false
+    segments += 1
+    return segments >= min_segments
+
+
 function normalize_android_permission(value: str) -> Option[string.String]:
     let trimmed = value.trim_ascii_whitespace()
     if trimmed.len == 0:
@@ -596,19 +625,19 @@ function normalize_android_permission(value: str) -> Option[string.String]:
     var has_dot = false
     var index: ptr_uint = 0
     while index < trimmed.len:
-        let byte_value = trimmed.byte_at(index)
-        let upper = byte_value >= 65 and byte_value <= 90
-        let lower = byte_value >= 97 and byte_value <= 122
-        let digit = byte_value >= 48 and byte_value <= 57
-        if byte_value == 46:
+        if trimmed.byte_at(index) == 46:
             has_dot = true
-        else if not (upper or lower or digit or byte_value == 95):
-            return Option[string.String].none
+            break
         index += 1
     if has_dot:
+        if not valid_android_dotted_name(trimmed, 2):
+            return Option[string.String].none
         return Option[string.String].some(value = string.String.from_str(trimmed))
     var qualified = string.String.from_str("android.permission.")
     qualified.append(trimmed)
+    if not valid_android_dotted_name(qualified.as_str(), 3):
+        qualified.release()
+        return Option[string.String].none
     return Option[string.String].some(value = qualified)
 
 
@@ -657,6 +686,12 @@ function parse_android_settings(table: ptr[toml.Table]?, root: str) -> Result[An
         Option.some as declared:
             if declared.value.len == 0:
                 var message = string.String.from_str("android.package must not be empty")
+                release_android_settings(ref_of(settings))
+                return Result[AndroidSettings, string.String].failure(error = message)
+            if not valid_android_dotted_name(declared.value, 2):
+                var message = string.String.from_str("invalid android.package ")
+                message.append(declared.value)
+                message.append("; expected a dotted Java package name such as com.example.app")
                 release_android_settings(ref_of(settings))
                 return Result[AndroidSettings, string.String].failure(error = message)
             settings.package_name = Option[string.String].some(value = string.String.from_str(declared.value))
@@ -846,21 +881,8 @@ function parse_android_settings(table: ptr[toml.Table]?, root: str) -> Result[An
     version_error.release()
 
     if settings.signing == "release":
-        var keystore_present = false
-        var keystore_path: str = ""
-        match settings.keystore:
-            Option.some as path:
-                keystore_present = true
-                keystore_path = path.value.as_str()
-            Option.none:
-                pass
-        if not keystore_present:
+        if settings.keystore.is_none():
             var message = string.String.from_str("android.keystore is required when android.signing = \"release\"")
-            release_android_settings(ref_of(settings))
-            return Result[AndroidSettings, string.String].failure(error = message)
-        if not fs.is_file(keystore_path):
-            var message = string.String.from_str("android.keystore not found: ")
-            message.append(keystore_path)
             release_android_settings(ref_of(settings))
             return Result[AndroidSettings, string.String].failure(error = message)
         if settings.key_alias.is_none():

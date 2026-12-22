@@ -1,7 +1,7 @@
 ## Reusable durable filesystem primitives and advisory file locks.
 ##
 ## This is the fallback implementation for targets without a verified durable
-## backend (Windows and WASM).  Every operation fails explicitly with
+## backend (Windows, WASM, and Android).  Every operation fails explicitly with
 ## `ErrorKind.unsupported` so callers never silently downgrade to a
 ## non-durable or non-atomic path.  Linux uses `durable.linux.mt`.
 

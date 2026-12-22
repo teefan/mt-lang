@@ -957,6 +957,9 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         options,
         package_opt,
     )
+    if cache_enabled and options.platform == resolver.Platform.android:
+        if not check_android_signing_for_cache(program, package_opt, project_name_owner.as_str()):
+            return 1
     var cache_key = string.String.create()
     defer: cache_key.release()
     if cache_enabled:
@@ -1256,6 +1259,31 @@ function android_cache_material(
     defer: release_android_permission_list(ref_of(permissions))
     let package_config = package_config_from_android(config, permissions.as_span())
     return android_pack.package_key_material(package_config, android_package_assets(package_opt))
+
+
+function check_android_signing_for_cache(
+    program: loader.Program,
+    package_opt: Option[package_manifest.PackageBuild],
+    project_name: str,
+) -> bool:
+    let activity = build_driver.resolve_android_activity(
+        program, android_requested_activity(package_opt)
+    )
+    var config = make_android_build_config(package_opt, project_name, activity)
+    defer: release_android_build_config(ref_of(config))
+    let package_config = package_config_from_android(config, span[string.String]())
+    match android_pack.validate_signing(package_config):
+        Result.failure as failure:
+            var error = failure.error
+            defer: error.release()
+            var line = string.String.create()
+            defer: line.release()
+            line.append("error: ")
+            line.append(error.as_str())
+            main.eprint_line(line.as_str())
+            return false
+        Result.success:
+            return true
 
 
 function package_android_apk(
@@ -1619,17 +1647,21 @@ function watch_build_atomic(
     final_output: str,
 ) -> bool:
     watch_remove_file(temporary_output)
-    var temp_sidecar = string.String.from_str(temporary_output)
+    var temp_sidecar = generated_sidecar_path(temporary_output, ".mtdbg.json")
     defer: temp_sidecar.release()
-    temp_sidecar.append(".mtdbg.json")
     watch_remove_file(temp_sidecar.as_str())
+    var temp_idsig = generated_sidecar_path(temporary_output, ".idsig")
+    defer: temp_idsig.release()
+    watch_remove_file(temp_idsig.as_str())
     if not watch_build_once(build_args, ref_of(cache)):
         watch_remove_file(temporary_output)
         watch_remove_file(temp_sidecar.as_str())
+        watch_remove_file(temp_idsig.as_str())
         return false
     match fs.rename(temporary_output, final_output):
         Result.success:
             watch_move_debug_sidecar(temporary_output, final_output)
+            watch_move_binary_sidecar(temporary_output, final_output, ".idsig")
             if not main.cli_is_quiet():
                 var line = string.String.create()
                 defer: line.release()
@@ -1649,6 +1681,7 @@ function watch_build_atomic(
             main.eprint_line(message.as_str())
             watch_remove_file(temporary_output)
             watch_remove_file(temp_sidecar.as_str())
+            watch_remove_file(temp_idsig.as_str())
             return false
 
 
@@ -1881,6 +1914,51 @@ function watch_arg_value(build_args: ref[vec.Vec[str]], flag: str) -> Option[str
     return found
 
 
+function watch_platform_for(source: str, build_args: ref[vec.Vec[str]]) -> resolver.Platform:
+    var platform = resolver.Platform.linux
+    var source_abs = loader.absolute_path(source)
+    defer: source_abs.release()
+    match package_manifest.load_package_for(source_abs.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_payload:
+                    var package = package_payload.value
+                    defer: package.release()
+                    match main.parse_platform_name(package.platform):
+                        Option.some as parsed:
+                            platform = parsed.value
+                        Option.none:
+                            pass
+                Option.none:
+                    pass
+        Result.failure as failure:
+            failure.error.release()
+    match watch_arg_value(build_args, "--platform"):
+        Option.some as value:
+            match main.parse_platform_name(value.value):
+                Option.some as parsed:
+                    platform = parsed.value
+                Option.none:
+                    pass
+        Option.none:
+            pass
+    return platform
+
+
+function watch_temp_output_path(final_output: str, platform: resolver.Platform) -> string.String:
+    if platform == resolver.Platform.android and final_output.ends_with(".apk"):
+        var result = string.String.from_str(final_output.slice(0, final_output.len - 4))
+        result.append(".watch-tmp.apk")
+        return result
+    if platform == resolver.Platform.wasm and final_output.ends_with(".html"):
+        var result = string.String.from_str(final_output.slice(0, final_output.len - 5))
+        result.append(".watch-tmp.html")
+        return result
+    var result = string.String.from_str(final_output)
+    result.append(".watch-tmp")
+    return result
+
+
 function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -> string.String:
     var source_abs = loader.absolute_path(source)
     defer: source_abs.release()
@@ -1933,7 +2011,9 @@ function watch_default_output_path(source: str, build_args: ref[vec.Vec[str]]) -
     let stem = path_ops.stem(base)
     var build_dir = path_ops.join(path_ops.dirname(source_abs.as_str()), "build")
     defer: build_dir.release()
-    return path_ops.join(build_dir.as_str(), stem)
+    var result = path_ops.join(build_dir.as_str(), stem)
+    result.append(artifact_extension(watch_platform_for(source, build_args)))
+    return result
 
 
 function watch_add_root(roots: ref[vec.Vec[string.String]], value: str) -> void:
@@ -1982,10 +2062,38 @@ function watch_prepare_roots(
 
 function watch_cleanup_temp(temporary_output: str) -> void:
     watch_remove_file(temporary_output)
-    var temp_sidecar = string.String.from_str(temporary_output)
+    var temp_debug = generated_sidecar_path(temporary_output, ".mtdbg.json")
+    defer: temp_debug.release()
+    watch_remove_file(temp_debug.as_str())
+    var temp_idsig = generated_sidecar_path(temporary_output, ".idsig")
+    defer: temp_idsig.release()
+    watch_remove_file(temp_idsig.as_str())
+
+
+function watch_move_binary_sidecar(
+    temporary_output: str,
+    final_output: str,
+    suffix: str,
+) -> void:
+    var temp_sidecar = generated_sidecar_path(temporary_output, suffix)
     defer: temp_sidecar.release()
-    temp_sidecar.append(".mtdbg.json")
-    watch_remove_file(temp_sidecar.as_str())
+    if not fs.is_file(temp_sidecar.as_str()):
+        return
+    var final_sidecar = generated_sidecar_path(final_output, suffix)
+    defer: final_sidecar.release()
+    if fs.exists(final_sidecar.as_str()):
+        match fs.remove(final_sidecar.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                pass
+    match fs.rename(temp_sidecar.as_str(), final_sidecar.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+        Result.success:
+            pass
 
 
 ## `mtc watch [PATH] [--run [--restart]] [--interval MS] [BUILD OPTIONS]`.
@@ -2059,6 +2167,10 @@ public function watch_command(args: span[str]) -> int:
     if restart_mode and not run_after_build:
         main.eprint_line("watch: --restart requires --run")
         return 1
+    let watch_platform_value = watch_platform_for(source.as_str(), ref_of(build_args))
+    if run_after_build and watch_platform_value == resolver.Platform.android:
+        main.eprint_line("watch: --run is not supported for android builds; use mtc run --platform android")
+        return 1
 
     var output = string.String.create()
     defer: output.release()
@@ -2080,13 +2192,28 @@ public function watch_command(args: span[str]) -> int:
         var default_output = watch_default_output_path(source.as_str(), ref_of(build_args))
         defer: default_output.release()
         output.append(default_output.as_str())
+    if watch_platform_value == resolver.Platform.android:
+        match normalize_android_output_path(ref_of(output)):
+            Result.failure as failure:
+                main.eprint_line(failure.error.as_str())
+                failure.error.release()
+                return 1
+            Result.success:
+                pass
+    else if watch_platform_value == resolver.Platform.wasm:
+        match normalize_wasm_output_path(ref_of(output)):
+            Result.failure as failure:
+                main.eprint_line(failure.error.as_str())
+                failure.error.release()
+                return 1
+            Result.success:
+                pass
+    if not has_output:
         build_args.push("-o")
         build_args.push(output.as_str())
 
-    var temp_output = string.String.create()
+    var temp_output = watch_temp_output_path(output.as_str(), watch_platform_value)
     defer: temp_output.release()
-    temp_output.append(output.as_str())
-    temp_output.append(".watch-tmp")
 
     # Clone the build arguments with the output redirected to the temp path.
     # The child builds there; the parent renames atomically on success.
@@ -2591,6 +2718,9 @@ function resolve_build_output(
                 return Option[BuildOutput].none
             Result.success:
                 pass
+    if not clean_target_is_tree:
+        read(clean_target).release()
+        read(clean_target) = string.String.from_str(read(output_owner).as_str())
 
     if not fs.exists(effective):
         var missing = string.String.create()
@@ -2604,6 +2734,43 @@ function resolve_build_output(
         effective = effective,
         clean_target_is_tree = clean_target_is_tree,
     ))
+
+
+function generated_sidecar_path(base: str, suffix: str) -> string.String:
+    var result = string.String.from_str(base)
+    result.append(suffix)
+    return result
+
+
+function remove_generated_sidecar_quiet(base: str, suffix: str) -> void:
+    var sidecar = generated_sidecar_path(base, suffix)
+    defer: sidecar.release()
+    if fs.exists(sidecar.as_str()):
+        match fs.remove(sidecar.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                pass
+
+
+function remove_generated_sidecar(base: str, suffix: str) -> int:
+    var sidecar = generated_sidecar_path(base, suffix)
+    defer: sidecar.release()
+    if not fs.exists(sidecar.as_str()):
+        return 0
+    match fs.remove(sidecar.as_str()):
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            var line = string.String.create()
+            defer: line.release()
+            line.append("error: cannot remove ")
+            line.append(sidecar.as_str())
+            main.eprint_line(line.as_str())
+            return 1
+        Result.success:
+            return 0
 
 
 ## Remove the `--clean` target and report it unless quiet.
@@ -2622,19 +2789,22 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
                     return 1
                 Result.success:
                     pass
-    else if fs.exists(clean_target):
-        match fs.remove(clean_target):
-            Result.failure as failure:
-                var message = failure.error
-                defer: message.release()
-                var line = string.String.create()
-                defer: line.release()
-                line.append("error: cannot remove ")
-                line.append(clean_target)
-                main.eprint_line(line.as_str())
-                return 1
-            Result.success:
-                pass
+    else:
+        if fs.exists(clean_target):
+            match fs.remove(clean_target):
+                Result.failure as failure:
+                    var message = failure.error
+                    defer: message.release()
+                    var line = string.String.create()
+                    defer: line.release()
+                    line.append("error: cannot remove ")
+                    line.append(clean_target)
+                    main.eprint_line(line.as_str())
+                    return 1
+                Result.success:
+                    pass
+        if remove_generated_sidecar(clean_target, ".idsig") != 0:
+            return 1
     if not main.cli_is_quiet():
         var line = string.String.create()
         defer: line.release()
@@ -2706,6 +2876,8 @@ function try_cached_build(
             let copied = build_cache.materialize(cached.as_str(), output_path)
             cached.release()
             if copied:
+                if options.platform == resolver.Platform.android:
+                    remove_generated_sidecar_quiet(output_path, ".idsig")
                 let output_dir = path_ops.dirname(output_path)
                 match stage_package_assets(package_opt, output_path, options.bundle_mode, options.platform):
                     Result.success:
@@ -2883,6 +3055,8 @@ function try_cached_run(
             let copied = build_cache.materialize(cached.as_str(), output_path)
             cached.release()
             if copied:
+                if options.platform == resolver.Platform.android:
+                    remove_generated_sidecar_quiet(output_path, ".idsig")
                 var cached_output = string.String.from_str(output_path)
                 defer: cached_output.release()
                 match stage_run_bundle(
@@ -3072,6 +3246,9 @@ public function run_command(args: span[str]) -> int:
         options,
         package_opt,
     )
+    if run_cache_enabled and options.platform == resolver.Platform.android:
+        if not check_android_signing_for_cache(program, package_opt, run_project_name_owner.as_str()):
+            return 1
     var cache_key = string.String.create()
     defer: cache_key.release()
     if run_cache_enabled:

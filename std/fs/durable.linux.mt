@@ -28,8 +28,9 @@
 ##   process contends.  Network filesystems' flock/fsync semantics are outside
 ##   this module's guarantees.  No whole-transaction atomicity is implied by a
 ##   single-file replacement or lock.
-## - Windows/WASM use `durable.mt`, which reports `ErrorKind.unsupported` for
-##   every operation instead of silently weakening guarantees.
+## - Windows/WASM/Android currently use `durable.mt`, which reports
+##   `ErrorKind.unsupported` for every operation instead of silently weakening
+##   guarantees.
 
 import std.c.durable as raw
 import std.fs as fs

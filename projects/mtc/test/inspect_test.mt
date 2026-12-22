@@ -40,7 +40,7 @@ function inspect_fixture(root: string.String, rel: str) -> inspect_mod.Outcome:
     var entry = path_ops.join(root.as_str(), rel)
     defer: entry.release()
     var roots = span[str]()
-    return inspect_mod.inspect_path(entry.as_str(), roots, resolver.Platform.linux)
+    return inspect_mod.inspect_path_with_abi(entry.as_str(), roots, resolver.Platform.linux, "")
 
 
 @[test]
@@ -237,9 +237,13 @@ function test_inspect_modules_types_determinism() -> void:
     defer: src_b.release()
     let roots_a = array[str, 1](src_a.as_str())
     let roots_b = array[str, 1](src_b.as_str())
-    var outcome_a = inspect_mod.inspect_path(entry_a.as_str(), roots_a.as_span(), resolver.Platform.linux)
+    var outcome_a = inspect_mod.inspect_path_with_abi(
+        entry_a.as_str(), roots_a.as_span(), resolver.Platform.linux, ""
+    )
     defer: outcome_a.release()
-    var outcome_b = inspect_mod.inspect_path(entry_b.as_str(), roots_b.as_span(), resolver.Platform.linux)
+    var outcome_b = inspect_mod.inspect_path_with_abi(
+        entry_b.as_str(), roots_b.as_span(), resolver.Platform.linux, ""
+    )
     defer: outcome_b.release()
     expect(outcome_a.ok)
     expect(outcome_b.ok)
@@ -257,6 +261,22 @@ function test_inspect_modules_types_determinism() -> void:
     expect(text.contains_substring("\"kind\":\"pointer\",\"name\":\"ptr\""))
     expect(text.contains_substring("\"module\":\"demo.types\",\"qualified_name\":\"demo.types.Health\""))
     expect(text.contains_substring("\"module\":\"demo.other\",\"qualified_name\":\"demo.other.Health\""))
+
+
+@[test]
+function test_inspect_android_target_label_uses_abi() -> void:
+    var root = make_temp("mtc-inspect-android-abi-")
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "main.mt", "function main() -> int:\n    return 0\n")
+    var entry = path_ops.join(root.as_str(), "main.mt")
+    defer: entry.release()
+    var roots = span[str]()
+    var outcome = inspect_mod.inspect_path_with_abi(
+        entry.as_str(), roots, resolver.Platform.android, "x86_64"
+    )
+    defer: outcome.release()
+    expect(outcome.ok, outcome.json.as_str())
+    expect(outcome.json.as_str().contains_substring("\"target\":\"android-x86_64\""))
 
 
 @[test]
