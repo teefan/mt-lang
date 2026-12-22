@@ -12926,3 +12926,59 @@ refusals.
   assets/platform APIs and later phases remain; TLS/OpenSSL and unported
   external bindings remain rejected; physical Xiaomi install is still blocked
   by the device-side USB install permission.
+
+### Session 366 — Android Phase 6 (runtime shell, lifecycle, observability, assets, platform APIs)
+
+- **Runtime shell/lifecycle:** `ConsoleActivity` now owns a process-wide
+  single-run worker/transcript with safe foreground attach/detach across
+  Activity pause/resume/destroy; `main` runs once per process and re-created
+  Activities reuse the live transcript/exit status. The manifest uses
+  `launchMode="singleTask"` and a comprehensive `configChanges` set; the native
+  shell is a thin `org.mtlang.runtime.NativeShellActivity` subclass of
+  `android.app.NativeActivity` carrying the shared Java platform bridge.
+- **Observability:** shared native runtime shims capture stdout/stderr into an
+  unbuffered pipe and stream lines live through a reader thread (console routes
+  to logcat + UI callback; native routes to logcat tag `MilkTea`). Fatal signals
+  log `MTAPP_CRASH signal=<n> name=<signal>` before the platform crash path;
+  console asset/extraction/runtime failures report explicit fatal diagnostics
+  and exit codes. Storage setup failures log `MTAPP_STORAGE_ERROR`.
+- **Assets:** compiler embeds the deterministic `assets_fingerprint` digest in
+  both console Java and native C shims; extraction compares
+  `.mt-assets.stamp`, skips unchanged launches, writes each asset via a sibling
+  temp file + fsync + atomic rename, publishes the stamp last atomically, and
+  reports `MTAPP_ASSET_ERROR` on failures instead of ignoring them.
+- **Manifest/resources/platform APIs:** generated vector launcher icon
+  (`res/drawable/ic_launcher.xml`) compiled with `aapt2`, RTL support, icon and
+  `singleTask`/`configChanges` manifest attributes, and `classes.dex` for both
+  shells. Added `std.android` with `LogPriority`, `log`/`log_info`/`log_warn`/
+  `log_error`, `sdk_int`, `device_model`, `has_permission`,
+  `request_permission` (blocking Activity permission bridge), and `toast`, with
+  safe non-Android fallbacks plus `std.c.android`/`android_support.h`. All
+  Android links include `-llog`; `std_catalog`/golden std-list rows list the new
+  module.
+- **Tests/smoke:** `test/mt/android_api_test.mt` covers the host fallback
+  surface; compiler contract tests assert the new manifest/icon/config changes
+  and Java digest rendering. `android_smoke` now builds/verifies a console and a
+  raylib native fixture, verifies launcher icons/activity classes/markers, and
+  on-device validates live streaming before exit, platform log/device/
+  permission/toast APIs, single-run logcat markers, asset-cache reuse across
+  process relaunches, crash logcat (`MTAPP_CRASH`), and native shell logcat/
+  platform APIs/asset-cache. Refreshed the reviewed refactor baseline (total
+  code 184266, files >= 2000 code lines 19, duplicated lines 9929 unchanged).
+- **Verification:** bootstrap fixed point holds (`stage2.c == stage3.c`,
+  `projects/mtc/test` 30/0); `test/mt` 250/0; `golden_cli` 292/292 (2 std-list
+  rows re-recorded for `std.android`); `golden_diag`/`golden_lint` differ=0;
+  `refactor_guard --check --strict --ratchet` and `guard_tests` 15/0 ok;
+  `format_lint.sh` 1006 files clean; strict C `-Werror` self-build ok; strict
+  types 0; conformance 87/87; split build ok; examples 320/0;
+  `watch_smoke --soak 100` ok; `android_smoke --self build/stage2/mtc` on the
+  Android 14 x86_64 emulator passed native build/device, streaming, logcat
+  arguments/exit, asset-cache, crash-log, release-signing, clean, and cache
+  checks. Manual lifecycle recreation with always-finish-activities verified
+  one `MTAPP_START`/`MTAPP_EXIT 0` across Activity destroy/relaunch, and a
+  native crash probe logged `MTAPP_CRASH signal=6 name=SIGABRT`. arm64
+  `projects/tetris` APK passes `apksigner verify` and `zipalign -c -P 16 4`.
+- **Remaining/out of scope:** Phase 7 durable fs/crypto/TLS/HTTP/compression/
+  SQLite/runtime matrix and later phases remain; TLS/OpenSSL and unported
+  external bindings remain rejected; physical Xiaomi install is still blocked
+  by the device-side USB install permission.

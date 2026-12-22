@@ -42,6 +42,10 @@ public function std_category_order_at(index: ptr_uint) -> str:
 ## Category + description for a std module name, or none when the module
 ## is not in the hand-maintained registry.
 public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
+    if name == "android": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Files & System",
+        description = "Android platform integration: logcat, device info, permissions, and toasts.",
+    ))
     if name == "asset_pack": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
         description = "MTAP asset pack reader and writer for bundled runtime assets.",

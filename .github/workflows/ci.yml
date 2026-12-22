@@ -168,7 +168,7 @@ jobs:
           path: build/stage2
       - name: Make stage2 executable
         run: chmod +x build/stage2/mtc
-      - name: Android console/release/cache/clean smoke
+      - name: Android console/native/release/cache/clean smoke
         run: tools/mtc-tools android_smoke --self build/stage2/mtc --no-device --verbose
       - name: Android raylib NativeActivity arm64 APK build
         run: |

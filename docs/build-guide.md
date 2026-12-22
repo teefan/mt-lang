@@ -668,7 +668,7 @@ When targeting wasm, Milk Tea emits an Emscripten bundle next to the HTML entry 
 For android outputs:
 
 - the explicit output path must end with `.apk`, or an extensionless path gets `.apk` appended
-- the APK contains `lib/<abi>/libmtapp.so`, the compiled manifest, and `classes.dex` for console APKs (native raylib APKs have no Java classes)
+- the APK contains `lib/<abi>/libmtapp.so`, the compiled manifest, a generated launcher icon, and `classes.dex` with the console or native platform shell (the native shell is a thin `NativeShellActivity` subclass of `android.app.NativeActivity`)
 - `build.assets` entries are packed into the APK's `assets/`; console shells extract them into the app's private files directory on launch, while raylib's Android `fopen` wrapper reads them directly from the APK
 
 ### Android builds (console + raylib NativeActivity APK)
@@ -726,21 +726,41 @@ the APK cache key. Debug builds auto-create and use `~/.android/debug.keystore`.
 Every build self-checks the signed APK with `apksigner verify` and
 `zipalign -c -P 16 4`.
 
-`activity = "auto"` selects the NativeActivity shell for programs that import
+`activity = "auto"` selects the native shell for programs that import
 `std.raylib` and the console shell for everything else. `console` runs the
-program on a background thread, shows captured stdout/stderr in a scrollable
-console Activity, and logs each output line to logcat tag `MilkTea` followed
-by `MTAPP_EXIT <code>`; it sets the app's files directory as the working
-directory and `HOME`/`TMPDIR`, and extracts APK assets there on launch.
+program once per process on a background thread (Activity re-creation and
+configuration changes reuse the retained worker/transcript instead of running
+`main` twice), streams stdout/stderr live into a scrollable console Activity,
+and logs each line live to logcat tag `MilkTea`; completion logs
+`MTAPP_EXIT <code>`. It sets the app's files directory as the working
+directory and `HOME`/`TMPDIR`, and extracts APK assets there.
 
-`activity = "native"` (or `auto` with raylib) packages a pure-native APK with
-`android.app.NativeActivity`, no Java classes, and the NDK's
+`activity = "native"` (or `auto` with raylib) packages a raylib APK using
+`org.mtlang.runtime.NativeShellActivity` (a thin `android.app.NativeActivity`
+subclass providing the platform bridge) plus the NDK's
 `android_native_app_glue` linked into raylib's Android archive. Raylib is
 cross-built with the NDK (`PLATFORM_ANDROID`, OpenGL ES 2.0) and linked with
 `-landroid -llog -lEGL -lGLESv2 -lOpenSLES -Wl,--wrap=fopen`, so raylib's
 `LoadTexture("assets/...")` and other `fopen`-based asset loads read APK
-assets directly. `std.raylib` programs (`examples/raylib/core/basic_window.mt`,
-etc.) select this mode automatically.
+assets directly. Native stdout/stderr are also routed live to logcat tag
+`MilkTea`, and fatal signals log `MTAPP_CRASH signal=<n> name=<signal>` before
+continuing the platform crash path. `std.raylib` programs
+(`examples/raylib/core/basic_window.mt`, etc.) select this mode automatically.
+
+Both shells use a content-digest asset stamp (`.mt-assets.stamp`): extraction
+runs only when the packaged asset digest changes, writes each file to a
+temporary sibling and publishes it with an atomic rename, and surfaces
+extraction failures (`MTAPP_ASSET_ERROR` / exit code 1) instead of silently
+ignoring them. APKs also include a generated vector launcher icon
+(`res/drawable/ic_launcher.xml`) and handle the standard Android configuration
+changes without recreating the Activity.
+
+`std.android` exposes Android platform APIs: `LogPriority` plus
+`log`/`log_info`/`log_warn`/`log_error` (logcat), `sdk_int`,
+`device_model`, `has_permission`, `request_permission` (bridged through the
+activity with a blocking result), and `toast`. Non-Android builds keep the
+same API with safe fallbacks (stderr logging, unknown device, no-op
+permission/toast calls).
 
 `mtc run --platform android` builds the APK, checks the selected device with
 `adb get-state`, installs it with `adb install -r`, force-stops the package,
@@ -952,27 +972,34 @@ The preview server sends the cross-origin isolation headers required by the curr
   build of vendored raylib, while `std/fs.mt` is backed by libuv and the
   vendored library builders currently prepare native `libuv.a`/`libraylib.a`.
   Runtime behavior is validated by `wasm_smoke`, not a browser UI test.
-- **Android (Phases 1–5)** — `--platform android` builds a console APK using
-  the NDK, a JNI shim, and a minimal Java Activity, or a raylib program using
-  a pure-native `android.app.NativeActivity` shell with NDK-cross-built raylib
-  + `android_native_app_glue` and OpenGL ES 2.0 (`arm64-v8a` by default,
-  `x86_64` for the emulator). Vendored libuv is cross-built with the NDK CMake
-  toolchain, enabling `std.fs`/thread/sync/async/process/net (min_sdk >= 28),
-  with assets extracted to app-private storage by both shells. Debug and
-  configured release signing validated before cache lookup, APK/manifest
-  permission and package-name handling, 16 KB page-size alignment and staged
-  atomic APK/`.idsig` publishing, NDK-keyed vendored archives, numeric SDK
-  tool version selection with build-tools >= 35.0.0, `mtc watch --platform
-  android`, `.idsig`-aware `--clean`, Android-aware APK caching, `mtc run`
-  deploy/argument forwarding, and the `mtc-tools android_smoke` gate (release
-  signing, clean, cache reuse, runtime matrix, and install/launch/logcat checks
-  when a device is available; skips when the SDK/NDK is absent) are
-  implemented. Verified on an Android 14 x86_64 emulator: console output/exit
-  capture and argument forwarding (including spaces/quotes), console + native
-  asset extraction, `std.fs` read/write/metadata/temp APIs, thread/sync,
-  async/process/net smoke, raylib rendering and asset loading, and
-  `projects/tetris` title-screen asset loading. Linux/macOS hosts are supported;
-  Windows hosts are rejected with an explicit diagnostic.
+- **Android (Phases 1–6)** — `--platform android` builds a console APK using
+  the NDK, a JNI shim, and a lifecycle-safe Java Activity, or a raylib program
+  using the `org.mtlang.runtime.NativeShellActivity` shell with
+  NDK-cross-built raylib + `android_native_app_glue` and OpenGL ES 2.0
+  (`arm64-v8a` by default, `x86_64` for the emulator). Vendored libuv is
+  cross-built with the NDK CMake toolchain, enabling
+  `std.fs`/thread/sync/async/process/net (min_sdk >= 28), with digest-stamped,
+  atomic asset extraction into app-private storage. Both shells stream
+  stdout/stderr to logcat live and log fatal signals as
+  `MTAPP_CRASH`; the console worker/transcript survives Activity recreation.
+  Debug and configured release signing validated before cache lookup,
+  APK/manifest permission, package-name, generated launcher icon and
+  configuration-change handling, 16 KB page-size alignment and staged atomic
+  APK/`.idsig` publishing, NDK-keyed vendored archives, numeric SDK tool
+  version selection with build-tools >= 35.0.0, `mtc watch --platform android`,
+  `.idsig`-aware `--clean`, Android-aware APK caching, `mtc run`
+  deploy/argument forwarding, `std.android` platform APIs (logcat/device/
+  permissions/toast), and the `mtc-tools android_smoke` gate (release signing,
+  clean, cache reuse, console and native runtime matrices, streaming, crash
+  logging, asset-cache reuse, and install/launch/logcat checks when a device is
+  available; skips when the SDK/NDK is absent) are implemented. Verified on an
+  Android 14 x86_64 emulator: console output/exit capture and argument
+  forwarding (including spaces/quotes), live streaming, crash logcat, console +
+  native asset cache reuse, platform APIs, lifecycle recreation, `std.fs`
+  read/write/metadata/temp APIs, thread/sync, async/process/net smoke, raylib
+  rendering and asset loading, and `projects/tetris` title-screen asset
+  loading. Linux/macOS hosts are supported; Windows hosts are rejected with an
+  explicit diagnostic.
 - **Windows** — platform-specific sources (`*.windows.mt`), path resolution,
   and the ABI/layout model are implemented, but this checkout was not
   cross-compiled or natively executed on Windows locally: no

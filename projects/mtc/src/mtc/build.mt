@@ -919,6 +919,8 @@ function build_split(
         command.push("-o")
         command.push(output_path)
         push_link_line(ref_of(command), vendored_flags, link_flags)
+        if is_android:
+            command.push("-llog")
         push_linker_script_flag(ref_of(command), ref_of(owned_args), native.linker_script)
         push_owned_flags(ref_of(command), compiler_link_flags)
 
@@ -2115,6 +2117,8 @@ function push_compile_arguments(
             read(command).push(c_path)
             push_extra_sources(command, native.extra_sources)
             push_link_line(command, vendored_flags, link_flags)
+            if is_android:
+                read(command).push("-llog")
             push_linker_script_flag(command, owned_args, native.linker_script)
             push_owned_flags(command, compiler_link_flags)
 

@@ -22,30 +22,368 @@ public const ANDROID_ABI: str = "arm64-v8a"
 public const ANDROID_MIN_BUILD_TOOLS_VERSION: str = "35.0.0"
 public const ANDROID_LIBRARY_NAME: str = "libmtapp.so"
 public const ANDROID_ACTIVITY_CLASS: str = "org.mtlang.runtime.ConsoleActivity"
-public const ANDROID_NATIVE_ACTIVITY_CLASS: str = "android.app.NativeActivity"
+public const ANDROID_NATIVE_ACTIVITY_CLASS: str = "org.mtlang.runtime.NativeShellActivity"
 public const ANDROID_CONSOLE_TAG: str = "MilkTea"
 
 const ANDROID_LIB_BASE: str = "mtapp"
 
-public const JNI_SHIM_SOURCE: str = <<-CSHIM
+public const ANDROID_RUNTIME_C_SOURCE: str = <<-CRUNTIME
+#include <android/log.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/system_properties.h>
+#include <sys/types.h>
 #include <unistd.h>
+
+#define MT_RUNTIME_TAG "MilkTea"
+
+static JavaVM* mt_java_vm = NULL;
+static jobject mt_activity = NULL;
+
+void mt_android_log(int priority, const char* tag, const char* message) {
+  if (message == NULL) return;
+  int level = priority;
+  if (level < ANDROID_LOG_VERBOSE || level > ANDROID_LOG_FATAL) level = ANDROID_LOG_INFO;
+  const char* use_tag = (tag != NULL && tag[0] != '\0') ? tag : MT_RUNTIME_TAG;
+  __android_log_write(level, use_tag, message);
+}
+
+int mt_android_sdk_int(void) {
+  char value[PROP_VALUE_MAX];
+  value[0] = '\0';
+  if (__system_property_get("ro.build.version.sdk", value) <= 0) return 0;
+  int result = 0;
+  for (size_t index = 0; value[index] != '\0'; index++) {
+    if (value[index] < '0' || value[index] > '9') break;
+    result = result * 10 + (int)(value[index] - '0');
+  }
+  return result;
+}
+
+char const* mt_android_device_model(void) {
+  static char model[PROP_VALUE_MAX];
+  if (model[0] == '\0') {
+    if (__system_property_get("ro.product.model", model) <= 0) {
+      model[0] = '?';
+      model[1] = '\0';
+    }
+  }
+  return model;
+}
+
+static void mt_set_java_activity(JNIEnv* env, jobject activity) {
+  if (env == NULL || activity == NULL) return;
+  if (mt_java_vm == NULL) {
+    if ((*env)->GetJavaVM(env, &mt_java_vm) != JNI_OK) {
+      mt_java_vm = NULL;
+      return;
+    }
+  }
+  if (mt_activity != NULL) (*env)->DeleteGlobalRef(env, mt_activity);
+  mt_activity = (*env)->NewGlobalRef(env, activity);
+}
+
+static void mt_clear_java_activity(JNIEnv* env) {
+  if (mt_activity != NULL && env != NULL) {
+    (*env)->DeleteGlobalRef(env, mt_activity);
+  }
+  mt_activity = NULL;
+}
+
+static JNIEnv* mt_attach_current_thread(int* attached_out) {
+  *attached_out = 0;
+  if (mt_java_vm == NULL) return NULL;
+  JNIEnv* env = NULL;
+  jint status = (*mt_java_vm)->GetEnv(mt_java_vm, (void**)&env, JNI_VERSION_1_6);
+  if (status == JNI_OK) return env;
+  if (status != JNI_EDETACHED) return NULL;
+  if ((*mt_java_vm)->AttachCurrentThread(mt_java_vm, &env, NULL) != JNI_OK) return NULL;
+  *attached_out = 1;
+  return env;
+}
+
+static bool mt_call_activity_string_bool(const char* method_name, const char* value) {
+  if (mt_java_vm == NULL || mt_activity == NULL || value == NULL) return false;
+  int attached = 0;
+  JNIEnv* env = mt_attach_current_thread(&attached);
+  if (env == NULL) return false;
+  bool result = false;
+  jclass cls = (*env)->GetObjectClass(env, mt_activity);
+  if (cls != NULL) {
+    jmethodID method = (*env)->GetMethodID(env, cls, method_name, "(Ljava/lang/String;)Z");
+    if ((*env)->ExceptionCheck(env)) {
+      (*env)->ExceptionClear(env);
+      method = NULL;
+    }
+    if (method != NULL) {
+      jstring jvalue = (*env)->NewStringUTF(env, value);
+      if (jvalue != NULL) {
+        jboolean called = (*env)->CallBooleanMethod(env, mt_activity, method, jvalue);
+        if ((*env)->ExceptionCheck(env)) {
+          (*env)->ExceptionClear(env);
+        } else {
+          result = called == JNI_TRUE;
+        }
+        (*env)->DeleteLocalRef(env, jvalue);
+      }
+    }
+    (*env)->DeleteLocalRef(env, cls);
+  }
+  if (attached) (*mt_java_vm)->DetachCurrentThread(mt_java_vm);
+  return result;
+}
+
+bool mt_android_has_permission(const char* permission) {
+  return mt_call_activity_string_bool("hasPermissionBlocking", permission);
+}
+
+bool mt_android_request_permission(const char* permission) {
+  return mt_call_activity_string_bool("requestPermissionBlocking", permission);
+}
+
+bool mt_android_toast(const char* message) {
+  return mt_call_activity_string_bool("toastBlocking", message);
+}
+
+typedef void (*mt_output_sink_fn)(void* context, const char* line);
+typedef void (*mt_output_done_fn)(void* context);
+
+typedef struct mt_output_capture {
+  int read_fd;
+  int saved_stdout;
+  int saved_stderr;
+  int active;
+  pthread_t thread;
+  mt_output_sink_fn sink;
+  mt_output_done_fn done;
+  void* context;
+} mt_output_capture;
+
+static void* mt_output_reader_main(void* arg) {
+  mt_output_capture* capture = (mt_output_capture*)arg;
+  size_t capacity = 1024;
+  size_t length = 0;
+  char* line = (char*)malloc(capacity);
+  if (line == NULL) {
+    if (capture->done != NULL) capture->done(capture->context);
+    return NULL;
+  }
+  char chunk[4096];
+  ssize_t count = 0;
+  while ((count = read(capture->read_fd, chunk, sizeof(chunk))) > 0) {
+    for (ssize_t index = 0; index < count; index++) {
+      char value = chunk[index];
+      if (value == '\r') continue;
+      if (value == '\n') {
+        line[length] = '\0';
+        if (capture->sink != NULL) capture->sink(capture->context, line);
+        length = 0;
+        continue;
+      }
+      if (length + 2 > capacity) {
+        size_t next = capacity * 2;
+        char* grown = (char*)realloc(line, next);
+        if (grown == NULL) {
+          line[length] = '\0';
+          if (capture->sink != NULL) capture->sink(capture->context, line);
+          length = 0;
+        } else {
+          line = grown;
+          capacity = next;
+        }
+      }
+      line[length++] = value;
+    }
+  }
+  if (length > 0) {
+    line[length] = '\0';
+    if (capture->sink != NULL) capture->sink(capture->context, line);
+  }
+  free(line);
+  if (capture->done != NULL) capture->done(capture->context);
+  return NULL;
+}
+
+static int mt_output_start(
+    mt_output_capture* capture,
+    mt_output_sink_fn sink,
+    mt_output_done_fn done,
+    void* context) {
+  memset(capture, 0, sizeof(*capture));
+  capture->read_fd = -1;
+  capture->saved_stdout = -1;
+  capture->saved_stderr = -1;
+  capture->sink = sink;
+  capture->done = done;
+  capture->context = context;
+  int pipe_fds[2];
+  if (pipe(pipe_fds) != 0) return -1;
+  fflush(NULL);
+  int saved_out = dup(STDOUT_FILENO);
+  int saved_err = dup(STDERR_FILENO);
+  if (saved_out < 0 || saved_err < 0) {
+    if (saved_out >= 0) close(saved_out);
+    if (saved_err >= 0) close(saved_err);
+    close(pipe_fds[0]);
+    close(pipe_fds[1]);
+    return -1;
+  }
+  if (dup2(pipe_fds[1], STDOUT_FILENO) < 0 || dup2(pipe_fds[1], STDERR_FILENO) < 0) {
+    (void)dup2(saved_out, STDOUT_FILENO);
+    (void)dup2(saved_err, STDERR_FILENO);
+    close(saved_out);
+    close(saved_err);
+    close(pipe_fds[0]);
+    close(pipe_fds[1]);
+    return -1;
+  }
+  close(pipe_fds[1]);
+  setvbuf(stdout, NULL, _IONBF, 0);
+  setvbuf(stderr, NULL, _IONBF, 0);
+  capture->read_fd = pipe_fds[0];
+  capture->saved_stdout = saved_out;
+  capture->saved_stderr = saved_err;
+  if (pthread_create(&capture->thread, NULL, mt_output_reader_main, capture) != 0) {
+    (void)dup2(saved_out, STDOUT_FILENO);
+    (void)dup2(saved_err, STDERR_FILENO);
+    close(saved_out);
+    close(saved_err);
+    close(pipe_fds[0]);
+    capture->read_fd = -1;
+    capture->saved_stdout = -1;
+    capture->saved_stderr = -1;
+    return -1;
+  }
+  capture->active = 1;
+  return 0;
+}
+
+static void mt_output_finish(mt_output_capture* capture) {
+  if (!capture->active) return;
+  fflush(NULL);
+  if (capture->saved_stdout >= 0) {
+    (void)dup2(capture->saved_stdout, STDOUT_FILENO);
+    close(capture->saved_stdout);
+    capture->saved_stdout = -1;
+  }
+  if (capture->saved_stderr >= 0) {
+    (void)dup2(capture->saved_stderr, STDERR_FILENO);
+    close(capture->saved_stderr);
+    capture->saved_stderr = -1;
+  }
+  (void)pthread_join(capture->thread, NULL);
+  if (capture->read_fd >= 0) {
+    close(capture->read_fd);
+    capture->read_fd = -1;
+  }
+  capture->active = 0;
+}
+
+static const int mt_crash_signals[5] = { SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGILL };
+static struct sigaction mt_old_actions[5];
+static struct sigaction mt_crash_action;
+static int mt_crash_installed = 0;
+
+static const char* mt_crash_signal_name(int signal_number) {
+  switch (signal_number) {
+    case SIGABRT: return "SIGABRT";
+    case SIGSEGV: return "SIGSEGV";
+    case SIGBUS: return "SIGBUS";
+    case SIGFPE: return "SIGFPE";
+    case SIGILL: return "SIGILL";
+    default: return "SIGNAL";
+  }
+}
+
+static void mt_crash_handler(int signal_number) {
+  char message[128];
+  int length = snprintf(
+      message,
+      sizeof(message),
+      "MTAPP_CRASH signal=%d name=%s",
+      signal_number,
+      mt_crash_signal_name(signal_number));
+  if (length > 0) {
+    __android_log_write(ANDROID_LOG_FATAL, MT_RUNTIME_TAG, message);
+  }
+  (void)raise(signal_number);
+}
+
+static void mt_install_crash_handler(void) {
+  if (mt_crash_installed) return;
+  memset(&mt_crash_action, 0, sizeof(mt_crash_action));
+  mt_crash_action.sa_handler = mt_crash_handler;
+  sigemptyset(&mt_crash_action.sa_mask);
+  mt_crash_action.sa_flags = SA_RESETHAND | SA_NODEFER;
+  for (int index = 0; index < 5; index++) {
+    int signal_number = mt_crash_signals[index];
+    (void)sigaction(signal_number, &mt_crash_action, &mt_old_actions[index]);
+  }
+  mt_crash_installed = 1;
+}
+
+static void mt_uninstall_crash_handler(void) {
+  if (!mt_crash_installed) return;
+  for (int index = 0; index < 5; index++) {
+    (void)sigaction(mt_crash_signals[index], &mt_old_actions[index], NULL);
+  }
+  mt_crash_installed = 0;
+}
+CRUNTIME
+
+public const JNI_SHIM_SOURCE: str = <<-CSHIM
 
 extern int main(int argc, char** argv);
 
+typedef struct mt_jni_output_context {
+  JNIEnv* env;
+  jobject activity;
+  jmethodID on_output;
+} mt_jni_output_context;
+
+static void mt_jni_output_sink(void* context, const char* line) {
+  mt_jni_output_context* ctx = (mt_jni_output_context*)context;
+  if (ctx == NULL || ctx->activity == NULL || ctx->on_output == NULL) {
+    if (line != NULL && line[0] != '\0') __android_log_write(ANDROID_LOG_INFO, MT_RUNTIME_TAG, line);
+    return;
+  }
+  if (ctx->env == NULL) {
+    if (mt_java_vm == NULL) return;
+    if ((*mt_java_vm)->AttachCurrentThread(mt_java_vm, &ctx->env, NULL) != JNI_OK) {
+      ctx->env = NULL;
+      if (line != NULL && line[0] != '\0') __android_log_write(ANDROID_LOG_INFO, MT_RUNTIME_TAG, line);
+      return;
+    }
+  }
+  jstring text = (*ctx->env)->NewStringUTF(ctx->env, line != NULL ? line : "");
+  if (text != NULL) {
+    (*ctx->env)->CallVoidMethod(ctx->env, ctx->activity, ctx->on_output, text);
+    if ((*ctx->env)->ExceptionCheck(ctx->env)) (*ctx->env)->ExceptionClear(ctx->env);
+    (*ctx->env)->DeleteLocalRef(ctx->env, text);
+  }
+}
+
+static void mt_jni_output_done(void* context) {
+  mt_jni_output_context* ctx = (mt_jni_output_context*)context;
+  if (ctx != NULL && ctx->env != NULL && mt_java_vm != NULL) {
+    (*mt_java_vm)->DetachCurrentThread(mt_java_vm);
+    ctx->env = NULL;
+  }
+}
+
 JNIEXPORT jint JNICALL Java_org_mtlang_runtime_ConsoleActivity_nativeRun(
     JNIEnv* env, jobject thiz, jstring j_files_dir, jobjectArray j_args) {
-  (void)thiz;
   const char* raw_dir = (*env)->GetStringUTFChars(env, j_files_dir, NULL);
-  if (raw_dir == NULL) {
-    return 127;
-  }
+  if (raw_dir == NULL) return 127;
   char files_dir[3072];
   size_t dir_len = strlen(raw_dir);
   if (dir_len == 0 || dir_len >= sizeof(files_dir)) {
@@ -58,86 +396,104 @@ JNIEXPORT jint JNICALL Java_org_mtlang_runtime_ConsoleActivity_nativeRun(
   jsize java_argc = j_args == NULL ? 0 : (*env)->GetArrayLength(env, j_args);
   int argc = 1 + (int)java_argc;
   char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
-  if (argv == NULL) {
-    return 127;
-  }
-  argv[0] = (char*)malloc(6);
-  if (argv[0] == NULL) {
-    free(argv);
-    return 127;
-  }
-  memcpy(argv[0], "mtapp", 6);
-  for (int i = 0; i < (int)java_argc; i++) {
-    jstring item = (jstring)(*env)->GetObjectArrayElement(env, j_args, i);
+  if (argv == NULL) return 127;
+  bool arg_ok = true;
+  argv[0] = strdup("mtapp");
+  if (argv[0] == NULL) arg_ok = false;
+  for (int index = 0; arg_ok && index < (int)java_argc; index++) {
+    jstring item = (jstring)(*env)->GetObjectArrayElement(env, j_args, index);
     if (item == NULL) {
-      argv[i + 1] = (char*)calloc(1, 1);
+      argv[index + 1] = calloc(1, 1);
+      if (argv[index + 1] == NULL) arg_ok = false;
       continue;
     }
     const char* text = (*env)->GetStringUTFChars(env, item, NULL);
-    argv[i + 1] = strdup(text == NULL ? "" : text);
-    if (text != NULL) {
+    if (text == NULL) {
+      argv[index + 1] = calloc(1, 1);
+      if (argv[index + 1] == NULL) arg_ok = false;
+    } else {
+      argv[index + 1] = strdup(text);
       (*env)->ReleaseStringUTFChars(env, item, text);
+      if (argv[index + 1] == NULL) arg_ok = false;
     }
     (*env)->DeleteLocalRef(env, item);
   }
+  if (!arg_ok) {
+    for (int index = 0; index < argc; index++) free(argv[index]);
+    free(argv);
+    return 127;
+  }
 
   char tmp_dir[3072];
-  char output_path[3072];
-  if (snprintf(tmp_dir, sizeof(tmp_dir), "%s/tmp", files_dir) >= (int)sizeof(tmp_dir) ||
-      snprintf(output_path, sizeof(output_path), "%s/output.log", files_dir) >= (int)sizeof(output_path)) {
-    for (int i = 0; i < argc; i++) {
-      free(argv[i]);
-    }
+  if (snprintf(tmp_dir, sizeof(tmp_dir), "%s/tmp", files_dir) >= (int)sizeof(tmp_dir)) {
+    for (int index = 0; index < argc; index++) free(argv[index]);
     free(argv);
     return 127;
   }
   if (mkdir(tmp_dir, 0700) != 0 && errno != EEXIST) {
-    /* best effort: the program's own filesystem operations will report errors */
+    __android_log_print(
+        ANDROID_LOG_ERROR,
+        MT_RUNTIME_TAG,
+        "MTAPP_STORAGE_ERROR cannot create %s: %s",
+        tmp_dir,
+        strerror(errno));
+    for (int index = 0; index < argc; index++) free(argv[index]);
+    free(argv);
+    return 127;
   }
-  (void)chdir(files_dir);
-  setenv("HOME", files_dir, 1);
-  setenv("TMPDIR", tmp_dir, 1);
+  if (chdir(files_dir) != 0) {
+    __android_log_print(
+        ANDROID_LOG_ERROR,
+        MT_RUNTIME_TAG,
+        "MTAPP_STORAGE_ERROR cannot enter %s: %s",
+        files_dir,
+        strerror(errno));
+    for (int index = 0; index < argc; index++) free(argv[index]);
+    free(argv);
+    return 127;
+  }
+  (void)setenv("HOME", files_dir, 1);
+  (void)setenv("TMPDIR", tmp_dir, 1);
 
-  fflush(NULL);
-  int saved_stdout = dup(STDOUT_FILENO);
-  int saved_stderr = dup(STDERR_FILENO);
-  int out_fd = open(output_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-  if (out_fd >= 0) {
-    (void)dup2(out_fd, STDOUT_FILENO);
-    (void)dup2(out_fd, STDERR_FILENO);
-    if (out_fd > STDERR_FILENO) {
-      close(out_fd);
+  mt_set_java_activity(env, thiz);
+  jmethodID on_output = NULL;
+  jclass activity_class = (*env)->GetObjectClass(env, thiz);
+  if (activity_class != NULL) {
+    on_output = (*env)->GetMethodID(env, activity_class, "onNativeOutput", "(Ljava/lang/String;)V");
+    if ((*env)->ExceptionCheck(env)) {
+      (*env)->ExceptionClear(env);
+      on_output = NULL;
     }
+    (*env)->DeleteLocalRef(env, activity_class);
+  }
+  mt_jni_output_context output_context;
+  output_context.env = NULL;
+  output_context.activity = mt_activity;
+  output_context.on_output = on_output;
+
+  mt_install_crash_handler();
+  mt_output_capture capture;
+  int capture_started = mt_output_start(&capture, mt_jni_output_sink, mt_jni_output_done, &output_context) == 0;
+  if (!capture_started) {
+    __android_log_write(ANDROID_LOG_WARN, MT_RUNTIME_TAG, "MTAPP_OUTPUT_ERROR stdout capture unavailable");
   }
 
   int code = main(argc, argv);
   fflush(NULL);
+  if (capture_started) mt_output_finish(&capture);
+  mt_uninstall_crash_handler();
+  mt_clear_java_activity(env);
 
-  if (out_fd >= 0) {
-    if (saved_stdout >= 0) {
-      (void)dup2(saved_stdout, STDOUT_FILENO);
-    }
-    if (saved_stderr >= 0) {
-      (void)dup2(saved_stderr, STDERR_FILENO);
-    }
-  }
-  if (saved_stdout >= 0) {
-    close(saved_stdout);
-  }
-  if (saved_stderr >= 0) {
-    close(saved_stderr);
-  }
-  for (int i = 0; i < argc; i++) {
-    free(argv[i]);
-  }
+  for (int index = 0; index < argc; index++) free(argv[index]);
   free(argv);
   return (jint)code;
 }
 CSHIM
 
 public const NATIVE_SHIM_HEAD: str = <<-CNATIVE
-#include <android_native_app_glue.h>
 #include <android/asset_manager.h>
+#include <android/native_activity.h>
+#include <android_native_app_glue.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -150,84 +506,395 @@ extern void __real_android_main(struct android_app* app);
 CNATIVE
 
 public const NATIVE_SHIM_TAIL: str = <<-CNATIVE
-static void mt_mkdir_p(const char* path) {
-  char buffer[2048];
-  if (path == NULL || path[0] == '\0') {
-    return;
-  }
-  if (snprintf(buffer, sizeof(buffer), "%s", path) >= (int)sizeof(buffer)) {
-    return;
-  }
-  for (char* cursor = buffer + 1; *cursor != '\0'; cursor++) {
-    if (*cursor == '/') {
-      *cursor = '\0';
-      (void)mkdir(buffer, 0700);
-      *cursor = '/';
-    }
-  }
-  (void)mkdir(buffer, 0700);
+static void mt_native_output_sink(void* context, const char* line) {
+  (void)context;
+  if (line == NULL || line[0] == '\0') return;
+  __android_log_write(ANDROID_LOG_INFO, MT_RUNTIME_TAG, line);
 }
 
-static void mt_copy_asset(AAssetManager* manager, const char* asset_path, const char* dest_path) {
-  AAsset* asset = AAssetManager_open(manager, asset_path, AASSET_MODE_UNKNOWN);
-  if (asset == NULL) {
+static void mt_attach_native_activity(struct android_app* app) {
+  if (app == NULL || app->activity == NULL || app->activity->vm == NULL || app->activity->clazz == NULL) {
     return;
   }
-  char parent[2048];
-  if (snprintf(parent, sizeof(parent), "%s", dest_path) < (int)sizeof(parent)) {
-    char* slash = strrchr(parent, '/');
-    if (slash != NULL) {
-      *slash = '\0';
-      mt_mkdir_p(parent);
+  JavaVM* vm = app->activity->vm;
+  JNIEnv* env = NULL;
+  int attached = 0;
+  jint status = (*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6);
+  if (status == JNI_EDETACHED) {
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
+    attached = 1;
+  } else if (status != JNI_OK) {
+    return;
+  }
+  mt_java_vm = vm;
+  if (mt_activity != NULL) (*env)->DeleteGlobalRef(env, mt_activity);
+  mt_activity = (*env)->NewGlobalRef(env, app->activity->clazz);
+  if (attached) (*vm)->DetachCurrentThread(vm);
+}
+
+static bool mt_mkdir_p(const char* path) {
+  if (path == NULL || path[0] == '\0') return false;
+  size_t len = strlen(path);
+  if (len >= 3072) return false;
+  char buffer[3072];
+  memcpy(buffer, path, len + 1);
+  for (size_t index = 1; index < len; index++) {
+    if (buffer[index] == '/') {
+      buffer[index] = '\0';
+      if (mkdir(buffer, 0700) != 0 && errno != EEXIST) return false;
+      buffer[index] = '/';
     }
   }
-  int output = open(dest_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-  if (output >= 0) {
-    char buffer[8192];
-    int count;
-    while ((count = AAsset_read(asset, buffer, sizeof(buffer))) > 0) {
-      const char* cursor = buffer;
-      int remaining = count;
-      while (remaining > 0) {
-        ssize_t written = write(output, cursor, (size_t)remaining);
-        if (written <= 0) {
-          break;
-        }
-        cursor += written;
-        remaining -= (int)written;
-      }
+  if (mkdir(buffer, 0700) != 0 && errno != EEXIST) return false;
+  return true;
+}
+
+static void mt_asset_error(const char* detail, const char* path, int code) {
+  char message[1024];
+  int length = snprintf(
+      message,
+      sizeof(message),
+      "MTAPP_ASSET_ERROR %s path=%s errno=%d (%s)",
+      detail,
+      path != NULL ? path : "?",
+      code,
+      strerror(code));
+  if (length > 0) __android_log_write(ANDROID_LOG_ERROR, MT_RUNTIME_TAG, message);
+}
+
+static bool mt_read_file_equals(const char* path, const char* expected) {
+  int descriptor = open(path, O_RDONLY);
+  if (descriptor < 0) return false;
+  size_t expected_len = strlen(expected);
+  if (expected_len > 240) {
+    close(descriptor);
+    return false;
+  }
+  char buffer[256];
+  size_t total = 0;
+  bool ok = true;
+  while (total < expected_len) {
+    ssize_t count = read(descriptor, buffer + total, expected_len - total);
+    if (count <= 0) {
+      ok = false;
+      break;
     }
-    close(output);
+    total += (size_t)count;
+  }
+  if (ok) {
+    char extra = 0;
+    if (read(descriptor, &extra, 1) > 0) ok = false;
+  }
+  close(descriptor);
+  return ok && memcmp(buffer, expected, expected_len) == 0;
+}
+
+static bool mt_write_file_atomic(const char* path, const char* content) {
+  char temp[3072];
+  if (snprintf(temp, sizeof(temp), "%s.mt-tmp", path) >= (int)sizeof(temp)) return false;
+  int descriptor = open(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (descriptor < 0) {
+    mt_asset_error("cannot open temporary stamp", temp, errno);
+    return false;
+  }
+  size_t len = strlen(content);
+  size_t offset = 0;
+  bool ok = true;
+  while (offset < len) {
+    ssize_t written = write(descriptor, content + offset, len - offset);
+    if (written <= 0) {
+      ok = false;
+      break;
+    }
+    offset += (size_t)written;
+  }
+  int saved_errno = errno;
+  if (ok && fsync(descriptor) != 0) {
+    ok = false;
+    saved_errno = errno;
+  }
+  if (close(descriptor) != 0) {
+    ok = false;
+    saved_errno = errno;
+  }
+  if (!ok) {
+    unlink(temp);
+    if (saved_errno == 0) saved_errno = EIO;
+    mt_asset_error("cannot write asset stamp", temp, saved_errno);
+    return false;
+  }
+  if (rename(temp, path) != 0) {
+    saved_errno = errno;
+    unlink(temp);
+    mt_asset_error("cannot publish asset stamp", path, saved_errno);
+    return false;
+  }
+  return true;
+}
+
+static bool mt_extract_asset(AAssetManager* manager, const char* data_dir, const char* asset_path) {
+  if (manager == NULL || asset_path == NULL) return false;
+  char destination[3072];
+  char temp[3072];
+  char parent[3072];
+  if (snprintf(destination, sizeof(destination), "%s/%s", data_dir, asset_path) >= (int)sizeof(destination) ||
+      snprintf(temp, sizeof(temp), "%s.mt-tmp", destination) >= (int)sizeof(temp)) {
+    mt_asset_error("path too long", asset_path, ENAMETOOLONG);
+    return false;
+  }
+  if (snprintf(parent, sizeof(parent), "%s", destination) >= (int)sizeof(parent)) {
+    mt_asset_error("path too long", asset_path, ENAMETOOLONG);
+    return false;
+  }
+  char* slash = strrchr(parent, '/');
+  if (slash != NULL) {
+    *slash = '\0';
+    if (!mt_mkdir_p(parent)) {
+      int code = errno == 0 ? EIO : errno;
+      mt_asset_error("cannot create asset directory", parent, code);
+      return false;
+    }
+  }
+  AAsset* asset = AAssetManager_open(manager, asset_path, AASSET_MODE_UNKNOWN);
+  if (asset == NULL) {
+    mt_asset_error("cannot open APK asset", asset_path, errno == 0 ? ENOENT : errno);
+    return false;
+  }
+  int output = open(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (output < 0) {
+    int code = errno;
+    AAsset_close(asset);
+    mt_asset_error("cannot create temporary asset", temp, code);
+    return false;
+  }
+  char buffer[8192];
+  int count = 0;
+  bool ok = true;
+  int saved_errno = 0;
+  while ((count = AAsset_read(asset, buffer, sizeof(buffer))) > 0) {
+    const char* cursor = buffer;
+    int remaining = count;
+    while (remaining > 0) {
+      ssize_t written = write(output, cursor, (size_t)remaining);
+      if (written <= 0) {
+        ok = false;
+        saved_errno = errno;
+        break;
+      }
+      cursor += written;
+      remaining -= (int)written;
+    }
+    if (!ok) break;
+  }
+  if (count < 0) {
+    ok = false;
+    saved_errno = errno;
+  }
+  if (ok && fsync(output) != 0) {
+    ok = false;
+    saved_errno = errno;
+  }
+  if (close(output) != 0) {
+    ok = false;
+    saved_errno = errno;
   }
   AAsset_close(asset);
+  if (!ok) {
+    unlink(temp);
+    if (saved_errno == 0) saved_errno = EIO;
+    mt_asset_error("cannot write extracted asset", temp, saved_errno);
+    return false;
+  }
+  if (rename(temp, destination) != 0) {
+    saved_errno = errno;
+    unlink(temp);
+    mt_asset_error("cannot publish extracted asset", destination, saved_errno);
+    return false;
+  }
+  return true;
+}
+
+static bool mt_prepare_native_environment(const char* data_dir, AAssetManager* manager) {
+  if (data_dir == NULL || data_dir[0] == '\0') return false;
+  if (!mt_mkdir_p(data_dir)) {
+    mt_asset_error("cannot create data directory", data_dir, errno == 0 ? EIO : errno);
+    return false;
+  }
+  char tmp_dir[2048];
+  if (snprintf(tmp_dir, sizeof(tmp_dir), "%s/tmp", data_dir) >= (int)sizeof(tmp_dir)) {
+    mt_asset_error("data path too long", data_dir, ENAMETOOLONG);
+    return false;
+  }
+  if (!mt_mkdir_p(tmp_dir)) {
+    mt_asset_error("cannot create temporary directory", tmp_dir, errno == 0 ? EIO : errno);
+    return false;
+  }
+  if (chdir(data_dir) != 0) {
+    mt_asset_error("cannot enter data directory", data_dir, errno);
+    return false;
+  }
+  if (setenv("HOME", data_dir, 1) != 0 || setenv("TMPDIR", tmp_dir, 1) != 0) {
+    mt_asset_error("cannot set environment", data_dir, errno);
+    return false;
+  }
+  char stamp_path[3072];
+  if (snprintf(stamp_path, sizeof(stamp_path), "%s/.mt-assets.stamp", data_dir) >= (int)sizeof(stamp_path)) {
+    mt_asset_error("stamp path too long", data_dir, ENAMETOOLONG);
+    return false;
+  }
+  if (mt_read_file_equals(stamp_path, MT_ANDROID_ASSET_DIGEST)) return true;
+  for (size_t index = 0; index < MT_ANDROID_ASSET_COUNT; index++) {
+    if (!mt_extract_asset(manager, data_dir, MT_ANDROID_ASSETS[index])) return false;
+  }
+  return mt_write_file_atomic(stamp_path, MT_ANDROID_ASSET_DIGEST);
 }
 
 void __wrap_android_main(struct android_app* app) {
+  mt_attach_native_activity(app);
+  mt_install_crash_handler();
+  bool prepared = false;
   if (app != NULL && app->activity != NULL) {
-    const char* data_dir = app->activity->internalDataPath;
-    if (data_dir != NULL && data_dir[0] != '\0') {
-      mt_mkdir_p(data_dir);
-      char tmp_dir[2048];
-      if (snprintf(tmp_dir, sizeof(tmp_dir), "%s/tmp", data_dir) < (int)sizeof(tmp_dir)) {
-        mt_mkdir_p(tmp_dir);
-        setenv("TMPDIR", tmp_dir, 1);
-      }
-      (void)chdir(data_dir);
-      setenv("HOME", data_dir, 1);
-      AAssetManager* manager = app->activity->assetManager;
-      if (manager != NULL) {
-        for (size_t i = 0; i < MT_ANDROID_ASSET_COUNT; i++) {
-          char destination[3072];
-          if (snprintf(destination, sizeof(destination), "%s/%s", data_dir, MT_ANDROID_ASSETS[i]) < (int)sizeof(destination)) {
-            mt_copy_asset(manager, MT_ANDROID_ASSETS[i], destination);
-          }
-        }
-      }
-    }
+    prepared = mt_prepare_native_environment(app->activity->internalDataPath, app->activity->assetManager);
+  }
+  if (!prepared) {
+    __android_log_write(ANDROID_LOG_ERROR, MT_RUNTIME_TAG, "MTAPP_ASSET_ERROR android storage/assets unavailable");
+    if (app != NULL && app->activity != NULL) ANativeActivity_finish(app->activity);
+    mt_uninstall_crash_handler();
+    return;
+  }
+  mt_output_capture capture;
+  int capture_started = mt_output_start(&capture, mt_native_output_sink, NULL, NULL) == 0;
+  if (!capture_started) {
+    __android_log_write(ANDROID_LOG_WARN, MT_RUNTIME_TAG, "MTAPP_OUTPUT_ERROR stdout capture unavailable");
   }
   __real_android_main(app);
+  fflush(NULL);
+  if (capture_started) mt_output_finish(&capture);
+  mt_uninstall_crash_handler();
 }
 CNATIVE
+
+public const ANDROID_PLATFORM_JAVA_SOURCE: str = <<-JAVA
+package org.mtlang.runtime;
+
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.widget.Toast;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+final class AndroidPlatform {
+    private static final int PERMISSION_REQUEST_CODE = 0x4D54;
+
+    private final Activity activity;
+    private PendingPermission pending;
+
+    private static final class PendingPermission {
+        final CountDownLatch latch = new CountDownLatch(1);
+        volatile boolean granted = false;
+    }
+
+    AndroidPlatform(Activity activity) {
+        this.activity = activity;
+    }
+
+    boolean hasPermission(String permission) {
+        if (permission == null || permission.isEmpty()) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT < 23) {
+            return true;
+        }
+        try {
+            return activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
+    boolean requestPermission(String permission, final long timeoutMs) {
+        if (!hasPermission(permission)) {
+            if (permission == null || permission.isEmpty()) {
+                return false;
+            }
+        } else {
+            return true;
+        }
+        final PendingPermission request = new PendingPermission();
+        synchronized (this) {
+            pending = request;
+        }
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (hasPermission(permission)) {
+                    complete(request, true);
+                    return;
+                }
+                try {
+                    activity.requestPermissions(new String[] { permission }, PERMISSION_REQUEST_CODE);
+                } catch (RuntimeException error) {
+                    complete(request, false);
+                }
+            }
+        });
+        try {
+            if (!request.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                complete(request, false);
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            complete(request, false);
+        }
+        synchronized (this) {
+            if (pending == request) {
+                pending = null;
+            }
+        }
+        return request.granted;
+    }
+
+    private void complete(PendingPermission request, boolean granted) {
+        request.granted = granted;
+        request.latch.countDown();
+    }
+
+    void onPermissionResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode != PERMISSION_REQUEST_CODE) {
+            return;
+        }
+        boolean granted = grantResults != null
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        PendingPermission request;
+        synchronized (this) {
+            request = pending;
+        }
+        if (request != null) {
+            complete(request, granted);
+        }
+    }
+
+    boolean toast(final String message) {
+        if (message == null) {
+            return false;
+        }
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Toast.makeText(activity.getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+                } catch (RuntimeException error) {
+                    // Best effort UI feedback.
+                }
+            }
+        });
+        return true;
+    }
+}
+JAVA
 
 public const CONSOLE_JAVA_SOURCE: str = <<-JAVA
 package org.mtlang.runtime;
@@ -236,6 +903,8 @@ import android.app.Activity;
 import android.content.res.AssetManager;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.text.method.ScrollingMovementMethod;
 import android.util.Log;
 import android.widget.ScrollView;
@@ -251,9 +920,18 @@ import java.io.InputStreamReader;
 
 public class ConsoleActivity extends Activity {
     private static final String TAG = "MilkTea";
+    private static final String ASSET_DIGEST = "@MT_ASSET_DIGEST@";
+    private static final String ASSET_STAMP = ".mt-assets.stamp";
+    private static final Object STATE_LOCK = new Object();
+    private static final StringBuilder TRANSCRIPT = new StringBuilder();
+    private static boolean started = false;
+    private static boolean finished = false;
+    private static int exitCode = 0;
+    private static ConsoleActivity foreground = null;
+
     private TextView output;
     private ScrollView scroll;
-    private boolean started = false;
+    private AndroidPlatform platform;
 
     static {
         System.loadLibrary("mtapp");
@@ -269,19 +947,176 @@ public class ConsoleActivity extends Activity {
         output.setTextSize(14.0f);
         output.setTextIsSelectable(true);
         output.setPadding(32, 32, 32, 32);
-        output.setText("Starting Milk Tea app...\n");
         output.setMovementMethod(new ScrollingMovementMethod());
         scroll = new ScrollView(this);
         scroll.addView(output);
         setContentView(scroll);
-        if (!started) {
-            startNative();
+        synchronized (STATE_LOCK) {
+            foreground = this;
+            if (!started) {
+                started = true;
+                startNative(getAssets(), getFilesDir());
+            }
+        }
+        refreshUi();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        synchronized (STATE_LOCK) {
+            foreground = this;
+        }
+        refreshUi();
+    }
+
+    @Override
+    protected void onPause() {
+        synchronized (STATE_LOCK) {
+            if (foreground == this) {
+                foreground = null;
+            }
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        synchronized (STATE_LOCK) {
+            if (foreground == this) {
+                foreground = null;
+            }
+        }
+        super.onDestroy();
+    }
+
+    private synchronized AndroidPlatform platform() {
+        if (platform == null) {
+            platform = new AndroidPlatform(this);
+        }
+        return platform;
+    }
+
+    public boolean hasPermissionBlocking(String permission) {
+        ConsoleActivity active;
+        synchronized (STATE_LOCK) {
+            active = foreground;
+        }
+        return (active != null ? active : this).platform().hasPermission(permission);
+    }
+
+    public boolean requestPermissionBlocking(String permission) {
+        ConsoleActivity active;
+        synchronized (STATE_LOCK) {
+            active = foreground;
+        }
+        return (active != null ? active : this).platform().requestPermission(permission, 60000L);
+    }
+
+    public boolean toastBlocking(String message) {
+        ConsoleActivity active;
+        synchronized (STATE_LOCK) {
+            active = foreground;
+        }
+        return (active != null ? active : this).platform().toast(message);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        platform().onPermissionResult(requestCode, permissions, grantResults);
+    }
+
+    public void onNativeOutput(String line) {
+        appendOutputLine(line);
+    }
+
+    private static void appendOutputLine(String line) {
+        if (line == null) {
+            line = "";
+        }
+        if (!line.isEmpty()) {
+            Log.i(TAG, line);
+        }
+        synchronized (STATE_LOCK) {
+            if (TRANSCRIPT.length() > 0) {
+                TRANSCRIPT.append('\n');
+            }
+            TRANSCRIPT.append(line);
+        }
+        refreshForeground();
+    }
+
+    private static void finishRun(int code) {
+        synchronized (STATE_LOCK) {
+            finished = true;
+            exitCode = code;
+        }
+        Log.i(TAG, "MTAPP_EXIT " + code);
+        refreshForeground();
+    }
+
+    private static String transcriptText() {
+        StringBuilder builder = new StringBuilder();
+        synchronized (STATE_LOCK) {
+            builder.append(TRANSCRIPT);
+            if (finished) {
+                if (builder.length() > 0) {
+                    builder.append('\n');
+                }
+                builder.append("[exit code ").append(exitCode).append("]").append('\n');
+            } else if (builder.length() == 0) {
+                builder.append("Starting Milk Tea app...\n");
+            }
+        }
+        return builder.toString();
+    }
+
+    private static void refreshForeground() {
+        final ConsoleActivity target;
+        synchronized (STATE_LOCK) {
+            target = foreground;
+        }
+        if (target != null) {
+            target.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    target.applyTranscript();
+                }
+            });
         }
     }
 
-    private void startNative() {
-        started = true;
-        final File filesDir = getFilesDir();
+    private void refreshUi() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                applyTranscript();
+            }
+        });
+    }
+
+    private void applyTranscript() {
+        synchronized (STATE_LOCK) {
+            if (foreground != this) {
+                return;
+            }
+        }
+        final String text = transcriptText();
+        if (output != null) {
+            output.setText(text);
+        }
+        if (scroll != null) {
+            scroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    scroll.fullScroll(ScrollView.FOCUS_DOWN);
+                }
+            });
+        }
+    }
+
+    private void startNative(final AssetManager assets, final File filesDir) {
         int extraArgCount = getIntent() == null ? 0 : getIntent().getIntExtra("mtc_argc", 0);
         if (extraArgCount < 0) {
             extraArgCount = 0;
@@ -294,79 +1129,65 @@ public class ConsoleActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                extractAssets(filesDir);
-                final int code = nativeRun(filesDir.getAbsolutePath(), args);
-                String text = readOutput(new File(filesDir, "output.log"));
-                final String summary = text + "\n[exit code " + code + "]\n";
-                appendLog(summary);
-                Log.i(TAG, "MTAPP_EXIT " + code);
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        output.setText(summary);
-                        scroll.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                scroll.fullScroll(ScrollView.FOCUS_DOWN);
-                            }
-                        });
-                    }
-                });
+                Log.i(TAG, "MTAPP_START");
+                int code;
+                try {
+                    extractAssets(assets, filesDir);
+                    code = nativeRun(filesDir.getAbsolutePath(), args);
+                } catch (Throwable error) {
+                    appendOutputLine("[fatal: " + error.toString() + "]");
+                    Log.e(TAG, "MTAPP_FATAL", error);
+                    code = 1;
+                }
+                finishRun(code);
             }
         }, "mt-main").start();
     }
 
-    private void appendLog(String text) {
-        for (String line : text.split("\n", -1)) {
-            if (!line.isEmpty()) {
-                Log.i(TAG, line);
-            }
+    private static void extractAssets(AssetManager assets, File filesDir) throws IOException {
+        File stamp = new File(filesDir, ASSET_STAMP);
+        if (stamp.isFile() && ASSET_DIGEST.equals(readSmallFile(stamp))) {
+            return;
         }
+        copyAssetDir(assets, "", filesDir);
+        writeStamp(filesDir, stamp);
     }
 
-    private static String readOutput(File file) {
+    private static String readSmallFile(File file) {
         StringBuilder builder = new StringBuilder();
-        if (!file.exists()) {
-            return builder.toString();
-        }
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new FileInputStream(file), "UTF-8"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                builder.append(line).append('\n');
+            int value;
+            while ((value = reader.read()) != -1) {
+                builder.append((char) value);
+                if (builder.length() > 256) {
+                    break;
+                }
             }
         } catch (IOException error) {
-            builder.append("[failed to read output: ").append(error.toString()).append("]\n");
+            return null;
         }
         return builder.toString();
-    }
-
-    private void extractAssets(File filesDir) {
-        try {
-            copyAssetDir(getAssets(), "", filesDir);
-        } catch (IOException error) {
-            Log.w(TAG, "asset extraction failed", error);
-        }
     }
 
     private static void copyAssetDir(AssetManager assets, String assetPath, File outDir)
             throws IOException {
         String[] names = assets.list(assetPath);
         if (names == null) {
-            return;
+            throw new IOException("cannot list assets/" + assetPath);
         }
         for (String name : names) {
             String child = assetPath.isEmpty() ? name : assetPath + "/" + name;
             File target = new File(outDir, name);
             String[] nested = assets.list(child);
             if (nested != null && nested.length > 0) {
-                if (!target.exists() && !target.mkdirs()) {
+                if (!target.isDirectory() && !target.mkdirs()) {
                     throw new IOException("cannot create directory " + target);
                 }
                 copyAssetDir(assets, child, target);
             } else {
                 File parent = target.getParentFile();
-                if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                     throw new IOException("cannot create directory " + parent);
                 }
                 copyAssetFile(assets, child, target);
@@ -376,17 +1197,121 @@ public class ConsoleActivity extends Activity {
 
     private static void copyAssetFile(AssetManager assets, String assetPath, File target)
             throws IOException {
+        File temp = new File(target.getParentFile(), target.getName() + ".mt-tmp");
+        if (temp.exists() && !temp.delete()) {
+            throw new IOException("cannot remove stale temporary file " + temp);
+        }
         try (InputStream input = assets.open(assetPath);
-             FileOutputStream output = new FileOutputStream(target)) {
+             FileOutputStream output = new FileOutputStream(temp)) {
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) {
                 output.write(buffer, 0, count);
             }
+            output.flush();
+            output.getFD().sync();
+        } catch (IOException error) {
+            if (temp.exists()) {
+                temp.delete();
+            }
+            throw new IOException("cannot extract asset " + assetPath + " to " + target + ": " + error.getMessage(), error);
+        }
+        try {
+            Os.rename(temp.getAbsolutePath(), target.getAbsolutePath());
+        } catch (ErrnoException error) {
+            if (temp.exists()) {
+                temp.delete();
+            }
+            throw new IOException("cannot publish asset " + target + ": " + error.getMessage(), error);
+        }
+    }
+
+    private static void writeStamp(File filesDir, File stamp) throws IOException {
+        File temp = new File(filesDir, ASSET_STAMP + ".mt-tmp");
+        try (FileOutputStream output = new FileOutputStream(temp)) {
+            output.write(ASSET_DIGEST.getBytes("UTF-8"));
+            output.flush();
+            output.getFD().sync();
+        } catch (IOException error) {
+            if (temp.exists()) {
+                temp.delete();
+            }
+            throw error;
+        }
+        try {
+            Os.rename(temp.getAbsolutePath(), stamp.getAbsolutePath());
+        } catch (ErrnoException error) {
+            if (temp.exists()) {
+                temp.delete();
+            }
+            throw new IOException("cannot publish asset stamp: " + error.getMessage(), error);
         }
     }
 }
 JAVA
+
+public const NATIVE_ACTIVITY_JAVA_SOURCE: str = <<-JAVA
+package org.mtlang.runtime;
+
+import android.app.NativeActivity;
+import android.os.Bundle;
+
+public class NativeShellActivity extends NativeActivity {
+    private AndroidPlatform platform;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+    }
+
+    private synchronized AndroidPlatform platform() {
+        if (platform == null) {
+            platform = new AndroidPlatform(this);
+        }
+        return platform;
+    }
+
+    public boolean hasPermissionBlocking(String permission) {
+        return platform().hasPermission(permission);
+    }
+
+    public boolean requestPermissionBlocking(String permission) {
+        return platform().requestPermission(permission, 60000L);
+    }
+
+    public boolean toastBlocking(String message) {
+        return platform().toast(message);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        platform().onPermissionResult(requestCode, permissions, grantResults);
+    }
+}
+JAVA
+
+public const ANDROID_ICON_XML: str = <<-ICON
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#1B5E20"
+        android:pathData="M0,0h48v48h-48z" />
+    <path
+        android:fillColor="#E8F5E9"
+        android:pathData="M12,16h20v10c0,5.5 -4.5,10 -10,10h-1c-5.5,0 -9,-4.5 -9,-10z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,18h4c3,0 5,2 5,5s-2,5 -5,5h-4v-3h4c1.2,0 2,-0.8 2,-2s-0.8,-2 -2,-2h-4z" />
+    <path
+        android:fillColor="#A5D6A7"
+        android:pathData="M17,8h3v5h-3zM23,6h3v7h-3zM29,9h3v4h-3z" />
+</vector>
+ICON
 
 ## Android packaging settings passed from the manifest / CLI defaults.  All
 ## string fields are borrowed for the duration of a package call.
@@ -477,7 +1402,11 @@ public function ndk_cache_key() -> Result[string.String, string.String]:
 
 
 public function write_jni_shim(path: str) -> Result[bool, string.String]:
-    match fs.write_text(path, JNI_SHIM_SOURCE):
+    var source = string.String.create()
+    defer: source.release()
+    source.append(ANDROID_RUNTIME_C_SOURCE)
+    source.append(JNI_SHIM_SOURCE)
+    match fs.write_text(path, source.as_str()):
         Result.success:
             return Result[bool, string.String].success(value = true)
         Result.failure as failure:
@@ -560,9 +1489,12 @@ public function write_native_shim(
             return Result[bool, string.String].failure(error = failure.error)
         Result.success:
             pass
+    var asset_digest = assets_fingerprint(assets)
+    defer: asset_digest.release()
 
     var source = string.String.create()
     defer: source.release()
+    source.append(ANDROID_RUNTIME_C_SOURCE)
     source.append(NATIVE_SHIM_HEAD)
     source.append("static const char* const MT_ANDROID_ASSETS[] = {\n")
     if asset_paths.len() == 0:
@@ -580,6 +1512,9 @@ public function write_native_shim(
     source.append("static const size_t MT_ANDROID_ASSET_COUNT = ")
     fmt.append_ptr_uint(ref_of(source), if asset_paths.len() == 0: 0 else: asset_paths.len())
     source.append(";\n")
+    source.append("static const char* const MT_ANDROID_ASSET_DIGEST = ")
+    append_c_string_literal(ref_of(source), asset_digest.as_str())
+    source.append(";\n")
     source.append(NATIVE_SHIM_TAIL)
     match fs.write_text(path, source.as_str()):
         Result.success:
@@ -590,6 +1525,14 @@ public function write_native_shim(
             message.append(error.message.as_str())
             error.release()
             return Result[bool, string.String].failure(error = message)
+
+
+public function render_console_java(asset_digest: str) -> string.String:
+    var template = string.String.from_str(CONSOLE_JAVA_SOURCE)
+    defer: template.release()
+    var rendered = template.replace("@MT_ASSET_DIGEST@", asset_digest)
+    defer: rendered.release()
+    return string.String.from_str(rendered.as_str())
 
 
 function release_owned_string_list(values: ref[vec.Vec[string.String]]) -> void:
@@ -1080,6 +2023,7 @@ public function render_manifest(config: PackageConfig) -> string.String:
     defer: package_name.release()
     var label = xml_escape(config.label)
     defer: label.release()
+    let config_changes = "mcc|mnc|locale|layoutDirection|fontScale|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|touchscreen"
     var builder = string.String.create()
     builder.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
     builder.append("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n")
@@ -1102,24 +2046,31 @@ public function render_manifest(config: PackageConfig) -> string.String:
         pi += 1
     builder.append("    <application android:label=\"")
     builder.append(label.as_str())
+    builder.append("\"\n")
+    builder.append("        android:icon=\"@drawable/ic_launcher\"\n")
+    builder.append("        android:allowBackup=\"false\"\n")
+    builder.append("        android:supportsRtl=\"true\">\n")
+    builder.append("        <activity android:name=\"")
     if config.activity == "native":
-        builder.append("\" android:hasCode=\"false\" android:allowBackup=\"false\">\n")
-        builder.append("        <activity android:name=\"")
         builder.append(ANDROID_NATIVE_ACTIVITY_CLASS)
         builder.append("\"\n")
         builder.append("            android:exported=\"true\"\n")
-        builder.append("            android:configChanges=\"orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize\"\n")
+        builder.append("            android:launchMode=\"singleTask\"\n")
+        builder.append("            android:configChanges=\"")
+        builder.append(config_changes)
+        builder.append("\"\n")
         builder.append("            android:theme=\"@android:style/Theme.Black.NoTitleBar.Fullscreen\">\n")
         builder.append("            <meta-data android:name=\"android.app.lib_name\" android:value=\"")
         builder.append(ANDROID_LIB_BASE)
         builder.append("\" />\n")
     else:
-        builder.append("\" android:allowBackup=\"false\">\n")
-        builder.append("        <activity android:name=\"")
         builder.append(ANDROID_ACTIVITY_CLASS)
         builder.append("\"\n")
         builder.append("            android:exported=\"true\"\n")
-        builder.append("            android:configChanges=\"orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize\"\n")
+        builder.append("            android:launchMode=\"singleTask\"\n")
+        builder.append("            android:configChanges=\"")
+        builder.append(config_changes)
+        builder.append("\"\n")
         builder.append("            android:theme=\"@android:style/Theme.Material.Light.NoActionBar\">\n")
     builder.append("            <intent-filter>\n")
     builder.append("                <action android:name=\"android.intent.action.MAIN\" />\n")
@@ -1532,19 +2483,41 @@ public function package_apk(
         Result.success:
             pass
 
-    if not is_native:
-        var source_dir = path_ops.join(work.as_str(), "java/org/mtlang/runtime")
-        defer: source_dir.release()
-        match fs.create_directories(source_dir.as_str()):
+    var android_asset_digest = assets_fingerprint(assets)
+    defer: android_asset_digest.release()
+    var source_dir = path_ops.join(work.as_str(), "java/org/mtlang/runtime")
+    defer: source_dir.release()
+    match fs.create_directories(source_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android Java source directory", failure.error)
+            )
+        Result.success:
+            pass
+    var platform_java_path = path_ops.join(source_dir.as_str(), "AndroidPlatform.java")
+    defer: platform_java_path.release()
+    match fs.write_text(platform_java_path.as_str(), ANDROID_PLATFORM_JAVA_SOURCE):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write Android platform source", failure.error)
+            )
+        Result.success:
+            pass
+    var activity_class_name = if is_native: "NativeShellActivity.java" else: "ConsoleActivity.java"
+    var activity_java_path = path_ops.join(source_dir.as_str(), activity_class_name)
+    defer: activity_java_path.release()
+    if is_native:
+        match fs.write_text(activity_java_path.as_str(), NATIVE_ACTIVITY_JAVA_SOURCE):
             Result.failure as failure:
                 return Result[bool, string.String].failure(
-                    error = fs_error_message("could not create Android Java source directory", failure.error)
+                    error = fs_error_message("could not write Android native Activity source", failure.error)
                 )
             Result.success:
                 pass
-        var java_path = path_ops.join(source_dir.as_str(), "ConsoleActivity.java")
-        defer: java_path.release()
-        match fs.write_text(java_path.as_str(), CONSOLE_JAVA_SOURCE):
+    else:
+        var console_java = render_console_java(android_asset_digest.as_str())
+        defer: console_java.release()
+        match fs.write_text(activity_java_path.as_str(), console_java.as_str()):
             Result.failure as failure:
                 return Result[bool, string.String].failure(
                     error = fs_error_message("could not write Android console Activity source", failure.error)
@@ -1552,88 +2525,89 @@ public function package_apk(
             Result.success:
                 pass
 
-        var classes_dir = path_ops.join(work.as_str(), "classes")
-        defer: classes_dir.release()
-        var dex_dir = path_ops.join(work.as_str(), "dex")
-        defer: dex_dir.release()
-        match fs.create_directories(classes_dir.as_str()):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not create Android classes directory", failure.error)
-                )
-            Result.success:
-                pass
-        match fs.create_directories(dex_dir.as_str()):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not create Android dex directory", failure.error)
-                )
-            Result.success:
-                pass
-
-        var javac = java_tool("javac")
-        defer: javac.release()
-        var javac_cmd = vec.Vec[str].create()
-        defer: javac_cmd.release()
-        javac_cmd.push(javac.as_str())
-        javac_cmd.push("-encoding")
-        javac_cmd.push("UTF-8")
-        javac_cmd.push("-source")
-        javac_cmd.push("8")
-        javac_cmd.push("-target")
-        javac_cmd.push("8")
-        javac_cmd.push("-Xlint:-options")
-        javac_cmd.push("-classpath")
-        javac_cmd.push(android_jar.as_str())
-        javac_cmd.push("-d")
-        javac_cmd.push(classes_dir.as_str())
-        javac_cmd.push(java_path.as_str())
-        let _ = (try run_tool(javac_cmd.as_span(), Option[str].none, "javac Android console shell"))
-
-        match fs.list_files_recursive(classes_dir.as_str()):
-            Result.failure as failure:
-                return Result[bool, string.String].failure(
-                    error = fs_error_message("could not list compiled Android Java classes", failure.error)
-                )
-            Result.success as compiled:
-                var classes = compiled.value
-                defer: classes.release()
-                if classes.len() == 0:
-                    return Result[bool, string.String].failure(
-                        error = string.String.from_str("javac produced no Android Java class files")
-                    )
-                var d8 = path_ops.join(build_tools.as_str(), "d8")
-                defer: d8.release()
-                var min_sdk_text = fmt.to_string_int(config.min_sdk)
-                defer: min_sdk_text.release()
-                var d8_cmd = vec.Vec[str].create()
-                defer: d8_cmd.release()
-                d8_cmd.push(d8.as_str())
-                d8_cmd.push("--min-api")
-                d8_cmd.push(min_sdk_text.as_str())
-                d8_cmd.push("--lib")
-                d8_cmd.push(android_jar.as_str())
-                d8_cmd.push("--output")
-                d8_cmd.push(dex_dir.as_str())
-                var class_index: ptr_uint = 0
-                while class_index < classes.len():
-                    match classes.get(class_index):
-                        Option.some as class_path:
-                            d8_cmd.push(class_path.value)
-                        Option.none:
-                            pass
-                    class_index += 1
-                let _ = (try run_tool(d8_cmd.as_span(), Option[str].none, "d8 Android dex compilation"))
-
-        var dex_path = path_ops.join(dex_dir.as_str(), "classes.dex")
-        defer: dex_path.release()
-        if not fs.is_file(dex_path.as_str()):
+    var classes_dir = path_ops.join(work.as_str(), "classes")
+    defer: classes_dir.release()
+    var dex_dir = path_ops.join(work.as_str(), "dex")
+    defer: dex_dir.release()
+    match fs.create_directories(classes_dir.as_str()):
+        Result.failure as failure:
             return Result[bool, string.String].failure(
-                error = string.String.from_str("d8 did not produce classes.dex")
+                error = fs_error_message("could not create Android classes directory", failure.error)
             )
-        var staged_dex = path_ops.join(apk_root.as_str(), "classes.dex")
-        defer: staged_dex.release()
-        let _ = (try copy_file_or_error(dex_path.as_str(), staged_dex.as_str(), "could not stage Android classes.dex"))
+        Result.success:
+            pass
+    match fs.create_directories(dex_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android dex directory", failure.error)
+            )
+        Result.success:
+            pass
+
+    var javac = java_tool("javac")
+    defer: javac.release()
+    var javac_cmd = vec.Vec[str].create()
+    defer: javac_cmd.release()
+    javac_cmd.push(javac.as_str())
+    javac_cmd.push("-encoding")
+    javac_cmd.push("UTF-8")
+    javac_cmd.push("-source")
+    javac_cmd.push("8")
+    javac_cmd.push("-target")
+    javac_cmd.push("8")
+    javac_cmd.push("-Xlint:-options")
+    javac_cmd.push("-classpath")
+    javac_cmd.push(android_jar.as_str())
+    javac_cmd.push("-d")
+    javac_cmd.push(classes_dir.as_str())
+    javac_cmd.push(platform_java_path.as_str())
+    javac_cmd.push(activity_java_path.as_str())
+    let _ = (try run_tool(javac_cmd.as_span(), Option[str].none, "javac Android shell"))
+
+    match fs.list_files_recursive(classes_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not list compiled Android Java classes", failure.error)
+            )
+        Result.success as compiled:
+            var classes = compiled.value
+            defer: classes.release()
+            if classes.len() == 0:
+                return Result[bool, string.String].failure(
+                    error = string.String.from_str("javac produced no Android Java class files")
+                )
+            var d8 = path_ops.join(build_tools.as_str(), "d8")
+            defer: d8.release()
+            var min_sdk_text = fmt.to_string_int(config.min_sdk)
+            defer: min_sdk_text.release()
+            var d8_cmd = vec.Vec[str].create()
+            defer: d8_cmd.release()
+            d8_cmd.push(d8.as_str())
+            d8_cmd.push("--min-api")
+            d8_cmd.push(min_sdk_text.as_str())
+            d8_cmd.push("--lib")
+            d8_cmd.push(android_jar.as_str())
+            d8_cmd.push("--output")
+            d8_cmd.push(dex_dir.as_str())
+            var class_index: ptr_uint = 0
+            while class_index < classes.len():
+                match classes.get(class_index):
+                    Option.some as class_path:
+                        d8_cmd.push(class_path.value)
+                    Option.none:
+                        pass
+                class_index += 1
+            let _ = (try run_tool(d8_cmd.as_span(), Option[str].none, "d8 Android dex compilation"))
+
+    var dex_path = path_ops.join(dex_dir.as_str(), "classes.dex")
+    defer: dex_path.release()
+    if not fs.is_file(dex_path.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("d8 did not produce classes.dex")
+        )
+    var staged_dex = path_ops.join(apk_root.as_str(), "classes.dex")
+    defer: staged_dex.release()
+    let _ = (try copy_file_or_error(dex_path.as_str(), staged_dex.as_str(), "could not stage Android classes.dex"))
 
     var lib_root = path_ops.join(apk_root.as_str(), "lib")
     defer: lib_root.release()
@@ -1690,10 +2664,46 @@ public function package_apk(
         # Keep an empty assets directory harmless; aapt2 accepts it.
         pass
 
-    var base_apk = path_ops.join(work.as_str(), "base.apk")
-    defer: base_apk.release()
     var aapt2 = path_ops.join(build_tools.as_str(), "aapt2")
     defer: aapt2.release()
+    var res_root = path_ops.join(work.as_str(), "res")
+    defer: res_root.release()
+    var drawable_dir = path_ops.join(res_root.as_str(), "drawable")
+    defer: drawable_dir.release()
+    match fs.create_directories(drawable_dir.as_str()):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not create Android resource directory", failure.error)
+            )
+        Result.success:
+            pass
+    var icon_path = path_ops.join(drawable_dir.as_str(), "ic_launcher.xml")
+    defer: icon_path.release()
+    match fs.write_text(icon_path.as_str(), ANDROID_ICON_XML):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(
+                error = fs_error_message("could not write Android launcher icon", failure.error)
+            )
+        Result.success:
+            pass
+    var compiled_res = path_ops.join(work.as_str(), "compiled-res.zip")
+    defer: compiled_res.release()
+    var compile_res_cmd = vec.Vec[str].create()
+    defer: compile_res_cmd.release()
+    compile_res_cmd.push(aapt2.as_str())
+    compile_res_cmd.push("compile")
+    compile_res_cmd.push("--dir")
+    compile_res_cmd.push(res_root.as_str())
+    compile_res_cmd.push("-o")
+    compile_res_cmd.push(compiled_res.as_str())
+    let _ = (try run_tool(compile_res_cmd.as_span(), Option[str].none, "aapt2 Android resource compilation"))
+    if not fs.is_file(compiled_res.as_str()):
+        return Result[bool, string.String].failure(
+            error = string.String.from_str("aapt2 did not produce compiled Android resources")
+        )
+
+    var base_apk = path_ops.join(work.as_str(), "base.apk")
+    defer: base_apk.release()
     var min_sdk_text = fmt.to_string_int(config.min_sdk)
     defer: min_sdk_text.release()
     var target_sdk_text = fmt.to_string_int(config.target_sdk)
@@ -1721,6 +2731,7 @@ public function package_apk(
     if have_assets:
         aapt2_cmd.push("-A")
         aapt2_cmd.push(assets_root.as_str())
+    aapt2_cmd.push(compiled_res.as_str())
     let _ = (try run_tool(aapt2_cmd.as_span(), Option[str].none, "aapt2 Android manifest link"))
     if not fs.is_file(base_apk.as_str()):
         return Result[bool, string.String].failure(
@@ -1736,8 +2747,7 @@ public function package_apk(
     zip_cmd.push("-0")
     zip_cmd.push("-q")
     zip_cmd.push(unsigned_apk.as_str())
-    if not is_native:
-        zip_cmd.push("classes.dex")
+    zip_cmd.push("classes.dex")
     zip_cmd.push(lib_relative.as_str())
     let _ = (try run_tool(zip_cmd.as_span(), Option[str].some(value = apk_root.as_str()), "zip APK payload"))
 

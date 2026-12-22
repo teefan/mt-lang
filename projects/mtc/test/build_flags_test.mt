@@ -666,8 +666,15 @@ function test_android_manifest_renders_permissions() -> void:
     let rendered = manifest.as_str()
     expect(rendered.contains_substring("<uses-permission android:name=\"android.permission.INTERNET\" />"))
     expect(rendered.contains_substring("<uses-permission android:name=\"android.permission.CAMERA\" />"))
-    expect(rendered.contains_substring("android:hasCode=\"false\""))
+    expect(rendered.contains_substring("android:name=\"org.mtlang.runtime.NativeShellActivity\""))
     expect(rendered.contains_substring("android:value=\"mtapp\""))
+    expect(rendered.contains_substring("android:icon=\"@drawable/ic_launcher\""))
+    expect(rendered.contains_substring("android:launchMode=\"singleTask\""))
+    expect(rendered.contains_substring("android:configChanges=\"mcc|mnc|locale|"))
+    var console_java = android_pack.render_console_java("abc123digest")
+    defer: console_java.release()
+    expect(console_java.as_str().contains_substring("ASSET_DIGEST = \"abc123digest\""))
+    expect(not console_java.as_str().contains_substring("@MT_ASSET_DIGEST@"))
 
 
 @[test]

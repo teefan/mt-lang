@@ -19,6 +19,8 @@ import common as common_mod
 
 const SMOKE_PACKAGE: str = "com.mtlang.android_smoke"
 const SMOKE_ACTIVITY: str = "org.mtlang.runtime.ConsoleActivity"
+const NATIVE_SMOKE_PACKAGE: str = "com.mtlang.android_native_smoke"
+const NATIVE_SMOKE_ACTIVITY: str = "org.mtlang.runtime.NativeShellActivity"
 const MIN_BUILD_TOOLS_VERSION: str = "35.0.0"
 const SMOKE_KS_ENV: str = "MT_ANDROID_SMOKE_KS_PASS"
 const SMOKE_KEY_ENV: str = "MT_ANDROID_SMOKE_KEY_PASS"
@@ -330,98 +332,238 @@ function write_fixture(dir: str, abi: str, signing: str) -> Option[string.String
         Option.none:
             pass
 
-    let main_text = "import std.async as aio\n"
-        "import std.fs as fs\n"
-        "import std.net as net\n"
-        "import std.process as process\n"
-        "import std.stdio as stdio\n"
-        "import std.sync as sync\n"
-        "import std.thread as thread\n\n"
-        "var smoke_counter: sync.AtomicUint\n\n"
-        "function smoke_worker() -> void:\n"
-        "    let _ = smoke_counter.fetch_add(1u)\n\n"
-        "async function smoke_async_value() -> int:\n"
-        "    let _ = await aio.sleep(0)\n"
-        "    return 7\n\n"
-        "function main(args: span[str]) -> int:\n"
-        "    match fs.read_text(\"assets/smoke.txt\"):\n"
-        "        Result.failure:\n"
-        "            stdio.print_line(\"ANDROID_SMOKE_ASSET_FAIL\")\n"
-        "            return 2\n"
-        "        Result.success as payload:\n"
-        "            var content = payload.value\n"
-        "            defer: content.release()\n"
-        "            if content.as_str().trim_ascii_whitespace() != \"ok\":\n"
-        "                stdio.print_line(\"ANDROID_SMOKE_BAD_ASSET\")\n"
-        "                return 3\n"
-        "    match fs.write_text(\"smoke_runtime.txt\", \"ok\\n\"):\n"
-        "        Result.failure:\n"
-        "            stdio.print_line(\"ANDROID_SMOKE_FS_WRITE_FAIL\")\n"
-        "            return 4\n"
-        "        Result.success:\n"
-        "            pass\n"
-        "    match fs.read_text(\"smoke_runtime.txt\"):\n"
-        "        Result.failure:\n"
-        "            stdio.print_line(\"ANDROID_SMOKE_FS_READ_FAIL\")\n"
-        "            return 5\n"
-        "        Result.success as payload:\n"
-        "            var content = payload.value\n"
-        "            if content.as_str().trim_ascii_whitespace() != \"ok\":\n"
-        "                content.release()\n"
-        "                stdio.print_line(\"ANDROID_SMOKE_FS_BAD\")\n"
-        "                return 6\n"
-        "            content.release()\n"
-        "    var temp_dir = fs.temporary_directory()\n"
-        "    if temp_dir.len == 0:\n"
-        "        temp_dir.release()\n"
-        "        stdio.print_line(\"ANDROID_SMOKE_TMP_FAIL\")\n"
-        "        return 7\n"
-        "    temp_dir.release()\n"
-        "    smoke_counter = sync.create_atomic_uint(0)\n"
-        "    var worker = thread.spawn(smoke_worker) else:\n"
-        "        smoke_counter.release()\n"
-        "        stdio.print_line(\"ANDROID_SMOKE_THREAD_SPAWN_FAIL\")\n"
-        "        return 8\n"
-        "    let joined = worker.join()\n"
-        "    worker.release()\n"
-        "    match joined:\n"
-        "        Result.failure:\n"
-        "            smoke_counter.release()\n"
-        "            stdio.print_line(\"ANDROID_SMOKE_THREAD_JOIN_FAIL\")\n"
-        "            return 9\n"
-        "        Result.success:\n"
-        "            pass\n"
-        "    if smoke_counter.load() != 1u:\n"
-        "        smoke_counter.release()\n"
-        "        stdio.print_line(\"ANDROID_SMOKE_ATOMIC_FAIL\")\n"
-        "        return 10\n"
-        "    smoke_counter.release()\n"
-        "    if aio.wait[int](smoke_async_value()) != 7:\n"
-        "        stdio.print_line(\"ANDROID_SMOKE_ASYNC_FAIL\")\n"
-        "        return 11\n"
-        "    var command = array[str, 2](\"/system/bin/getprop\", \"ro.build.version.sdk\")\n"
-        "    match process.capture(command.as_span()):\n"
-        "        Result.failure:\n"
-        "            stdio.print_line(\"ANDROID_SMOKE_PROCESS_FAIL\")\n"
-        "            return 12\n"
-        "        Result.success as captured:\n"
-        "            var result = captured.value\n"
-        "            let ok = result.status.exit_code == 0\n"
-        "            result.release()\n"
-        "            if not ok:\n"
-        "                stdio.print_line(\"ANDROID_SMOKE_PROCESS_STATUS_FAIL\")\n"
-        "                return 13\n"
-        "    let address = net.ipv4(\"127.0.0.1\", 0) else:\n"
-        "        stdio.print_line(\"ANDROID_SMOKE_NET_FAIL\")\n"
-        "        return 14\n"
-        "    var addr = address\n"
-        "    addr.release()\n"
-        "    stdio.print_line(\"ANDROID_SMOKE_OK\")\n"
-        "    if args.len > 1:\n"
-        "        stdio.print_line(args[1])\n"
-        "    if args.len > 2:\n"
-        "        stdio.print_line(args[2])\n"
-        "    return 0\n"
+    let main_text = <<-MAIN
+        import std.android as android
+        import std.async as aio
+        import std.fs as fs
+        import std.net as net
+        import std.process as process
+        import std.stdio as stdio
+        import std.sync as sync
+        import std.thread as thread
+        import std.time as time
+
+        var smoke_counter: sync.AtomicUint
+
+        function smoke_worker() -> void:
+            let _ = smoke_counter.fetch_add(1u)
+
+        async function smoke_async_value() -> int:
+            let _ = await aio.sleep(0)
+            return 7
+
+        function main(args: span[str]) -> int:
+            var asset_first = false
+            match fs.read_text("assets/smoke.txt"):
+                Result.failure:
+                    stdio.print_line("ANDROID_SMOKE_ASSET_FAIL")
+                    return 2
+                Result.success as payload:
+                    var content = payload.value
+                    let text = content.as_str().trim_ascii_whitespace()
+                    if text == "ok":
+                        asset_first = true
+                    else if text != "mutated":
+                        content.release()
+                        stdio.print_line("ANDROID_SMOKE_BAD_ASSET")
+                        return 3
+                    content.release()
+            if asset_first:
+                match fs.write_text("assets/smoke.txt", "mutated\n"):
+                    Result.failure:
+                        stdio.print_line("ANDROID_SMOKE_ASSET_MUTATE_FAIL")
+                        return 4
+                    Result.success:
+                        pass
+            else:
+                stdio.print_line("ANDROID_SMOKE_ASSET_CACHED")
+            if android.sdk_int() < 21:
+                stdio.print_line("ANDROID_SMOKE_SDK_FAIL")
+                return 5
+            if android.device_model().len == 0:
+                stdio.print_line("ANDROID_SMOKE_MODEL_FAIL")
+                return 6
+            if not android.has_permission("VIBRATE") or not android.request_permission("VIBRATE"):
+                stdio.print_line("ANDROID_SMOKE_PERM_FAIL")
+                return 7
+            android.log(android.LogPriority.info, "MilkTea", "ANDROID_SMOKE_PLATFORM_LOG")
+            if not android.toast("android smoke"):
+                stdio.print_line("ANDROID_SMOKE_TOAST_FAIL")
+                return 8
+            stdio.print_line("ANDROID_SMOKE_PLATFORM_OK")
+            if args.len > 1 and args[1] == "__CRASH__":
+                fatal(c"android smoke crash")
+            stdio.print_line("ANDROID_SMOKE_STREAM_BEGIN")
+            let _ = time.sleep_milliseconds(1200)
+            match fs.write_text("smoke_runtime.txt", "ok\n"):
+                Result.failure:
+                    stdio.print_line("ANDROID_SMOKE_FS_WRITE_FAIL")
+                    return 9
+                Result.success:
+                    pass
+            match fs.read_text("smoke_runtime.txt"):
+                Result.failure:
+                    stdio.print_line("ANDROID_SMOKE_FS_READ_FAIL")
+                    return 10
+                Result.success as payload:
+                    var content = payload.value
+                    if content.as_str().trim_ascii_whitespace() != "ok":
+                        content.release()
+                        stdio.print_line("ANDROID_SMOKE_FS_BAD")
+                        return 11
+                    content.release()
+            var temp_dir = fs.temporary_directory()
+            if temp_dir.len == 0:
+                temp_dir.release()
+                stdio.print_line("ANDROID_SMOKE_TMP_FAIL")
+                return 12
+            temp_dir.release()
+            smoke_counter = sync.create_atomic_uint(0)
+            var worker = thread.spawn(smoke_worker) else:
+                smoke_counter.release()
+                stdio.print_line("ANDROID_SMOKE_THREAD_SPAWN_FAIL")
+                return 13
+            let joined = worker.join()
+            worker.release()
+            match joined:
+                Result.failure:
+                    smoke_counter.release()
+                    stdio.print_line("ANDROID_SMOKE_THREAD_JOIN_FAIL")
+                    return 14
+                Result.success:
+                    pass
+            if smoke_counter.load() != 1u:
+                smoke_counter.release()
+                stdio.print_line("ANDROID_SMOKE_ATOMIC_FAIL")
+                return 15
+            smoke_counter.release()
+            if aio.wait[int](smoke_async_value()) != 7:
+                stdio.print_line("ANDROID_SMOKE_ASYNC_FAIL")
+                return 16
+            var command = array[str, 2]("/system/bin/getprop", "ro.build.version.sdk")
+            match process.capture(command.as_span()):
+                Result.failure:
+                    stdio.print_line("ANDROID_SMOKE_PROCESS_FAIL")
+                    return 17
+                Result.success as captured:
+                    var result = captured.value
+                    let ok = result.status.exit_code == 0
+                    result.release()
+                    if not ok:
+                        stdio.print_line("ANDROID_SMOKE_PROCESS_STATUS_FAIL")
+                        return 18
+            let address = net.ipv4("127.0.0.1", 0) else:
+                stdio.print_line("ANDROID_SMOKE_NET_FAIL")
+                return 19
+            var addr = address
+            addr.release()
+            stdio.print_line("ANDROID_SMOKE_OK")
+            if args.len > 1:
+                stdio.print_line(args[1])
+            if args.len > 2:
+                stdio.print_line(args[2])
+            return 0
+    MAIN
+    match write_file_checked(main_path.as_str(), main_text):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_file_checked(asset_path.as_str(), "ok\n"):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    return Option[string.String].none
+
+
+function write_native_fixture(dir: str, abi: str) -> Option[string.String]:
+    var src_dir = path_ops.join(dir, "src")
+    defer: src_dir.release()
+    var assets_dir = path_ops.join(dir, "assets")
+    defer: assets_dir.release()
+    var package_path = path_ops.join(dir, "package.toml")
+    defer: package_path.release()
+    var main_path = path_ops.join(src_dir.as_str(), "main.mt")
+    defer: main_path.release()
+    var asset_path = path_ops.join(assets_dir.as_str(), "smoke.txt")
+    defer: asset_path.release()
+
+    match ensure_directory(src_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match ensure_directory(assets_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    var package_text = string.String.create()
+    defer: package_text.release()
+    package_text.append("[package]\nname = \"android_native_smoke\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n")
+    package_text.append("[platform]\ndefault = \"android\"\n\n")
+    package_text.append("[build]\nentry = \"src/main.mt\"\nassets = [\"assets\"]\n\n")
+    package_text.append("[android]\npackage = \"")
+    package_text.append(NATIVE_SMOKE_PACKAGE)
+    package_text.append("\"\nlabel = \"Android Native Smoke\"\nabi = \"")
+    package_text.append(abi)
+    package_text.append("\"\nmin_sdk = 28\ntarget_sdk = 36\nactivity = \"native\"\npermissions = [\"VIBRATE\"]\n")
+    match write_file_checked(package_path.as_str(), package_text.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+
+    let main_text = <<-MAIN
+        import std.android as android
+        import std.fs as fs
+        import std.raylib as rl
+        import std.stdio as stdio
+
+        function main() -> int:
+            var asset_first = false
+            match fs.read_text("assets/smoke.txt"):
+                Result.failure:
+                    stdio.print_line("ANDROID_NATIVE_SMOKE_ASSET_FAIL")
+                    return 2
+                Result.success as payload:
+                    var content = payload.value
+                    let text = content.as_str().trim_ascii_whitespace()
+                    if text == "ok":
+                        asset_first = true
+                    else if text != "mutated":
+                        content.release()
+                        stdio.print_line("ANDROID_NATIVE_SMOKE_BAD_ASSET")
+                        return 3
+                    content.release()
+            if asset_first:
+                match fs.write_text("assets/smoke.txt", "mutated\n"):
+                    Result.failure:
+                        stdio.print_line("ANDROID_NATIVE_SMOKE_ASSET_MUTATE_FAIL")
+                        return 4
+                    Result.success:
+                        pass
+            else:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_ASSET_CACHED")
+            if android.sdk_int() < 21:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_SDK_FAIL")
+                return 5
+            if android.device_model().len == 0:
+                stdio.print_line("ANDROID_NATIVE_SMOKE_MODEL_FAIL")
+                return 6
+            if not android.has_permission("VIBRATE") or not android.request_permission("VIBRATE"):
+                stdio.print_line("ANDROID_NATIVE_SMOKE_PERM_FAIL")
+                return 7
+            android.log(android.LogPriority.info, "MilkTea", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG")
+            if not android.toast("android native smoke"):
+                stdio.print_line("ANDROID_NATIVE_SMOKE_TOAST_FAIL")
+                return 8
+            rl.init_window(64, 64, "android native smoke")
+            stdio.print_line("ANDROID_NATIVE_SMOKE_OK")
+            return 0
+    MAIN
     match write_file_checked(main_path.as_str(), main_text):
         Option.some as failed:
             return Option[string.String].some(value = failed.value)
@@ -614,7 +756,13 @@ function build_fixture_apk(
     return capture_with_env(ref_of(command), root, 600, env_entries)
 
 
-function verify_apk(tools: str, apk_path: str, abi: str) -> Option[string.String]:
+function verify_apk(
+    tools: str,
+    apk_path: str,
+    abi: str,
+    expected_package: str,
+    expected_activity: str,
+) -> Option[string.String]:
     var apksigner = path_ops.join(tools, "apksigner")
     defer: apksigner.release()
     var verify_cmd = array[str, 3](apksigner.as_str(), "verify", apk_path)
@@ -645,13 +793,25 @@ function verify_apk(tools: str, apk_path: str, abi: str) -> Option[string.String
             value = failure_from_capture(badging_result, "aapt2 dump badging")
         )
     let text_value = badging_result.stdout.as_str()
-    if not text_value.contains_substring("package: name='com.mtlang.android_smoke'"):
+    var expected_package_text = string.String.from_str("package: name='")
+    defer: expected_package_text.release()
+    expected_package_text.append(expected_package)
+    expected_package_text.push_byte(39)
+    if not text_value.contains_substring(expected_package_text.as_str()):
         return Option[string.String].some(
             value = string.String.from_str("aapt2 badging is missing the expected package name")
         )
-    if not text_value.contains_substring("launchable-activity: name='org.mtlang.runtime.ConsoleActivity'"):
+    var expected_activity_text = string.String.from_str("launchable-activity: name='")
+    defer: expected_activity_text.release()
+    expected_activity_text.append(expected_activity)
+    expected_activity_text.push_byte(39)
+    if not text_value.contains_substring(expected_activity_text.as_str()):
         return Option[string.String].some(
-            value = string.String.from_str("aapt2 badging is missing the console launchable activity")
+            value = string.String.from_str("aapt2 badging is missing the expected launchable activity")
+        )
+    if not text_value.contains_substring("icon='res/drawable/ic_launcher.xml'"):
+        return Option[string.String].some(
+            value = string.String.from_str("aapt2 badging is missing the generated launcher icon")
         )
     var expected_abi = string.String.from_str("native-code: '")
     defer: expected_abi.release()
@@ -687,6 +847,214 @@ function shell_quote_argument(value: str) -> string.String:
     return result
 
 
+function capture_adb(
+    adb: str,
+    serial: str,
+    tail: span[str],
+    timeout_s: int,
+) -> process_mod.CaptureResult:
+    var command = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(command))
+    common_mod.push_arg(ref_of(command), adb)
+    common_mod.push_arg(ref_of(command), "-s")
+    common_mod.push_arg(ref_of(command), serial)
+    var index: ptr_uint = 0
+    while index < tail.len:
+        common_mod.push_arg(ref_of(command), unsafe: read(tail.data + index))
+        index += 1
+    return common_mod.run_capture_strings(ref_of(command), ".", timeout_s, false)
+
+
+function adb_ignore(adb: str, serial: str, tail: span[str]) -> void:
+    var result = capture_adb(adb, serial, tail, 30)
+    common_mod.release_capture_result(ref_of(result))
+
+
+function clear_device_logcat(adb: str, serial: str) -> void:
+    let clear_args = array[str, 2]("logcat", "-c")
+    adb_ignore(adb, serial, clear_args.as_span())
+
+
+function install_device_apk(
+    adb: str,
+    selection: ref[DeviceSelection],
+    apk_path: str,
+) -> Option[string.String]:
+    let serial = read(selection).serial.as_str()
+    let install_args = array[str, 3]("install", "-r", apk_path)
+    var install_result = capture_adb(adb, serial, install_args.as_span(), 120)
+    if install_result.status.exit_code == 0 and install_result.status.term_signal == 0:
+        common_mod.release_capture_result(ref_of(install_result))
+        return Option[string.String].none
+    var message = failure_from_capture(install_result, "adb install")
+    common_mod.release_capture_result(ref_of(install_result))
+    if not read(selection).explicit:
+        var skipped = string.String.from_str("android smoke: device=skipped (")
+        skipped.append(message.as_str())
+        skipped.push_byte(41)
+        io.print_line(skipped.as_str())
+        skipped.release()
+        message.release()
+        read(selection).available = false
+        return Option[string.String].none
+    return Option[string.String].some(value = message)
+
+
+function start_device_component(
+    adb: str,
+    serial: str,
+    package_name: str,
+    activity_class: str,
+    extras: span[str],
+) -> Option[string.String]:
+    var command = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(command))
+    common_mod.push_arg(ref_of(command), adb)
+    common_mod.push_arg(ref_of(command), "-s")
+    common_mod.push_arg(ref_of(command), serial)
+    common_mod.push_arg(ref_of(command), "shell")
+    common_mod.push_arg(ref_of(command), "am")
+    common_mod.push_arg(ref_of(command), "start")
+    common_mod.push_arg(ref_of(command), "-W")
+    common_mod.push_arg(ref_of(command), "-n")
+    var component = string.String.from_str(package_name)
+    defer: component.release()
+    component.push_byte(47)
+    component.append(activity_class)
+    common_mod.push_arg(ref_of(command), component.as_str())
+    var index: ptr_uint = 0
+    while index < extras.len:
+        common_mod.push_arg(ref_of(command), unsafe: read(extras.data + index))
+        index += 1
+    var result = common_mod.run_capture_strings(ref_of(command), ".", 60, false)
+    defer: common_mod.release_capture_result(ref_of(result))
+    if result.status.exit_code != 0 or result.status.term_signal != 0:
+        return Option[string.String].some(value = failure_from_capture(result, "adb start activity"))
+    if (
+        result.stdout.as_str().contains_substring("Error:")
+        or result.stdout.as_str().contains_substring("Error type")
+    ):
+        var message = string.String.from_str("adb start activity reported an error: ")
+        message.append(result.stdout.as_str().trim_ascii_whitespace())
+        return Option[string.String].some(value = message)
+    return Option[string.String].none
+
+
+function count_substring(text_value: str, needle: str) -> ptr_uint:
+    if needle.len == 0:
+        return 0
+    var count: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < text_value.len:
+        match text_value.slice(index, text_value.len - index).find_substring(needle):
+            Option.some as found:
+                count += 1
+                index += found.value + needle.len
+            Option.none:
+                break
+    return count
+
+
+function wait_for_logcat_markers(
+    adb: str,
+    serial: str,
+    markers: span[str],
+    timeout_ms: int,
+    description: str,
+) -> Option[string.String]:
+    let deadline = monotonic_ms() + double<-timeout_ms
+    var last_log = string.String.create()
+    defer: last_log.release()
+    while true:
+        let log_args = array[str, 4]("logcat", "-d", "-s", "MilkTea:I")
+        var poll = capture_adb(adb, serial, log_args.as_span(), 20)
+        if poll.status.exit_code == 0 and poll.status.term_signal == 0:
+            last_log.release()
+            last_log = string.String.from_str(poll.stdout.as_str())
+            common_mod.release_capture_result(ref_of(poll))
+            var complete = true
+            var index: ptr_uint = 0
+            while index < markers.len:
+                let marker = unsafe: read(markers.data + index)
+                if not last_log.as_str().contains_substring(marker):
+                    complete = false
+                    break
+                index += 1
+            if complete:
+                return Option[string.String].none
+        else:
+            common_mod.release_capture_result(ref_of(poll))
+        if monotonic_ms() >= deadline:
+            var message = string.String.from_str("android device timed out waiting for ")
+            message.append(description)
+            if last_log.len > 0:
+                message.push_byte(10)
+                message.append(last_log.as_str())
+            return Option[string.String].some(value = message)
+        time.sleep_milliseconds(200)
+    return Option[string.String].none
+
+
+function wait_console_stream_and_exit(
+    adb: str,
+    serial: str,
+    token: str,
+    timeout_ms: int,
+    verbose: bool,
+) -> Option[string.String]:
+    let deadline = monotonic_ms() + double<-timeout_ms
+    var last_log = string.String.create()
+    defer: last_log.release()
+    var stream_verified = false
+    var stream_announced = false
+    while true:
+        let log_args = array[str, 4]("logcat", "-d", "-s", "MilkTea:I")
+        var poll = capture_adb(adb, serial, log_args.as_span(), 20)
+        if poll.status.exit_code == 0 and poll.status.term_signal == 0:
+            last_log.release()
+            last_log = string.String.from_str(poll.stdout.as_str())
+            common_mod.release_capture_result(ref_of(poll))
+            let text_value = last_log.as_str()
+            let has_exit = text_value.contains_substring("MTAPP_EXIT")
+            if text_value.contains_substring("ANDROID_SMOKE_STREAM_BEGIN") and not has_exit:
+                stream_verified = true
+                if verbose and not stream_announced:
+                    io.print_line("android smoke: device streaming=ok")
+                    stream_announced = true
+            if (
+                has_exit
+                and text_value.contains_substring("MTAPP_EXIT 0")
+                and text_value.contains_substring("ANDROID_SMOKE_OK")
+                and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_OK")
+                and text_value.contains_substring("ANDROID_SMOKE_PLATFORM_LOG")
+                and text_value.contains_substring(token)
+                and text_value.contains_substring("two words")
+            ):
+                if not stream_verified:
+                    return Option[string.String].some(
+                        value = string.String.from_str("console output was not streamed before exit")
+                    )
+                let starts = count_substring(text_value, "MTAPP_START")
+                let exits = count_substring(text_value, "MTAPP_EXIT 0")
+                if starts != 1 or exits != 1:
+                    return Option[string.String].some(
+                        value = string.String.from_str("console main did not run exactly once")
+                    )
+                return Option[string.String].none
+        else:
+            common_mod.release_capture_result(ref_of(poll))
+        if monotonic_ms() >= deadline:
+            var message = string.String.from_str(
+                "android device did not report ANDROID_SMOKE_OK/MTAPP_EXIT 0 within timeout"
+            )
+            if last_log.len > 0:
+                message.push_byte(10)
+                message.append(last_log.as_str())
+            return Option[string.String].some(value = message)
+        time.sleep_milliseconds(150)
+    return Option[string.String].none
+
+
 function exercise_device(
     adb: str,
     selection: ref[DeviceSelection],
@@ -694,105 +1062,215 @@ function exercise_device(
     verbose: bool,
 ) -> Option[string.String]:
     let serial = selection.serial.as_str()
-    var install_cmd = vec.Vec[string.String].create()
-    defer: common_mod.release_arg_strings(ref_of(install_cmd))
-    common_mod.push_arg(ref_of(install_cmd), adb)
-    common_mod.push_arg(ref_of(install_cmd), "-s")
-    common_mod.push_arg(ref_of(install_cmd), serial)
-    common_mod.push_arg(ref_of(install_cmd), "install")
-    common_mod.push_arg(ref_of(install_cmd), "-r")
-    common_mod.push_arg(ref_of(install_cmd), apk_path)
-    var install_result = common_mod.run_capture_strings(ref_of(install_cmd), ".", 120, false)
-    if install_result.status.exit_code != 0 or install_result.status.term_signal != 0:
-        var message = failure_from_capture(install_result, "adb install")
-        common_mod.release_capture_result(ref_of(install_result))
-        if not selection.explicit:
-            var skipped = string.String.from_str("android smoke: device=skipped (")
-            skipped.append(message.as_str())
-            skipped.append(")")
-            io.print_line(skipped.as_str())
-            skipped.release()
-            message.release()
-            return Option[string.String].none
-        return Option[string.String].some(value = message)
-    common_mod.release_capture_result(ref_of(install_result))
+    match install_device_apk(adb, selection, apk_path):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if not selection.available:
+        return Option[string.String].none
+    let clear_args = array[str, 4]("shell", "pm", "clear", SMOKE_PACKAGE)
+    adb_ignore(adb, serial, clear_args.as_span())
+    clear_device_logcat(adb, serial)
 
     var token = make_token()
     defer: token.release()
     var spaced_arg = shell_quote_argument("two words")
     defer: spaced_arg.release()
-    var start_cmd = vec.Vec[string.String].create()
-    defer: common_mod.release_arg_strings(ref_of(start_cmd))
-    common_mod.push_arg(ref_of(start_cmd), adb)
-    common_mod.push_arg(ref_of(start_cmd), "-s")
-    common_mod.push_arg(ref_of(start_cmd), serial)
-    common_mod.push_arg(ref_of(start_cmd), "shell")
-    common_mod.push_arg(ref_of(start_cmd), "am")
-    common_mod.push_arg(ref_of(start_cmd), "start")
-    common_mod.push_arg(ref_of(start_cmd), "-W")
-    common_mod.push_arg(ref_of(start_cmd), "-n")
-    var component = string.String.from_str(SMOKE_PACKAGE)
-    defer: component.release()
-    component.push_byte('/')
-    component.append(SMOKE_ACTIVITY)
-    common_mod.push_arg(ref_of(start_cmd), component.as_str())
-    common_mod.push_arg(ref_of(start_cmd), "--ei")
-    common_mod.push_arg(ref_of(start_cmd), "mtc_argc")
-    common_mod.push_arg(ref_of(start_cmd), "2")
-    common_mod.push_arg(ref_of(start_cmd), "--es")
-    common_mod.push_arg(ref_of(start_cmd), "mtc_arg0")
-    common_mod.push_arg(ref_of(start_cmd), token.as_str())
-    common_mod.push_arg(ref_of(start_cmd), "--es")
-    common_mod.push_arg(ref_of(start_cmd), "mtc_arg1")
-    common_mod.push_arg(ref_of(start_cmd), spaced_arg.as_str())
-    var start_result = common_mod.run_capture_strings(ref_of(start_cmd), ".", 60, false)
-    defer: common_mod.release_capture_result(ref_of(start_result))
-    if start_result.status.exit_code != 0 or start_result.status.term_signal != 0:
-        return Option[string.String].some(value = failure_from_capture(start_result, "adb start activity"))
-    if (
-        start_result.stdout.as_str().contains_substring("Error:")
-        or start_result.stdout.as_str().contains_substring("Error type")
+    let normal_args = array[str, 9](
+        "--ei",
+        "mtc_argc",
+        "2",
+        "--es",
+        "mtc_arg0",
+        token.as_str(),
+        "--es",
+        "mtc_arg1",
+        spaced_arg.as_str(),
+    )
+    match start_device_component(
+        adb, serial, SMOKE_PACKAGE, SMOKE_ACTIVITY, normal_args.as_span()
     ):
-        var message = string.String.from_str("adb start activity reported an error: ")
-        message.append(start_result.stdout.as_str().trim_ascii_whitespace())
-        return Option[string.String].some(value = message)
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match wait_console_stream_and_exit(adb, serial, token.as_str(), 30000, verbose):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if verbose:
+        io.print_line("android smoke: device logcat matched")
 
-    let deadline = monotonic_ms() + 30000.0
-    var last_log = string.String.create()
-    defer: last_log.release()
-    while true:
-        var log_cmd = vec.Vec[string.String].create()
-        defer: common_mod.release_arg_strings(ref_of(log_cmd))
-        common_mod.push_arg(ref_of(log_cmd), adb)
-        common_mod.push_arg(ref_of(log_cmd), "-s")
-        common_mod.push_arg(ref_of(log_cmd), serial)
-        common_mod.push_arg(ref_of(log_cmd), "logcat")
-        common_mod.push_arg(ref_of(log_cmd), "-d")
-        common_mod.push_arg(ref_of(log_cmd), "-s")
-        common_mod.push_arg(ref_of(log_cmd), "MilkTea:I")
-        var log_result = common_mod.run_capture_strings(ref_of(log_cmd), ".", 20, false)
-        if log_result.status.exit_code == 0 and log_result.status.term_signal == 0:
-            last_log.release()
-            last_log = string.String.from_str(log_result.stdout.as_str())
-            let text_value = last_log.as_str()
-            if (
-                text_value.contains_substring("ANDROID_SMOKE_OK")
-                and text_value.contains_substring(token.as_str())
-                and text_value.contains_substring("two words")
-                and text_value.contains_substring("MTAPP_EXIT 0")
-            ):
-                common_mod.release_capture_result(ref_of(log_result))
-                if verbose:
-                    io.print_line("android smoke: device logcat matched")
-                return Option[string.String].none
-        common_mod.release_capture_result(ref_of(log_result))
-        if monotonic_ms() >= deadline:
-            var message = string.String.from_str("android device did not report ANDROID_SMOKE_OK/MTAPP_EXIT 0 within timeout")
-            if last_log.len > 0:
-                message.append("\n")
-                message.append(last_log.as_str())
-            return Option[string.String].some(value = message)
-        time.sleep_milliseconds(300)
+    let stop_console = array[str, 4]("shell", "am", "force-stop", SMOKE_PACKAGE)
+    adb_ignore(adb, serial, stop_console.as_span())
+    clear_device_logcat(adb, serial)
+    match start_device_component(
+        adb, serial, SMOKE_PACKAGE, SMOKE_ACTIVITY, span[str]()
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let cached_markers = array[str, 3](
+        "ANDROID_SMOKE_ASSET_CACHED", "ANDROID_SMOKE_OK", "MTAPP_EXIT 0"
+    )
+    match wait_for_logcat_markers(
+        adb, serial, cached_markers.as_span(), 20000, "console cached-asset run"
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if verbose:
+        io.print_line("android smoke: device asset-cache=ok")
+
+    adb_ignore(adb, serial, stop_console.as_span())
+    clear_device_logcat(adb, serial)
+    let crash_args = array[str, 6](
+        "--ei",
+        "mtc_argc",
+        "1",
+        "--es",
+        "mtc_arg0",
+        "__CRASH__",
+    )
+    match start_device_component(
+        adb, serial, SMOKE_PACKAGE, SMOKE_ACTIVITY, crash_args.as_span()
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let crash_markers = array[str, 1]("MTAPP_CRASH")
+    match wait_for_logcat_markers(
+        adb, serial, crash_markers.as_span(), 15000, "console crash logcat"
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    adb_ignore(adb, serial, stop_console.as_span())
+    if verbose:
+        io.print_line("android smoke: device crash-log=ok")
+    return Option[string.String].none
+
+
+function exercise_native_device(
+    adb: str,
+    selection: ref[DeviceSelection],
+    apk_path: str,
+    verbose: bool,
+) -> Option[string.String]:
+    let serial = selection.serial.as_str()
+    match install_device_apk(adb, selection, apk_path):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if not selection.available:
+        return Option[string.String].none
+    let clear_args = array[str, 4]("shell", "pm", "clear", NATIVE_SMOKE_PACKAGE)
+    adb_ignore(adb, serial, clear_args.as_span())
+    clear_device_logcat(adb, serial)
+    match start_device_component(
+        adb, serial, NATIVE_SMOKE_PACKAGE, NATIVE_SMOKE_ACTIVITY, span[str]()
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let first_markers = array[str, 2](
+        "ANDROID_NATIVE_SMOKE_OK", "ANDROID_NATIVE_SMOKE_PLATFORM_LOG"
+    )
+    match wait_for_logcat_markers(
+        adb, serial, first_markers.as_span(), 25000, "native smoke logcat"
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let stop_native = array[str, 4]("shell", "am", "force-stop", NATIVE_SMOKE_PACKAGE)
+    adb_ignore(adb, serial, stop_native.as_span())
+    clear_device_logcat(adb, serial)
+    match start_device_component(
+        adb, serial, NATIVE_SMOKE_PACKAGE, NATIVE_SMOKE_ACTIVITY, span[str]()
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let cached_markers = array[str, 2](
+        "ANDROID_NATIVE_SMOKE_ASSET_CACHED", "ANDROID_NATIVE_SMOKE_OK"
+    )
+    match wait_for_logcat_markers(
+        adb, serial, cached_markers.as_span(), 25000, "native cached-asset logcat"
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    adb_ignore(adb, serial, stop_native.as_span())
+    if verbose:
+        io.print_line("android smoke: native device=ok")
+    return Option[string.String].none
+
+
+function exercise_native_smoke(
+    self_path: str,
+    root: str,
+    temp_dir: str,
+    abi: str,
+    tools: str,
+    adb: str,
+    selection: ref[DeviceSelection],
+    run_device: bool,
+    verbose: bool,
+) -> Option[string.String]:
+    var fixture_dir = path_ops.join(temp_dir, "native_fixture")
+    defer: fixture_dir.release()
+    var apk_path = path_ops.join(temp_dir, "android-native-smoke.apk")
+    defer: apk_path.release()
+    match ensure_directory(fixture_dir.as_str()):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    match write_native_fixture(fixture_dir.as_str(), abi):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    let no_cache = array[str, 1]("--no-cache")
+    var build_result = build_fixture_apk(
+        self_path,
+        root,
+        fixture_dir.as_str(),
+        apk_path.as_str(),
+        no_cache.as_span(),
+        span[process_mod.EnvironmentEntry](),
+    )
+    if build_result.status.exit_code != 0 or build_result.status.term_signal != 0:
+        let message = failure_from_capture(build_result, "native android build")
+        common_mod.release_capture_result(ref_of(build_result))
+        return Option[string.String].some(value = message)
+    common_mod.release_capture_result(ref_of(build_result))
+    if not fs.is_file(apk_path.as_str()):
+        return Option[string.String].some(
+            value = string.String.from_str("native android build did not produce an APK")
+        )
+    match verify_apk(
+        tools, apk_path.as_str(), abi, NATIVE_SMOKE_PACKAGE, NATIVE_SMOKE_ACTIVITY
+    ):
+        Option.some as failed:
+            return Option[string.String].some(value = failed.value)
+        Option.none:
+            pass
+    if verbose:
+        io.print_line("android smoke: native=ok")
+    if run_device:
+        return exercise_native_device(adb, selection, apk_path.as_str(), verbose)
     return Option[string.String].none
 
 
@@ -1205,7 +1683,13 @@ public function run(args: span[str]) -> int:
         io.print_err_line("android smoke: compiler did not produce an APK")
         return 1
 
-    match verify_apk(tools_owner.as_str(), apk_path.as_str(), abi_owner.as_str()):
+    match verify_apk(
+        tools_owner.as_str(),
+        apk_path.as_str(),
+        abi_owner.as_str(),
+        SMOKE_PACKAGE,
+        SMOKE_ACTIVITY,
+    ):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
             io.print_err_line(failed.value.as_str())
@@ -1236,6 +1720,25 @@ public function run(args: span[str]) -> int:
             pass
     match exercise_cache_reuse(
         self_path.as_str(), root.as_str(), fixture_dir.as_str(), temp_dir.as_str()
+    ):
+        Option.some as failed:
+            cleanup_temp(temp_dir.as_str(), keep)
+            io.print_err_line(failed.value.as_str())
+            failed.value.release()
+            return 1
+        Option.none:
+            pass
+
+    match exercise_native_smoke(
+        self_path.as_str(),
+        root.as_str(),
+        temp_dir.as_str(),
+        abi_owner.as_str(),
+        tools_owner.as_str(),
+        adb.as_str(),
+        ref_of(selection),
+        run_device,
+        verbose,
     ):
         Option.some as failed:
             cleanup_temp(temp_dir.as_str(), keep)
