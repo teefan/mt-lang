@@ -343,6 +343,64 @@ function nearest_package_manifest(start: str) -> Option[string.String]:
         current = next
 
 
+function is_native_header_path(path: str) -> bool:
+    return (
+        path.ends_with(".h") or path.ends_with(".hpp")
+        or path.ends_with(".hh") or path.ends_with(".hxx")
+    )
+
+
+function path_has_ignored_component(rel: str) -> bool:
+    var start: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index <= rel.len:
+        if index == rel.len or rel.byte_at(index) == 47:
+            let component = rel.slice(start, index - start)
+            if component.len > 0 and component.byte_at(0) == 46:
+                return true
+            if (
+                component.equal("build") or component.equal("dist")
+                or component.equal("out") or component.equal("tmp")
+                or component.equal("target") or component.equal("node_modules")
+            ):
+                return true
+            start = index + 1
+        index += 1
+    return false
+
+
+function add_declared_native_headers(
+    set: ref[BuildInputSet],
+    target: ref[project_mod.Target],
+) -> void:
+    if target.build_sources.len() == 0:
+        return
+    match fs.list_files_recursive(target.path_root.as_str()):
+        Result.failure as list_failure:
+            var message = string.String.from_str("cannot list native header inputs: ")
+            message.append(list_failure.error.message.as_str())
+            list_failure.error.message.release()
+            record_error(ref_of(set), message)
+        Result.success as entries_payload:
+            var listed = entries_payload.value
+            var index: ptr_uint = 0
+            while index < listed.len():
+                let path = listed.get(index) else:
+                    break
+                index += 1
+                if not is_native_header_path(path):
+                    continue
+                var rel = relative_to_target(target.path_root.as_str(), path)
+                let ignored = path_has_ignored_component(rel.as_str())
+                rel.release()
+                if ignored:
+                    continue
+                add_file_absolute(
+                    ref_of(set), target.path_root.as_str(), path, "native-source",
+                )
+            listed.release()
+
+
 function add_dependency_inputs(
     set: ref[BuildInputSet],
     target: ref[project_mod.Target],
@@ -381,6 +439,13 @@ function add_dependency_inputs(
                                     if path.ends_with(".mt"):
                                         add_file_absolute(
                                             ref_of(set), target.path_root.as_str(), path, "source",
+                                        )
+                                    else if (
+                                        target.build_sources.len() > 0
+                                        and is_native_header_path(path)
+                                    ):
+                                        add_file_absolute(
+                                            ref_of(set), target.path_root.as_str(), path, "native-source",
                                         )
                                     fi += 1
                                 listed.release()
@@ -518,6 +583,7 @@ public function resolve_build_inputs(
         release_owned_strings(ref_of(owned_include_dirs))
         include_dir_views.release()
     add_local_headers(ref_of(set), ref_of(target), program, include_dir_views.as_span())
+    add_declared_native_headers(ref_of(set), ref_of(target))
     add_dependency_inputs(ref_of(set), ref_of(target))
     set.entries.sort_by(compare_entries)
     set.rules.sort_by(compare_rules)

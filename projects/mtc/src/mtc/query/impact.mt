@@ -704,6 +704,109 @@ function is_expect_error_fixture(
     return false
 
 
+function find_file_change_index(
+    files: ref[vec.Vec[FileChangeRecord]],
+    path_rel: str,
+) -> Option[ptr_uint]:
+    var index: ptr_uint = 0
+    while index < files.len():
+        let item = files.get(index) else:
+            break
+        if unsafe: read(item).path_rel.as_str().equal(path_rel):
+            return Option[ptr_uint].some(value = index)
+        index += 1
+    return Option[ptr_uint].none
+
+
+function record_input_change(
+    report: ref[ImpactReport],
+    current_snapshot: ref[snapshot_mod.Snapshot],
+    base_snapshot: ref[snapshot_mod.Snapshot],
+    path_rel: str,
+    status: str,
+) -> void:
+    match find_file_change_index(ref_of(report.file_changes), path_rel):
+        Option.some as found:
+            let item = report.file_changes.get(found.value) else:
+                return
+            unsafe:
+                read(item).relevant = true
+            add_owned(ref_of(report.affected_files), path_rel)
+        Option.none:
+            var git_file = impact_git.GitChangedFile(
+                path_rel = string.String.from_str(path_rel), status = status,
+            )
+            defer: git_file.release()
+            if add_file_change(
+                ref_of(report.file_changes),
+                current_snapshot,
+                base_snapshot,
+                git_file,
+                ref_of(current_snapshot.build_inputs),
+                ref_of(base_snapshot.build_inputs),
+            ):
+                add_owned(ref_of(report.affected_files), path_rel)
+
+
+## Compare resolved base/current build-input membership and raw fingerprints.
+## Returns true when a stable logical path appeared, disappeared or changed
+## content.  Incomplete coverage returns false and leaves the existing
+## build-inputs-incomplete fallback in charge.
+function merge_resolved_input_changes(
+    report: ref[ImpactReport],
+    base_snapshot: ref[snapshot_mod.Snapshot],
+    current_snapshot: ref[snapshot_mod.Snapshot],
+) -> bool:
+    if not base_snapshot.build_inputs.complete or not current_snapshot.build_inputs.complete:
+        return false
+    var changed = false
+    var base_index: ptr_uint = 0
+    var current_index: ptr_uint = 0
+    let base_entries = base_snapshot.build_inputs.entries
+    let current_entries = current_snapshot.build_inputs.entries
+    while base_index < base_entries.len() or current_index < current_entries.len():
+        var path_rel = ""
+        var status = ""
+        if current_index >= current_entries.len():
+            let base_ptr = base_entries.get(base_index) else:
+                break
+            path_rel = unsafe: read(base_ptr).path_rel.as_str()
+            status = "deleted"
+            base_index += 1
+        else if base_index >= base_entries.len():
+            let current_ptr = current_entries.get(current_index) else:
+                break
+            path_rel = unsafe: read(current_ptr).path_rel.as_str()
+            status = "added"
+            current_index += 1
+        else:
+            let base_ptr = base_entries.get(base_index) else:
+                break
+            let current_ptr = current_entries.get(current_index) else:
+                break
+            let base_entry = unsafe: read(base_ptr)
+            let current_entry = unsafe: read(current_ptr)
+            let by_path = base_entry.path_rel.as_str().compare(current_entry.path_rel.as_str())
+            if by_path < 0:
+                path_rel = base_entry.path_rel.as_str()
+                status = "deleted"
+                base_index += 1
+            else if by_path > 0:
+                path_rel = current_entry.path_rel.as_str()
+                status = "added"
+                current_index += 1
+            else:
+                base_index += 1
+                current_index += 1
+                if base_entry.content_hash.as_str().equal(current_entry.content_hash.as_str()):
+                    continue
+                path_rel = current_entry.path_rel.as_str()
+                status = "modified"
+        record_input_change(report, current_snapshot, base_snapshot, path_rel, status)
+        changed = true
+    return changed
+
+
 ## Build and append one file-level change record.  Returns false when the
 ## changed path lies outside the target package and outside every proven
 ## external build input, so unrelated repository edits are not reported.
@@ -1682,7 +1785,10 @@ public function analyze_revision_impact(
                 any_relevant_file = true
         fi += 1
     compare_symbols_into_changes(ref_of(base_facts), ref_of(current_facts), ref_of(report.changes))
-    report.has_changes = report.changes.len() > 0 or any_relevant_file
+    let input_changed = merge_resolved_input_changes(
+        ref_of(report), ref_of(base_snapshot), ref_of(current_snapshot),
+    )
+    report.has_changes = report.changes.len() > 0 or any_relevant_file or input_changed
     evaluate_input_coverage_fallbacks(
         ref_of(report), ref_of(base_snapshot), ref_of(current_snapshot),
     )
