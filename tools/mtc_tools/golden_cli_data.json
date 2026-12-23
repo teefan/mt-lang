@@ -336,6 +336,16 @@
       "ignore_rc": false
     },
     {
+      "name": "help-topic-rename",
+      "argv": [
+        "help",
+        "rename"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
       "name": "help-topic-std",
       "argv": [
         "help",
