@@ -101,6 +101,8 @@ infer_area() {
         projects/mtc/src/mtc/build.mt)             echo cli; echo android ;;
         projects/mtc/src/mtc/main/build_cli.mt)     echo cli; echo android ;;
         projects/mtc/src/mtc/main.mt|projects/mtc/src/mtc/build*.mt|projects/mtc/src/mtc/build_cache.mt) echo cli ;;
+        projects/mtc/src/mtc/query/*|projects/mtc/src/mtc/main/query_cli.mt|projects/mtc/src/mtc/main/context_cli.mt|projects/mtc/src/mtc/main/impact_cli.mt|projects/mtc/src/mtc/main/verify_cli.mt) echo services ;;
+        tools/mtc_tools/cmd_services_smoke.mt)    echo services ;;
         projects/mtc/src/mtc/main/*)              echo cli ;;
         projects/mtc/src/mtc/pack/*)              echo cli ;;
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
@@ -161,7 +163,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|services_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -179,8 +181,8 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
-        test_mt)        echo "test/mt under stage2 (199 files / 0 failed, 4 workers)" ;;
-        golden_cli)     echo "recorded CLI oracle (265 cases)" ;;
+        test_mt)        echo "test/mt under stage2 (250 files / 0 failed, 4 workers)" ;;
+        golden_cli)     echo "recorded CLI oracle (300 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
@@ -188,6 +190,7 @@ gate_label() {
         strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
+        services_smoke) echo "query/context/impact/verify services end-to-end smoke" ;;
         android_smoke)  echo "android APK build/verify/device smoke (skips without SDK/NDK)" ;;
         refactor_guard) echo "structural guard: layering/naming/markers (strict ratchet)" ;;
         strict_types)  echo "strict assignability census (zero remaining)" ;;
@@ -248,6 +251,7 @@ gate_cmd() {
         dap)           echo "tools/mtc-tools dap_smoke && tools/mtc-tools dap_async_probe" ;;
         wasm_smoke)    echo "tools/mtc-tools wasm_smoke --self build/stage2/mtc" ;;
         docs_smoke)    echo "tools/mtc-tools docs_smoke --self build/stage2/mtc" ;;
+        services_smoke) echo "tools/mtc-tools services_smoke --self build/stage2/mtc" ;;
         android_smoke) echo "tools/mtc-tools android_smoke --self build/stage2/mtc" ;;
         refactor_guard) echo "tools/mtc-tools refactor_guard --check --strict --ratchet -q" ;;
         strict_types)  echo "tools/mtc-tools strict_types_census --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
@@ -708,7 +712,7 @@ gates_for_area() {
         codegen)   echo "dev_tests refactor_guard bootstrap strict_c test_mt split_build watch_smoke examples" ;;
         parser)    echo "dev_tests refactor_guard bootstrap golden_cli golden_diag" ;;
         loader)    echo "dev_tests refactor_guard bootstrap strict_c test_mt golden_cli examples" ;;
-        cli)       echo "dev_tests refactor_guard bootstrap strict_c test_mt watch_smoke golden_cli" ;;
+        cli)       echo "dev_tests refactor_guard bootstrap strict_c test_mt watch_smoke golden_cli services_smoke" ;;
         ## A top-level compiler file with no narrower home (`ir.mt`, `strings.mt`,
         ## `debug_map.mt`, `sexpr.mt`, …) feeds every stage, so it earns the full
         ## behaviour set rather than silently planning nothing.
@@ -723,8 +727,9 @@ gates_for_area() {
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         android)   echo "dev_tests refactor_guard bootstrap test_mt golden_cli android_smoke format_lint" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
+        services)  echo "dev_tests refactor_guard bootstrap strict_c test_mt golden_cli format_lint services_smoke" ;;
         packages|toolchain) echo "dev_tests refactor_guard bootstrap test_mt golden_cli" ;;
-        tools)     echo "tools_check guard_tests refactor_guard" ;;
+        tools)     echo "tools_check guard_tests services_smoke refactor_guard" ;;
         conformance) echo "tools_check conformance strict_types" ;;
         oracles)   echo "tools_check golden_cli golden_diag golden_lint golden_format" ;;
         refactor_tools) echo "tools_check guard_tests refactor_guard" ;;

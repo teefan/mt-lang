@@ -19,12 +19,13 @@ import cmd_dap_smoke as dap_smoke_mod
 import cmd_dap_async_probe as dap_async_probe_mod
 import cmd_refactor_guard as refactor_guard_mod
 import cmd_guard_tests as guard_tests_mod
+import cmd_services_smoke as services_smoke_mod
 
 
 function print_usage() -> void:
     io.print_err_line("usage: mtc-tools <command> [args...]")
     io.print_err_line(
-        "commands: golden_lint, golden_diag, golden_format, golden_cli, conformance, strict_types_census, rebind_binding, refactor_guard, guard_tests, lsp_conformance, lsp_snapshot, lsp_soak, dap_smoke, dap_async_probe, split_build, watch_smoke, docs_smoke, wasm_smoke, android_smoke"
+        "commands: golden_lint, golden_diag, golden_format, golden_cli, conformance, strict_types_census, rebind_binding, refactor_guard, guard_tests, lsp_conformance, lsp_snapshot, lsp_soak, dap_smoke, dap_async_probe, split_build, watch_smoke, docs_smoke, wasm_smoke, android_smoke, services_smoke"
     )
 
 
@@ -71,6 +72,8 @@ function main(args: span[str]) -> int:
         return refactor_guard_mod.run(args)
     if command == "guard-tests" or command == "guard_tests":
         return guard_tests_mod.run(args)
+    if command == "services-smoke" or command == "services_smoke":
+        return services_smoke_mod.run(args)
     if command == "-h" or command == "--help":
         print_usage()
         return 0

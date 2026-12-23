@@ -454,6 +454,54 @@ function test_tidy_measures_multibyte_lines_in_characters() -> void:
         "function main() -> int:\n    let message = \"Falsches \u00dcben von Xylophonmusik qu\u00e4lt jeden gr\u00f6\u00dferen Zwerg\"\n    return message.len\n",
     )
 
+
+@[test]
+function test_tidy_capsule_wrap_is_idempotent_at_71_72_73_and_neighbors() -> void:
+    ## Derived from `examples/box3d/capsule_stack.mt`: a broad constructor
+    ## spanning a trailing-comma wrap boundary.  Before the pending-comma
+    ## width accounting fix, width 72 needed an extra pass (242 -> 264 bytes
+    ## on the reduced fixture).  Adjacent widths and the default must reach a
+    ## fixed point in one pass, keep comments and remain parseable.  The
+    ## documented `--preserve` continuation exception is tested separately.
+    let source = "## Derived from examples/box3d/capsule_stack.mt.\nfunction capsule_stack_create(world_id: int) -> int:\n    # Keep this comment across wrap passes.\n    let capsule = b3.Capsule(\n        center1 = b3.Vec3(x = -1.0, y = 0.0, z = 0.0), center2 = b3.Vec3(x = 1.0, y = 0.0, z = 0.0), radius = radius\n    )\n    return 0\n"
+    let widths = array[ptr_uint, 5](70, 71, 72, 73, 74)
+    var wi: ptr_uint = 0
+    while wi < 5:
+        let width = widths[wi]
+        var first = format_tidy_at(source, width)
+        defer: first.release()
+        var second = format_tidy_at(first.as_str(), width)
+        defer: second.release()
+        if not second.as_str().equal(first.as_str()):
+            fatal(c"tidy capsule wrap: F(F(x)) != F(x)")
+        if not first.as_str().contains_substring("## Derived from examples/box3d/capsule_stack.mt."):
+            fatal(c"tidy capsule wrap: doc comment lost")
+        if not first.as_str().contains_substring("    # Keep this comment across wrap passes."):
+            fatal(c"tidy capsule wrap: inline comment lost")
+        if not first.as_str().contains_substring("let capsule = b3.Capsule("):
+            fatal(c"tidy capsule wrap: semantic expression changed")
+        if not tidy.regenerated_source_is_valid(first.as_str()):
+            fatal(c"tidy capsule wrap: formatted output is not parseable")
+        wi += 1
+
+    var narrow = format_tidy_at(source, 70)
+    defer: narrow.release()
+    var wider = format_tidy_at(source, 73)
+    defer: wider.release()
+    if wider.as_str().equal(narrow.as_str()):
+        fatal(c"tidy capsule wrap: width option ignored (hardcoded width?)")
+
+    var default_first = format_tidy(source)
+    defer: default_first.release()
+    var default_second = format_tidy(default_first.as_str())
+    defer: default_second.release()
+    if not default_second.as_str().equal(default_first.as_str()):
+        fatal(c"tidy capsule wrap: default width not idempotent")
+    if not default_first.as_str().contains_substring("# Keep this comment across wrap passes."):
+        fatal(c"tidy capsule wrap: default width lost comment")
+    if not tidy.regenerated_source_is_valid(default_first.as_str()):
+        fatal(c"tidy capsule wrap: default width output not parseable")
+
 # =============================================================================
 #  Preserve (CST reconstruct)
 # =============================================================================
@@ -507,3 +555,80 @@ function test_cst_reconstruct_normalized_collapses_only_interior_spaces() -> voi
     var verbatim = cst.reconstruct(tree)
     defer: verbatim.release()
     expect_eq(verbatim.as_str(), source.as_str())
+
+# =============================================================================
+#  Canonical formatter: singleton expression lists, heredocs and validation
+# =============================================================================
+
+function format_canonical(source: str) -> string.String:
+    let formatted = tidy.format_source(
+        source, "test.mt", tidy.FormatMode.canonical, 120,
+    ) else:
+        return string.String.from_str("FAIL: canonical refused to format")
+    return formatted
+
+
+@[test]
+function test_canonical_singleton_and_multi_expression_lists() -> void:
+    let source = "function main() -> int:\n    let single: array[int, 1] = (7,)\n    let many: array[int, 3] = (1, 2, 3)\n    let _ = (1,)\n    let _ = (1 + 2)\n    return single[0]\n"
+    var once = format_canonical(source)
+    defer: once.release()
+    expect(once.as_str().contains_substring("let single: array[int, 1] = (7,)"))
+    expect(once.as_str().contains_substring("let many: array[int, 3] = (1, 2, 3)"))
+    expect(once.as_str().contains_substring("let _ = (1,)"))
+    var twice = format_canonical(once.as_str())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())
+    expect(tidy.regenerated_source_is_valid(once.as_str()))
+
+
+@[test]
+function test_canonical_heredoc_keeps_terminator_and_legal_closing_line() -> void:
+    let source = "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM\n    )\n    return 0\n"
+    var once = format_canonical(source)
+    defer: once.release()
+    expect(once.as_str().contains_substring("    ASM\n    )"))
+    expect(not once.as_str().contains_substring("ASM)"))
+    var twice = format_canonical(once.as_str())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())
+    expect(tidy.regenerated_source_is_valid(once.as_str()))
+
+
+@[test]
+function test_canonical_heredoc_preserves_literal_contents_nested_calls_and_crlf() -> void:
+    let nested = "function take(first: str, second: str) -> int:\n    return first.len + second.len\n\nfunction main() -> int:\n    let value = take(<<-A\n        # not a comment\n        function fake() -> int:\n    A\n    , <<-B\n        body\n    B\n    )\n    return value\n"
+    var nested_once = format_canonical(nested)
+    defer: nested_once.release()
+    expect(nested_once.as_str().contains_substring("# not a comment"))
+    expect(nested_once.as_str().contains_substring("function fake() -> int:"))
+    expect(nested_once.as_str().contains_substring("    A\n    , <<-B"))
+    expect(nested_once.as_str().contains_substring("    B\n    )"))
+    var nested_twice = format_canonical(nested_once.as_str())
+    defer: nested_twice.release()
+    expect_eq(nested_twice.as_str(), nested_once.as_str())
+    expect(tidy.regenerated_source_is_valid(nested_once.as_str()))
+
+    let source_crlf = "function main() -> int:\r\n    let text = <<-MSG\r\n        line\r\n    MSG\r\n    let _ = text\r\n    return 0\r\n"
+    var crlf_once = format_canonical(source_crlf)
+    defer: crlf_once.release()
+    expect(crlf_once.as_str().contains_substring("MSG"))
+    expect(tidy.regenerated_source_is_valid(crlf_once.as_str()))
+    var crlf_twice = format_canonical(crlf_once.as_str())
+    defer: crlf_twice.release()
+    expect_eq(crlf_twice.as_str(), crlf_once.as_str())
+
+
+@[test]
+function test_canonical_malformed_input_and_regenerated_validation_fail_bounded() -> void:
+    let malformed_closer = "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM)\n    return 0\n"
+    expect(tidy.format_source(
+        malformed_closer, "test.mt", tidy.FormatMode.canonical, 120,
+    ).is_none())
+    let unterminated = "function main() -> int:\n    let text = <<-MSG\n        never closed\n"
+    expect(tidy.format_source(
+        unterminated, "test.mt", tidy.FormatMode.canonical, 120,
+    ).is_none())
+    expect(not tidy.regenerated_source_is_valid("function broken(\n"))
+    expect(tidy.regenerated_source_is_valid("function main() -> int:\n    return 0\n"))
+    expect(tidy.regenerated_source_is_valid("function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM\n    )\n    return 0\n"))

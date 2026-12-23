@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 29
+    return 34
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -82,11 +82,21 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
         return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
     if index == 27:
         return CommandSummary(name = "inspect", summary = "Inspect checked declarations and attributes as JSON")
+    if index == 28:
+        return CommandSummary(name = "query", summary = "Resolve symbols, relationships and project discovery")
+    if index == 29:
+        return CommandSummary(name = "context", summary = "Gather bounded source-linked context for a symbol")
+    if index == 30:
+        return CommandSummary(name = "impact", summary = "Predict or compare changes and map affected tests")
+    if index == 31:
+        return CommandSummary(name = "verify", summary = "Verify a project with quick, changed or full checks")
+    if index == 32:
+        return CommandSummary(name = "repair", summary = "Preview and apply one compiler-verified prefer-let repair")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 42
+    return 47
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -224,6 +234,31 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(
             command = "inspect",
             text = "       mtc inspect [PATH|PACKAGE] [--format json] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 41:
+        return UsageEntry(
+            command = "query",
+            text = "       mtc query symbol|references|callers|callees|implementations NAME [PATH_OR_PACKAGE] | mtc query project [PATH_OR_PACKAGE] [--format human|json] [--select N] [--max-bytes N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 42:
+        return UsageEntry(
+            command = "context",
+            text = "       mtc context NAME [PATH_OR_PACKAGE] [--depth N] [--max-bytes N] [--format human|markdown|json] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 43:
+        return UsageEntry(
+            command = "impact",
+            text = "       mtc impact SYMBOL [PATH_OR_PACKAGE] | mtc impact --since REV [PATH_OR_PACKAGE] [--format human|json] [--select N] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 44:
+        return UsageEntry(
+            command = "verify",
+            text = "       mtc verify [--quick|--changed [--since REV]|--full] [PATH_OR_PACKAGE] [--format human|json] [--path PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--locked] [--frozen] [--cc COMPILER] [--jobs N] [--timeout SECONDS] [--mem MB] [--no-cache] [-Werror] [-I PATH]",
+        )
+    if index == 45:
+        return UsageEntry(
+            command = "repair",
+            text = "       mtc repair [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -916,6 +951,111 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
         if to_err:
             let _ = terminal.flush_stderr()
         return true
+    if command == "query":
+        emit_line(
+            to_err,
+            "Usage: mtc query symbol|references|callers|callees|implementations NAME [PATH_OR_PACKAGE] [options]",
+        )
+        emit_line(to_err, "       mtc query project [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Resolve declared symbols and gather typed compiler facts.")
+        emit_line(to_err, "  `symbol` is a name lookup: a bare name can return deterministic")
+        emit_line(to_err, "  candidates; a qualified name resolves one identity. `--select INDEX`")
+        emit_line(to_err, "  chooses a candidate without guessing a module string.")
+        emit_line(to_err, "  `references` reports typed uses. `callers` and `callees` report")
+        emit_line(to_err, "  direct call edges with stable origin ranges, certainty and reasons,")
+        emit_line(to_err, "  plus explicit unresolved/indirect coverage gaps.")
+        emit_line(to_err, "  `implementations` maps interfaces/interface methods to proven")
+        emit_line(to_err, "  concrete implementations and lists unknown dynamic dispatch.")
+        emit_line(to_err, "  `project` describes selected package/target scope, active modules,")
+        emit_line(to_err, "  dependency identities and supported build/test scope without")
+        emit_line(to_err, "  executing code or walking an unstructured source tree.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    --format human|json           Output format (default human).")
+        emit_line(to_err, "    --path PATH                   Project file or package directory.")
+        emit_line(to_err, "    --select N                    Choose the Nth candidate (1-based).")
+        emit_line(to_err, "    --max-bytes N                 Bound project/callers/callees/")
+        emit_line(to_err, "                                  implementations responses (minimum")
+        emit_line(to_err, "                                  1536, default 32768).")
+        emit_line(to_err, "    --platform PLATFORM           linux|windows|wasm|android.")
+        emit_line(to_err, "    --locked, --frozen            Package lock resolution modes.")
+        emit_line(to_err, "    -I PATH                       Additional module root (repeatable).")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "context":
+        emit_line(to_err, "Usage: mtc context NAME [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Print bounded, source-linked context for one unique symbol:")
+        emit_line(to_err, "  declaration, signature, docs, direct callers/callees,")
+        emit_line(to_err, "  type dependencies, relevant tests, nearby control flow, evidence")
+        emit_line(to_err, "  edges and coverage gaps. Output is capped by --max-bytes (including")
+        emit_line(to_err, "  the trailing newline); truncation and omitted counts are reported.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    --depth N                     Traversal depth (default 2, max 16).")
+        emit_line(to_err, "    --max-bytes N                 Hard response cap (minimum 1536;")
+        emit_line(to_err, "                                  default 8192).")
+        emit_line(to_err, "    --format human|markdown|json  Output format (default human).")
+        emit_line(to_err, "    --select N                    Choose the Nth candidate (1-based).")
+        emit_line(to_err, "    --path PATH                   Project file or package directory.")
+        emit_line(to_err, "    --platform PLATFORM           linux|windows|wasm|android.")
+        emit_line(to_err, "    --locked, --frozen            Package lock resolution modes.")
+        emit_line(to_err, "    -I PATH                       Additional module root (repeatable).")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "impact":
+        emit_line(to_err, "Usage: mtc impact SYMBOL [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "       mtc impact --since REV [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Predict possible effects of changing one symbol, or compare a Git")
+        emit_line(to_err, "  revision with the working tree (staged, unstaged and untracked files).")
+        emit_line(to_err, "  Reports changed symbols/files, reverse call/type/test closure, ABI")
+        emit_line(to_err, "  evidence and an explicit full-selection fallback when coverage cannot")
+        emit_line(to_err, "  be proven. Analysis is read-only and never runs old project code.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    --since REV                   Compare Git REV with the working tree.")
+        emit_line(to_err, "    --format human|json           Output format (default human).")
+        emit_line(to_err, "    --select N                    Choose the Nth symbol candidate (1-based).")
+        emit_line(to_err, "    --path PATH                   Project file or package directory.")
+        emit_line(to_err, "    --platform PLATFORM           linux|windows|wasm|android.")
+        emit_line(to_err, "    --locked, --frozen            Package lock resolution modes.")
+        emit_line(to_err, "    -I PATH                       Additional module root (repeatable).")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
+    if command == "verify":
+        emit_line(to_err, "Usage: mtc verify [--quick|--changed [--since REV]|--full] [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Verify a project end to end.")
+        emit_line(to_err, "  --quick    Read-only format check, semantic check and lint.")
+        emit_line(to_err, "  --changed  Run quick checks over project scope, then build and run")
+        emit_line(to_err, "             tests selected by conservative impact analysis against REV")
+        emit_line(to_err, "             (default HEAD), with full fallback when coverage cannot be")
+        emit_line(to_err, "             proven.")
+        emit_line(to_err, "  --full     Quick checks plus the declared project build and every")
+        emit_line(to_err, "             discovered test file for the selected target (default).")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    --since REV                   Base Git revision for --changed (default HEAD).")
+        emit_line(to_err, "    --format human|json           Output format (default human).")
+        emit_line(to_err, "    --path PATH                   Project file or package directory.")
+        emit_line(to_err, "    --profile debug|release       Build profile (default: package profile).")
+        emit_line(to_err, "    --platform PLATFORM           linux|windows|wasm|android.")
+        emit_line(to_err, "    --locked, --frozen            Package lock resolution modes.")
+        emit_line(to_err, "    --cc COMPILER                 C compiler for build/test children.")
+        emit_line(to_err, "    --jobs N                      Parallel build jobs passed to children.")
+        emit_line(to_err, "    --timeout SECONDS             Per-test timeout (default 30).")
+        emit_line(to_err, "    --mem MB                      Memory cap for child processes (default 2048).")
+        emit_line(to_err, "    --no-cache                    Request fresh builds (verify uses --no-cache).")
+        emit_line(to_err, "    -Werror                       Treat warnings as failures in check/lint.")
+        emit_line(to_err, "    -I PATH                       Additional module root (repeatable).")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
     if command == "completions":
         emit_line(to_err, "Usage: mtc completions bash|zsh|fish")
         emit_line(to_err, "")
@@ -932,9 +1072,46 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
     return false
 
 
+function emit_repair_help_head(to_err: bool) -> void:
+    emit_line(to_err, "Usage: mtc repair [PATH_OR_PACKAGE] [options]")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Preview or apply one compiler-verified local prefer-let repair.")
+    emit_line(to_err, "  Preview is read-only and prints deterministic human or mtc.repair.v1")
+    emit_line(to_err, "  JSON with the rule, target identity, relative path, original SHA-256,")
+    emit_line(to_err, "  zero-based half-open byte range, expected text, replacement, bounded")
+    emit_line(to_err, "  unified diff and plan identifier.")
+    emit_line(to_err, "  Apply requires --apply PLAN_ID and rediscovers the exact authorized edit;")
+    emit_line(to_err, "  stale, ambiguous, overlapping or unsupported edits are refused without")
+    emit_line(to_err, "  modifying files.  Multiple preview candidates require --select INDEX.")
+
+
+function emit_repair_help_tail(to_err: bool) -> void:
+    emit_line(to_err, "")
+    emit_line(to_err, "  Options:")
+    emit_line(to_err, "    --apply PLAN_ID                 Apply exactly the previewed edit.")
+    emit_line(to_err, "    --select N                      Choose the Nth candidate (1-based, preview only).")
+    emit_line(to_err, "    --format human|json             Output format (default human).")
+    emit_line(to_err, "    --path PATH                     Project file or package directory.")
+    emit_line(to_err, "    --platform PLATFORM             linux|windows|wasm|android.")
+    emit_line(to_err, "    --locked, --frozen              Package lock resolution modes.")
+    emit_line(to_err, "    -I PATH                         Additional module root (repeatable).")
+
+
+function print_repair_command_help(command: str, to_err: bool) -> bool:
+    if not command.equal("repair"):
+        return false
+    emit_repair_help_head(to_err)
+    emit_repair_help_tail(to_err)
+    if to_err:
+        let _ = terminal.flush_stderr()
+    return true
+
+
 ## The per-command help (`mtc help <command>`, `mtc <command> --help`).
 ## Returns false when the command has no help block.
 public function print_command_help(command: str, to_err: bool) -> bool:
+    if print_repair_command_help(command, to_err):
+        return true
     if print_cli_command_help(command, to_err):
         return true
     if print_project_command_help(command, to_err):

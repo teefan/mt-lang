@@ -71,6 +71,14 @@ public function is_fixable(code: str) -> bool:
         i += 1
     return false
 
+## Structured outcome of one fix request: `source` is owned; `changed` says
+## bytes differ; `refused` says a rule-generated candidate edit was rejected by
+## the parse/semantic validation pass (so no silent corruption was written).
+public struct FixSourceReport:
+    source: string.String
+    changed: bool
+    refused: bool
+
 
 ## Apply every enabled fixable rule to `source` until nothing changes.
 ## `options.select`/`options.ignore` filter rule codes exactly like the lint
@@ -82,12 +90,26 @@ public function fix_source(
     path: str,
     options: linter_mod.LintOptions,
 ) -> string.String:
+    let report = fix_source_report(source, path, options)
+    return report.source
+
+
+public function fix_source_report(
+    source: str,
+    path: str,
+    options: linter_mod.LintOptions,
+) -> FixSourceReport:
     # The host's `fix_source_single_pass`: refuse every fix when an import did
     # not resolve, so a rewrite never runs against incomplete facts.
     if options.unresolved_import_paths.len > 0:
-        return string.String.from_str(source)
+        return FixSourceReport(
+            source = string.String.from_str(source),
+            changed = false,
+            refused = false,
+        )
 
     var current = string.String.from_str(source)
+    var refused_any = false
 
     var codes = fixable_codes()
     defer: codes.release()
@@ -109,18 +131,24 @@ public function fix_source(
             let code = unsafe: read(code_ptr)
             if rule_enabled(code, options, ref_of(config)):
                 var updated = fix_rule_single_pass(current.as_str(), code, path, options)
-                if updated.as_str() == current.as_str():
-                    updated.release()
+                if updated.refused:
+                    refused_any = true
+                if updated.source.as_str() == current.as_str():
+                    updated.source.release()
                 else:
                     current.release()
-                    current = updated
+                    current = updated.source
                     changed_in_pass = true
             ci += 1
         if not changed_in_pass:
             break
         pass_index += 1
 
-    return current
+    return FixSourceReport(
+        source = current,
+        changed = not current.as_str().equal(source),
+        refused = refused_any,
+    )
 
 
 ## A fixable rule is applied when the effective select/ignore lists allow it:
@@ -161,19 +189,24 @@ function string_vec_contains(code: str, codes: ref[vec.Vec[string.String]]) -> b
     return false
 
 
+struct FixPassReport:
+    source: string.String
+    refused: bool
+
+
 ## One lint-and-apply cycle for a single rule.
 function fix_rule_single_pass(
     source: str,
     code: str,
     path: str,
     options: linter_mod.LintOptions,
-) -> string.String:
+) -> FixPassReport:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
     let file = parser.parse_source(source, ref_of(parse_diags))
     if parse_diags.len() > 0:
         # Never rewrite a file that does not parse.
-        return string.String.from_str(source)
+        return FixPassReport(source = string.String.from_str(source), refused = false)
 
     # `reserved-primitive-name` renames a binding at every site it is spelled —
     # a pass of its own over the linter's collected fixes (the host's
@@ -182,8 +215,11 @@ function fix_rule_single_pass(
         var reserved_fixes = linter_mod.collect_reserved_primitive_name_fixes(source, path, options)
         defer: linter_mod.release_reserved_name_fixes(ref_of(reserved_fixes))
         if reserved_fixes.len() == 0:
-            return string.String.from_str(source)
-        return apply_reserved_name_fixes(source, ref_of(reserved_fixes))
+            return FixPassReport(source = string.String.from_str(source), refused = false)
+        return FixPassReport(
+            source = apply_reserved_name_fixes(source, ref_of(reserved_fixes)),
+            refused = false,
+        )
 
     # Lint the way the command did: with the analysis-backed facts, so a rule
     # that would rewrite `var v` while `v.push(1)` needs it never fires.
@@ -207,7 +243,7 @@ function fix_rule_single_pass(
         wi += 1
 
     if rule_warnings.len() == 0:
-        return string.String.from_str(source)
+        return FixPassReport(source = string.String.from_str(source), refused = false)
 
     sort_warnings_descending(ref_of(rule_warnings))
 
@@ -245,12 +281,12 @@ function fix_rule_single_pass(
     let candidate_file = parser.parse_source(candidate.as_str(), ref_of(candidate_diags))
     if candidate_diags.len() > 0:
         candidate.release()
-        return string.String.from_str(source)
+        return FixPassReport(source = string.String.from_str(source), refused = true)
     var candidate_analysis = analyze_with_imports(candidate_file, path, options)
     if introduces_new_errors(ref_of(analysis), ref_of(candidate_analysis)):
         candidate.release()
-        return string.String.from_str(source)
-    return candidate
+        return FixPassReport(source = string.String.from_str(source), refused = true)
+    return FixPassReport(source = candidate, refused = false)
 
 
 ## Re-analyze an edited source against the same loader-backed imports as the
@@ -372,7 +408,7 @@ public function edits_for_warning(
     if code.equal("redundant-cast"):
         return redundant_cast_edit(lines, line_index, column, message)
     if code.equal("redundant-bool-compare"):
-        return redundant_bool_compare_edit(lines, line_index)
+        return redundant_bool_compare_source_edit(lines, line, column)
     if code.equal("redundant-type-annotation"):
         return redundant_type_annotation_edit(lines, line_index)
     if code.equal("redundant-ignored-match-binding"):
@@ -543,6 +579,65 @@ function insert_lines_at(lines: ref[vec.Vec[string.String]], index: ptr_uint, te
             insert_at += 1
             start = i + 1
         i += 1
+
+
+## Token-level prefer-let repair anchored to the selected declaration and its
+## actual keyword token: the binding name at `target_column` on the 1-based
+## `line` is verified, the declaration keyword must be the first non-indent
+## token on that line and only horizontal whitespace may separate it from the
+## name.  Returns the exact three-byte `var` span replacing it with `let`.
+## The existing whole-line `--fix` generator above stays unchanged; the
+## compile-verified repair workflow uses this narrower edit.
+public function prefer_let_token_edit(
+    source: str,
+    line: ptr_uint,
+    target_column: ptr_uint,
+    target_name: str,
+) -> Option[FixEdit]:
+    if line == 0 or target_column == 0 or target_name.len == 0:
+        return Option[FixEdit].none
+    let line_index = line - 1
+    var lines = split_lines(source)
+    defer: release_lines(ref_of(lines))
+    if line_index >= lines.len():
+        return Option[FixEdit].none
+    let text = line_text(ref_of(lines), line_index)
+    let name_start = target_column - 1
+    if name_start > text.len or target_name.len > text.len - name_start:
+        return Option[FixEdit].none
+    let name_end = name_start + target_name.len
+    if not text.slice(name_start, target_name.len).equal(target_name):
+        return Option[FixEdit].none
+    if name_start > 0 and is_word_byte(text.byte_at(name_start - 1)):
+        return Option[FixEdit].none
+    if name_end < text.len and is_word_byte(text.byte_at(name_end)):
+        return Option[FixEdit].none
+
+    var kw_start: ptr_uint = 0
+    while kw_start < text.len and (text.byte_at(kw_start) == 32 or text.byte_at(kw_start) == 9):
+        kw_start += 1
+    if kw_start + 3 > name_start:
+        return Option[FixEdit].none
+    if not text.slice(kw_start, 3).equal("var"):
+        return Option[FixEdit].none
+    let kw_end = kw_start + 3
+    if kw_end >= text.len:
+        return Option[FixEdit].none
+    if text.byte_at(kw_end) != 32 and text.byte_at(kw_end) != 9:
+        return Option[FixEdit].none
+    var probe = kw_end
+    while probe < name_start:
+        let b = text.byte_at(probe)
+        if b != 32 and b != 9:
+            return Option[FixEdit].none
+        probe += 1
+    return Option[FixEdit].some(value = FixEdit(
+        start_line = line_index,
+        start_char = kw_start,
+        end_line = line_index,
+        end_char = kw_end,
+        new_text = string.String.from_str("let"),
+    ))
 
 
 ## `var` → `let` at the first word-boundary `var` on the line, as a whole-line
@@ -815,38 +910,55 @@ function cast_inner_has_top_level_operators(inner: str) -> bool:
     return false
 
 
-## Rewrite an identifier compared against a boolean literal: `x == true` →
-## `x`, `x == false` → `not x`, and the mirrored literal-first forms.  Only
-## simple identifier operands are rewritten; anything else is skipped.
-function redundant_bool_compare_edit(lines: ref[vec.Vec[string.String]], line_index: ptr_uint) -> Option[FixEdit]:
-    let text = line_text(lines, line_index)
-
-    # Expression-first only (`IDENT ==|!= true|false`) — the literal-first
-    # form is warned about but not rewritten, matching Ruby's fix engine.
-    var scan: ptr_uint = 0
-    while scan < text.len:
-        let op_pos = find_comparison(text, scan) else:
+## Recompute one exact `redundant-bool-compare` token edit from the parsed
+## source: the linter anchors the diagnostic to the parsed operator span and
+## only attaches repair metadata when the identifier/operator/literal token
+## slices and analyzed bool type are proven.  No line substring search.
+function redundant_bool_compare_source_edit(
+    lines: ref[vec.Vec[string.String]],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> Option[FixEdit]:
+    if line == 0:
+        return Option[FixEdit].none
+    var source = join_lines(lines)
+    defer: source.release()
+    var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: parse_diags.release()
+    let file = parser.parse_source(source.as_str(), ref_of(parse_diags))
+    if parse_diags.len() > 0:
+        return Option[FixEdit].none
+    var analysis = analyzer.check_source_file(file)
+    var options = linter_mod.default_lint_options()
+    options.analysis = ptr_of(analysis)
+    options.max_line_length = 120
+    options.respect_config = false
+    var select = vec.Vec[str].create()
+    defer: select.release()
+    select.push("redundant-bool-compare")
+    options.select = select.as_span()
+    var warnings = linter_mod.lint_source_with(file, source.as_str(), "", options)
+    defer: warnings.release()
+    var i: ptr_uint = 0
+    while i < warnings.len():
+        let wp = warnings.get(i) else:
             break
-        let op_negated = text.byte_at(op_pos) == 33
-        match literal_after(text, op_pos + 2):
-            Option.some as lit:
-                match identifier_before(text, op_pos):
-                    Option.some as ident:
-                        let keep = if op_negated: not lit.value.truth else: lit.value.truth
-                        return bool_compare_edit(
-                            text,
-                            line_index,
-                            ident.value.start,
-                            lit.value.stop,
-                            ident.value.start,
-                            ident.value.stop,
-                            keep,
-                        )
-                    Option.none:
-                        pass
-            Option.none:
-                pass
-        scan = op_pos + 2
+        let w = unsafe: read(wp)
+        if (
+            w.code.equal("redundant-bool-compare")
+            and w.line == line
+            and w.repair_line > 0
+            and w.repair_column > 0
+            and (column == 0 or w.column == column)
+        ):
+            return Option[FixEdit].some(value = FixEdit(
+                start_line = w.repair_line - 1,
+                start_char = w.repair_column - 1,
+                end_line = w.repair_line - 1,
+                end_char = w.repair_column - 1 + w.repair_length,
+                new_text = string.String.from_str(w.repair_text),
+            ))
+        i += 1
     return Option[FixEdit].none
 
 
@@ -921,124 +1033,6 @@ public function lsp_edit_for_warning(
             ))
         Option.none:
             return Option[LspFixEdit].none
-
-# ── bool-compare text scanning ──────────────────────────────────────────────
-
-
-struct TextSpan:
-    start: ptr_uint
-    stop: ptr_uint
-
-
-struct LiteralSpan:
-    start: ptr_uint
-    stop: ptr_uint
-    truth: bool
-
-
-function bool_compare_edit(
-    text: str,
-    line_index: ptr_uint,
-    span_start: ptr_uint,
-    span_stop: ptr_uint,
-    ident_start: ptr_uint,
-    ident_stop: ptr_uint,
-    keep: bool,
-) -> Option[FixEdit]:
-    var replacement = string.String.create()
-    if not keep:
-        replacement.append("not ")
-    replacement.append(text.slice(ident_start, ident_stop - ident_start))
-    return Option[FixEdit].some(value = FixEdit(
-        start_line = line_index,
-        start_char = span_start,
-        end_line = line_index,
-        end_char = span_stop,
-        new_text = replacement,
-    ))
-
-
-## The first `==` or `!=` at or after `from`.
-function find_comparison(text: str, from_index: ptr_uint) -> Option[ptr_uint]:
-    var i = from_index
-    while i + 1 < text.len:
-        let b = text.byte_at(i)
-        if (b == 61 or b == 33) and text.byte_at(i + 1) == 61:
-            return Option[ptr_uint].some(value = i)
-        i += 1
-    return Option[ptr_uint].none
-
-
-## A `true`/`false` word after `pos` (spaces allowed between).
-function literal_after(text: str, pos: ptr_uint) -> Option[LiteralSpan]:
-    var i = pos
-    while i < text.len and text.byte_at(i) == 32:
-        i += 1
-    var stop = i
-    while stop < text.len and is_word_byte(text.byte_at(stop)):
-        stop += 1
-    return literal_span(text, i, stop)
-
-
-## A `true`/`false` word ending just before `pos` (spaces allowed between).
-function literal_before(text: str, pos: ptr_uint) -> Option[LiteralSpan]:
-    var stop = pos
-    while stop > 0 and text.byte_at(stop - 1) == 32:
-        stop -= 1
-    var start = stop
-    while start > 0 and is_word_byte(text.byte_at(start - 1)):
-        start -= 1
-    return literal_span(text, start, stop)
-
-
-function literal_span(text: str, start: ptr_uint, stop: ptr_uint) -> Option[LiteralSpan]:
-    if stop <= start:
-        return Option[LiteralSpan].none
-    let word = text.slice(start, stop - start)
-    if word.equal("true"):
-        return Option[LiteralSpan].some(value = LiteralSpan(start = start, stop = stop, truth = true))
-    if word.equal("false"):
-        return Option[LiteralSpan].some(value = LiteralSpan(start = start, stop = stop, truth = false))
-    return Option[LiteralSpan].none
-
-
-## A simple identifier ending just before `pos`.  Member accesses (`a.b`)
-## are rejected so `not` insertion cannot split a receiver chain.
-function identifier_before(text: str, pos: ptr_uint) -> Option[TextSpan]:
-    var stop = pos
-    while stop > 0 and text.byte_at(stop - 1) == 32:
-        stop -= 1
-    var start = stop
-    while start > 0 and is_word_byte(text.byte_at(start - 1)):
-        start -= 1
-    if stop <= start:
-        return Option[TextSpan].none
-    if start > 0 and text.byte_at(start - 1) == 46:
-        return Option[TextSpan].none
-    let first = text.byte_at(start)
-    if first >= 48 and first <= 57:
-        return Option[TextSpan].none
-    return Option[TextSpan].some(value = TextSpan(start = start, stop = stop))
-
-
-## A simple identifier after `pos`; rejects member/call/index continuations.
-function identifier_after(text: str, pos: ptr_uint) -> Option[TextSpan]:
-    var start = pos
-    while start < text.len and text.byte_at(start) == 32:
-        start += 1
-    var stop = start
-    while stop < text.len and is_word_byte(text.byte_at(stop)):
-        stop += 1
-    if stop <= start:
-        return Option[TextSpan].none
-    let first = text.byte_at(start)
-    if first >= 48 and first <= 57:
-        return Option[TextSpan].none
-    if stop < text.len:
-        let next_byte = text.byte_at(stop)
-        if next_byte == 46 or next_byte == 40 or next_byte == 91:
-            return Option[TextSpan].none
-    return Option[TextSpan].some(value = TextSpan(start = start, stop = stop))
 
 
 ## First occurrence of `needle` at or after `from_index`.

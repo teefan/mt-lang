@@ -244,12 +244,24 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         read(node) = ast.Expr.expr_char_literal(lexeme = lex, value = val, line = ln, column = cn)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_true):
+        let tok = pstate.previous_token(s)
+        var bool_line: ptr_uint = 0
+        var bool_col: ptr_uint = 0
+        unsafe:
+            bool_line = tok.line
+            bool_col = tok.column
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_bool_literal(value = true)
+        read(node) = ast.Expr.expr_bool_literal(value = true, line = bool_line, column = bool_col)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_false):
+        let tok = pstate.previous_token(s)
+        var bool_line: ptr_uint = 0
+        var bool_col: ptr_uint = 0
+        unsafe:
+            bool_line = tok.line
+            bool_col = tok.column
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_bool_literal(value = false)
+        read(node) = ast.Expr.expr_bool_literal(value = false, line = bool_line, column = bool_col)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_null):
         let tok = pstate.previous_token(s)

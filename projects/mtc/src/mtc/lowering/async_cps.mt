@@ -1656,7 +1656,9 @@ public function async_hoist_awaits(
                     var right_setup = vec.Vec[ir.Stmt].create()
                     let l = async_hoist_awaits(ctx, ref_of(left_setup), b.left)
                     let r = async_hoist_awaits(ctx, ref_of(right_setup), b.right)
-                    let rewritten = alloc_ast_expr(ast.Expr.expr_binary_op(operator = b.operator, left = l, right = r))
+                    let rewritten = alloc_ast_expr(ast.Expr.expr_binary_op(
+                        operator = b.operator, left = l, right = r, line = b.line, column = b.column
+                    ))
                     let key = reinterpret[ptr_uint](rewritten)
                     ctx.async_and_or_field_indices.set(key, and_or_field_index)
                     ctx.async_and_or_left_setup.set(key, left_setup)
@@ -1664,7 +1666,9 @@ public function async_hoist_awaits(
                     return rewritten
                 let l = async_hoist_awaits(ctx, output, b.left)
                 let r = async_hoist_awaits(ctx, output, b.right)
-                return alloc_ast_expr(ast.Expr.expr_binary_op(operator = b.operator, left = l, right = r))
+                return alloc_ast_expr(ast.Expr.expr_binary_op(
+                    operator = b.operator, left = l, right = r, line = b.line, column = b.column
+                ))
             ast.Expr.expr_unary_op as u:
                 let operand = async_hoist_awaits(ctx, output, u.operand)
                 return alloc_ast_expr(ast.Expr.expr_unary_op(operator = u.operator, operand = operand))

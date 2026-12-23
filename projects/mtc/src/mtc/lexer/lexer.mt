@@ -1094,7 +1094,7 @@ function scan_heredoc(
                 line_number,
                 start - line_start_cached(source, start) + 1,
             )
-            return StringScanResult(next_pos = start, lines_consumed = 1)
+            return StringScanResult(next_pos = line_end, lines_consumed = 1)
 
     var content_line_starts = vec.Vec[ptr_uint].create()
     var content_line_lengths = vec.Vec[ptr_uint].create()
@@ -1135,7 +1135,7 @@ function scan_heredoc(
         )
         content_line_starts.release()
         content_line_lengths.release()
-        return StringScanResult(next_pos = start, lines_consumed = 1)
+        return StringScanResult(next_pos = line_end, lines_consumed = 1)
 
     # Compute minimum indentation of non-empty content lines
     var min_indent: ptr_uint = 0

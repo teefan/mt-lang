@@ -357,6 +357,10 @@ public struct Context:
     ## a mutable lvalue (the host's `mutable_lvalue_argument_identifier_ids`),
     ## so prefer-let must treat the binding as reassigned.
     mutable_lvalue_sites: vec.Vec[EditableSite]
+    ## Identifier arguments passed to `ref[T]` or mutable `span[T]` parameters
+    ## (implicit mutable borrows), exposed for conservative repair eligibility.
+    ## Existing linter rules keep consulting `mutable_lvalue_sites` above.
+    borrow_argument_sites: vec.Vec[EditableSite]
     ## Per foreign function name, the parameter indices carrying an `out`/`inout`
     ## passing mode, so a call site can record its mutating identifier arguments.
     mutating_param_indices: map_mod.Map[str, map_mod.Map[ptr_uint, bool]]
@@ -659,6 +663,9 @@ public struct Analysis:
     ## (the host's `mutable_lvalue_argument_identifier_ids`): the callee may
     ## write through the alias, so prefer-let treats the binding as reassigned.
     mutable_lvalue_sites: vec.Vec[EditableSite]
+    ## Identifier arguments passed to `ref[T]` or mutable `span[T]` parameters
+    ## (implicit mutable borrows), exposed for conservative repair eligibility.
+    borrow_argument_sites: vec.Vec[EditableSite]
     ## Per foreign function name, the parameter indices carrying an `out`/`inout`
     ## passing mode (exported so importing modules can record mutating arguments
     ## of `alias.fn(...)` calls too).
@@ -1585,6 +1592,7 @@ public function check_module_opts(
         when_declarations = when_extra,
         mutating_argument_sites = ctx.mutating_argument_sites,
         mutable_lvalue_sites = ctx.mutable_lvalue_sites,
+        borrow_argument_sites = ctx.borrow_argument_sites,
         mutating_param_indices = ctx.mutating_param_indices,
         directional_param_modes = ctx.directional_param_modes,
         directional_ffi_sites = ctx.directional_ffi_sites,
@@ -1637,6 +1645,7 @@ function create_context(
         import_order = vec.Vec[str].create(),
         mutating_argument_sites = vec.Vec[EditableSite].create(),
         mutable_lvalue_sites = vec.Vec[EditableSite].create(),
+        borrow_argument_sites = vec.Vec[EditableSite].create(),
         mutating_param_indices = map_mod.Map[str, map_mod.Map[ptr_uint, bool]].create(),
         directional_param_modes = map_mod.Map[str, map_mod.Map[ptr_uint, DirectionalParamInfo]].create(),
         directional_ffi_sites = vec.Vec[DirectionalFfiSite].create(),
@@ -14945,15 +14954,26 @@ function record_mutable_lvalue_argument_sites(
             let argument = read(args.data + i)
             match read(argument.arg_value):
                 ast.Expr.expr_identifier as aid:
+                    let site = EditableSite(
+                        name = aid.name,
+                        line = aid.line,
+                        column = aid.column,
+                    )
                     if mutable_lvalue_span_argument(pe.ty, atype):
-                        ctx.mutable_lvalue_sites.push(EditableSite(
-                            name = aid.name,
-                            line = aid.line,
-                            column = aid.column,
-                        ))
+                        ctx.mutable_lvalue_sites.push(site)
+                    if is_borrow_parameter_type(pe.ty):
+                        ctx.borrow_argument_sites.push(site)
                 _:
                     pass
         i += 1
+
+
+## True for a `ref[T]` or mutable `span[T]` parameter, whose identifier
+## arguments implicitly borrow addressable storage.
+function is_borrow_parameter_type(expected: types.Type) -> bool:
+    if types.is_ref_type(expected) or is_generic_type_named(expected, "ref"):
+        return true
+    return is_generic_type_named(expected, "span")
 
 
 ## Does the coercion `actual` → `expected` go through a span, where the actual

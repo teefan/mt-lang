@@ -9,6 +9,9 @@ import std.vec as vec
 import mtc.linter.config as lint_config
 import mtc.linter.fix_engine as fix_engine
 import mtc.linter.linter as linter
+import mtc.parser.parser as parser
+import mtc.parser.state as pstate
+import mtc.semantic.analyzer as analyzer
 
 
 ## Run the fix engine over `source` with no select/ignore filters.
@@ -472,3 +475,185 @@ function test_fix_temp_string_escape_literal_concat_global() -> void:
         var global_msg: str = "ab"
     SRC
     expect_fixed_select(source, expected, "temp-string-escape")
+
+# =============================================================================
+#  redundant-bool-compare: token-anchored correctness and LSP parity
+# =============================================================================
+
+function expect_bool_compare_fixed(source: str, expected: str) -> void:
+    expect_fixed_select(source, expected, "redundant-bool-compare")
+
+
+@[test]
+function test_bool_compare_operator_variants_and_idempotence() -> void:
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return flag == true\n",
+        "function demo(flag: bool) -> bool:\n    return flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return flag == false\n",
+        "function demo(flag: bool) -> bool:\n    return not flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return flag != true\n",
+        "function demo(flag: bool) -> bool:\n    return not flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return flag != false\n",
+        "function demo(flag: bool) -> bool:\n    return flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return true == flag\n",
+        "function demo(flag: bool) -> bool:\n    return true == flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool, other: bool) -> bool:\n    return flag == true and other == false\n",
+        "function demo(flag: bool, other: bool) -> bool:\n    return flag and not other\n",
+    )
+    let source = "function demo(flag: bool) -> bool:\n    return flag == false\n"
+    var once = fix_engine.fix_source(source, "test.mt", bool_compare_options())
+    defer: once.release()
+    var twice = fix_engine.fix_source(once.as_str(), "test.mt", bool_compare_options())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())
+
+
+function bool_compare_options() -> linter.LintOptions:
+    var options = linter.default_lint_options()
+    options.max_line_length = 120
+    options.respect_config = false
+    var select = vec.Vec[str].create()
+    select.push("redundant-bool-compare")
+    options.select = select.as_span()
+    return options
+
+
+@[test]
+function test_bool_compare_strings_comments_escapes_unicode_and_suppression() -> void:
+    expect_bool_compare_fixed(
+        "function clean(flag: bool) -> bool:\n    return \"x == true\" == \"x\" or flag == true\n",
+        "function clean(flag: bool) -> bool:\n    return \"x == true\" == \"x\" or flag\n",
+    )
+    expect_bool_compare_fixed(
+        "public function sample(flag: bool) -> bool:\n    return true == flag  # x == true\n",
+        "public function sample(flag: bool) -> bool:\n    return true == flag  # x == true\n",
+    )
+    expect_bool_compare_fixed(
+        "function clean(flag: bool) -> bool:\n    return \"flag == true\" == \"x\" or flag == true\n",
+        "function clean(flag: bool) -> bool:\n    return \"flag == true\" == \"x\" or flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function clean(flag: bool) -> bool:\n    return \"🍵\\n\" == \"🍵\\n\" and flag == true\n",
+        "function clean(flag: bool) -> bool:\n    return \"🍵\\n\" == \"🍵\\n\" and flag\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return flag == true  # lint: ignore(redundant-bool-compare)\n",
+        "function demo(flag: bool) -> bool:\n    return flag == true  # lint: ignore(redundant-bool-compare)\n",
+    )
+    expect_bool_compare_fixed(
+        "function demo(flag: bool) -> bool:\n    return f\"#{flag == true}\" == \"true\"\n",
+        "function demo(flag: bool) -> bool:\n    return f\"#{flag}\" == \"true\"\n",
+    )
+
+
+@[test]
+function test_bool_compare_nested_calls_fields_side_effects_and_type_gate() -> void:
+    let nested_source = "function consume(value: bool) -> bool:\n    return value\n\nfunction demo(flag: bool) -> bool:\n    return consume(flag == true)\n"
+    expect_bool_compare_fixed(
+        nested_source,
+        "function consume(value: bool) -> bool:\n    return value\n\nfunction demo(flag: bool) -> bool:\n    return consume(flag)\n",
+    )
+    let field_source = "struct Box:\n    flag: bool\n\nfunction demo(box: Box) -> bool:\n    return box.flag == true\n"
+    expect_bool_compare_fixed(field_source, field_source)
+    let side_source = "function side() -> bool:\n    return true\n\nfunction demo() -> bool:\n    return side() == true\n"
+    expect_bool_compare_fixed(side_source, side_source)
+    let type_source = "function demo(n: int) -> bool:\n    return n == true\n"
+    expect_bool_compare_fixed(type_source, type_source)
+
+
+@[test]
+function test_bool_compare_crlf_and_no_final_newline() -> void:
+    let crlf = "function demo(flag: bool) -> bool:\r\n    return flag == true\r\n"
+    expect_bool_compare_fixed(
+        crlf, "function demo(flag: bool) -> bool:\r\n    return flag\r\n",
+    )
+    let no_final = "function demo(flag: bool) -> bool:\n    return flag == false"
+    expect_bool_compare_fixed(
+        no_final, "function demo(flag: bool) -> bool:\n    return not flag",
+    )
+
+
+@[test]
+function test_bool_compare_lsp_edit_uses_parsed_token_range() -> void:
+    let source = "function demo(flag: bool) -> bool:\n    return flag == true\n"
+    var diags = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: diags.release()
+    let file = parser.parse_source(source, ref_of(diags))
+    var analysis = analyzer.check_source_file(file)
+    var options = linter.default_lint_options()
+    options.analysis = ptr_of(analysis)
+    options.respect_config = false
+    var warns = linter.lint_source_with(file, source, "test.mt", options)
+    defer: warns.release()
+    var warning: linter.Warning = linter.Warning(
+        path = "", line = 0, column = 0, length = 0, code = "", message = "",
+        severity = "", repair_line = 0, repair_column = 0, repair_length = 0,
+        repair_text = "",
+    )
+    var found = false
+    var i: ptr_uint = 0
+    while i < warns.len():
+        let wp = warns.get(i) else:
+            break
+        unsafe:
+            if read(wp).code.equal("redundant-bool-compare"):
+                warning = read(wp)
+                found = true
+        i += 1
+    expect(found, "expected redundant-bool-compare warning")
+    if not found:
+        return
+    expect_eq(int<-warning.line, 2)
+    expect_eq(int<-warning.length, 2)
+    match fix_engine.lsp_edit_for_warning(
+        source, warning.code, warning.line, warning.column, warning.message,
+    ):
+        Option.some as edit_opt:
+            var edit = edit_opt.value
+            defer: edit.new_text.release()
+            expect_eq(edit.new_text.as_str(), "flag")
+            expect_eq(int<-edit.start_line, 1)
+            expect_eq(int<-edit.start_char, 11)
+            expect_eq(int<-edit.end_line, 1)
+            expect_eq(int<-edit.end_char, 23)
+        Option.none:
+            expect(false, "expected LSP boolean comparison edit")
+
+
+@[test]
+function test_config_empty_lists_are_preserved() -> void:
+    var cfg = lint_config.parse_config("select: []\nignore: []\nmax_line_length: 40\n")
+    defer: cfg.release()
+    expect(cfg.has_select, "empty select list key present")
+    expect(cfg.has_ignore, "empty ignore list key present")
+    expect_eq(int<-cfg.select.len(), 0)
+    expect_eq(int<-cfg.ignore.len(), 0)
+    expect_eq(int<-cfg.max_line_length, 40)
+
+
+@[test]
+function test_prefer_let_token_edit_anchors_to_declaration_keyword() -> void:
+    let source = "    var points = 7  # var other\n"
+    match fix_engine.prefer_let_token_edit(source, 1, 9, "points"):
+        Option.some as edit_opt:
+            var edit = edit_opt.value
+            defer: edit.new_text.release()
+            expect_eq(int<-edit.start_line, 0)
+            expect_eq(int<-edit.start_char, 4)
+            expect_eq(int<-edit.end_char, 7)
+            expect_eq(edit.new_text.as_str(), "let")
+        Option.none:
+            expect(false, "expected exact declaration var token")
+    expect(fix_engine.prefer_let_token_edit(source, 1, 9, "other").is_none())
+    expect(fix_engine.prefer_let_token_edit(source, 1, 5, "points").is_none())
+    expect(fix_engine.prefer_let_token_edit("    let points = 7\n", 1, 9, "points").is_none())

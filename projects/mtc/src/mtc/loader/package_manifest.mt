@@ -283,7 +283,47 @@ public function load_package_for(path: str) -> Result[Option[PackageBuild], stri
     if not found:
         return Result[Option[PackageBuild], string.String].success(value = Option[PackageBuild].none)
 
-    return parse_package_manifest(path, root_owner.as_str(), manifest_owner.as_str())
+    return parse_package_manifest(path, root_owner.as_str(), manifest_owner.as_str(), false)
+
+
+## Load the nearest governing manifest regardless of whether `path` resolves to
+## the manifest's build entry (the query/verify scope view).  A directory uses
+## its own `package.toml`; a file uses the nearest ancestor manifest.  Returns
+## `Ok(none)` only when no manifest exists.
+public function load_package_manifest_for(path: str) -> Result[Option[PackageBuild], string.String]:
+    var root_owner = string.String.create()
+    defer: root_owner.release()
+    var manifest_owner = string.String.create()
+    defer: manifest_owner.release()
+    var found = false
+
+    if fs.is_directory(path):
+        var candidate = path_ops.join(path, "package.toml")
+        defer: candidate.release()
+        if fs.is_file(candidate.as_str()):
+            root_owner.append(path)
+            manifest_owner.append(candidate.as_str())
+            found = true
+    else:
+        var current: str = path_ops.dirname(path)
+        while true:
+            var candidate = path_ops.join(current, "package.toml")
+            if fs.is_file(candidate.as_str()):
+                root_owner.append(current)
+                manifest_owner.append(candidate.as_str())
+                candidate.release()
+                found = true
+                break
+            candidate.release()
+            let parent = path_ops.dirname(current)
+            if parent.equal(current):
+                break
+            current = parent
+
+    if not found:
+        return Result[Option[PackageBuild], string.String].success(value = Option[PackageBuild].none)
+
+    return parse_package_manifest(path, root_owner.as_str(), manifest_owner.as_str(), true)
 
 
 function find_toml_table(document: ref[toml.Document], name: str) -> ptr[toml.Table]?:
@@ -326,7 +366,12 @@ function resolve_under(root: str, value: str) -> string.String:
     return path_ops.join(root, value)
 
 
-function parse_package_manifest(operand: str, root: str, manifest: str) -> Result[Option[PackageBuild], string.String]:
+function parse_package_manifest(
+    operand: str,
+    root: str,
+    manifest: str,
+    allow_any: bool,
+) -> Result[Option[PackageBuild], string.String]:
     var text_owner: string.String
     match fs.read_text(manifest):
         Result.failure as read_failure:
@@ -480,20 +525,22 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
                     source_path = Option[string.String].some(value = default_main)
                 else:
                     default_main.release()
-                    if fs.is_file(operand) and path_within(operand, root):
+                    if not allow_any and fs.is_file(operand) and path_within(operand, root):
                         source_path = Option[string.String].some(value = string.String.from_str(operand))
 
     # The host's `use_package_build_for?` requires a resolved entry (a library
     # package or one with no entry/`src/main.mt` is not a package build), and a
-    # file operand must be that entry.
+    # file operand must be that entry.  The scope-view loader accepts any
+    # package manifest.
     var applies = true
-    match source_path:
-        Option.none:
-            applies = false
-        Option.some as declared_source:
-            if not fs.is_directory(operand) and not path_ops.basename(operand).equal("package.toml"):
-                if not declared_source.value.as_str().equal(operand):
-                    applies = false
+    if not allow_any:
+        match source_path:
+            Option.none:
+                applies = false
+            Option.some as declared_source:
+                if not fs.is_directory(operand) and not path_ops.basename(operand).equal("package.toml"):
+                    if not declared_source.value.as_str().equal(operand):
+                        applies = false
     if not applies:
         source_root_value.release()
         source_root_abs.release()

@@ -687,15 +687,88 @@ function render_attribute_application(f: ref[Formatter], a: ast.AttributeApplica
     return strings.join_two(text, "]")
 
 
+## True when the lexeme is a plain or cstring heredoc (`<<-TAG` /
+## `c<<-TAG`).  Heredoc tokens end at the terminator line without a trailing
+## newline, so any punctuation that follows must be emitted on the next line.
+function is_heredoc_lexeme(text: str) -> bool:
+    return text.starts_with("<<-") or text.starts_with("c<<-")
+
+
+## True when rendering `e` ends with a heredoc terminator token.
+function expr_ends_with_heredoc(e: ast.Expr) -> bool:
+    match e:
+        ast.Expr.expr_string_literal as x:
+            return is_heredoc_lexeme(x.lexeme)
+        ast.Expr.expr_named as x:
+            return expr_ends_with_heredoc(unsafe: read(x.value))
+        ast.Expr.expr_binary_op as x:
+            return expr_ends_with_heredoc(unsafe: read(x.right))
+        ast.Expr.expr_unary_op as x:
+            return expr_ends_with_heredoc(unsafe: read(x.operand))
+        ast.Expr.expr_prefix_cast as x:
+            return expr_ends_with_heredoc(unsafe: read(x.expression))
+        ast.Expr.expr_await as x:
+            return expr_ends_with_heredoc(unsafe: read(x.expression))
+        ast.Expr.expr_detach as x:
+            return expr_ends_with_heredoc(unsafe: read(x.expression))
+        _:
+            return false
+
+
 function render_argument_list(f: ref[Formatter], args: span[ast.Argument]) -> str:
     var buf = string.String.create()
     var i: ptr_uint = 0
     while i < args.len:
-        if i > 0:
-            buf.append(", ")
+        var arg: ast.Argument
         unsafe:
-            buf.append(render_argument(f, read(args.data + i)))
+            arg = read(args.data + i)
+        buf.append(render_argument(f, arg))
+        let ends_heredoc = expr_ends_with_heredoc(unsafe: read(arg.arg_value))
+        if i + 1 < args.len:
+            if ends_heredoc:
+                buf.append("\n")
+                buf.append(indent_str(f.indent))
+            buf.append(", ")
+        else if ends_heredoc:
+            buf.append("\n")
+            buf.append(indent_str(f.indent))
         i += 1
+    return buf.as_str()
+
+
+## Parenthesized expression list: a singleton keeps its required trailing
+## comma (`(7,)`), and a trailing heredoc puts closing punctuation on the
+## following line.
+function render_expression_list(f: ref[Formatter], elements: span[ast.Expr]) -> str:
+    var buf = string.String.create()
+    buf.push_byte(40)
+    var i: ptr_uint = 0
+    while i < elements.len:
+        var item: ast.Expr
+        unsafe:
+            item = read(elements.data + i)
+        let text = render_expr(f, item, 0)
+        buf.append(text)
+        let ends_heredoc = expr_ends_with_heredoc(item)
+        let last = i + 1 == elements.len
+        if not last:
+            if ends_heredoc:
+                buf.append("\n")
+                buf.append(indent_str(f.indent))
+                buf.append(", ")
+            else:
+                buf.append(", ")
+        else:
+            if elements.len == 1:
+                if ends_heredoc:
+                    buf.append("\n")
+                    buf.append(indent_str(f.indent))
+                buf.push_byte(44)
+            else if ends_heredoc:
+                buf.append("\n")
+                buf.append(indent_str(f.indent))
+        i += 1
+    buf.push_byte(41)
     return buf.as_str()
 
 
@@ -1640,6 +1713,17 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
             return "null"
         ast.Expr.expr_binary_op as x:
             let cur = precedence(x.operator)
+            if expr_ends_with_heredoc(unsafe: read(x.left)):
+                var buf = string.String.create()
+                buf.push_byte(40)
+                buf.append(rx(f, x.left, 0))
+                buf.push_byte(10)
+                buf.append(indent_str(f.indent))
+                buf.append(x.operator)
+                buf.push_byte(32)
+                buf.append(rx(f, x.right, cur + 1))
+                buf.push_byte(41)
+                return buf.as_str()
             let left = rx(f, x.left, cur)
             let right = rx(f, x.right, cur + 1)
             return wrap(strings.join_five(left, " ", x.operator, " ", right), parent, cur)
@@ -1687,7 +1771,7 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
         ast.Expr.expr_range as x:
             return strings.join_three(rx(f, x.start_expr, 0), "..", rx(f, x.end_expr, 0))
         ast.Expr.expr_expression_list as x:
-            return strings.join_three("(", render_expr_span(f, x.elements, ", "), ")")
+            return render_expression_list(f, x.elements)
         ast.Expr.expr_named as x:
             return strings.join_three(x.name, " = ", rx(f, x.value, 0))
         ast.Expr.expr_if as x:

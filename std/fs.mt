@@ -34,6 +34,7 @@ public struct Metadata:
     size: ptr_uint
     modified_seconds: ptr_int
     modified_nanoseconds: ptr_int
+    link_count: ptr_uint
 
 ## Sequential read handle returned by `fs.open`.  Callers own the descriptor
 ## and must close it with `release` or `close`.
@@ -338,6 +339,7 @@ public function metadata(path: str) -> Result[Metadata, Error]:
         size = raw_metadata.size,
         modified_seconds = raw_metadata.modified_seconds,
         modified_nanoseconds = raw_metadata.modified_nanoseconds,
+        link_count = raw_metadata.link_count,
     ))
 
 
