@@ -25,6 +25,135 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 378 — M3.3.1 native-input, selective-execution and Boba edge stabilization
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`0babd78b` (Session 377); no merge, release, version/seed update or M4 work.
+Feature commits: `fb01aa19` (cover possible native inputs without mode/hidden
+skips; actual output paths and compiler-sidecar evidence), `3e91b51c`
+(recognize builtin type constructors as non-dynamic calls), `fd538f04`
+(native-input, Boba-fallback and selective-execution regressions in native
+tests and `services_smoke`), plus this docs/refactor-baseline commit.
+`main`'s Vietnamese `docs/index.html` and the upstream Boba Engine checkout
+were not modified; the supplied M3.3.1 review archive is not committed.
+
+- **Native-input mode/hidden false greens closed with actual-output evidence.**
+  Review `probe.py` Git/cc results confirmed tracked `src/nested/leaf.inc` at
+  modes 100644 and 100755 and `src/.generated/leaf.inc` at 100644 are all
+  reported by `git diff` and each changes `cc` from pass to fail through
+  `local.h` without an explicit `-I`.  On reviewed `0babd78b`, the 100644
+  `.inc` control already reported incomplete/fallback `native-source-changed`
+  and failed build; the 100755 `.inc` and hidden `.generated` rows falsely
+  reported `impact` `complete:true`, `changed:false`, no files and changed
+  `verify` rc0 `ok:true, complete:true` with build/test skipped `no-changes`
+  (full `verify` still failed build).  Final candidate marks all three
+  impact reports incomplete with modified `native-source` and fallback
+  `native-source-changed`; both changed and full verify exit 1 with build
+  failed and test blocked (1 discovered/0 executed).
+  When `build.sources` is declared, every local regular file under the
+  package and include roots is still conservatively covered, regardless of
+  execute mode or hidden directory components (except `.git` internals).
+  Exclusions now require evidence rather than a mode bit: package-root
+  README, `.git` internals, top-level output/cache dirs, artifact suffixes,
+  exact manifest-declared `build.output` path (carried on `Target`), and
+  executable files with a matching compiler sidecar (`.mtdbg.json` or
+  `.idsig`) stay excluded.  A non-executable file with a same-named sidecar
+  is not excluded; executable files without declared output/sidecar evidence
+  are hashed as possible inputs.  Baseline full verification passes before
+  error injection for the expanded smoke matrix; value-only edits to the
+  extensionless leaf and hidden `.generated/leaf.inc` run build+test and pass
+  1/1/1 (selection `native-source-changed`); synchronized verification with a
+  cc barrier on `.generated/leaf.inc` returns `verify/stale-snapshot` rc1 and
+  restored clean skip.  Previous sibling/out-header sync, deletion/restore,
+  pinned-attribute, manifest/asset/dependency freshness and pure-Milk-Tea
+  no-scan tests remain green.  Controls verified: `src/declared-out` declared
+  output, built `appgame`+`.mtdbg.json` sidecar output, `out/build-output`,
+  README edits, `src/note.inc` nonexecutable with sidecar (still covered),
+  `.git/config` skipped and non-invalidating, and pure Milk Tea clean skips.
+- **Selective test execution independently demonstrated.**  A permanent
+  two-independent-module (`alpha`, `beta`) / two-runner (`tests/alpha_test.mt`,
+  `tests/beta_test.mt`) smoke fixture passes baseline full verification 2/2
+  executed and clean changed skip.  Changing only `beta`'s body to return 3
+  makes changed verify exit 1 with `fallback_required:false`, selective
+  `selected_test_files:1` of `full_test_files:2`, only `tests/beta_test.mt`
+  affected, build passed and test counters discovered 2/selected 1/reported
+  1/executed 1/passed 0/failed 1; full mode exits 1 executing both runners
+  (reported/executed 2, passed 1, failed 1).  Changing only `alpha` mirrors
+  the exact one-runner selection/failure; a passing `alpha` body change
+  (`1 + 0`) is selective rc0 with 1 executed pass (full 2/2 passed).  A
+  genuine ambiguous callback parameter call (`callback()` in
+  `invoke(callback: fn() -> int)`) emits unresolved `indirect-call`, forces
+  full fallback `unresolved-call-edges` selecting 2/2 runners and executes
+  both passing tests (rc0) without weakening correctness.  Existing direct
+  selection logic was sound; no production change was needed beyond the
+  new permanent CLI coverage (`exercise_selective_test_execution`).
+- **Boba unresolved call edges investigated without forcing selectivity.**
+  On the disposable Boba fixture (`a7fbee9` on reference `e0da4bc8`, 8024
+  edges in lantern+runtime), reviewed `0babd78b` had 24 unresolved call
+  edges:
+  - 18 `unknown-callee` from 17 builtin `array[...](...)` constructions and
+    1 builtin `str(data = ..., len = ...)` construction (missing static
+    resolution, not dynamic dispatch).  Largest files: runtime `world.mt` 6
+    (`2977:16`, `2983:18`, `3011:21`, `3036:20`, `3081:25`, `3146:33`),
+    `resource.mt` 4 (`312:16`, `1013:35`, `1261:16`, `1285:25`), `scene.mt`
+    3 (`229:16`, `340:16`, `413:16`), `json.mt` 2 (`36:20` str,
+    `1002:12` array), `transform.mt` 1 (`98:12`), lantern `rules.mt`
+    `207:22`, and `tests/rules_test.mt` `192:22`.
+  - 6 `callable-field` calls in `packages/runtime/src/boba/runtime/world.mt`
+    `World.invoke_node_hooks` at lines `983,985,987,989,991,993:35`
+    (`hooks.on_create` ... `hooks.on_update`).  `BehaviorHooks` stores
+    `BehaviorCallback = fn(world: ref[World], node: NodeHandle) -> void`
+    function-pointer fields populated dynamically, so this is genuine
+    dynamic dispatch kept unresolved.
+  Commit `3e91b51c` treats builtin type constructor names as non-call facts
+  in `is_builtin_call_like`; the fresh probe reports 6 unresolved calls (all
+  `callable-field`) and 0 `unknown-callee` (8006 total edges).  Native
+  `test_builtin_type_constructors_and_dynamic_calls` asserts zero unresolved
+  calls for `array`/`str` construction and preserves unresolved
+  `indirect-call` + `unresolved-call-edges` fallback for a function-parameter
+  call.  On the normalized disposable Boba workflow, clean and unrelated
+  README changed runs remain selective rc0 with no changes and test skipped
+  (0 of 2 discovered runners); all 4 change-bearing changed-verify probes still
+  correctly take full fallback due to remaining callable-field dispatch:
+  local lantern behavior, shared runtime edit observed from lantern, shared
+  runtime edit from `packages/runtime`, and the deliberate failing regression
+  (4/4 fallback frequency, reason `unresolved-call-edges`).  Full fallback
+  executes available runners: lantern 2/2 executed (failing case 1 failed/1
+  passed), runtime host 42/42 executed; full clean runtime 42/42 and lantern
+  2/2.  Boba was not forced selective; sound conservative fallback remains.
+- **Verification gates (frozen code tree, 2026-12-23):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
+  soak,conformance --run`: dev_build ok (build + IR verify); dev_tests 31
+  files/0 failed (native query file 24/24); refactor_guard strict+ratchet ok;
+  tools_check ok; guard_tests 15/0; bootstrap --fast fixed point holds
+  (`stage2.c == stage3.c`); strict_c `-Werror` ok; test_mt 250/0; golden_cli
+  300/300 differ=0; golden_diag 415 files differ=0; golden_lint 528 files
+  differ=0; golden_format 737 files x3 modes differ=0; format_lint 1038 files
+  clean; services_smoke OK; lsp_conformance 40/40; conformance 87/87;
+  docs_smoke self=ok; soak 200 cycles elapsed 15.0s final/peak RSS 75,844 KiB
+  slope 256.6 KB/cycle (slope_ls 211.8 KB/cycle).  `valgrind_lsp` remains
+  **rc=1 known pre-existing leak-budget failure**: 0 memory errors, 512,568
+  bytes definitely lost against unchanged 16 KiB limit (same gate value as
+  Session 377; LSP code untouched, budget not relaxed).  Unrelated
+  examples/bindings/DAP/wasm/Android/neovim gates were skipped by selective
+  areas.
+- **Refactor baseline delta:** total code 200,682 -> 200,732 (+50: inputs
+  +24, project +24, refs +2); functions >=200 lines 74 unchanged; files
+  >=2,000 code lines 21 unchanged; duplicated lines/layers/aliases unchanged;
+  tests files unchanged (31 projects / 262 test_mt).  Baseline refreshed for
+  reviewed additions; no guard limit raised.
+- **Limitations/next:** all 6 remaining Boba unresolved calls are genuine
+  callable-field dynamic dispatch; Boba change-bearing verify intentionally
+  remains full fallback (sound, not a merge blocker).  Native C input coverage
+  remains conservative over local files roots rather than a preprocessor;
+  executable output recognition uses manifest `build.output` or executable +
+  compiler sidecar evidence (unknown outputs fall back visibly).  The known
+  `valgrind_lsp` leak budget still needs separate LSP cleanup.  No daemon,
+  persistent cache, checkout algorithm change or M4 work.
+
 ## Unreleased session 377 — M3.3 native-input, pinned-attribute and Boba workflow review
 
 **Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip

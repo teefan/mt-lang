@@ -174,12 +174,17 @@ at three levels:
   freshness and query-symbol declaration-vs-full JSON parity.  M3.3 adds
   conservative native-input coverage for arbitrary `.inc`/extensionless
   leaves, nested `src/out` generated headers and sibling include roots, with
-  deletion/restore freshness, README/executable/artifact/output negative
-  controls and pure-Milk-Tea no-scan behavior; pinned revision attribute
-  coverage (base bytes, unstaged/staged nested overrides, reverse toggle,
-  older `--since`, real edit) with isolated temporary-index checkout and
-  fake-git read-tree/checkout-index failures; compiler `std`/system header
-  exclusion; and invocation-cwd test runner evidence.
+  deletion/restore freshness, README/artifact/declared-output/compiler-sidecar
+  negative controls and pure-Milk-Tea no-scan behavior; pinned revision
+  attribute coverage (base bytes, unstaged/staged nested overrides, reverse
+  toggle, older `--since`, real edit) with isolated temporary-index checkout
+  and fake-git read-tree/checkout-index failures; compiler `std`/system header
+  exclusion; and invocation-cwd test runner evidence.  M3.3.1 adds executable
+  `.inc`, hidden `.generated` leaf and `.git`-internals coverage, actual
+  `build.output` and executable-sidecar output controls (a sidecar on a
+  non-executable file does not suppress it), builtin `array`/`str` constructor
+  non-edges versus genuine indirect-call fallback, and the two-module
+  selective verification contract.
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
   smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
@@ -204,6 +209,12 @@ at three levels:
   README/compiler-output/physical sidecar negative controls, pinned attribute
   no-phantom checks across unstaged/staged/nested/reverse/older revisions and
   real edits, std.libc system-header coverage and invocation-cwd test reads.
+  M3.3.1 smoke adds executable `nested/leaf.inc` (mode 100755) and hidden
+  `.generated/leaf.inc` fixtures without explicit `-I`, baseline full passes
+  before injection, value-only/synchronized-stale hidden cases, and a
+  two-independent-module/two-runner `verify --changed` matrix proving exact
+  one-runner selection and executed failure for either module, selective pass,
+  and full fallback for a genuine indirect callable call.
   It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
   through the `services` area.
 - `tools/golden/cli.json` records help/completion output changes alongside the

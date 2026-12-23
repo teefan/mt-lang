@@ -63,13 +63,22 @@ child processes.
   package root and compiler-flag include roots (including nested generated
   headers such as `src/out/*.h`, `.inc` files and extensionless leaves) is
   conservatively covered as a possible `#include` leaf, and local dependency
-  package roots are covered the same way.  Known unrelated controls are not
-  classified as native inputs: package-root `README`/`README.md`, hidden
-  paths, top-level `build`/`dist`/`out`/`tmp`/`target`/`node_modules` output
-  trees, common compiler artifact suffixes (`.o`, `.a`, `.so`, `.mtdbg.json`,
-  `.idsig`, ...), executable output files, and paths already covered by
-  source/manifest/lockfile/asset rules keep their existing category.  The
-  package's own `std`/compiler-standard library headers and unresolved quoted
+  package roots are covered the same way.  Execute mode bits and general
+  hidden-path components do not exclude possible inputs: tracked executable
+  headers (including `.inc` and extensionless files) and nested hidden source
+  directories such as `src/.generated/` are fingerprinted like ordinary
+  inputs.  Known unrelated controls are not classified as native inputs:
+  package-root `README`/`README.md`, `.git` internals, top-level
+  `build`/`dist`/`out`/`tmp`/`target`/`node_modules` output trees, common
+  compiler artifact suffixes (`.o`, `.a`, `.so`, `.mtdbg.json`, `.idsig`,
+  ...), the manifest-declared `build.output` path, executable files carrying
+  a matching compiler sidecar (`.mtdbg.json` or `.idsig`) as actual-output
+  evidence, and paths already covered by source/manifest/lockfile/asset
+  rules keep their existing category.  Executable files without declared
+  output or sidecar evidence are conservatively hashed as possible inputs;
+  a mode bit alone never proves an output, and a non-executable file is not
+  excluded merely because a same-named sidecar exists.  The package's own
+  `std`/compiler-standard library headers and unresolved quoted
   system headers from standard-library raw modules are external toolchain
   inputs, not project-relative build inputs (so base/current logical paths
   stay stable and no host path leaks into results).  Ordinary pure-Milk-Tea
@@ -164,13 +173,16 @@ context/impact.  Certainty is `proven`, `possible` or `unresolved`.  Reasons
 name the evidence (`direct-call`, `imported-alias`, `specialized-direct-call`,
 `method-call`, `callable-value`, `dynamic-dispatch`, `callable-field`,
 `unknown-callee`, etc.).  Comments, string literals, prefix-named identifiers
-and shadowed locals never create edges.  Unresolved indirect calls or callable
-value uses keep `coverage_gaps` non-empty and `complete:false`; method
-references also remain incomplete while unresolved dynamic/callable dispatch
-exists in the project.  Same-named methods are keyed by owner type
-(`module.Type.method`), aliases resolve through the importing module, and
-generic specialization calls resolve to the generic declaration with a
-`specialized-*` reason (no synthetic backend symbol is exposed).
+and shadowed locals never create edges.  Compiler builtin type-construction
+syntax (`array[T, N](...)`, `str(data = ..., len = ...)`, and other builtin
+type constructors) is not treated as an unresolved call edge, while genuine
+indirect calls, callable fields and dynamic dispatch remain unresolved.
+Unresolved indirect calls or callable value uses keep `coverage_gaps`
+non-empty and `complete:false`; method references also remain incomplete
+while unresolved dynamic/callable dispatch exists in the project.  Same-named
+methods are keyed by owner type (`module.Type.method`), aliases resolve
+through the importing module, and generic specialization calls resolve to the
+generic declaration with a `specialized-*` reason (no synthetic backend symbol is exposed).
 
 `query symbol` uses a declaration-only fact build with the same snapshot
 semantic checks, declarations, identities, docs, ordering and JSON fields as

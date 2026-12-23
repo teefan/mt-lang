@@ -2227,7 +2227,7 @@
     ]
   },
   "sizes": {
-    "total_code": 200682,
+    "total_code": 200732,
     "functions_over_limit": 74,
     "files_over_limit": 21,
     "files": {
@@ -3498,8 +3498,8 @@
         "max_function": 211
       },
       "projects/mtc/src/mtc/query/inputs.mt": {
-        "lines": 777,
-        "code": 700,
+        "lines": 805,
+        "code": 724,
         "max_line": 109,
         "max_function": 68
       },
@@ -3516,14 +3516,14 @@
         "max_function": 150
       },
       "projects/mtc/src/mtc/query/project.mt": {
-        "lines": 656,
-        "code": 597,
+        "lines": 680,
+        "code": 621,
         "max_line": 125,
-        "max_function": 303
+        "max_function": 312
       },
       "projects/mtc/src/mtc/query/refs.mt": {
-        "lines": 1776,
-        "code": 1638,
+        "lines": 1778,
+        "code": 1640,
         "max_line": 114,
         "max_function": 258
       },
