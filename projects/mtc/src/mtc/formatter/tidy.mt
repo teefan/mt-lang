@@ -117,7 +117,9 @@ public function format_source_profiled(
 public function resolve_max_line_length(path: str, explicit: ptr_uint) -> ptr_uint:
     var value = explicit
     if value == 0:
-        value = lint_config.load_for_path(path).max_line_length
+        var config = lint_config.load_for_path(path)
+        value = config.max_line_length
+        config.release()
     if value > 0:
         return value
     return DEFAULT_MAX_LINE_LENGTH

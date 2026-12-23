@@ -2230,7 +2230,7 @@
     ]
   },
   "sizes": {
-    "total_code": 206423,
+    "total_code": 206450,
     "functions_over_limit": 74,
     "files_over_limit": 21,
     "files": {
@@ -2463,8 +2463,8 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/formatter/tidy.mt": {
-        "lines": 2462,
-        "code": 1929,
+        "lines": 2464,
+        "code": 1931,
         "max_line": 129,
         "max_function": 166
       },
@@ -2697,8 +2697,8 @@
         "max_function": 5
       },
       "projects/mtc/src/mtc/loader/interface.mt": {
-        "lines": 1923,
-        "code": 1744,
+        "lines": 1933,
+        "code": 1753,
         "max_line": 118,
         "max_function": 266
       },
@@ -3465,8 +3465,8 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "lines": 2088,
-        "code": 1766,
+        "lines": 2105,
+        "code": 1782,
         "max_line": 120,
         "max_function": 196
       },

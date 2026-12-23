@@ -20,10 +20,12 @@
 ## compute absolute indentation from `f.indent`, exactly as the Ruby
 ## formatter uses its `@indent` instance state.
 ##
-## Output strings are built with std.string.String and returned as `str`
-## views; backing buffers are intentionally leaked (arena-style) since one
-## file is formatted per process.
+## Output strings are built with std.string.String; internal helpers return
+## `str` views into a per-call scratch region.  Each public entry point begins
+## that region, copies its result out, and releases the region, so one process
+## can format many files without retaining their buffers.
 
+import std.mem.heap as heap
 import std.str
 import std.string as string
 import std.vec as vec
@@ -79,25 +81,35 @@ function create_formatter(file: ast.SourceFile) -> Formatter:
 
 
 public function format_source_file(file: ast.SourceFile) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     var f = create_formatter(file)
     emit_source_file(ref_of(f), file)
     # The host's pretty printer always ends with a newline, including for an
     # empty file (the CST modes leave an empty file empty).
     if f.buffer.len == 0:
         f.buffer.append("\n")
-    return f.buffer
+    heap.end_region(previous)
+    var result = string.String.from_str(f.buffer.as_str())
+    scratch.release_all()
+    return result
 
 
 ## Canonical interface-source rendering.  Unlike `format_source_file`, keeps
 ## `private` on struct/union fields so a serialized module interface retains
 ## the module's field-visibility boundary.
 public function format_interface_source_file(file: ast.SourceFile) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     var f = create_formatter(file)
     f.preserve_field_visibility = true
     emit_source_file(ref_of(f), file)
     if f.buffer.len == 0:
         f.buffer.append("\n")
-    return f.buffer
+    heap.end_region(previous)
+    var result = string.String.from_str(f.buffer.as_str())
+    scratch.release_all()
+    return result
 
 
 ## Canonical print with comment reattachment: `trivia` comes from
@@ -110,6 +122,8 @@ public function format_source_file_with_trivia(
     source: str,
     trivia: span[triv.TriviaEntry],
 ) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     var f = create_formatter(file)
     build_comment_state(ref_of(f), source, trivia)
     emit_source_file(ref_of(f), file)
@@ -117,7 +131,10 @@ public function format_source_file_with_trivia(
     # empty file (the CST modes leave an empty file empty).
     if f.buffer.len == 0:
         f.buffer.append("\n")
-    return f.buffer
+    heap.end_region(previous)
+    var result = string.String.from_str(f.buffer.as_str())
+    scratch.release_all()
+    return result
 
 # =============================================================================
 #  String helpers

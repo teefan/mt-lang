@@ -14742,3 +14742,34 @@ target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
 - **Repository flow:** release commit tagged `v0.46.0`; `main` and the tag
   pushed to `origin`; GitHub release `v0.46.0` published with the archive and
   checksum sidecar; hosted CI triggered by the `main` push.
+
+### Session 385 — LSP valgrind leak: real arena scope for the formatter
+
+- **Root cause:** `ast_formatter`'s `str`-returning helpers dropped their
+  `String` handles, documented as intentional ("arena-style since one file is
+  formatted per process").  The LSP is one process formatting many files and
+  computing many interface digests, and `compute_interface_digest` runs after
+  `heap.end_region`, so the module cache's analysis region never owned those
+  temporaries.  `interface_source`'s `filter_decls` vectors had no owner
+  either.  The stress corpus measured 512,544 bytes definitely lost (11,086
+  blocks, 0 memory errors) against the unchanged 16 KiB budget.
+- **Fix:** each public formatter entry (`format_source_file`,
+  `format_interface_source_file`, `format_source_file_with_trivia`) now runs
+  under a scratch `heap.Region`, copies its result into an owning `String`,
+  and releases the region.  `interface_source` scopes the filtered interface
+  AST the same way, `compute_interface_digest` scopes the interface source,
+  metadata and digest input together, and `tidy.resolve_max_line_length`
+  releases the loaded lint config instead of dropping it.
+- **Verification:** dev build; `projects/mtc/test` 33 files/0 failed;
+  `bootstrap --fast` fixed point (`stage2.c == stage3.c`); strict C
+  `-Werror`; `test/mt` 250/0; refactor guard strict/ratchet (reviewed
+  baseline refresh: +27 code lines, only the three touched files changed);
+  `lsp_conformance` 40/40; soak 200 cycles 13.7 s, final/peak RSS
+  33,420/34,984 KiB.  `valgrind_lsp` now **passes**: 0 memory errors and
+  5,300 bytes definitely lost (287 blocks) against the unchanged 16 KiB
+  budget (was 512,544).  The remaining 5.3 KiB are pre-existing small `str`
+  temporaries in linter messages and `debug_info` rendering.
+- **Files:** `projects/mtc/src/mtc/pretty_printer/ast_formatter.mt`,
+  `projects/mtc/src/mtc/loader/interface.mt`,
+  `projects/mtc/src/mtc/formatter/tidy.mt`, `tools/refactor_baseline.json`.
+  `docs/index.html` untouched.

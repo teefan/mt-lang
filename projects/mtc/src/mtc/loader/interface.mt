@@ -335,6 +335,8 @@ function filter_decls(decls: span[ast.Decl]) -> span[ast.Decl]:
 ## Build the canonical interface source for a module.  Imports remain so the
 ## interface can be loaded and checked as a normal module.
 public function interface_source(file: ast.SourceFile) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     let filtered = filter_decls(file.declarations)
     let interface_file = ast.SourceFile(
         module_kind = file.module_kind,
@@ -343,7 +345,11 @@ public function interface_source(file: ast.SourceFile) -> string.String:
         declarations = filtered,
         line = file.line,
     )
-    return ast_formatter.format_interface_source_file(interface_file)
+    let rendered = ast_formatter.format_interface_source_file(interface_file)
+    heap.end_region(previous)
+    var result = string.String.from_str(rendered.as_str())
+    scratch.release_all()
+    return result
 
 ## -- Layout metadata --------------------------------------------------------
 
@@ -1703,17 +1709,20 @@ public function compute_interface_digest(
     analysis: analyzer.Analysis,
     analyses: span[analyzer.Analysis],
 ) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     var source = interface_source(analysis.source_file)
-    defer: source.release()
     var abi_meta = string.String.create()
-    defer: abi_meta.release()
     append_metadata(ref_of(abi_meta), analysis, analyses, analysis.module_name)
     var input = string.String.create()
-    defer: input.release()
     input.append(source.as_str())
     input.push_byte('\n')
     input.append(abi_meta.as_str())
-    return hash_text(input.as_str())
+    let digest = hash_text(input.as_str())
+    heap.end_region(previous)
+    var result = string.String.from_str(digest.as_str())
+    scratch.release_all()
+    return result
 
 
 ## Build a `.mti` text from an analyzed module.  `analyses` carries every loaded

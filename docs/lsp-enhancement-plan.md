@@ -10,6 +10,9 @@ its map keys.  Session 158 replayed the conformance gate at 38/38.  Session
 stress corpus retains only 3,072 bytes of one-shot linter/render temporaries,
 and `valgrind_lsp` now enforces a 16 KiB definite-leak budget alongside zero
 memory errors.  Sessions 269–272 changed semantics/lowering only.
+Session 385 scoped the formatter and interface-rendering scratch arenas and
+the tidy lint-config load, removing the per-digest accumulation that had grown
+the stress corpus to ~512 KiB; `valgrind_lsp` now measures 5,300 bytes.
 Session 343 added package dependency source-root resolution for the LSP
 (`milkTea.lsp.dependencyResolution = auto|live|locked|frozen`), cache-backed
 lookup without fetching, config/watcher invalidation, and lockfile diagnostics.
@@ -42,7 +45,7 @@ an oracle.  The existing instruments are:
   request path is flat).
 - `tools/gates.sh --areas lsp --only valgrind_lsp,soak --run` — valgrind
   (`0 memory errors`, ≤16 KiB definite-leak budget; 3,072 bytes measured in
-  session 268) and soak.
+  session 268, 5,300 in session 385) and soak.
 - `projects/mtc/test/{completion,cursor,lsp_index,lsp_utils}_test.mt` — unit
   coverage for helpers, not protocol conformance.
 - `tools/mtc-tools lsp_conformance` — the spec oracle (phases 0–5, the session-147
