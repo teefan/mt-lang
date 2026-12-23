@@ -202,6 +202,75 @@ function part_token_at(
     return Option[FstringToken].none
 
 
+## Every non-trivia token inside the format string's interpolations, in source
+## order.  The enumeration counterpart of `interpolation_token_at`: rename uses
+## it to find identifiers that a plain token scan cannot see.
+public function interpolation_tokens(
+    token_start: ptr_uint,
+    lexeme: str,
+    token_line: ptr_uint,
+    token_column: ptr_uint,
+) -> vec.Vec[FstringToken]:
+    var result = vec.Vec[FstringToken].create()
+    var i: ptr_uint = 2
+    while i < lexeme.len:
+        let b = lexeme.byte_at(i)
+        if b == '"':
+            break
+        if b == '#' and i + 1 < lexeme.len and lexeme.byte_at(i + 1) == '{':
+            let expr_start = i + 2
+            let expr_end = interpolation_end(lexeme, expr_start)
+            if expr_end < expr_start:
+                break
+            let part = split_part(lexeme, expr_start, expr_end)
+            append_part_tokens(
+                ref_of(result), token_start, part, token_line, token_column,
+            )
+            i = expr_end + 1
+            continue
+        if b == '\\' and i + 1 < lexeme.len:
+            i += 2
+            continue
+        i += 1
+    return result
+
+
+## Append one interpolation part's non-trivia tokens, mapped like
+## `part_token_at`.
+function append_part_tokens(
+    result: ref[vec.Vec[FstringToken]],
+    token_start: ptr_uint,
+    part: FstringPart,
+    token_line: ptr_uint,
+    token_column: ptr_uint,
+) -> void:
+    if part.source.len == 0:
+        return
+    var diags = vec.Vec[token_mod.LexDiagnostic].create()
+    defer: diags.release()
+    var sub_tokens = lexer_mod.lex_reporting(part.source, ref_of(diags))
+    defer: sub_tokens.release()
+    var ti: ptr_uint = 0
+    while ti < sub_tokens.len():
+        let tp = sub_tokens.get(ti) else:
+            break
+        let tok = unsafe: read(tp)
+        ti += 1
+        if is_trivia(tok.kind):
+            continue
+        let adjusted_line = token_line + tok.line - 1
+        var adjusted_column = tok.column
+        if tok.line == 1:
+            adjusted_column = token_column + part.expr_start + tok.column - 1
+        result.push(FstringToken(
+            kind = tok.kind,
+            start_offset = token_start + part.expr_start + tok.start_offset,
+            end_offset = token_start + part.expr_start + tok.end_offset,
+            line = adjusted_line,
+            column = adjusted_column,
+        ))
+
+
 function is_trivia(kind: tk.TokenKind) -> bool:
     return kind == tk.TokenKind.newline or kind == tk.TokenKind.indent or
         kind == tk.TokenKind.dedent or kind == tk.TokenKind.eof

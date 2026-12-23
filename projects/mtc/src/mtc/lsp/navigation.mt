@@ -6092,3 +6092,24 @@ function hover_path_label(ws: ref[workspace.Workspace], path: str) -> string.Str
             start += 1
         return string.String.from_str(path.slice(start, path.len - start))
     return string.String.from_str(path)
+
+
+## The rendered binding hover (signature) at a position, without protocol side
+## effects: `let x: int (immutable)`.  The rename engine compares it before and
+## after a proposed edit to prove the mapped occurrences keep their types.
+public function binding_hover_at(
+    ws: ref[workspace.Workspace],
+    file_path: str,
+    source: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> Option[string.String]:
+    match resolve_local_hover(ws, file_path, source, line, character):
+        Option.some as result:
+            var payload = result.value
+            payload.docs.release()
+            payload.from_modules.release()
+            payload.target_uri.release()
+            return Option[string.String].some(value = payload.hover_text)
+        Option.none:
+            return Option[string.String].none
