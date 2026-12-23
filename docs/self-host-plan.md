@@ -25,6 +25,162 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 383 — M4.2 review follow-up (retry guidance, safe format writes, width 72)
+
+**Branch/state:** `feat/ai-first-query-m4.2`, stacked on `5204bd86` (M4.2
+discovery) / `f74e9b48` (M4.1 stabilization) / `c4ae6def` (M3).  No merge,
+push, release, version/seed change, rename or upstream Boba change was made;
+`main`'s translated `docs/index.html` and the untracked review archive were not
+committed.  Follow-up commits: `4bb0194c` (shared safe writer and safe
+formatter writes), `04d61d4a` (structured discovery retry metadata and bounded
+target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
+`5127f0dc` (services smoke coverage), `e2074e40` (discovery/formatter docs),
+`101255bf` (reviewed refactor baseline), plus this session record commit.
+
+- **Discovery retry guidance and bounded failures.**  `budget.retry` now carries
+  `{action:"replace", option:"--max-bytes", value:DOUBLED, argv:[...]}` plus the
+  informational POSIX-quoted `next` when the complete original query argument
+  vector can be represented safely.  `argv` preserves the subcommand, operand,
+  target (positional, `--path` or package path), `--format`, `--select`, `-I`
+  paths, platform, lock flags, positional `--` separator and option order, with
+  only the budget replaced or inserted before `--`; clients replay it with the
+  same executable from the original working directory without shell evaluation.
+  Absolute paths, controls and invalid UTF-8 suppress `next`/`argv` and emit
+  `retry.instruction` plus matching human guidance telling callers to reuse the
+  original argument vector and replace `--max-bytes`; absolute host paths are
+  never emitted.  Success responses remain within the exact byte cap including
+  LF with the longer hints (binary search over list limits).  For discovery
+  resolution failures whose full candidate list would exceed `--max-bytes`,
+  JSON failures (`query/ambiguous-target`, `query/invalid-selection`,
+  `query/target-not-found`) now stay bounded with `counts`
+  (`matched`/`returned`/`omitted`), `budget.omitted.candidates`, retry metadata
+  and an actionable diagnostic while preserving `ok:false`, `complete:false`,
+  the diagnostic code and exit 1; if the full envelope fits it is unchanged and
+  the legacy unbounded envelope remains the fallback when even the
+  zero-candidate bounded envelope cannot fit.  Human failures shorten overlong
+  diagnostics only.  Also fixed `output_sanitize` UTF-8 boundary advancement so
+  missing-lock diagnostics under Unicode/emoji package paths remain valid JSON
+  (for example `package lock not found: package.lock`, rc1).  `query_services_test`
+  adds retry/bounded tests and `services_smoke` replays safe arguments across
+  project/callers/callees/implementations (lock flags, platform, counts,
+  Unicode/space package names, monorepo root, `--path`, nested `..`, package-less
+  `-I`, `--` separator, `--select` ambiguity resolution, unsafe absolute tokens,
+  dynamic-call gap preservation and human retry output).
+- **Probe evidence (before → after).**  Adapted `discovery.py` to validate and
+  replay only structured `retry.argv` (never executing command text), asserting
+  exact cap, no host paths, query/symbol identity, full counts, increasing
+  coverage and final completeness.  Baseline: 1,536-byte project/callers/callees
+  hints were `mtc query project --max-bytes 3072` etc., dropping `game` and
+  `--format json` and failing on replay with `query/target-error`; ambiguous
+  `callers other` was a 3,674-byte error.  After: 22/22 probe rows pass, all
+  bounded successes/errors fit 1,536 bytes (project 1,526 B, callers 1,415 B,
+  callees 1,394 B, implementations 1,393 B, ambiguous error 1,484 B with counts
+  12 matched / 2 returned / 10 omitted), retries converge to full counts and
+  complete results for project/callers/callees while implementations retains
+  `query/dynamic-dispatch-unknown`; replay assertions kept full counts
+  unchanged (for example callers 26, callees 24, implementations 1/1/1) and
+  preserved semantic gaps; rerun output tree hash unchanged.
+- **Shared safe writer for formatter writes.**  Extracted
+  `projects/mtc/src/mtc/safe_write.mt` (safe-write policy and staged atomic
+  replacement with mode copy, pre/post-rename metadata+byte revalidation,
+  synchronized hook, cleanup; no lint rules) and switched `lint --fix`,
+  `repair --apply` and `format --write` single/batch paths to it; added
+  `safe_write` rank in the refactor guard.  Regular formatter output/mode/no-op
+  behavior is unchanged (`formatted PATH`, `already formatted PATH`), `--check`
+  stays read-only even on read-only files, and refusals print
+  `error: cannot write PATH: REASON` with nonzero status.  Deliberate
+  compatibility trade-off (documented in manual §12.5): symlinks/special files,
+  multiply linked files and targets with no write bits are refused before
+  modification instead of following links/overwriting; mixed batches continue,
+  report per-file refusals, print `formatted N of M file(s)` counting changed
+  files and exit 1 when any failed.  `safe_write_test` covers policy refusals,
+  mode/cleanup, hook content/metadata revalidation and parent-directory write
+  failure; smoke covers single/batch mixed failures, read-only check allowance,
+  read-only parent failure without temp leftovers and peer/topology preservation.
+  Probe `file-policy.py`: baseline symlink/hardlink rc0 changed both target and
+  peer; after both rc1 unchanged target/peer with actionable messages, ordinary
+  file still `formatted score.mt` rc0.
+- **Width-72 tidy fixed point.**  `tidy.mt` collects trailing commas scheduled
+  for insertion and counts their characters when deciding whether a line still
+  exceeds the configured width, so the next pass cannot re-wrap the just-wrapped
+  line.  It is convention-driven, not width-hardcoded and has no repeat loop.
+  `tidy_formatter_test` adds a `capsule_stack.mt`-derived width 70–74 and
+  default-width `F(F(x)) == F(x)` regression preserving comments, semantics and
+  parse validity; `--preserve` continuation exception remains separate and
+  unchanged.  Probe `width.py` on `examples/box3d/capsule_stack.mt`: baseline
+  width 72 produced `[1873, 1895, 1895, 1895]` (`same:[false,true,true]`), after
+  `[1895, 1895, 1895, 1895]`; all 15 probe widths 60–120 (including 71/72/73)
+  are stable, and CLI/config widths 70–74 match.
+- **Kit probes and corpus.**  `workflow.py` 7 rows, `span-runtime.py` 3 rows,
+  `repair-probe.py` 28 rows and `lint-probe.py` (526 sampled lint rows) are
+  byte-identical to baseline; `corpus.py` from a disposable parent containing
+  checkout `mt` produced 2,139 rows (713 paths × tidy/canonical/preserve), all
+  rc0/stable, 1,803 golden matches / 336 historical mismatches (matching
+  `corpus.csv` shared columns with 0 mismatches); `scan.py` matched 526/526
+  lint fixtures (`corpus.csv`'s 2,665 rows include those 526 lint rows;
+  `corpus.py` covers the three formatter modes).  No timeouts or crashes.
+- **Refactor baseline review.**  Refreshed `tools/refactor_baseline.json`:
+  total code `205990 → 206423` (+433; new `safe_write.mt` 177, `discovery.mt`
+  +240, `query_cli.mt` +123, `tidy.mt` +35, `format_cli.mt` +14, `output.mt` +8,
+  `project.mt` +10, small wiring, `fix_engine.mt` −176), duplicated lines
+  `11569 → 11471` (−98, windows 1759→1743), aliases add `safe_write`
+  (`safe_write_mod`, 249→250), dead-export baseline only remaps
+  `fix_engine.is_fixable` line 64→61, project test files 32→33; functions ≥200
+  and files ≥2000 unchanged (74/21), no guard limit/threshold changed.
+- **Gates (frozen tree, 2026-12-23):**
+  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools,compiler_core --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 33 files/0 failed;
+  `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0;
+  `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`;
+  `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` 1,046 files
+  format and lint clean; `services_smoke` OK; `golden_diag` 415 files
+  (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files
+  (206 skipped, 75 unrecorded) differ=0; `golden_format` 3 modes × 732 files
+  (228 skipped, 173 unrecorded) differ=0; `lsp_conformance` 40/40;
+  `conformance` 87/87; `soak` 200 cycles 13.8 s, final/peak 75,680 KiB, slope
+  255.0 KiB/cycle (slope_ls 218.7 KiB/cycle); `docs_smoke` self=ok.  Meter
+  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed):
+  0 memory errors, 512,544 bytes definitely lost against the unchanged 16 KiB
+  budget; LSP code untouched and threshold not relaxed.
+- **Combined `main` check:** detached disposable worktree at `main`
+  `9f8aeba5` merged `feat/ai-first-query-m4.2` (`101255bf`, carrying the
+  M3 → M4.1 → M4.2 stack) with **0 conflicts**; no merge commit created.
+  Ignored `third_party/` was linked from the checkout and `docs/index.html`
+  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
+  ran green on the merged tree (33/0 native, 250/0 `test/mt`, 300/300 CLI,
+  40/40 LSP conformance, 87/87 conformance, golden differs 0, format_lint
+  clean, smoke/soak OK, fixed point, strict C); `soak` 200 cycles 13.9 s,
+  final/peak 75,840 KiB, slope 256.7 KiB/cycle.  `valgrind_lsp` again stayed
+  the sole meter failure (rc1, 0 memory errors, 512,472 bytes definitely lost
+  against unchanged 16 KiB).
+- **Boba bounded retry demo (`BobaEngine` repo root, target
+  `examples/lantern`):** from `/home/teefan/Projects/MilkTea/BobaEngine`
+  (HEAD `e0da4bc`),
+  `mtc query project examples/lantern --format json --max-bytes 2048` returned
+  rc0 in 1,945 bytes, `ok:true`, `complete:false`, `truncated:true`, omitted
+  `{active_modules:4,dependencies:9,source_roots:1,test_files:0}`, counts
+  `{active_modules:5,dependencies:10,source_roots:2,test_files:1,
+  expect_error_files:0,build_inputs:14}`, with `next:"mtc query project
+  examples/lantern --format json --max-bytes 4096"` and
+  `retry:{action:"replace",option:"--max-bytes",value:4096,
+  argv:["query","project","examples/lantern","--format","json",
+  "--max-bytes","4096"]}`.  Replaying only `[build/stage2/mtc, *retry.argv]`
+  from the same repo root (no shell) returned rc0 in 2,914 bytes,
+  `complete:true`, `truncated:false`, `retry:null`, identical counts and all
+  omission counts zero (5 active modules, 10 dependencies, test file
+  `tests/rules_test.mt`).  Git status remained unchanged (only the pre-existing
+  untracked `boba-engine.md`); target and host paths were not emitted.
+- **Failures/skips:** `valgrind_lsp` remains the known pre-existing failing
+  meter (rc1, 0 memory errors, 512,544 bytes definitely lost against the
+  unchanged 16 KiB budget; LSP sources untouched, threshold not relaxed).  No
+  hard gate was skipped or loosened; the optional Python kit scripts are
+  review tools, not build dependencies.  M3, M4.1 and M4.2 remain independent
+  commits; recommended integration order remains M3
+  `feat/ai-first-compiler-services` → M4.1 stabilization
+  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`.  Out of scope
+  and untouched: LSP leak, persistent services, semantic rename, release/push.
+
+
 ## Unreleased session 382 — M4.2 read-only project and relationship discovery
 
 **Branch/state:** `feat/ai-first-query-m4.2`, stacked on the reviewed M4.1
