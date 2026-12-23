@@ -31,6 +31,12 @@ public struct Target:
     target_label: string.String
     android_abi: string.String
     profile_default: string.String
+    ## Resolved package build inputs (absolute paths) from the manifest.
+    build_assets: vec.Vec[string.String]
+    build_sources: vec.Vec[string.String]
+    build_template: Option[string.String]
+    build_linker_script: Option[string.String]
+    build_compiler_flags: vec.Vec[string.String]
     ## Ordered module roots for snapshot loading and child commands.
     roots: vec.Vec[string.String]
     root_views: vec.Vec[str]
@@ -61,6 +67,19 @@ extending Target:
         this.target_label.release()
         this.android_abi.release()
         this.profile_default.release()
+        release_owned_strings(ref_of(this.build_assets))
+        release_owned_strings(ref_of(this.build_sources))
+        match this.build_template:
+            Option.some as template:
+                template.value.release()
+            Option.none:
+                pass
+        match this.build_linker_script:
+            Option.some as link_script:
+                link_script.value.release()
+            Option.none:
+                pass
+        release_owned_strings(ref_of(this.build_compiler_flags))
         var index: ptr_uint = 0
         while index < this.roots.len():
             let item = this.roots.get(index) else:
@@ -76,6 +95,17 @@ extending Target:
 
     public function has_entry() -> bool:
         return this.entry_abs.is_some()
+
+
+function release_owned_strings(items: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
 
 
 public function target_label_for(platform: resolver.Platform, android_abi: str) -> string.String:
@@ -467,6 +497,48 @@ public function resolve_target(
             copied_entry = Option[string.String].some(value = string.String.from_str(entry_abs.value.as_str()))
         Option.none:
             pass
+    var copied_build_assets = vec.Vec[string.String].create()
+    var copied_build_sources = vec.Vec[string.String].create()
+    var copied_build_template: Option[string.String] = Option[string.String].none
+    var copied_build_linker: Option[string.String] = Option[string.String].none
+    var copied_build_flags = vec.Vec[string.String].create()
+    match package_opt:
+        Option.some as package_ref:
+            let package = package_ref.value
+            var ai: ptr_uint = 0
+            while ai < package.assets.len():
+                let item = package.assets.get(ai) else:
+                    break
+                copied_build_assets.push(string.String.from_str(unsafe: read(item).as_str()))
+                ai += 1
+            var si: ptr_uint = 0
+            while si < package.sources.len():
+                let item = package.sources.get(si) else:
+                    break
+                copied_build_sources.push(string.String.from_str(unsafe: read(item).as_str()))
+                si += 1
+            match package.html_template:
+                Option.some as template:
+                    copied_build_template = Option[string.String].some(
+                        value = string.String.from_str(template.value.as_str())
+                    )
+                Option.none:
+                    pass
+            match package.linker_script:
+                Option.some as link_script:
+                    copied_build_linker = Option[string.String].some(
+                        value = string.String.from_str(link_script.value.as_str())
+                    )
+                Option.none:
+                    pass
+            var fi: ptr_uint = 0
+            while fi < package.compiler_flags.len():
+                let item = package.compiler_flags.get(fi) else:
+                    break
+                copied_build_flags.push(string.String.from_str(unsafe: read(item).as_str()))
+                fi += 1
+        Option.none:
+            pass
     return Result[Target, string.String].success(value = Target(
         raw_input = string.String.from_str(raw_input.as_str()),
         path_root = string.String.from_str(path_root_owner.as_str()),
@@ -482,6 +554,11 @@ public function resolve_target(
         target_label = target_label,
         android_abi = string.String.from_str(android_abi.as_str()),
         profile_default = string.String.from_str(profile_default.as_str()),
+        build_assets = copied_build_assets,
+        build_sources = copied_build_sources,
+        build_template = copied_build_template,
+        build_linker_script = copied_build_linker,
+        build_compiler_flags = copied_build_flags,
         roots = final_roots,
         root_views = final_views,
     ))
@@ -521,6 +598,39 @@ public function copy_target(source: ref[Target]) -> Target:
             break
         copied_views.push(unsafe: read(item).as_str())
         vi += 1
+    var copied_assets = vec.Vec[string.String].create()
+    var ai: ptr_uint = 0
+    while ai < source.build_assets.len():
+        let item = source.build_assets.get(ai) else:
+            break
+        copied_assets.push(string.String.from_str(unsafe: read(item).as_str()))
+        ai += 1
+    var copied_sources = vec.Vec[string.String].create()
+    var si: ptr_uint = 0
+    while si < source.build_sources.len():
+        let item = source.build_sources.get(si) else:
+            break
+        copied_sources.push(string.String.from_str(unsafe: read(item).as_str()))
+        si += 1
+    var copied_flags = vec.Vec[string.String].create()
+    var fi: ptr_uint = 0
+    while fi < source.build_compiler_flags.len():
+        let item = source.build_compiler_flags.get(fi) else:
+            break
+        copied_flags.push(string.String.from_str(unsafe: read(item).as_str()))
+        fi += 1
+    var copied_template: Option[string.String] = Option[string.String].none
+    match source.build_template:
+        Option.some as template:
+            copied_template = Option[string.String].some(value = string.String.from_str(template.value.as_str()))
+        Option.none:
+            pass
+    var copied_linker: Option[string.String] = Option[string.String].none
+    match source.build_linker_script:
+        Option.some as link_script:
+            copied_linker = Option[string.String].some(value = string.String.from_str(link_script.value.as_str()))
+        Option.none:
+            pass
     return Target(
         raw_input = string.String.from_str(source.raw_input.as_str()),
         path_root = string.String.from_str(source.path_root.as_str()),
@@ -536,6 +646,11 @@ public function copy_target(source: ref[Target]) -> Target:
         target_label = string.String.from_str(source.target_label.as_str()),
         android_abi = string.String.from_str(source.android_abi.as_str()),
         profile_default = string.String.from_str(source.profile_default.as_str()),
+        build_assets = copied_assets,
+        build_sources = copied_sources,
+        build_template = copied_template,
+        build_linker_script = copied_linker,
+        build_compiler_flags = copied_flags,
         roots = copied_roots,
         root_views = copied_views,
     )

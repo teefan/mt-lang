@@ -10,6 +10,7 @@ import std.vec as vec
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
 import mtc.parser.ast as ast
+import mtc.query.inputs as inputs_mod
 import mtc.query.project as project_mod
 import mtc.semantic.analyzer as analyzer
 import mtc.strings as strings
@@ -63,6 +64,7 @@ public struct Snapshot:
     error_count: ptr_uint
     manifest_hash: uint
     lock_hash: uint
+    build_inputs: inputs_mod.BuildInputSet
     source_target: project_mod.Target
 
 
@@ -106,6 +108,7 @@ extending Snapshot:
                 read(item).release()
             di += 1
         this.dependency_modules.release()
+        this.build_inputs.release()
         this.source_target.release()
         this.program.release()
 
@@ -205,7 +208,13 @@ extending Snapshot:
                         return false
             if current_lock_hash != this.lock_hash:
                 return false
-        return true
+        var seeds = seed_build_inputs(ref_of(this.project_files), ref_of(this.modules))
+        defer: release_seed_inputs(ref_of(seeds))
+        var fresh_inputs = inputs_mod.resolve_build_inputs(
+            ref_of(this.source_target), this.program, ref_of(seeds),
+        )
+        defer: fresh_inputs.release()
+        return inputs_mod.same_coverage(ref_of(this.build_inputs), ref_of(fresh_inputs))
 
 
 function platform_eligible(path: str, platform: resolver.Platform) -> bool:
@@ -475,6 +484,58 @@ function compare_dependency_names(left: ptr[string.String], right: ptr[string.St
     return unsafe: read(left).as_str().compare(unsafe: read(right).as_str())
 
 
+function seed_build_inputs(
+    project_files: ref[vec.Vec[ProjectFile]],
+    modules: ref[vec.Vec[ModuleInfo]],
+) -> vec.Vec[inputs_mod.InputSeed]:
+    var seeds = vec.Vec[inputs_mod.InputSeed].create()
+    var index: ptr_uint = 0
+    while index < project_files.len():
+        let item = project_files.get(index) else:
+            break
+        let file = unsafe: read(item)
+        seeds.push(inputs_mod.InputSeed(
+            path_abs = string.String.from_str(file.path_abs.as_str()),
+            category = "source",
+        ))
+        index += 1
+    index = 0
+    while index < modules.len():
+        let item = modules.get(index) else:
+            break
+        let mod = unsafe: read(item)
+        if mod.is_external:
+            index += 1
+            continue
+        var duplicate = false
+        var seed_index: ptr_uint = 0
+        while seed_index < seeds.len():
+            let existing = seeds.get(seed_index) else:
+                break
+            if unsafe: read(existing).path_abs.as_str().equal(mod.path_abs.as_str()):
+                duplicate = true
+                break
+            seed_index += 1
+        if not duplicate:
+            seeds.push(inputs_mod.InputSeed(
+                path_abs = string.String.from_str(mod.path_abs.as_str()),
+                category = "source",
+            ))
+        index += 1
+    return seeds
+
+
+function release_seed_inputs(seeds: ref[vec.Vec[inputs_mod.InputSeed]]) -> void:
+    var index: ptr_uint = 0
+    while index < seeds.len():
+        let item = seeds.get(index) else:
+            break
+        unsafe:
+            read(item).path_abs.release()
+        index += 1
+    seeds.release()
+
+
 ## Load one request snapshot for `target`.  Every active project module is
 ## loaded through an in-memory import root so tests and sibling library modules
 ## outside the build entry graph are visible to query/context/impact/verify
@@ -679,6 +740,9 @@ public function open_snapshot(target: ref[project_mod.Target]) -> Snapshot:
         if not exists:
             dependency_modules.push(string.String.from_str(mod.name))
     dependency_modules.sort_by(compare_dependency_names)
+    var seeds = seed_build_inputs(ref_of(project_files), ref_of(modules))
+    defer: release_seed_inputs(ref_of(seeds))
+    var build_inputs = inputs_mod.resolve_build_inputs(ref_of(target), program, ref_of(seeds))
 
     return Snapshot(
         program = program,
@@ -697,6 +761,7 @@ public function open_snapshot(target: ref[project_mod.Target]) -> Snapshot:
         error_count = error_count,
         manifest_hash = manifest_hash,
         lock_hash = lock_hash,
+        build_inputs = build_inputs,
         source_target = project_mod.copy_target(target),
     )
 

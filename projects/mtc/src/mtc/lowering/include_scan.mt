@@ -443,7 +443,7 @@ function header_in_dir(dir: str, header_name: str) -> Option[string.String]:
 ## Locate a quoted C header using the module source directories, module roots,
 ## compiler_flag include paths and binding include directories, mirroring the C
 ## compiler's search surface closely enough to fingerprint the file it will use.
-function find_header_path(
+public function find_header_path(
     header_name: str,
     program: loader.Program,
     roots: span[str],
@@ -541,6 +541,34 @@ function find_header_path(
     if fs.is_file(header_name):
         return Option[string.String].some(value = string.String.from_str(header_name))
     return Option[string.String].none
+
+
+## Owned quoted header names declared by all raw modules in `program`.  Used
+## by query build-input resolution; callers release every returned string.
+public function collect_quoted_header_names(program: loader.Program) -> vec.Vec[string.String]:
+    var result = vec.Vec[string.String].create()
+    var seen = map_mod.Map[str, bool].create()
+    var ai: ptr_uint = 0
+    while ai < program.analyses.len():
+        let a_ptr = program.analyses.get(ai) else:
+            break
+        let a = unsafe: read(a_ptr)
+        if lowering.is_raw_module(a.module_kind):
+            var di: ptr_uint = 0
+            while di < a.directives.len:
+                var directive: ast.Decl
+                unsafe:
+                    directive = read(a.directives.data + di)
+                match directive:
+                    ast.Decl.decl_include as inc:
+                        if not standard_c_runtime_header(inc.value) and not seen.contains(inc.value):
+                            seen.set(inc.value, true)
+                            result.push(string.String.from_str(inc.value))
+                    _:
+                        pass
+                di += 1
+        ai += 1
+    return result
 
 
 ## Content fingerprint of every quoted local header included by the program.

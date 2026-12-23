@@ -10,6 +10,7 @@ import std.vec as vec
 import mtc.inspect.json as inspect_json
 import mtc.query.facts as facts_mod
 import mtc.query.impact_git as impact_git
+import mtc.query.inputs as inputs_mod
 import mtc.query.output as output_mod
 import mtc.query.project as project_mod
 import mtc.query.snapshot as snapshot_mod
@@ -114,6 +115,9 @@ public struct FileChangeRecord:
     path_rel: string.String
     status: str
     categories: vec.Vec[string.String]
+    ## True when the changed path is a proven build input or needs a
+    ## conservative fallback; False for a known unrelated file such as README.
+    relevant: bool
 
 
 extending FileChangeRecord:
@@ -685,31 +689,58 @@ function path_has_category(path: str, category: str) -> bool:
     return false
 
 
-function add_file_change(
-    files: ref[vec.Vec[FileChangeRecord]],
+function is_expect_error_fixture(
     snapshot: ref[snapshot_mod.Snapshot],
-    git_file: impact_git.GitChangedFile,
-) -> void:
-    let path = git_file.path_rel.as_str()
-    var rec = FileChangeRecord(
-        path_rel = string.String.from_str(path),
-        status = git_file.status,
-        categories = file_categories(path),
-    )
-    # A changed # expect-error fixture is its own compile-fail test runner.
-    var is_fixture = false
+    path: str,
+) -> bool:
     var pi: ptr_uint = 0
     while pi < snapshot.project_files.len():
         let item = snapshot.project_files.get(pi) else:
             break
         let pf = unsafe: read(item)
         if pf.is_expect_error and pf.path_rel.as_str().equal(path):
-            is_fixture = true
-            break
+            return true
         pi += 1
-    if is_fixture:
+    return false
+
+
+## Build and append one file-level change record.  Returns false when the
+## changed path lies outside the target package and outside every proven
+## external build input, so unrelated repository edits are not reported.
+function add_file_change(
+    files: ref[vec.Vec[FileChangeRecord]],
+    current_snapshot: ref[snapshot_mod.Snapshot],
+    base_snapshot: ref[snapshot_mod.Snapshot],
+    git_file: impact_git.GitChangedFile,
+    current_inputs: ref[inputs_mod.BuildInputSet],
+    base_inputs: ref[inputs_mod.BuildInputSet],
+) -> bool:
+    let path = git_file.path_rel.as_str()
+    var rec = FileChangeRecord(
+        path_rel = string.String.from_str(path),
+        status = git_file.status,
+        categories = file_categories(path),
+        relevant = false,
+    )
+    var matched_input = inputs_mod.classify_path(
+        ref_of(current_inputs), path, ref_of(rec.categories),
+    )
+    if inputs_mod.classify_path(ref_of(base_inputs), path, ref_of(rec.categories)):
+        matched_input = true
+    # A changed # expect-error fixture is its own compile-fail test runner.
+    if (
+        is_expect_error_fixture(ref_of(current_snapshot), path)
+        or is_expect_error_fixture(ref_of(base_snapshot), path)
+    ):
         add_file_category(ref_of(rec), "test-fixture")
+    let inputs_complete = current_inputs.complete and base_inputs.complete
+    let has_categories = rec.categories.len() > 0
+    rec.relevant = matched_input or has_categories or not inputs_complete
+    if path.starts_with("../") and not matched_input and inputs_complete:
+        rec.release()
+        return false
     files.push(rec)
+    return true
 
 
 struct ReachEntry:
@@ -1479,6 +1510,39 @@ function append_base_reach_to_report(
             report_add_affected(ref_of(report), ref_of(base_facts), entry.symbol_index, entry.depth, chain)
 
 
+function evaluate_input_coverage_fallbacks(
+    report: ref[ImpactReport],
+    base_snapshot: ref[snapshot_mod.Snapshot],
+    current_snapshot: ref[snapshot_mod.Snapshot],
+) -> void:
+    let inputs_complete = current_snapshot.build_inputs.complete and base_snapshot.build_inputs.complete
+    if inputs_complete:
+        return
+    var detail = string.String.from_str("build input coverage is incomplete: ")
+    let current_error = current_snapshot.build_inputs.error.as_str()
+    let base_error = base_snapshot.build_inputs.error.as_str()
+    if current_error.len > 0:
+        detail.append(current_error)
+    else:
+        detail.append(base_error)
+    add_reason(ref_of(report.fallback_reasons), "build-inputs-incomplete", detail.as_str())
+    detail.release()
+    var unclassified = false
+    var fi: ptr_uint = 0
+    while fi < report.file_changes.len():
+        let file = unsafe: read(file_change_at(ref_of(report.file_changes), fi))
+        if file.relevant and file.categories.len() == 0:
+            unclassified = true
+            break
+        fi += 1
+    if unclassified:
+        add_reason(
+            ref_of(report.fallback_reasons),
+            "unclassified-build-input",
+            "a changed path could not be classified without complete build input coverage",
+        )
+
+
 function evaluate_revision_fallbacks(
     report: ref[ImpactReport],
     base_snapshot: ref[snapshot_mod.Snapshot],
@@ -1600,14 +1664,32 @@ public function analyze_revision_impact(
             "Static analysis compares the specified Git revision with the working tree (including staged and unstaged edits); a public change can affect external users absent from this checkout.",
         ),
     )
+    var any_relevant_file = false
     var fi: ptr_uint = 0
     while fi < base_checkout.changed_files.len():
         let git_file = unsafe: read(git_changed_at(ref_of(base_checkout.changed_files), fi))
-        add_file_change(ref_of(report.file_changes), ref_of(current_snapshot), git_file)
-        add_owned(ref_of(report.affected_files), git_file.path_rel.as_str())
+        if add_file_change(
+            ref_of(report.file_changes),
+            ref_of(current_snapshot),
+            ref_of(base_snapshot),
+            git_file,
+            ref_of(current_snapshot.build_inputs),
+            ref_of(base_snapshot.build_inputs),
+        ):
+            let added = unsafe: read(file_change_at(ref_of(report.file_changes), report.file_changes.len() - 1))
+            if added.relevant:
+                add_owned(ref_of(report.affected_files), git_file.path_rel.as_str())
+                any_relevant_file = true
         fi += 1
     compare_symbols_into_changes(ref_of(base_facts), ref_of(current_facts), ref_of(report.changes))
-    report.has_changes = report.changes.len() > 0 or report.file_changes.len() > 0
+    report.has_changes = report.changes.len() > 0 or any_relevant_file
+    evaluate_input_coverage_fallbacks(
+        ref_of(report), ref_of(base_snapshot), ref_of(current_snapshot),
+    )
+    if not report.has_changes and report.fallback_reasons.len() > 0:
+        report.complete = false
+        report.fallback_required = true
+        apply_full_fallback(ref_of(report), ref_of(current_snapshot), ref_of(current_facts))
     if report.has_changes:
         var current_qnames = vec.Vec[str].create()
         defer: scalar_qnames_release(ref_of(current_qnames))
