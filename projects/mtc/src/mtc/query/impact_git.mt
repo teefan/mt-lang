@@ -79,9 +79,8 @@ extending GitRun:
         this.error.release()
 
 
-function run_git(cwd: str, args: vec.Vec[str]) -> GitRun:
+function git_command(cwd: str, args: ref[vec.Vec[str]]) -> vec.Vec[str]:
     var command = vec.Vec[str].create()
-    defer: command.release()
     command.push("git")
     command.push("-C")
     command.push(cwd)
@@ -91,6 +90,12 @@ function run_git(cwd: str, args: vec.Vec[str]) -> GitRun:
             break
         command.push(unsafe: read(item))
         index += 1
+    return command
+
+
+function run_git(cwd: str, args: vec.Vec[str]) -> GitRun:
+    var command = git_command(cwd, ref_of(args))
+    defer: command.release()
     match process_mod.capture_in(command.as_span(), cwd):
         Result.success as payload:
             var capture = payload.value
@@ -139,17 +144,8 @@ function run_git_env(
 ) -> GitRun:
     if extra_env.len == 0:
         return run_git(cwd, args)
-    var command = vec.Vec[str].create()
+    var command = git_command(cwd, ref_of(args))
     defer: command.release()
-    command.push("git")
-    command.push("-C")
-    command.push(cwd)
-    var index: ptr_uint = 0
-    while index < args.len():
-        let item = args.get(index) else:
-            break
-        command.push(unsafe: read(item))
-        index += 1
     var env_vec = process_mod.parent_environment()
     defer: env_vec.release()
     var ei: ptr_uint = 0

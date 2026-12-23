@@ -560,17 +560,6 @@ function add_dependency_inputs(
                 pass
 
 
-function path_under_root(root: str, candidate: str) -> bool:
-    match path_ops.relative_path(candidate, root):
-        Option.some as rel:
-            var value = rel.value
-            defer: value.release()
-            let text = value.as_str()
-            return text.len > 0 and not text.equal("..") and not text.starts_with("../")
-        Option.none:
-            return false
-
-
 function path_under_compiler_std(target: ref[project_mod.Target], path: str) -> bool:
     var index: ptr_uint = 0
     while index < target.roots.len():
@@ -578,7 +567,7 @@ function path_under_compiler_std(target: ref[project_mod.Target], path: str) -> 
             break
         index += 1
         var std_dir = path_ops.join(unsafe: read(root_ptr).as_str(), "std")
-        let matched = path_under_root(std_dir.as_str(), path)
+        let matched = include_scan.path_is_under_root(std_dir.as_str(), path)
         std_dir.release()
         if matched:
             return true

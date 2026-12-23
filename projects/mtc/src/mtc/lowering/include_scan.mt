@@ -572,7 +572,7 @@ public function collect_quoted_header_names(program: loader.Program) -> vec.Vec[
     return result
 
 
-function path_is_under_root(root: str, path: str) -> bool:
+public function path_is_under_root(root: str, path: str) -> bool:
     match path_ops.relative_path(path, root):
         Option.some as rel:
             var value = rel.value
