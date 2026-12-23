@@ -488,11 +488,15 @@ Options: `[PATH_OR_PACKAGE]` (or `--path PATH`), `--format human|json`
 (default human), `--select N` (1-based candidate index for preview
 disambiguation), `--apply PLAN_ID`, `--platform linux|windows|wasm|android`,
 `--locked`, `--frozen`, and `-I PATH`.  `--select` and `--apply` are mutually
-exclusive.  A target is one active project source file (the package entry when
-a package/directory operand is given).  Compile-fail fixtures, generated
-directories and hidden/non-project files are refused with
-`repair/target-error`; parse/lex errors are `repair/parse-error`; unresolved
-imports are `repair/unresolved-imports`.
+exclusive, and each may be passed at most once: duplicate `--select` or
+`--apply` options (including mixed `--flag value` / `--flag=value` forms, or
+an invalid value followed by a valid one) are rejected as command-syntax
+errors before the target is inspected or any file is touched; the last
+conflicting argument is never silently used.  A target is one active project
+source file (the package entry when a package/directory operand is given).
+Compile-fail fixtures, generated directories and hidden/non-project files are
+refused with `repair/target-error`; parse/lex errors are `repair/parse-error`;
+unresolved imports are `repair/unresolved-imports`.
 
 **Preview is the default and is strictly read-only.**  It reports at most one
 eligible compiler-authorized edit.  Multiple eligible bindings (including a
@@ -529,7 +533,7 @@ A proposed preview document is deterministic and versioned:
   "replacement": "let",
   "diff": "--- a/src/score.mt\n+++ b/src/score.mt\n@@ -1,4 +1,4 @@\n public function score() -> int:\n     # Điểm thưởng 🍵\n-    var points = 7\n+    let points = 7\n     return points\n",
   "diff_truncated": false,
-  "plan_id": "cf7d713de2cd60e1a191d06c4ade062253c0b3dfa974bfa6a77101543216e482",
+  "plan_id": "76c2fbae67b0d0696576ff77960ee4ebd806078c5d80b5f544c8d35d5290df20",
   "validation": {"performed": true, "syntax": "passed", "semantics": "passed",
     "target_diagnostic_removed": true, "errors_before": 0, "errors_after": 0,
     "tests_run": false,
@@ -549,57 +553,96 @@ Units and boundaries:
 - `range` is the **zero-based half-open UTF-8 byte range** in the original
   file bytes: `[start_byte, end_byte)`.  It covers only the selected `var`
   token (`expected`, three bytes); `replacement` is `let`.
-- `diff` is a bounded unified diff with three context lines (`--- a/PATH`,
-  `+++ b/PATH`, one hunk), at most 4096 UTF-8 bytes including its newline; when
-  the bound clips it, the string ends with `...` and `diff_truncated` is true.
-  CRLF files display LF-normalized review lines while `range` remains exact
-  original byte offsets; a missing final newline is marked in the diff.
+- `diff` is a bounded unified diff with up to three context lines
+  (`--- a/PATH`, `+++ b/PATH`, one hunk), at most 4096 UTF-8 bytes.  When the
+  complete diff does not fit, the most distant context lines are removed first
+  and the hunk header is recomputed for the retained range; if the changed
+  line itself is too long, `diff` is a clearly marked non-applicable fragment
+  of the original/candidate line centered on the edit with the original file
+  byte coordinates in a `[fragment line L bytes A..B of line S..E; edit X..Y]`
+  marker and `...` elision at clipped edges.  UTF-8 code-point boundaries are
+  never split.  `diff_truncated` is true whenever context or changed lines
+  were bounded, while `range`, `expected` and `replacement` always remain the
+  full machine-applicable values.  CRLF files display LF-normalized review
+  lines while `range` remains exact original byte offsets; a missing final
+  newline is marked in the diff.
 - `plan_id` is a 64-character lowercase SHA-256 binding schema, rule,
   explanation, applicability, stable path, module, target identity fields,
   original file SHA-256, range, expected/replacement text, snapshot scope
-  (compiler version, target, package/kind/entry/root module/source root), and
-  the effective config ignore list.  It is a selection capability, never an
-  authority for client-supplied replacement text or byte ranges.
+  (compiler version, target, package/kind/entry/root module/source root), a
+  semantic key for the selected binding (its resolved binding type and
+  conservative eligibility facts), and the effective config ignore list.  It
+  is a selection capability, never an authority for client-supplied replacement
+  text or byte ranges.  Apply re-resolves and re-inspects with fresh compiler
+  facts before matching; changed target bytes, nearby target identity, a
+  relevant config ignore change, or a dependency change that alters the
+  binding's mutability/type refuses reuse as stale rather than trusting the
+  old plan.  Unrelated workspace changes that leave the target facts
+  equivalent do not invalidate an otherwise current plan.
 - `validation` reports the exact coverage: candidate lex/parse, semantic
   reanalysis with the original imported module facts (no new error diagnostic
-  signatures), and the selected `prefer-let` lint recheck proving the target
-  diagnostic is gone.  It always reports `tests_run:false`; preview never runs
-  project builds/tests or writes files.  Use `mtc verify --full` separately
-  after applying when project verification is needed.
+  signatures; existing semantic errors are counted from the snapshot's
+  per-module program diagnostics), and the selected `prefer-let` lint recheck
+  proving the target diagnostic is gone.  It always reports `tests_run:false`;
+  preview never runs project builds/tests or writes files.  Use
+  `mtc verify --full` separately after applying when project verification is
+  needed.
 
-**Eligibility is conservative.**  The candidate must be a linter `prefer-let`
-diagnostic (respecting `# lint: ignore` suppressions and configured ignore
-rules) whose binding is not mutably borrowed through implicit `ref[T]`/mutable
-`span[T]` call arguments (recorded as a compiler fact) or `.as_span()` view
-use; explicit `ref_of`/`ptr_of`, editable-method receiver and FFI mutation
-cases remain handled by the existing linter analysis.  If the linter emits no
+**Eligibility is conservative and binding-specific.**  The candidate must be
+a linter `prefer-let` diagnostic (respecting `# lint: ignore` suppressions and
+configured ignore rules).  Repair resolves the declaration's semantic binding
+id from the analyzer and walks the parsed module AST with the analyzer's
+identifier-binding facts, following local alias initializers/assignments and
+respecting shadowing.  It declines when that binding (or a proven alias) is
+used as the receiver of `.as_span()` in any spelling/grouping/spacing or is
+passed to an implicit `ref[T]`/mutable `span[T]` call argument.  Comments,
+strings, same-suffix identifiers and distinct/shadowed bindings with the same
+spelling do not affect eligibility.  Explicit `ref_of`/`ptr_of`, mutable
+`span[T]` arguments, editable-method receiver mutation and FFI `out`/`inout`
+mutation remain handled by the existing linter analysis.  The token edit is
+anchored to the selected declaration name and the actual `var` keyword token
+(first non-indent token, only horizontal whitespace before the binding name)
+and must be exactly three original UTF-8 bytes.  If the linter emits no
 eligible candidate, preview returns `ok:true`, `status:"no-changes"`,
 `applicability:"none"`, null target/range/expected/replacement/plan_id/
 validation, empty `diff` and the current `original_sha256`; this read-only
-no-op (exit 0) is distinct from a stale plan replay.
+no-op (exit 0) is distinct from a stale plan replay.  A valid `--select N`
+with zero current candidates is `status:"invalid-selection"` /
+`repair/invalid-selection` (exit 1) rather than a silent no-op.
 
 **Apply requires `--apply PLAN_ID`.**  It re-resolves the target, opens fresh
 compiler facts, rediscovers the exact authorized candidate, and requires one
 unique plan-id match.  It rechecks the on-disk bytes against
 `original_sha256`, validates the target identity, range, expected text,
 replacement, rule/applicability, overlap against other candidates, and reruns
-candidate validation before writing.  Refusals leave every file byte-identical
-and return `ok:false`, `complete:false`, `status:"refused"`, `applied:false`,
-`new_sha256:null` and an actionable diagnostic: `repair/stale-plan` (file,
-target or diagnostics changed or replay after success; `plan_id` shown is the
-requested id), `repair/invalid-plan`, `repair/plan-mismatch`,
-`repair/invalid-range`, `repair/expected-mismatch`, `repair/target-mismatch`,
-`repair/unsupported-edit`, `repair/overlapping-edits`, `repair/concurrent-edit`,
-`repair/validation-failed`, `repair/write-failed`, or the target/io/parse codes
-above.  On success it writes the candidate bytes to a sibling temporary file,
-copies the original permission mode, rechecks concurrent edits before the
-atomic rename, and returns mode `apply`, `status:"applied"`, `applied:true`,
-`new_sha256` of the written bytes and the same validation coverage.  Only the
-selected `var` token range changes: unrelated bytes, comments, CRLF/LF line
-endings, a missing final newline, file permissions and any pre-existing
-on-disk edits are preserved; editor buffers are never touched.  A second
-preview after success returns `status:"no-changes"` (exit 0), while replaying
-the old plan returns `repair/stale-plan` (exit 1) without writing.
+candidate validation before writing.  Target file policy is enforced at
+preview and apply: symbolic links/special files (lstat is not a regular file),
+multiply linked files (`st_nlink > 1`), read-only targets with no write
+permission bits, and platforms that cannot establish the link count are
+declined with actionable diagnostics; repair never alters permissions or
+follows an unintended target to make a write succeed.  Refusals leave every
+file byte-identical and return `ok:false`, `complete:false`,
+`status:"refused"`, `applied:false`, `new_sha256:null` and an actionable
+diagnostic: `repair/stale-plan` (file, target, config or semantic facts changed
+or replay after success; `plan_id` shown is the requested id),
+`repair/invalid-plan`, `repair/plan-mismatch`, `repair/invalid-range`,
+`repair/expected-mismatch`, `repair/target-mismatch`,
+`repair/unsupported-edit`, `repair/overlapping-edits`,
+`repair/concurrent-edit`, `repair/validation-failed`, `repair/write-failed`, or
+the target/io/parse codes above including `repair/target-error` for target
+policy refusals.  On success the shared safe writer stages the candidate bytes
+in a sibling temporary file, copies the original permission mode, revalidates
+target metadata and bytes immediately before the atomic rename (and invokes the
+test hook at that synchronized point), then rereads the target and hashes the
+bytes on disk before reporting `mode:"apply"`, `status:"applied"`,
+`applied:true`, `new_sha256` and the same validation coverage.  If another
+writer changes the target before or after the rename, apply refuses without
+restoring over that edit.  Only the selected `var` token range changes:
+unrelated bytes, comments, CRLF/LF line endings, a missing final newline, file
+permissions and any pre-existing on-disk edits are preserved; editor buffers
+are never touched.  A second preview after success returns
+`status:"no-changes"` (exit 0), while replaying the old plan returns
+`repair/stale-plan` (exit 1) without writing.
 
 Exit codes: `0` for a proposed/no-change preview or applied plan; `1` for
 ambiguity, invalid selection, target/parse/io errors, refused or failed

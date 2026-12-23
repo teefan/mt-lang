@@ -25,6 +25,164 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 381 — M4.1 stabilization corrections (lint/format/CLI/repair)
+
+**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M4.1
+tip `dd850694` (itself on `feat/ai-first-compiler-services` `c4ae6def`).  No
+merge, push, release, version/seed change or upstream Boba change was made;
+`main`'s translated `docs/index.html` and the untracked review archive were not
+committed.  Feature commits: `6eed445e` (shared lint, canonical formatter,
+ancestor config, selector/write-failure and safe-writer corrections; keeps the
+old repair semantics compiling against the new token-edit API),
+`01b87f0` (binding-specific repair eligibility, plan scope/revalidation,
+bounded diff, command guards and file-policy hardening), plus this
+contracts/evidence record.
+
+- **Stage 1A — boolean fixes use parsed/analyzed spans.**  Added parser
+  source positions to boolean literals and binary operators across the AST
+  constructors; `redundant-bool-compare` now anchors its diagnostic to the
+  parsed operator token and offers a fix only when exact original
+  identifier/operator/literal slices, horizontal spacing, operator (`==`/`!=`),
+  occurrence and analyzed bool operand all prove the rewrite.  Literal-first
+  comparisons remain warning-only.  `fix_engine` no longer locates a line's
+  first `var`/comparison text, and the LSP edit path shares the proven range.
+  Coverage in `fix_engine_test`, `linter_test` and `services_smoke` includes
+  both flag values, strings/comments/escapes/interpolation/Unicode lookalikes,
+  nested calls, fields/side effects, CRLF, no final newline, suppression,
+  multiple operands and idempotence.
+- **Stage 1B — canonical formatter and bounded failure.**  Canonical output
+  retains singleton expression-list commas `(7,)`, preserves heredoc literal
+  content, keeps standalone terminators and places closing punctuation on a
+  legal following line; nested calls/heredoc and CRLF are covered.  Lexer
+  heredoc failure now returns `line_end` progress instead of `start` (removing
+  the repeated-allocation loop).  `format_canonical` rejects lex diagnostics
+  and validates regenerated lex/parse before returning or writing, leaving
+  original bytes intact on malformed input.  Tidy/safe remain stable on
+  protected strings/long calls at the default width.  The documented
+  `--preserve` continuation-newline exception is retained intentionally (not
+  byte parity) and pinned by the existing test and manual §12.5.
+- **Stage 2 — config, CLI status and shared writer.**  `.mt-lint.yml`
+  discovery now lexically normalizes the target to an absolute path, so
+  `sample.mt`, `./sample.mt`, absolute paths, parent-relative paths and
+  directory batches agree on nearest nested/ancestor configs across lint,
+  fix, repair, format, verify and editor paths.  Explicit `--select`/`--ignore`
+  (including equals forms) are validated against known rule codes before any
+  write; empty/whitespace/comma-only/unknown/mixed lists fail with stderr and
+  no file changes.  Lint reports actual write failures/refusals with nonzero
+  status and exact changed/refused/failed batch paths while preserving
+  permissions/bytes.  Both lint fix and repair use
+  `fix_engine.rewrite_file_safely[_hooked]`: sibling temp file, mode copy,
+  lstat regular-file policy, link-count/read-only checks, metadata/byte
+  revalidation immediately before atomic rename, post-rename disk hash, and
+  no restore over another writer's edit.  `Metadata.link_count` is exposed
+  through `std/c/fs_support.h`, `std/c/fs.mt` and `std/fs.mt` (0 = platform
+  could not establish it, declined).  The materialized CLI golden fixture root
+  carries a default `.mt-lint.yml` so normalized ancestor lookup cannot
+  inherit this repository's enclosing lint selection; `golden_cli` remains
+  300/300 with no oracle rows edited.
+- **Stage 3 — repair evidence, plans, diff and policy.**  Replacement of the
+  whole-source `.as_span()` substring check and name-only borrow scan with
+  analyzer binding IDs (`declaration_sites`/`identifier_sites`), AST walk
+  respecting shadowing and local alias closure.  Comments, strings,
+  same-suffix names and unrelated bindings no longer suppress or allow edits;
+  grouped/spaced `.as_span()`, mutable `span[T]`/implicit borrows, editable
+  receivers, alias views and FFI cases are covered.  The token fix is anchored
+  to the selected declaration and actual `var` token.  `plan_id` now binds a
+  semantic eligibility key in addition to schema/rule/path/target/original
+  SHA/range/expected/replacement/scope/ignore; apply re-resolves facts and
+  refuses config ignore/dependency type/mutability changes while unrelated
+  workspace edits with equivalent facts keep the plan valid.  Duplicate
+  `--select`/`--apply` options and contradictory combinations fail as syntax
+  errors before touching files; a valid `--select N` with zero candidates is
+  `repair/invalid-selection` (exit 1), while no-selector no candidates stays
+  `no-changes` (exit 0).  Bounded diff drops distant context first, recomputes
+  hunk headers, remains within 4096 bytes and emits clearly marked non-applicable
+  UTF-8-safe fragments with original byte coordinates when a changed line
+  itself is too long; range/expected/replacement stay exact.  Validation
+  error counts read per-module program diagnostics (`sema/error`) so
+  pre-existing semantic errors are counted and preserved.
+- **Review probes (before → after, final `build/stage2/mtc`):** lint probe
+  passes all 15 correctness/CLI expectations (only informational preserve
+  parity stays false by documented decision): bool run 0→0 (was 0→7), heredoc
+  second pass rc -6→0, singleton canonical result 1→7 and stable, read-only
+  write failure rc 0→1, unknown rule rc0 clean→rc1 diagnostic, empty selector
+  rc0 edit→rc1 unchanged, ancestor lint relative changed true→false and format
+  absolute/relative outputs now equal, tidy/canonical singleton stable.  Repair
+  probe: 28 observations; preview/repeat deterministic (final fixture plan
+  `1c07a1ab…`), range 65..68, apply changes only `var`→`let` and reports disk
+  SHA, no-op rc0, stale replay rc1, select-on-empty rc1 invalid-selection,
+  duplicate `bad`+valid `--apply` rc1 unchanged (was rc0 apply), readonly/
+  symlink/hardlink previews `repair/target-error` rc1 and apply refused
+  unchanged (were offered/applied/separated), comment and same-suffix
+  `.as_span()` comments now propose (were falsely suppressed), real mutation
+  stays no-changes, long context diff is 113 bytes with `@@ -3,2 +3,2 @@`
+  retaining both changed lines (was 1,096-byte diff omitting them).  All three
+  `.as_span()` spellings (`arr`, `arr `, `(arr)`) return `no-changes` and
+  execute 9 before/after.  Workflow acceptance: two identical read-only
+  previews, original SHA `282681fe…`, range 65..68, file mode 0640, apply SHA
+  `26191aa0…` matching disk bytes, second preview `no-changes` rc0, old-plan
+  replay refused rc1, then `verify --changed --since HEAD` and `verify --full`
+  each report 1 discovered/selected/reported/executed/passed test; preview
+  `tests_run:false` throughout.
+- **Corpus evidence.**  Fixed width 120: `scan.py` 526/526 outputs match the
+  stored lint oracle with rc0; `corpus.py` 713 inputs each in tidy, canonical
+  and preserve — all 713 rc0/stable in every mode (canonical 711/713 on
+  baseline → 713/713), safe equals tidy on 713/713, parse loss 0, all 601
+  matching-digest rows match stored goldens in every mode; preserve exact 705
+  (same documented exception set).  A separate hierarchical-config run with
+  temp tree configs 96 (root), 72 (`examples`), 84 (`test`), 64 (`conformance`)
+  and no explicit width: all 713 rc0; canonical/preserve 713/713 stable, safe
+  equality 713/713, parse loss 0, 418 tidy outputs differ from fixed 120
+  (config is active).  Tidy is 712/713 idempotent there: one pre-existing
+  arbitrary-width wrap oscillation at `examples/box3d/capsule_stack.mt` width
+  72 (`line 28` becomes 73 chars after comma normalization and is rewrapped
+  only on the next invocation); the same two-pass behavior reproduces with the
+  unchanged bootstrap seed, so it is recorded as an existing non-default-width
+  tidy limitation rather than widening this correction into a wrap redesign.
+- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh --areas
+  services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed
+  (new stabilization tests included); `refactor_guard --strict --ratchet`;
+  `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point
+  (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli`
+  300/300 differ=0; `format_lint` 1043 tracked `.mt` clean; `services_smoke`
+  OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded)
+  differ=0; `golden_lint` 524 files (206 skipped, 73 unrecorded) differ=0;
+  `golden_format` 3 modes × 732 files (228 skipped, 170 unrecorded) differ=0;
+  `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 13.2 s,
+  peak/final 75,240 KiB, slope 253.1 KiB/cycle; `docs_smoke` self=ok.  Meter
+  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0
+  memory errors, 512,472 bytes definitely lost against the unchanged 16 KiB
+  budget; LSP code untouched and threshold not relaxed.  No stored
+  diagnostics/lint/format/CLI oracle row was changed (`golden_cli` fixture data
+  only gained the isolating root config).
+- **Structural baseline:** total code `202752 → 204262` (+1510, including new
+  `query/repair_diff.mt` 356 and `query/repair_evidence.mt` 487 code lines;
+  `query/repair.mt` 1265→1225); files ≥2000 lines remains 21, functions ≥200
+  remains 74, duplicated lines `11474 → 11498` (+24, window 12), aliases
+  246→248, test projects 32 / test_mt 262 unchanged.  Baseline refreshed for
+  reviewed changes; no guard threshold or limit was changed.
+- **Combined `main` check:** detached disposable worktree at `main`
+  `9f8aeba5` merged `feat/ai-first-repair-m4.1` with **0 conflicts** (no merge
+  commit created); `main`'s translated `docs/index.html` remained byte-identical
+  (SHA-256 `4b7e50f2…`).  The same selected gate list ran green on the merged
+  tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40 LSP conformance, 87/87
+  conformance, oracle differs 0, smoke/soak OK, fixed point, strict C).
+  `valgrind_lsp` again stayed the sole meter failure (0 errors, 512,568 bytes
+  definitely lost, 16 KiB unchanged).  Ignored `third_party/` sources were
+  linked from the checkout for the merged worktree run.
+- **Readiness/limits:** source-corruption and unintended-write correctness
+  corrections pass their probes, native/CLI tests and gates; automatic repair
+  remains deliberately single-file, single-`prefer-let`, `tests_run:false`;
+  the safe writer declines read-only/hardlink/symlink targets and reports
+  post-rename concurrent change without restoring over it.  Known exceptions
+  are the pre-existing LSP leak-budget meter, the pre-existing non-default
+  tidy wrap oscillation recorded above, and conservative unresolved dynamic
+  call coverage.  M4.2 read-only project/relationship discovery can proceed on
+  a separate stacked branch; merge/push/release remain maintainer actions.
+
+
 ## Unreleased session 380 — M4.1 compiler-verified single-edit repair (preview/apply)
 
 **Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M3

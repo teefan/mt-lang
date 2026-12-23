@@ -241,4 +241,42 @@ at three levels:
 - `tools/golden/cli.json` records help/completion output changes alongside the
   existing CLI oracle.  The M4.1 refresh changes only help/usage/completion
   cases for the new `repair` command (34 cases; no existing lint/check/diagnostic
-  behavior changed).
+  behavior changed).  Stabilization leaves those 300 rows unchanged: the
+  materialized CLI fixture root now carries a default `.mt-lint.yml` so the
+  repaired path-normalized ancestor-config lookup does not inherit this
+  repository's enclosing lint selection.
+
+- `projects/mtc/test/fix_engine_test.mt`, `linter_test.mt` and
+  `tidy_formatter_test.mt` add the M4.1 stabilization regressions:
+  token-anchored `redundant-bool-compare` fixes for `==`/`!=`, true/false,
+  literal-first refusal, multiple operands on one line, nested calls, field
+  access/side effects, string/comment/escape/interpolation lookalikes, Unicode,
+  CRLF, no final newline, inline suppression, type gating, idempotence and the
+  LSP edit path; exact warning ranges/columns and suppression controls; config
+  empty-list parsing; `prefer_let_token_edit` declaration/keyword anchoring;
+  canonical singleton expression-list commas, heredoc terminator/closing-line
+  layout, nested heredoc calls, CRLF, literal preservation, malformed-input
+  bounded refusal and regenerated-source syntax validation.  The existing
+  preserve continuation-newline decision test remains pinned (see manual
+  §12.5).
+- `projects/mtc/test/repair_test.mt` extends the M4.1 repair contracts with
+  binding-specific eligibility evidence (comments/strings/same-suffix names,
+  parentheses/spacing/grouped `.as_span()`, local alias views, shadowed
+  bindings, mutable `span[T]` parameters, editable-method receivers and FFI
+  `out` targets), target file policy refusals for read-only, hard-linked and
+  symbolic-link files, synchronized-hook concurrent-edit refusal and temp
+  cleanup, plan scope across config ignore/dependency mutability/type changes
+  and unrelated workspace edits, bounded long-context/long-line diff fragments
+  with UTF-8/hunk checks, and accurate validation counts with pre-existing
+  semantic errors.
+- `tools/mtc_tools/cmd_services_smoke.mt` adds CLI stabilization coverage:
+  executable boolean-fix behavior before/after for both literal values with
+  string/comment preservation and idempotence; singleton and heredoc canonical
+  execution/stability and malformed canonical write refusal preserving bytes;
+  ancestor/nested config resolution across relative, `./`, absolute,
+  parent-relative and directory operands plus explicit-flag override;
+  validated `--select`/`--ignore` rejection before writes; read-only file and
+  read-only-directory lint `--fix` failure status/path/bytes/permissions and
+  mixed-batch changed/failed reporting; duplicate repair `--select`/`--apply`
+  rejection, `--select` on zero candidates, read-only repair policy and bounded
+  human/JSON long-line diff output.
