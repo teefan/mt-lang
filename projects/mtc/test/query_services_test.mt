@@ -10,6 +10,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.loader.path_resolver as resolver
+import mtc.main.query_cli as query_cli
 import mtc.query.facts as facts_mod
 import mtc.query.impact as impact_mod
 import mtc.query.impact_git as impact_git
@@ -21,6 +22,7 @@ import mtc.query.resolve as resolve_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.query.symbols as symbols
 import mtc.query.tap as tap_mod
+import mtc.query.verify as verify_mod
 
 
 function make_temp(prefix: str) -> string.String:
@@ -523,6 +525,17 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     script.append("    invalid_utf8_ls) printf 'assets/\\377\\0'; exit 0;;\n")
     script.append("  esac\n")
     script.append("fi\n")
+    script.append("if [ \"$3\" = \"ls-tree\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_tree) echo injected-tree >&2; exit 44;;\n")
+    script.append("    malformed_tree) printf '100644 blob deadbeef\\tsrc/p.mt'; exit 0;;\n")
+    script.append("  esac\n")
+    script.append("fi\n")
+    script.append("if [ \"$3\" = \"check-attr\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_attr) echo injected-attr >&2; exit 45;;\n")
+    script.append("  esac\n")
+    script.append("fi\n")
     script.append("exec ")
     script.append(real_git)
     script.append(" \"$@\"\n")
@@ -553,12 +566,13 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     new_path.append(original_path.as_str())
     let _ = env.set("PATH", new_path.as_str(), 1)
 
-    let modes = array[str, 7](
+    let modes = array[str, 10](
         "fail_diff", "fail_ls", "malformed_diff", "malformed_ls",
         "bad_status", "invalid_utf8_diff", "invalid_utf8_ls",
+        "fail_tree", "malformed_tree", "fail_attr",
     )
     var index: ptr_uint = 0
-    while index < 7:
+    while index < 10:
         let _ = env.set("MT_TEST_GIT_MODE", modes[index], 1)
         match impact_git.prepare_base_checkout(ref_of(target), "HEAD"):
             Result.success as payload:
@@ -1052,3 +1066,365 @@ function test_utf8_stage_append_headers_streams_and_repaired_child_bytes() -> vo
     expect(exact.as_str().is_valid_utf8())
     expect(output_mod.append_utf8_prefix(ref_of(exact), "ờ", 4096))
     expect_eq(exact.len(), 4096)
+
+
+function analyze_repo_revision(repo: str) -> impact_mod.ImpactReport:
+    var target = target_for(repo)
+    defer: target.release()
+    var current_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: current_snapshot.release()
+    var current_facts = facts_mod.build_facts(ref_of(current_snapshot))
+    defer: current_facts.release()
+    var checkout = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("base checkout")
+    defer: checkout.release()
+    var base_operand = Option[str].some(value = checkout.base_root.as_str())
+    var base_target = project_mod.resolve_target(
+        base_operand, span[str](), resolver.Platform.linux, true, false, false,
+    ).expect("base target")
+    defer: base_target.release()
+    var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
+    defer: base_snapshot.release()
+    expect(not base_snapshot.has_errors())
+    var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
+    defer: base_facts.release()
+    return impact_mod.analyze_revision_impact(
+        ref_of(checkout), ref_of(base_snapshot), ref_of(base_facts),
+        ref_of(current_snapshot), ref_of(current_facts),
+    )
+
+
+function list_has_value(items: ref[vec.Vec[string.String]], value: str) -> bool:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(value):
+            return true
+        index += 1
+    return false
+
+
+function repo_file_text(root: str, rel: str) -> string.String:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    return fs.read_text(path.as_str()).expect("read repo fixture")
+
+
+@[test]
+function test_git_base_restores_export_ignored_and_substituted_files() -> void:
+    var repo = make_temp("mt-git-export-")
+    defer: remove_temp(ref_of(repo))
+    write_in(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 1\n")
+    write_in(repo.as_str(), "credits.txt", "A\n")
+    write_in(repo.as_str(), "sub.txt", "hello $Format:%H$\n")
+    write_in(repo.as_str(), ".gitattributes", "credits.txt export-ignore\nsub.txt export-subst\n")
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+    var target = target_for(repo.as_str())
+    defer: target.release()
+    var checkout = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("base checkout")
+    defer: checkout.release()
+    var credits_path = path_ops.join(checkout.base_root.as_str(), "credits.txt")
+    defer: credits_path.release()
+    var credits = fs.read_text(credits_path.as_str()).expect("credits restored")
+    defer: credits.release()
+    expect_eq(credits.as_str(), "A\n")
+    var sub_path = path_ops.join(checkout.base_root.as_str(), "sub.txt")
+    defer: sub_path.release()
+    var sub = fs.read_text(sub_path.as_str()).expect("subst restored")
+    defer: sub.release()
+    expect_eq(sub.as_str(), "hello $Format:%H$\n")
+
+
+@[test]
+function test_revision_impact_detects_raw_and_ignored_build_inputs() -> void:
+    var repo = make_temp("mt-input-diff-")
+    defer: remove_temp(ref_of(repo))
+    write_in(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"credits.txt\", \"assets\"]\n",
+    )
+    write_in(repo.as_str(), "src/main.mt", "import score\n\n\nfunction main() -> int:\n    return score.score()\n")
+    write_in(repo.as_str(), "src/score.mt", "public function score() -> int:\n    return 1\n")
+    write_in(
+        repo.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    write_in(repo.as_str(), "credits.txt", "A\n")
+    write_in(repo.as_str(), "assets/logo.txt", "alpha\n")
+    write_in(repo.as_str(), "README.md", "docs\n")
+    write_in(repo.as_str(), ".gitignore", "assets/*.local\n")
+    write_in(repo.as_str(), ".gitattributes", "credits.txt text eol=lf\n")
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+
+    var clean = analyze_repo_revision(repo.as_str())
+    defer: clean.release()
+    expect(not clean.has_changes)
+    expect(not clean.fallback_required)
+    expect(clean.complete)
+    expect_eq(clean.file_changes.len(), 0)
+
+    write_in(repo.as_str(), "credits.txt", "A\r\n")
+    var diff_text = git_out(repo.as_str(), array[str, 3]("diff", "--name-only", "HEAD").as_span())
+    defer: diff_text.release()
+    expect_eq(diff_text.as_str().trim_ascii_whitespace(), "")
+    var crlf_report = analyze_repo_revision(repo.as_str())
+    defer: crlf_report.release()
+    expect(crlf_report.has_changes)
+    expect(crlf_report.fallback_required)
+    expect(not crlf_report.complete)
+    expect(list_has_value(ref_of(crlf_report.fallback_reasons), "asset-changed: asset input changed"))
+    expect_eq(crlf_report.file_changes.len(), 1)
+    let crlf_ptr = crlf_report.file_changes.get(0) else:
+        expect(false, "missing crlf change")
+        return
+    let crlf_change = unsafe: read(crlf_ptr)
+    expect_eq(crlf_change.path_rel.as_str(), "credits.txt")
+    expect_eq(crlf_change.status, "modified")
+    expect_eq(crlf_change.categories.len(), 1)
+    let crlf_category_ptr = crlf_change.categories.get(0) else:
+        expect(false, "missing category")
+        return
+    expect_eq(unsafe: read(crlf_category_ptr).as_str(), "asset")
+
+    git_ok(repo.as_str(), array[str, 3]("checkout", "--", ".").as_span())
+    write_in(repo.as_str(), "assets/level.local", "level\n")
+    var others = git_out(
+        repo.as_str(), array[str, 4]("ls-files", "--others", "--exclude-standard", "-z").as_span(),
+    )
+    defer: others.release()
+    expect_eq(others.len(), 0)
+    var ignored_report = analyze_repo_revision(repo.as_str())
+    defer: ignored_report.release()
+    expect(ignored_report.has_changes)
+    expect(ignored_report.fallback_required)
+    expect_eq(ignored_report.file_changes.len(), 1)
+    let ignored_ptr = ignored_report.file_changes.get(0) else:
+        expect(false, "missing ignored change")
+        return
+    let ignored_change = unsafe: read(ignored_ptr)
+    expect_eq(ignored_change.path_rel.as_str(), "assets/level.local")
+    expect_eq(ignored_change.status, "added")
+    let ignored_category_ptr = ignored_change.categories.get(0) else:
+        expect(false, "missing ignored category")
+        return
+    expect_eq(unsafe: read(ignored_category_ptr).as_str(), "asset")
+
+    var ignored_path = path_ops.join(repo.as_str(), "assets/level.local")
+    defer: ignored_path.release()
+    fs.remove(ignored_path.as_str()).expect("remove ignored fixture")
+    write_in(repo.as_str(), "README.md", "docs changed\n")
+    var readme_report = analyze_repo_revision(repo.as_str())
+    defer: readme_report.release()
+    expect(not readme_report.has_changes)
+    expect(not readme_report.fallback_required)
+    expect_eq(readme_report.file_changes.len(), 1)
+    let readme_ptr = readme_report.file_changes.get(0) else:
+        expect(false, "missing readme change")
+        return
+    let readme_change = unsafe: read(readme_ptr)
+    expect_eq(readme_change.path_rel.as_str(), "README.md")
+    expect(not readme_change.relevant)
+    expect_eq(readme_change.categories.len(), 0)
+
+    git_ok(repo.as_str(), array[str, 4]("checkout", "HEAD", "--", "README.md").as_span())
+    var logo_path = path_ops.join(repo.as_str(), "assets/logo.txt")
+    defer: logo_path.release()
+    fs.remove(logo_path.as_str()).expect("remove asset")
+    var removed_report = analyze_repo_revision(repo.as_str())
+    defer: removed_report.release()
+    expect(removed_report.has_changes)
+    expect(removed_report.fallback_required)
+    expect_eq(removed_report.file_changes.len(), 1)
+    let removed_ptr = removed_report.file_changes.get(0) else:
+        expect(false, "missing removed asset")
+        return
+    let removed_change = unsafe: read(removed_ptr)
+    expect_eq(removed_change.path_rel.as_str(), "assets/logo.txt")
+    expect_eq(removed_change.status, "deleted")
+
+
+@[test]
+function test_changed_verify_decision_direct_without_git() -> void:
+    var base = make_temp("mt-decision-base-")
+    defer: remove_temp(ref_of(base))
+    var current = make_temp("mt-decision-current-")
+    defer: remove_temp(ref_of(current))
+    var roots = array[string.String, 2](base, current)
+    var ri: ptr_uint = 0
+    while ri < 2:
+        let root = roots[ri]
+        write_in(
+            root.as_str(), "package.toml",
+            "[package]\nname = \"decapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\ncompiler_flags = [\"-Isrc\"]\n",
+        )
+        write_in(root.as_str(), "src/main.mt", "import raw\n\n\nfunction main() -> int:\n    return raw.mt_probe()\n")
+        write_in(
+            root.as_str(), "src/raw.mt",
+            "external\n\ninclude \"local.h\"\n\n\nexternal function mt_probe() -> int\n",
+        )
+        write_in(
+            root.as_str(), "tests/unit_test.mt",
+            "@[test]\nfunction test_ok() -> void:\n    expect(true)\n",
+        )
+        ri += 1
+    write_in(current.as_str(), "src/local.h", "static inline int mt_probe(void) { return 1; }\n")
+    var base_target = target_for(base.as_str())
+    defer: base_target.release()
+    var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
+    defer: base_snapshot.release()
+    expect(not base_snapshot.has_errors())
+    expect(not base_snapshot.build_inputs.complete)
+    var current_target = target_for(current.as_str())
+    defer: current_target.release()
+    var current_snapshot = snapshot_mod.open_snapshot(ref_of(current_target))
+    defer: current_snapshot.release()
+    expect(not current_snapshot.has_errors())
+    expect(current_snapshot.build_inputs.complete)
+    var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
+    defer: base_facts.release()
+    var current_facts = facts_mod.build_facts(ref_of(current_snapshot))
+    defer: current_facts.release()
+    var checkout = impact_git.BaseCheckout(
+        temp_dir = make_temp("mt-decision-stub-"),
+        base_root = string.String.from_str(base.as_str()),
+        git_root = string.String.from_str(base.as_str()),
+        prefix = string.String.from_str("."),
+        revision = string.String.from_str("base"),
+        resolved_commit = string.String.from_str("0000000000000000000000000000000000000000"),
+        changed_files = vec.Vec[impact_git.GitChangedFile].create(),
+    )
+    defer: checkout.release()
+    var report = impact_mod.analyze_revision_impact(
+        ref_of(checkout), ref_of(base_snapshot), ref_of(base_facts),
+        ref_of(current_snapshot), ref_of(current_facts),
+    )
+    defer: report.release()
+    expect(not report.has_changes)
+    expect(report.fallback_required)
+    expect(not report.complete)
+    expect(list_has_value(
+        ref_of(report.fallback_reasons),
+        "build-inputs-incomplete: build input coverage is incomplete: local header not found: local.h",
+    ))
+    expect_eq(report.runner_files.len(), 1)
+    let decision = verify_mod.changed_verify_decision_for(
+        ref_of(report), current_snapshot.build_inputs.complete,
+    )
+    expect(not decision.skip_build_and_tests)
+    expect(decision.full_scope)
+    expect(decision.build_required)
+    expect(decision.tests_required)
+    expect(list_has_value(
+        ref_of(report.fallback_reasons),
+        "build-inputs-incomplete: build input coverage is incomplete: local header not found: local.h",
+    ))
+
+    let clean = verify_mod.changed_verify_decision(false, true, false, true, 0)
+    expect(clean.skip_build_and_tests)
+    expect(not clean.full_scope)
+    expect(not clean.build_required)
+    expect(not clean.tests_required)
+    let selective = verify_mod.changed_verify_decision(true, true, false, true, 1)
+    expect(not selective.skip_build_and_tests)
+    expect(not selective.full_scope)
+    expect(selective.build_required)
+    expect(selective.tests_required)
+    let selective_no_tests = verify_mod.changed_verify_decision(true, true, false, true, 0)
+    expect(not selective_no_tests.tests_required)
+    let fallback_one = verify_mod.changed_verify_decision(false, false, true, true, 1)
+    expect(not fallback_one.skip_build_and_tests)
+    expect(fallback_one.full_scope)
+    expect(fallback_one.build_required)
+    expect(fallback_one.tests_required)
+    let missing_current = verify_mod.changed_verify_decision(false, false, true, false, 1)
+    expect(not missing_current.skip_build_and_tests)
+    expect(missing_current.full_scope)
+    expect(missing_current.build_required)
+    expect(missing_current.tests_required)
+
+
+@[test]
+function test_native_source_header_closure_freshness() -> void:
+    var root = make_temp("mt-csource-headers-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"capp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nsources = [\"src/shim.c\"]\ncompiler_flags = [\"-Isrc\"]\n",
+    )
+    write_in(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n")
+    write_in(root.as_str(), "src/shim.c", "#include \"local.h\"\n\nint mt_shim(void) { return local_probe(); }\n")
+    write_in(
+        root.as_str(),
+        "src/local.h",
+        "#include \"nested/leaf.h\"\n\nstatic inline int local_probe(void) { return LEAF_VALUE; }\n",
+    )
+    write_in(root.as_str(), "src/nested/leaf.h", "#define LEAF_VALUE 1\n")
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(snapshot), "src/shim.c", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/local.h", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/nested/leaf.h", "native-source"))
+    expect(snapshot.is_fresh())
+    write_in(root.as_str(), "src/nested/leaf.h", "#define LEAF_VALUE 2\n")
+    expect(not snapshot.is_fresh())
+    var fresh = snapshot_mod.open_snapshot(ref_of(target))
+    defer: fresh.release()
+    expect(fresh.is_fresh())
+
+
+@[test]
+function test_query_symbol_declaration_facts_match_full_facts() -> void:
+    var root = make_inventory_fixture("mt-query-decl-")
+    defer: remove_temp(ref_of(root))
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    var declarations = facts_mod.build_declaration_facts(ref_of(snapshot))
+    defer: declarations.release()
+    var full = facts_mod.build_facts(ref_of(snapshot))
+    defer: full.release()
+    expect_eq(declarations.symbols.len(), full.symbols.len())
+    expect(declarations.edges.len() < full.edges.len())
+    expect(full.edges.len() > 0)
+    var queries = array[str, 5](
+        "can_add", "inventory.can_add", "pickup.try_pickup", "missing_symbol", "inventory.can_add",
+    )
+    var qi: ptr_uint = 0
+    while qi < 5:
+        let query = queries[qi]
+        var decl_result = resolve_mod.resolve_symbol(ref_of(declarations), query, Option[ptr_uint].none)
+        defer: decl_result.release()
+        var full_result = resolve_mod.resolve_symbol(ref_of(full), query, Option[ptr_uint].none)
+        defer: full_result.release()
+        expect_eq(decl_result.status, full_result.status)
+        expect_eq(decl_result.candidates.len(), full_result.candidates.len())
+        if not decl_result.status.equal("not-found") and not decl_result.status.equal("invalid-selection"):
+            var decl_json = query_cli.render_query_symbol_json(
+                query, ref_of(declarations), ref_of(snapshot), ref_of(decl_result)
+            )
+            defer: decl_json.release()
+            var full_json = query_cli.render_query_symbol_json(
+                query, ref_of(full), ref_of(snapshot), ref_of(full_result)
+            )
+            defer: full_json.release()
+            expect_eq(decl_json.as_str(), full_json.as_str())
+            expect(decl_json.as_str().is_valid_utf8())
+            expect(decl_json.as_str().contains_substring("inventory.can_add") or decl_json.as_str().contains_substring("pickup.try_pickup"))
+        qi += 1
