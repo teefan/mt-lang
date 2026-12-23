@@ -894,6 +894,8 @@ function walk_identifier(ctx: ref[WalkContext], id_name: str, line: ptr_uint, co
 function is_builtin_call_like(id_name: str) -> bool:
     if analyzer.is_builtin_call_name(id_name):
         return true
+    if is_builtin_type_name(id_name):
+        return true
     if id_name.equal("size_of") or id_name.equal("align_of") or id_name.equal("zero"):
         return true
     if id_name.equal("cast") or id_name.equal("reinterpret") or id_name.equal("adapt"):
