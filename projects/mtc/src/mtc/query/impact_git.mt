@@ -361,6 +361,267 @@ function fail_base_checkout(
     return Result[BaseCheckout, string.String].failure(error = message)
 
 
+struct TrackedBlob:
+    path_rel: string.String
+    object_id: string.String
+
+
+extending TrackedBlob:
+    public editable function release() -> void:
+        this.path_rel.release()
+        this.object_id.release()
+
+
+function release_tracked_blobs(items: ref[vec.Vec[TrackedBlob]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function parse_ls_tree_z(
+    payload: string.String,
+    blobs: ref[vec.Vec[TrackedBlob]],
+) -> Result[bool, string.String]:
+    var position: ptr_uint = 0
+    while position < payload.len:
+        let record_start = position
+        var record_end = position
+        while record_end < payload.len and raw_byte(payload, record_end) != 0:
+            record_end += 1
+        if record_end == payload.len:
+            return malformed_output("git ls-tree -z record is missing its NUL terminator", record_start)
+        var tab_index = record_start
+        while tab_index < record_end and raw_byte(payload, tab_index) != 9:
+            tab_index += 1
+        if tab_index == record_end:
+            return malformed_output("git ls-tree -z record is missing its path separator", record_start)
+        let header_opt = raw_field_text(payload, record_start, tab_index - record_start)
+        var header = header_opt else:
+            return malformed_output("git ls-tree -z header is not valid UTF-8", record_start)
+        defer: header.release()
+        let header_text = header.as_str()
+        var first_space = header_text.len
+        var second_space = header_text.len
+        var hi: ptr_uint = 0
+        while hi < header_text.len:
+            if header_text.byte_at(hi) == 32:
+                if first_space == header_text.len:
+                    first_space = hi
+                else:
+                    second_space = hi
+                    break
+            hi += 1
+        if first_space == header_text.len or second_space == header_text.len:
+            return malformed_output("git ls-tree -z header has fewer than three fields", record_start)
+        let mode = header_text.slice(0, first_space)
+        let kind = header_text.slice(first_space + 1, second_space - first_space - 1)
+        let object_id = header_text.slice(second_space + 1, header_text.len - second_space - 1)
+        if kind.equal("blob") and mode.starts_with("100") and object_id.len > 0:
+            let path_opt = raw_field_text(payload, tab_index + 1, record_end - tab_index - 1)
+            var path_rel = path_opt else:
+                return malformed_output("git ls-tree -z path is not valid UTF-8", tab_index + 1)
+            defer: path_rel.release()
+            if not validate_repo_path(path_rel.as_str()):
+                return malformed_output("git ls-tree -z path is not repository-relative", tab_index + 1)
+            blobs.push(TrackedBlob(
+                path_rel = string.String.from_str(path_rel.as_str()),
+                object_id = string.String.from_str(object_id),
+            ))
+        position = record_end + 1
+    return Result[bool, string.String].success(value = true)
+
+
+function find_export_subst_paths(
+    git_root: str,
+    blobs: ref[vec.Vec[TrackedBlob]],
+    output: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
+    var chunk_start: ptr_uint = 0
+    while chunk_start < blobs.len():
+        var args = vec.Vec[str].create()
+        defer: args.release()
+        args.push("check-attr")
+        args.push("-z")
+        args.push("export-subst")
+        args.push("--")
+        var chunk_end = chunk_start + 128
+        if chunk_end > blobs.len():
+            chunk_end = blobs.len()
+        var index = chunk_start
+        while index < chunk_end:
+            let item = blobs.get(index) else:
+                break
+            args.push(unsafe: read(item).path_rel.as_str())
+            index += 1
+        var run = run_git(git_root, args)
+        defer: run.release()
+        if not run.ok:
+            return Result[bool, string.String].failure(error = run_failure_message("git check-attr", ref_of(run)))
+        let payload = run.stdout
+        var position: ptr_uint = 0
+        while position < payload.len:
+            let path_start = position
+            var path_end = position
+            while path_end < payload.len and raw_byte(payload, path_end) != 0:
+                path_end += 1
+            if path_end == payload.len:
+                return malformed_output("git check-attr -z path field is missing its NUL terminator", path_start)
+            var attr_end = path_end + 1
+            while attr_end < payload.len and raw_byte(payload, attr_end) != 0:
+                attr_end += 1
+            if attr_end == payload.len:
+                return malformed_output("git check-attr -z attribute field is missing its NUL terminator", path_start)
+            let value_start = attr_end + 1
+            var value_end = value_start
+            while value_end < payload.len and raw_byte(payload, value_end) != 0:
+                value_end += 1
+            if value_end == payload.len:
+                return malformed_output("git check-attr -z value field is missing its NUL terminator", path_start)
+            let path_opt = raw_field_text(payload, path_start, path_end - path_start)
+            var path_rel = path_opt else:
+                return malformed_output("git check-attr -z path is not valid UTF-8", path_start)
+            defer: path_rel.release()
+            let value_opt = raw_field_text(payload, value_start, value_end - value_start)
+            var value_text = value_opt else:
+                return malformed_output("git check-attr -z value is not valid UTF-8", value_start)
+            defer: value_text.release()
+            let active = (
+                not value_text.as_str().equal("unspecified")
+                and not value_text.as_str().equal("unset")
+            )
+            if active:
+                output.push(string.String.from_str(path_rel.as_str()))
+            position = value_end + 1
+        chunk_start = chunk_end
+    return Result[bool, string.String].success(value = true)
+
+
+function restore_base_blob(
+    git_root: str,
+    temp_root: str,
+    blob: TrackedBlob,
+) -> Result[bool, string.String]:
+    var args = vec.Vec[str].create()
+    defer: args.release()
+    args.push("cat-file")
+    args.push("blob")
+    args.push(blob.object_id.as_str())
+    var run = run_git(git_root, args)
+    defer: run.release()
+    if not run.ok:
+        return Result[bool, string.String].failure(error = run_failure_message("git cat-file", ref_of(run)))
+    var destination = path_ops.join(temp_root, blob.path_rel.as_str())
+    defer: destination.release()
+    let parent = path_ops.dirname(destination.as_str())
+    if parent.len > 0 and not fs.is_directory(parent):
+        match fs.create_directories(parent):
+            Result.failure as create_failure:
+                var create_error = create_failure.error
+                var message = string.String.from_str("git discovery failed: cannot restore base path ")
+                message.append(blob.path_rel.as_str())
+                message.append(": ")
+                message.append(create_error.message.as_str())
+                create_error.message.release()
+                return Result[bool, string.String].failure(error = message)
+            Result.success:
+                pass
+    var bytes: span[ubyte]
+    let data = run.stdout.data
+    if data != null and run.stdout.len > 0:
+        bytes = unsafe: span[ubyte](data = ptr[ubyte]<-data, len = run.stdout.len)
+    else:
+        bytes = span[ubyte]()
+    match fs.write_bytes(destination.as_str(), bytes):
+        Result.success:
+            return Result[bool, string.String].success(value = true)
+        Result.failure as write_failure:
+            var write_error = write_failure.error
+            var message = string.String.from_str("git discovery failed: cannot restore base path ")
+            message.append(blob.path_rel.as_str())
+            message.append(": ")
+            message.append(write_error.message.as_str())
+            write_error.message.release()
+            return Result[bool, string.String].failure(error = message)
+
+
+function restore_archive_exclusions(
+    git_root: str,
+    temp_root: str,
+    resolved_commit: str,
+) -> Result[bool, string.String]:
+    var blobs = vec.Vec[TrackedBlob].create()
+    defer: release_tracked_blobs(ref_of(blobs))
+    var tree_args = vec.Vec[str].create()
+    defer: tree_args.release()
+    tree_args.push("ls-tree")
+    tree_args.push("-r")
+    tree_args.push("-z")
+    tree_args.push("--full-tree")
+    tree_args.push(resolved_commit)
+    var tree_run = run_git(git_root, tree_args)
+    defer: tree_run.release()
+    if not tree_run.ok:
+        return Result[bool, string.String].failure(
+            error = run_failure_message("git ls-tree", ref_of(tree_run)),
+        )
+    match parse_ls_tree_z(tree_run.stdout, ref_of(blobs)):
+        Result.success:
+            pass
+        Result.failure as parse_failure:
+            return Result[bool, string.String].failure(error = parse_failure.error)
+    var subst_paths = vec.Vec[string.String].create()
+    defer: release_owned_string_list(ref_of(subst_paths))
+    match find_export_subst_paths(git_root, ref_of(blobs), ref_of(subst_paths)):
+        Result.success:
+            pass
+        Result.failure as attr_failure:
+            return Result[bool, string.String].failure(error = attr_failure.error)
+    var index: ptr_uint = 0
+    while index < blobs.len():
+        let blob_ptr = blobs.get(index) else:
+            break
+        let blob = unsafe: read(blob_ptr)
+        var destination = path_ops.join(temp_root, blob.path_rel.as_str())
+        defer: destination.release()
+        let missing = not fs.is_file(destination.as_str())
+        let substituted = tracked_string_exists(ref_of(subst_paths), blob.path_rel.as_str())
+        if missing or substituted:
+            match restore_base_blob(git_root, temp_root, blob):
+                Result.success:
+                    pass
+                Result.failure as restore_failure:
+                    return Result[bool, string.String].failure(error = restore_failure.error)
+        index += 1
+    return Result[bool, string.String].success(value = true)
+
+
+function release_owned_string_list(items: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function tracked_string_exists(items: ref[vec.Vec[string.String]], value: str) -> bool:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(value):
+            return true
+        index += 1
+    return false
+
+
 ## Prepare the base revision for `target` and collect its changed paths.
 public function prepare_base_checkout(
     target: ref[project_mod.Target],
@@ -484,6 +745,16 @@ public function prepare_base_checkout(
             message.append(read_error.message.as_str())
             read_error.release()
             return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), message)
+
+    match restore_archive_exclusions(
+        git_root.as_str(), temp_dir.as_str(), resolved_commit.as_str(),
+    ):
+        Result.success:
+            pass
+        Result.failure as restore_failure:
+            return fail_base_checkout(
+                ref_of(temp_dir), ref_of(changed_files), restore_failure.error,
+            )
 
     var base_root = if prefix.as_str().equal("."):
         string.String.from_str(temp_dir.as_str())
