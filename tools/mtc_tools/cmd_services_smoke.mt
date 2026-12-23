@@ -409,6 +409,200 @@ function array_has_string(array: ptr[json.Array], wanted: str) -> bool:
     return false
 
 
+function release_cli_arg_strings(items: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function copy_retry_argv_strings(
+    budget: ptr[json.Object],
+    label: str,
+) -> vec.Vec[string.String]:
+    let retry = object_object(budget, "retry", label)
+    var action = object_string(retry, "action", label)
+    defer: action.release()
+    var option = object_string(retry, "option", label)
+    defer: option.release()
+    if (
+        not action.as_str().equal("replace")
+        or not option.as_str().equal("--max-bytes")
+    ):
+        common_mod.die(1, common_mod.build_message(
+            array[str, 3](label, ": invalid retry action/option", "")
+        ).as_str())
+    let tokens = object_array(retry, "argv", label)
+    var args = vec.Vec[string.String].create()
+    var index: ptr_uint = 0
+    while index < array_len(tokens):
+        match common_mod.json_array_string(tokens, index):
+            Option.some as value:
+                args.push(string.String.from_str(value.value))
+            Option.none:
+                release_cli_arg_strings(ref_of(args))
+                common_mod.die(1, common_mod.build_message(
+                    array[str, 3](label, ": retry argv must be a string array", "")
+                ).as_str())
+        index += 1
+    return args
+
+
+function require_retry_argv_tokens(
+    budget: ptr[json.Object],
+    expected_value: int,
+    expected_tokens: span[str],
+    label: str,
+) -> void:
+    let retry = object_object(budget, "retry", label)
+    var action = object_string(retry, "action", label)
+    defer: action.release()
+    var option = object_string(retry, "option", label)
+    defer: option.release()
+    if (
+        not action.as_str().equal("replace")
+        or not option.as_str().equal("--max-bytes")
+    ):
+        common_mod.die(1, common_mod.build_message(
+            array[str, 3](label, ": invalid retry action/option", "")
+        ).as_str())
+    if object_number_int(retry, "value", label) != expected_value:
+        common_mod.die(1, common_mod.build_message(
+            array[str, 3](label, ": retry value mismatch", "")
+        ).as_str())
+    let tokens = object_array(retry, "argv", label)
+    if array_len(tokens) != expected_tokens.len:
+        common_mod.die(1, common_mod.build_message(
+            array[str, 3](label, ": retry argv length mismatch", "")
+        ).as_str())
+    var index: ptr_uint = 0
+    while index < expected_tokens.len:
+        match common_mod.json_array_string(tokens, index):
+            Option.some as item:
+                if not item.value.equal(expected_tokens[index]):
+                    var message = string.String.create()
+                    defer: message.release()
+                    message.append(label)
+                    message.append(": retry argv token mismatch at index ")
+                    var index_text = common_mod.uint_string(index)
+                    message.append(index_text.as_str())
+                    index_text.release()
+                    common_mod.die(1, message.as_str())
+            Option.none:
+                common_mod.die(1, common_mod.build_message(
+                    array[str, 3](label, ": retry argv must be a string array", "")
+                ).as_str())
+        index += 1
+
+
+function run_cli_owned_args(
+    root: str,
+    self_bin: str,
+    args: ref[vec.Vec[string.String]],
+) -> process_mod.CaptureResult:
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var index: ptr_uint = 0
+    while index < args.len():
+        let item = args.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    return run_cli(root, self_bin, views.as_span())
+
+
+function follow_retry_until_untruncated(
+    root: str,
+    self_bin: str,
+    initial_budget: ptr[json.Object],
+    label: str,
+) -> json.Value:
+    var args = copy_retry_argv_strings(initial_budget, label)
+    var step: ptr_uint = 0
+    while step < 8:
+        var capture = run_cli_owned_args(root, self_bin, ref_of(args))
+        release_cli_arg_strings(ref_of(args))
+        let value = parse_json_capture(ref_of(capture), label, 0)
+        let obj = require_object(value, label)
+        let budget = object_object(obj, "budget", label)
+        let max_bytes = object_number_int(budget, "max_bytes", label)
+        let violated = (
+            int<-capture.stdout.len > max_bytes
+            or capture.stdout.as_str().contains_substring(root)
+            or not object_bool(obj, "ok", label)
+        )
+        common_mod.release_capture_result(ref_of(capture))
+        if violated:
+            json.release_value(value)
+            common_mod.die(1, common_mod.build_message(
+                array[str, 3](label, ": retry replay violated budget/ok/no-path contract", "")
+            ).as_str())
+        if not object_bool(budget, "truncated", label):
+            return value
+        args = copy_retry_argv_strings(budget, label)
+        json.release_value(value)
+        step += 1
+    common_mod.die(1, common_mod.build_message(
+        array[str, 3](label, ": retry replay did not converge", "")
+    ).as_str())
+    return json.null_value()
+
+
+function follow_retry_and_require_gap(
+    root: str,
+    self_bin: str,
+    budget: ptr[json.Object],
+    expected_value: int,
+    expected_argv: span[str],
+    expected_complete: bool,
+    expected_gap: str,
+    label: str,
+) -> json.Value:
+    require_retry_argv_tokens(budget, expected_value, expected_argv, label)
+    let final_value = follow_retry_until_untruncated(
+        root, self_bin, budget, label,
+    )
+    let obj = require_object(final_value, label)
+    let final_budget = object_object(obj, "budget", label)
+    var wrong = (
+        object_bool(final_budget, "truncated", label)
+        or object_bool(obj, "complete", label) != expected_complete
+    )
+    if not wrong:
+        let gaps = object_array(obj, "coverage_gaps", label)
+        if expected_gap.len > 0:
+            if not array_has_string_field(gaps, "code", expected_gap):
+                wrong = true
+        else:
+            if array_len(gaps) != 0:
+                wrong = true
+    if wrong:
+        json.release_value(final_value)
+        common_mod.die(1, common_mod.build_message(
+            array[str, 3](label, ": retry final completeness/gap mismatch", "")
+        ).as_str())
+    return final_value
+
+
+function require_same_count(
+    left: ptr[json.Object],
+    right: ptr[json.Object],
+    key_name: str,
+    label: str,
+) -> void:
+    if object_number_int(left, key_name, label) != object_number_int(right, key_name, label):
+        var message = string.String.create()
+        defer: message.release()
+        message.append(label)
+        message.append(": count mismatch for ")
+        message.append(key_name)
+        common_mod.die(1, message.as_str())
+
+
 function run_git(repo: str, arguments: span[str]) -> void:
     var command = vec.Vec[string.String].create()
     common_mod.push_arg(ref_of(command), "git")
@@ -5127,6 +5321,1288 @@ function exercise_query_discovery_cases(root: str, self_bin: str) -> void:
         common_mod.die(1, "query discovery impact check: missing caller file")
 
 
+function append_repeated_calls(
+    target: ref[string.String],
+    expression: str,
+    count: ptr_uint,
+) -> void:
+    var index: ptr_uint = 0
+    while index < count:
+        if index > 0:
+            target.append(" + ")
+        target.append(expression)
+        index += 1
+
+
+function write_retry_query_fixture(base: str) -> void:
+    write_repo_file(
+        base, "mono/package.toml",
+        "[package]\nname = \"mono\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var root_calls = string.String.create()
+    defer: root_calls.release()
+    append_repeated_calls(ref_of(root_calls), "root_target()", 24)
+    var root_source = string.String.create()
+    defer: root_source.release()
+    root_source.append(
+        "public function root_target() -> int:\n    return 1\n\npublic function root_many() -> int:\n    return ",
+    )
+    root_source.append(root_calls.as_str())
+    root_source.append("\n")
+    write_repo_file(base, "mono/src/root.mt", root_source.as_str())
+
+    var standalone_calls = string.String.create()
+    defer: standalone_calls.release()
+    append_repeated_calls(ref_of(standalone_calls), "standalone_target()", 24)
+    var standalone_source = string.String.create()
+    defer: standalone_source.release()
+    standalone_source.append(
+        "public function standalone_target() -> int:\n    return 1\n\npublic function standalone_many() -> int:\n    return ",
+    )
+    standalone_source.append(standalone_calls.as_str())
+    standalone_source.append("\n")
+    write_repo_file(base, "standalone.mt", standalone_source.as_str())
+
+    write_repo_file(
+        base, "mono/packages/game/package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        base, "mono/packages/game/package.lock",
+        "schema_version = 3\nroot_package = \"game\"\nroot_package_id = \"0a1ee89d4605098d81146de094734b405dc6da9cbf48edaf42230c2b430c6778\"\n\n[[package]]\nname = \"game\"\nkind = \"library\"\nversion = \"0.1.0\"\ninstance_id = \"0a1ee89d4605098d81146de094734b405dc6da9cbf48edaf42230c2b430c6778\"\nsource_kind = \"path\"\nsource_path = \".\"\nmanifest_path = \"package.toml\"\nsource_root = \"src\"\ndependencies = []\ndependency_ids = []\n",
+    )
+    write_repo_file(
+        base, "mono/packages/game/src/util.mt",
+        "## Ghi chú: ờ 😀.\npublic function helper(value: int) -> int:\n    return value + 1\n",
+    )
+    var helper_calls = string.String.create()
+    defer: helper_calls.release()
+    append_repeated_calls(ref_of(helper_calls), "u.helper(0)", 24)
+    var many_source = string.String.create()
+    defer: many_source.release()
+    many_source.append("import util as u\n\n\npublic function many() -> int:\n    return ")
+    many_source.append(helper_calls.as_str())
+    many_source.append("\n")
+    write_repo_file(base, "mono/packages/game/src/many.mt", many_source.as_str())
+
+    var app_source = string.String.create()
+    defer: app_source.release()
+    app_source.append(
+        "import util as u\n\n\ninterface Greeter:\n    function greet(name: str) -> str\n\n",
+    )
+    let struct_names = array[str, 10](
+        "G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9",
+    )
+    var si: ptr_uint = 0
+    while si < 10:
+        let struct_name = struct_names[si]
+        app_source.append("struct ")
+        app_source.append(struct_name)
+        app_source.append(" implements Greeter:\n    x: int\n\nextending ")
+        app_source.append(struct_name)
+        app_source.append(":\n    public function greet(name: str) -> str:\n        return \"x\"\n\n")
+        si += 1
+    app_source.append(
+        "public function direct() -> int:\n    return u.helper(1) + u.helper(2)\n\npublic function dyn_call(g: dyn[Greeter]) -> str:\n    return g.greet(\"x\")\n\npublic function dyn_many(g: dyn[Greeter]) -> str:\n    let a = g.greet(\"x\")\n    let b = g.greet(\"y\")\n    return a + b\n",
+    )
+    write_repo_file(base, "mono/packages/game/src/app.mt", app_source.as_str())
+
+    var other_calls = string.String.create()
+    defer: other_calls.release()
+    append_repeated_calls(ref_of(other_calls), "other()", 24)
+    var unit_source = string.String.create()
+    defer: unit_source.release()
+    unit_source.append(
+        "public function other() -> int:\n    return 0\n\npublic function use_other() -> int:\n    return ",
+    )
+    unit_source.append(other_calls.as_str())
+    unit_source.append("\n")
+    let unit_paths = array[str, 12](
+        "mono/packages/game/src/unit0.mt", "mono/packages/game/src/unit1.mt",
+        "mono/packages/game/src/unit2.mt", "mono/packages/game/src/unit3.mt",
+        "mono/packages/game/src/unit4.mt", "mono/packages/game/src/unit5.mt",
+        "mono/packages/game/src/unit6.mt", "mono/packages/game/src/unit7.mt",
+        "mono/packages/game/src/unit8.mt", "mono/packages/game/src/unit9.mt",
+        "mono/packages/game/src/unit10.mt", "mono/packages/game/src/unit11.mt",
+    )
+    var ui: ptr_uint = 0
+    while ui < 12:
+        write_repo_file(base, unit_paths[ui], unit_source.as_str())
+        ui += 1
+
+    write_repo_file(
+        base, "mono/packages/game u😀/package.toml",
+        "[package]\nname = \"spacey\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        base, "mono/packages/game u😀/src/helper.mt",
+        "public function helper(value: int) -> int:\n    return value + 1\n",
+    )
+    var space_calls = string.String.create()
+    defer: space_calls.release()
+    append_repeated_calls(ref_of(space_calls), "h.helper(0)", 24)
+    var space_main = string.String.create()
+    defer: space_main.release()
+    space_main.append("import helper as h\n\n\npublic function main() -> int:\n    return ")
+    space_main.append(space_calls.as_str())
+    space_main.append("\n")
+    write_repo_file(base, "mono/packages/game u😀/src/main.mt", space_main.as_str())
+
+
+function exercise_query_retry_and_bounded_errors(root: str, self_bin: str) -> void:
+    var base_path = path_ops.join(root, "retryquery")
+    defer: base_path.release()
+    var base = string.String.from_str(base_path.as_str())
+    defer: base.release()
+    write_retry_query_fixture(base.as_str())
+
+    var game_path = path_ops.join(base.as_str(), "mono/packages/game")
+    defer: game_path.release()
+    var game_src_path = path_ops.join(game_path.as_str(), "src")
+    defer: game_src_path.release()
+
+    # Project discovery with lock modes and explicit platform: bounded output
+    # retains full counts, complete argv and replays to complete.
+    var project_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 9](
+            "query", "project", "mono/packages/game", "--format", "json",
+            "--locked", "--frozen", "--platform", "linux",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_full_cap))
+    let project_full_val = parse_json_capture(
+        ref_of(project_full_cap), "project full", 0,
+    )
+    defer: json.release_value(project_full_val)
+    let project_full_obj = require_object(project_full_val, "project full")
+    if not object_bool(project_full_obj, "complete", "project full"):
+        common_mod.die(1, "project full: expected complete result")
+    let project_full_counts = object_object(project_full_obj, "counts", "project full")
+    if object_number_int(project_full_counts, "active_modules", "project full") != 15:
+        common_mod.die(1, "project full: expected 15 active modules")
+
+    var project_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 11](
+            "query", "project", "mono/packages/game", "--format", "json",
+            "--max-bytes", "1536", "--locked", "--frozen", "--platform", "linux",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_bounded_cap))
+    let project_bounded_val = parse_json_capture(
+        ref_of(project_bounded_cap), "project bounded", 0,
+    )
+    let project_bounded_obj = require_object(project_bounded_val, "project bounded")
+    let project_bounded_budget = object_object(
+        project_bounded_obj, "budget", "project bounded",
+    )
+    let project_bounded_counts = object_object(
+        project_bounded_obj, "counts", "project bounded",
+    )
+    if (
+        project_bounded_cap.stdout.len > 1536
+        or project_bounded_cap.stdout.as_str().contains_substring(root)
+        or object_bool(project_bounded_obj, "complete", "project bounded")
+        or not object_bool(project_bounded_budget, "truncated", "project bounded")
+    ):
+        common_mod.die(1, "project bounded: budget/count contract failed")
+    require_same_count(
+        project_full_counts, project_bounded_counts, "active_modules", "project bounded",
+    )
+    require_same_count(
+        project_full_counts, project_bounded_counts, "dependencies", "project bounded",
+    )
+    require_same_count(
+        project_full_counts, project_bounded_counts, "source_roots", "project bounded",
+    )
+    require_same_count(
+        project_full_counts, project_bounded_counts, "test_files", "project bounded",
+    )
+    require_same_count(
+        project_full_counts, project_bounded_counts, "build_inputs", "project bounded",
+    )
+    let project_bounded_omitted = object_object(
+        project_bounded_budget, "omitted", "project bounded",
+    )
+    if object_number_int(project_bounded_omitted, "active_modules", "project bounded") == 0:
+        common_mod.die(1, "project bounded: expected omitted active modules")
+    let project_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, project_bounded_budget, 3072,
+        array[str, 11](
+            "query", "project", "mono/packages/game", "--format", "json",
+            "--max-bytes", "3072", "--locked", "--frozen", "--platform", "linux",
+        ).as_span(),
+        true, "", "project retry",
+    )
+    defer: json.release_value(project_final_val)
+    let project_final_obj = require_object(project_final_val, "project retry")
+    let project_final_counts = object_object(project_final_obj, "counts", "project retry")
+    require_same_count(
+        project_full_counts, project_final_counts, "active_modules", "project retry",
+    )
+    require_same_count(
+        project_full_counts, project_final_counts, "build_inputs", "project retry",
+    )
+    json.release_value(project_bounded_val)
+
+    # Callers: Unicode/space-safe shell next, structured argv and growth to
+    # final completeness with unchanged full counts.
+    var callers_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 6](
+            "query", "callers", "util.helper", "mono/packages/game", "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_full_cap))
+    let callers_full_val = parse_json_capture(ref_of(callers_full_cap), "callers full", 0)
+    defer: json.release_value(callers_full_val)
+    let callers_full_obj = require_object(callers_full_val, "callers full")
+    let callers_full_counts = object_object(callers_full_obj, "counts", "callers full")
+    if (
+        not callers_full_cap.stdout.as_str().is_valid_utf8()
+        or not callers_full_cap.stdout.as_str().contains_substring("ờ 😀")
+        or callers_full_cap.stdout.as_str().contains_substring(root)
+        or not object_bool(callers_full_obj, "complete", "callers full")
+    ):
+        common_mod.die(1, "callers full: UTF-8/path/complete contract failed")
+
+    var callers_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "util.helper", "mono/packages/game",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_bounded_cap))
+    let callers_bounded_val = parse_json_capture(
+        ref_of(callers_bounded_cap), "callers bounded", 0,
+    )
+    let callers_bounded_obj = require_object(callers_bounded_val, "callers bounded")
+    let callers_bounded_budget = object_object(
+        callers_bounded_obj, "budget", "callers bounded",
+    )
+    let callers_bounded_counts = object_object(
+        callers_bounded_obj, "counts", "callers bounded",
+    )
+    if (
+        callers_bounded_cap.stdout.len > 1536
+        or not callers_bounded_cap.stdout.as_str().is_valid_utf8()
+        or callers_bounded_cap.stdout.as_str().contains_substring(root)
+        or object_bool(callers_bounded_obj, "complete", "callers bounded")
+        or not object_bool(callers_bounded_budget, "truncated", "callers bounded")
+    ):
+        common_mod.die(1, "callers bounded: byte/UTF-8/complete contract failed")
+    var callers_next = object_string(callers_bounded_budget, "next", "callers bounded")
+    defer: callers_next.release()
+    if not callers_next.as_str().equal(
+        "mtc query callers util.helper mono/packages/game --format json --max-bytes 3072"
+    ):
+        common_mod.die(1, "callers bounded: shell next hint mismatch")
+    require_same_count(
+        callers_full_counts, callers_bounded_counts, "matched", "callers bounded",
+    )
+    require_same_count(
+        callers_full_counts, callers_bounded_counts, "proven", "callers bounded",
+    )
+    let callers_bounded_returned = object_number_int(
+        callers_bounded_counts, "returned", "callers bounded",
+    )
+    let callers_bounded_omitted = object_number_int(
+        callers_bounded_counts, "omitted", "callers bounded",
+    )
+    if (
+        callers_bounded_returned <= 0
+        or callers_bounded_omitted <= 0
+        or callers_bounded_returned + callers_bounded_omitted
+        != object_number_int(callers_full_counts, "matched", "callers bounded")
+    ):
+        common_mod.die(1, "callers bounded: returned/omitted counts inconsistent")
+    let callers_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, callers_bounded_budget, 3072,
+        array[str, 8](
+            "query", "callers", "util.helper", "mono/packages/game",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "callers retry",
+    )
+    defer: json.release_value(callers_final_val)
+    let callers_final_obj = require_object(callers_final_val, "callers retry")
+    let callers_final_counts = object_object(callers_final_obj, "counts", "callers retry")
+    require_same_count(
+        callers_full_counts, callers_final_counts, "matched", "callers retry",
+    )
+    require_same_count(
+        callers_full_counts, callers_final_counts, "proven", "callers retry",
+    )
+    if (
+        object_number_int(callers_final_counts, "returned", "callers retry")
+        != object_number_int(callers_full_counts, "matched", "callers retry")
+        or object_number_int(callers_final_counts, "omitted", "callers retry") != 0
+    ):
+        common_mod.die(1, "callers retry: final response not complete")
+    json.release_value(callers_bounded_val)
+
+    # Monorepo-root package operand.
+    var root_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 6](
+            "query", "callers", "root.root_target", "mono", "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(root_full_cap))
+    let root_full_val = parse_json_capture(ref_of(root_full_cap), "mono-root full", 0)
+    defer: json.release_value(root_full_val)
+    let root_full_obj = require_object(root_full_val, "mono-root full")
+    let root_full_counts = object_object(root_full_obj, "counts", "mono-root full")
+    if not object_bool(root_full_obj, "complete", "mono-root full"):
+        common_mod.die(1, "mono-root full: expected complete result")
+    var root_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "root.root_target", "mono",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(root_bounded_cap))
+    let root_bounded_val = parse_json_capture(ref_of(root_bounded_cap), "mono-root bounded", 0)
+    let root_bounded_obj = require_object(root_bounded_val, "mono-root bounded")
+    let root_bounded_budget = object_object(root_bounded_obj, "budget", "mono-root bounded")
+    let root_bounded_counts = object_object(root_bounded_obj, "counts", "mono-root bounded")
+    if (
+        root_bounded_cap.stdout.len > 1536
+        or not object_bool(root_bounded_budget, "truncated", "mono-root bounded")
+    ):
+        common_mod.die(1, "mono-root bounded: truncation contract failed")
+    require_same_count(root_full_counts, root_bounded_counts, "matched", "mono-root bounded")
+    let root_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, root_bounded_budget, 3072,
+        array[str, 8](
+            "query", "callers", "root.root_target", "mono",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "mono-root retry",
+    )
+    defer: json.release_value(root_final_val)
+    let root_final_obj = require_object(root_final_val, "mono-root retry")
+    let root_final_counts = object_object(root_final_obj, "counts", "mono-root retry")
+    require_same_count(root_full_counts, root_final_counts, "matched", "mono-root retry")
+    json.release_value(root_bounded_val)
+
+    # Callees with `--path` option preserved verbatim, including its value.
+    var callees_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 7](
+            "query", "callees", "many.many", "--path", "mono/packages/game",
+            "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_full_cap))
+    let callees_full_val = parse_json_capture(ref_of(callees_full_cap), "callees full", 0)
+    defer: json.release_value(callees_full_val)
+    let callees_full_obj = require_object(callees_full_val, "callees full")
+    let callees_full_counts = object_object(callees_full_obj, "counts", "callees full")
+    if not object_bool(callees_full_obj, "complete", "callees full"):
+        common_mod.die(1, "callees full: expected complete result")
+    var callees_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 9](
+            "query", "callees", "many.many", "--path", "mono/packages/game",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_bounded_cap))
+    let callees_bounded_val = parse_json_capture(ref_of(callees_bounded_cap), "callees bounded", 0)
+    let callees_bounded_obj = require_object(callees_bounded_val, "callees bounded")
+    let callees_bounded_budget = object_object(callees_bounded_obj, "budget", "callees bounded")
+    let callees_bounded_counts = object_object(callees_bounded_obj, "counts", "callees bounded")
+    if (
+        callees_bounded_cap.stdout.len > 1536
+        or not object_bool(callees_bounded_budget, "truncated", "callees bounded")
+    ):
+        common_mod.die(1, "callees bounded: truncation contract failed")
+    require_same_count(callees_full_counts, callees_bounded_counts, "matched", "callees bounded")
+    let callees_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, callees_bounded_budget, 3072,
+        array[str, 9](
+            "query", "callees", "many.many", "--path", "mono/packages/game",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "callees retry",
+    )
+    defer: json.release_value(callees_final_val)
+    let callees_final_obj = require_object(callees_final_val, "callees retry")
+    let callees_final_counts = object_object(callees_final_obj, "counts", "callees retry")
+    require_same_count(callees_full_counts, callees_final_counts, "matched", "callees retry")
+    json.release_value(callees_bounded_val)
+
+    # Implementations: truncation resolves, while dynamic dispatch coverage
+    # remains an explicit gap and complete stays false.
+    var impl_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 6](
+            "query", "implementations", "app.Greeter", "mono/packages/game",
+            "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_full_cap))
+    let impl_full_val = parse_json_capture(ref_of(impl_full_cap), "impl full", 0)
+    defer: json.release_value(impl_full_val)
+    let impl_full_obj = require_object(impl_full_val, "impl full")
+    let impl_full_counts = object_object(impl_full_obj, "counts", "impl full")
+    let impl_full_budget = object_object(impl_full_obj, "budget", "impl full")
+    if (
+        object_bool(impl_full_obj, "complete", "impl full")
+        or object_bool(impl_full_budget, "truncated", "impl full")
+        or object_number_int(impl_full_counts, "implementors", "impl full") != 10
+        or not array_has_string_field(
+            object_array(impl_full_obj, "coverage_gaps", "impl full"),
+            "code", "query/dynamic-dispatch-unknown",
+        )
+    ):
+        common_mod.die(1, "impl full: dynamic coverage contract failed")
+    var impl_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "implementations", "app.Greeter", "mono/packages/game",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_bounded_cap))
+    let impl_bounded_val = parse_json_capture(ref_of(impl_bounded_cap), "impl bounded", 0)
+    let impl_bounded_obj = require_object(impl_bounded_val, "impl bounded")
+    let impl_bounded_budget = object_object(impl_bounded_obj, "budget", "impl bounded")
+    let impl_bounded_counts = object_object(impl_bounded_obj, "counts", "impl bounded")
+    if (
+        impl_bounded_cap.stdout.len > 1536
+        or not object_bool(impl_bounded_budget, "truncated", "impl bounded")
+        or object_bool(impl_bounded_obj, "complete", "impl bounded")
+    ):
+        common_mod.die(1, "impl bounded: truncation/gap contract failed")
+    require_same_count(impl_full_counts, impl_bounded_counts, "implementors", "impl bounded")
+    require_same_count(impl_full_counts, impl_bounded_counts, "implementations", "impl bounded")
+    require_same_count(impl_full_counts, impl_bounded_counts, "unknown_dispatch", "impl bounded")
+    let impl_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, impl_bounded_budget, 3072,
+        array[str, 8](
+            "query", "implementations", "app.Greeter", "mono/packages/game",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        false, "query/dynamic-dispatch-unknown", "impl retry",
+    )
+    defer: json.release_value(impl_final_val)
+    let impl_final_obj = require_object(impl_final_val, "impl retry")
+    let impl_final_counts = object_object(impl_final_obj, "counts", "impl retry")
+    let impl_final_budget = object_object(impl_final_obj, "budget", "impl retry")
+    let impl_final_omitted = object_object(impl_final_budget, "omitted", "impl retry")
+    require_same_count(impl_full_counts, impl_final_counts, "implementors", "impl retry")
+    require_same_count(impl_full_counts, impl_final_counts, "implementations", "impl retry")
+    require_same_count(impl_full_counts, impl_final_counts, "unknown_dispatch", "impl retry")
+    if (
+        object_number_int(impl_final_omitted, "implementors", "impl retry") != 0
+        or object_number_int(impl_final_omitted, "implementations", "impl retry") != 0
+        or object_number_int(impl_final_omitted, "unknown_dispatch", "impl retry") != 0
+    ):
+        common_mod.die(1, "impl retry: final omissions not zero")
+    json.release_value(impl_bounded_val)
+
+    # Bounded ambiguous-target error: exact cap, truthful counts, actionable
+    # diagnostic and structured retry argv; `--select 2` disambiguates.
+    var amb_error_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "other", "mono/packages/game",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(amb_error_cap))
+    let amb_error_val = parse_json_capture(ref_of(amb_error_cap), "ambiguous bounded", 1)
+    defer: json.release_value(amb_error_val)
+    let amb_error_obj = require_object(amb_error_val, "ambiguous bounded")
+    let amb_error_budget = object_object(amb_error_obj, "budget", "ambiguous bounded")
+    let amb_error_counts = object_object(amb_error_obj, "counts", "ambiguous bounded")
+    let amb_error_omitted = object_object(amb_error_budget, "omitted", "ambiguous bounded")
+    if (
+        amb_error_cap.stdout.len > 1536
+        or not amb_error_cap.stdout.as_str().is_valid_utf8()
+        or amb_error_cap.stdout.as_str().contains_substring(root)
+        or not amb_error_cap.stdout.as_str().contains_substring("--select INDEX")
+        or not array_has_string_field(
+            object_array(amb_error_obj, "diagnostics", "ambiguous bounded"),
+            "code", "query/ambiguous-target",
+        )
+    ):
+        common_mod.die(1, "ambiguous bounded: error envelope contract failed")
+    let amb_matched = object_number_int(amb_error_counts, "matched", "ambiguous bounded")
+    let amb_returned = object_number_int(amb_error_counts, "returned", "ambiguous bounded")
+    let amb_omitted = object_number_int(amb_error_counts, "omitted", "ambiguous bounded")
+    if (
+        amb_matched != 12
+        or amb_returned <= 0
+        or amb_omitted <= 0
+        or amb_returned + amb_omitted != amb_matched
+        or array_len(object_array(amb_error_obj, "candidates", "ambiguous bounded"))
+        != ptr_uint<-amb_returned
+        or object_number_int(amb_error_omitted, "candidates", "ambiguous bounded")
+        != amb_omitted
+    ):
+        common_mod.die(1, "ambiguous bounded: candidate counts inconsistent")
+    require_retry_argv_tokens(
+        amb_error_budget, 3072,
+        array[str, 8](
+            "query", "callers", "other", "mono/packages/game",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        "ambiguous bounded",
+    )
+
+    var select_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "other", "mono/packages/game",
+            "--select", "2", "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(select_full_cap))
+    let select_full_val = parse_json_capture(ref_of(select_full_cap), "select full", 0)
+    defer: json.release_value(select_full_val)
+    let select_full_obj = require_object(select_full_val, "select full")
+    let select_full_counts = object_object(select_full_obj, "counts", "select full")
+    var select_name_full = object_string(
+        object_object(select_full_obj, "symbol", "select full"),
+        "qualified_name", "select full",
+    )
+    defer: select_name_full.release()
+    if not select_name_full.as_str().equal("unit1.other"):
+        common_mod.die(1, "select full: unexpected selected symbol")
+    var select_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 10](
+            "query", "callers", "other", "mono/packages/game",
+            "--select", "2", "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(select_bounded_cap))
+    let select_bounded_val = parse_json_capture(ref_of(select_bounded_cap), "select bounded", 0)
+    let select_bounded_obj = require_object(select_bounded_val, "select bounded")
+    let select_bounded_budget = object_object(select_bounded_obj, "budget", "select bounded")
+    let select_bounded_counts = object_object(select_bounded_obj, "counts", "select bounded")
+    if (
+        select_bounded_cap.stdout.len > 1536
+        or not object_bool(select_bounded_budget, "truncated", "select bounded")
+    ):
+        common_mod.die(1, "select bounded: truncation contract failed")
+    require_same_count(select_full_counts, select_bounded_counts, "matched", "select bounded")
+    var select_bounded_name = object_string(
+        object_object(select_bounded_obj, "symbol", "select bounded"),
+        "qualified_name", "select bounded",
+    )
+    defer: select_bounded_name.release()
+    if not select_bounded_name.as_str().equal(select_name_full.as_str()):
+        common_mod.die(1, "select bounded: selected symbol identity changed")
+    let select_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, select_bounded_budget, 3072,
+        array[str, 10](
+            "query", "callers", "other", "mono/packages/game",
+            "--select", "2", "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "select retry",
+    )
+    defer: json.release_value(select_final_val)
+    let select_final_obj = require_object(select_final_val, "select retry")
+    let select_final_counts = object_object(select_final_obj, "counts", "select retry")
+    var select_final_name = object_string(
+        object_object(select_final_obj, "symbol", "select retry"),
+        "qualified_name", "select retry",
+    )
+    defer: select_final_name.release()
+    require_same_count(select_full_counts, select_final_counts, "matched", "select retry")
+    if not select_final_name.as_str().equal(select_name_full.as_str()):
+        common_mod.die(1, "select retry: selected symbol identity changed")
+    json.release_value(select_bounded_val)
+
+    # Nested cwd must replay relative `..` from that same original cwd.
+    var nested_full_cap = run_cli(
+        game_src_path.as_str(), self_bin,
+        array[str, 6](
+            "query", "callers", "util.helper", "..", "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nested_full_cap))
+    let nested_full_val = parse_json_capture(ref_of(nested_full_cap), "nested full", 0)
+    defer: json.release_value(nested_full_val)
+    let nested_full_obj = require_object(nested_full_val, "nested full")
+    let nested_full_counts = object_object(nested_full_obj, "counts", "nested full")
+    if not object_bool(nested_full_obj, "complete", "nested full"):
+        common_mod.die(1, "nested full: expected complete result")
+    var nested_bounded_cap = run_cli(
+        game_src_path.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "util.helper", "..", "--format", "json",
+            "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nested_bounded_cap))
+    let nested_bounded_val = parse_json_capture(ref_of(nested_bounded_cap), "nested bounded", 0)
+    let nested_bounded_obj = require_object(nested_bounded_val, "nested bounded")
+    let nested_bounded_budget = object_object(nested_bounded_obj, "budget", "nested bounded")
+    let nested_bounded_counts = object_object(nested_bounded_obj, "counts", "nested bounded")
+    if (
+        nested_bounded_cap.stdout.len > 1536
+        or not object_bool(nested_bounded_budget, "truncated", "nested bounded")
+    ):
+        common_mod.die(1, "nested bounded: truncation contract failed")
+    require_same_count(nested_full_counts, nested_bounded_counts, "matched", "nested bounded")
+    let nested_final_val = follow_retry_and_require_gap(
+        game_src_path.as_str(), self_bin, nested_bounded_budget, 3072,
+        array[str, 8](
+            "query", "callers", "util.helper", "..", "--format", "json",
+            "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "nested retry",
+    )
+    defer: json.release_value(nested_final_val)
+    let nested_final_obj = require_object(nested_final_val, "nested retry")
+    let nested_final_counts = object_object(nested_final_obj, "counts", "nested retry")
+    require_same_count(nested_full_counts, nested_final_counts, "matched", "nested retry")
+    json.release_value(nested_bounded_val)
+
+    # Package-less single file: project keeps its file-target gap with null
+    # retry when complete; callers retry preserves `-I` and the file operand.
+    var standalone_project_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 9](
+            "query", "project", "standalone.mt", "-I", ".", "--format", "json",
+            "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(standalone_project_cap))
+    let standalone_project_val = parse_json_capture(
+        ref_of(standalone_project_cap), "standalone project", 0,
+    )
+    defer: json.release_value(standalone_project_val)
+    let standalone_project_obj = require_object(
+        standalone_project_val, "standalone project",
+    )
+    let standalone_project_budget = object_object(
+        standalone_project_obj, "budget", "standalone project",
+    )
+    if (
+        standalone_project_cap.stdout.len > 1536
+        or standalone_project_cap.stdout.as_str().contains_substring(root)
+        or object_bool(standalone_project_budget, "truncated", "standalone project")
+        or not standalone_project_cap.stdout.as_str().contains_substring("\"retry\":null")
+        or not array_has_string_field(
+            object_array(standalone_project_obj, "coverage_gaps", "standalone project"),
+            "code", "query/file-target",
+        )
+    ):
+        common_mod.die(1, "standalone project: file-target/null-retry contract failed")
+    var standalone_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "standalone.standalone_target", "standalone.mt",
+            "-I", ".", "--format", "json",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(standalone_full_cap))
+    let standalone_full_val = parse_json_capture(
+        ref_of(standalone_full_cap), "standalone callers full", 0,
+    )
+    defer: json.release_value(standalone_full_val)
+    let standalone_full_obj = require_object(standalone_full_val, "standalone callers full")
+    let standalone_full_counts = object_object(
+        standalone_full_obj, "counts", "standalone callers full",
+    )
+    var standalone_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 10](
+            "query", "callers", "standalone.standalone_target", "standalone.mt",
+            "-I", ".", "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(standalone_bounded_cap))
+    let standalone_bounded_val = parse_json_capture(
+        ref_of(standalone_bounded_cap), "standalone callers bounded", 0,
+    )
+    let standalone_bounded_obj = require_object(
+        standalone_bounded_val, "standalone callers bounded",
+    )
+    let standalone_bounded_budget = object_object(
+        standalone_bounded_obj, "budget", "standalone callers bounded",
+    )
+    let standalone_bounded_counts = object_object(
+        standalone_bounded_obj, "counts", "standalone callers bounded",
+    )
+    if (
+        standalone_bounded_cap.stdout.len > 1536
+        or not object_bool(standalone_bounded_budget, "truncated", "standalone callers bounded")
+    ):
+        common_mod.die(1, "standalone callers bounded: truncation contract failed")
+    require_same_count(
+        standalone_full_counts, standalone_bounded_counts, "matched",
+        "standalone callers bounded",
+    )
+    let standalone_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, standalone_bounded_budget, 3072,
+        array[str, 10](
+            "query", "-I", ".", "callers", "standalone.standalone_target",
+            "standalone.mt", "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "standalone callers retry",
+    )
+    defer: json.release_value(standalone_final_val)
+    let standalone_final_obj = require_object(
+        standalone_final_val, "standalone callers retry",
+    )
+    let standalone_final_counts = object_object(
+        standalone_final_obj, "counts", "standalone callers retry",
+    )
+    require_same_count(
+        standalone_full_counts, standalone_final_counts, "matched",
+        "standalone callers retry",
+    )
+    json.release_value(standalone_bounded_val)
+
+    # Unicode/space package path preserved as one token and replayable.
+    var space_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "helper.helper", "mono/packages/game u😀",
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(space_bounded_cap))
+    let space_bounded_val = parse_json_capture(
+        ref_of(space_bounded_cap), "space bounded", 0,
+    )
+    let space_bounded_obj = require_object(space_bounded_val, "space bounded")
+    let space_bounded_budget = object_object(space_bounded_obj, "budget", "space bounded")
+    if (
+        space_bounded_cap.stdout.len > 1536
+        or not space_bounded_cap.stdout.as_str().is_valid_utf8()
+        or space_bounded_cap.stdout.as_str().contains_substring(root)
+        or not object_bool(space_bounded_budget, "truncated", "space bounded")
+    ):
+        common_mod.die(1, "space bounded: UTF-8/truncation contract failed")
+    let space_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, space_bounded_budget, 3072,
+        array[str, 8](
+            "query", "callers", "helper.helper", "mono/packages/game u😀",
+            "--format", "json", "--max-bytes", "3072",
+        ).as_span(),
+        true, "", "space retry",
+    )
+    defer: json.release_value(space_final_val)
+    json.release_value(space_bounded_val)
+
+    # Positional separator: retry replaces `--max-bytes` before `--` and keeps
+    # the operand after it untouched.
+    var sep_full_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 7](
+            "query", "callers", "util.helper", "--format", "json",
+            "--", "mono/packages/game",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(sep_full_cap))
+    let sep_full_val = parse_json_capture(ref_of(sep_full_cap), "separator full", 0)
+    defer: json.release_value(sep_full_val)
+    let sep_full_obj = require_object(sep_full_val, "separator full")
+    let sep_full_counts = object_object(sep_full_obj, "counts", "separator full")
+    if not object_bool(sep_full_obj, "complete", "separator full"):
+        common_mod.die(1, "separator full: expected complete result")
+    var sep_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 9](
+            "query", "callers", "util.helper", "--format", "json",
+            "--max-bytes", "1536", "--", "mono/packages/game",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(sep_bounded_cap))
+    let sep_bounded_val = parse_json_capture(ref_of(sep_bounded_cap), "separator bounded", 0)
+    let sep_bounded_obj = require_object(sep_bounded_val, "separator bounded")
+    let sep_bounded_budget = object_object(sep_bounded_obj, "budget", "separator bounded")
+    let sep_bounded_counts = object_object(sep_bounded_obj, "counts", "separator bounded")
+    if (
+        sep_bounded_cap.stdout.len > 1536
+        or not object_bool(sep_bounded_budget, "truncated", "separator bounded")
+    ):
+        common_mod.die(1, "separator bounded: truncation contract failed")
+    require_same_count(sep_full_counts, sep_bounded_counts, "matched", "separator bounded")
+    let sep_final_val = follow_retry_and_require_gap(
+        base.as_str(), self_bin, sep_bounded_budget, 3072,
+        array[str, 9](
+            "query", "callers", "util.helper", "--format", "json",
+            "--max-bytes", "3072", "--", "mono/packages/game",
+        ).as_span(),
+        true, "", "separator retry",
+    )
+    defer: json.release_value(sep_final_val)
+    let sep_final_obj = require_object(sep_final_val, "separator retry")
+    require_same_count(
+        sep_full_counts, object_object(sep_final_obj, "counts", "separator retry"),
+        "matched", "separator retry",
+    )
+    json.release_value(sep_bounded_val)
+
+    # Absolute host path token suppresses next/argv and leaves a reuse
+    # instruction; the path itself never appears in the response.
+    var absolute_game = path_ops.join(base.as_str(), "mono/packages/game")
+    defer: absolute_game.release()
+    var absolute_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "util.helper", absolute_game.as_str(),
+            "--format", "json", "--max-bytes", "1536",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(absolute_cap))
+    let absolute_val = parse_json_capture(ref_of(absolute_cap), "absolute retry", 0)
+    defer: json.release_value(absolute_val)
+    let absolute_obj = require_object(absolute_val, "absolute retry")
+    let absolute_budget = object_object(absolute_obj, "budget", "absolute retry")
+    let absolute_retry = object_object(absolute_budget, "retry", "absolute retry")
+    var absolute_instruction = object_string(
+        absolute_retry, "instruction", "absolute retry",
+    )
+    defer: absolute_instruction.release()
+    if (
+        absolute_cap.stdout.len > 1536
+        or not absolute_cap.stdout.as_str().is_valid_utf8()
+        or absolute_cap.stdout.as_str().contains_substring(root)
+        or absolute_cap.stdout.as_str().contains_substring(absolute_game.as_str())
+        or not absolute_cap.stdout.as_str().contains_substring("\"argv\":null")
+        or not absolute_cap.stdout.as_str().contains_substring("\"next\":null")
+        or not absolute_instruction.as_str().contains_substring(
+            "reuse the original argument vector"
+        )
+        or object_number_int(absolute_retry, "value", "absolute retry") != 3072
+    ):
+        common_mod.die(1, "absolute retry: unsafe token fallback contract failed")
+
+    # Human retry line uses the same safe argument construction.
+    var human_bounded_cap = run_cli(
+        base.as_str(), self_bin,
+        array[str, 8](
+            "query", "callers", "util.helper", "mono/packages/game",
+            "--max-bytes", "1536", "--format", "human",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(human_bounded_cap))
+    if (
+        human_bounded_cap.stdout.len > 1536
+        or not human_bounded_cap.stdout.as_str().is_valid_utf8()
+        or human_bounded_cap.stdout.as_str().contains_substring(root)
+        or not human_bounded_cap.stdout.as_str().contains_substring("omitted ")
+        or not human_bounded_cap.stdout.as_str().contains_substring(
+            "retry: mtc query callers util.helper mono/packages/game --max-bytes 3072 --format human"
+        )
+    ):
+        common_mod.die(1, "human bounded: retry line contract failed")
+
+
+function require_dir_entry_count(dir_path: str, expected: ptr_uint, label: str) -> void:
+    match fs.list_entries(dir_path):
+        Result.success as payload:
+            var entries = payload.value
+            let count = entries.len()
+            entries.release()
+            if count != expected:
+                var message = string.String.create()
+                defer: message.release()
+                message.append(label)
+                message.append(": unexpected directory entry count")
+                common_mod.die(1, message.as_str())
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            common_mod.die(1, common_mod.build_message(
+                array[str, 3](label, ": cannot list directory", "")
+            ).as_str())
+
+
+function create_symlink_for_test(target: str, link_path: str, label: str) -> void:
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("ln")
+    command.push("-s")
+    command.push(target)
+    command.push(link_path)
+    match process_mod.capture(command.as_span()):
+        Result.success as captured:
+            var done = captured.value
+            done.release()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            common_mod.die(1, common_mod.build_message(
+                array[str, 3](label, ": ln -s failed", "")
+            ).as_str())
+
+
+function require_exact_output(capture: ref[process_mod.CaptureResult], expected: str, label: str) -> void:
+    if not capture.stdout.as_str().equal(expected):
+        var message = string.String.create()
+        defer: message.release()
+        message.append(label)
+        message.append(": unexpected stdout: ")
+        message.append(capture.stdout.as_str())
+        message.append(" stderr: ")
+        message.append(capture.stderr.as_str())
+        common_mod.die(1, message.as_str())
+
+
+function exercise_format_safe_write_and_width_contract(root: str, self_bin: str) -> void:
+    var base = path_ops.join(root, "format-contract")
+    defer: base.release()
+    let unformatted = "public function value()->int:\n    return 1\n"
+    let formatted = "public function value() -> int:\n    return 1\n"
+
+    # Regular single-file write preserves mode/bytes and exact no-op output.
+    var regular_dir = path_ops.join(base.as_str(), "regular")
+    defer: regular_dir.release()
+    write_repo_file(regular_dir.as_str(), "regular.mt", unformatted)
+    var regular_path = path_ops.join(regular_dir.as_str(), "regular.mt")
+    defer: regular_path.release()
+    fs.set_permissions(regular_path.as_str(), 416).expect("format regular mode 0640")
+    var regular_write = run_cli(
+        regular_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "regular.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(regular_write))
+    require_rc(ref_of(regular_write), "format regular write", 0)
+    require_exact_output(ref_of(regular_write), "formatted regular.mt\n", "format regular write")
+    var regular_after = common_mod.read_text_required(regular_path.as_str())
+    defer: regular_after.release()
+    if not regular_after.as_str().equal(formatted):
+        common_mod.die(1, "format regular write: formatted bytes mismatch")
+    if int<-fs.metadata(regular_path.as_str()).expect("format regular metadata").mode != 416:
+        common_mod.die(1, "format regular write: mode not preserved")
+    require_dir_entry_count(regular_dir.as_str(), 1, "format regular write cleanup")
+    var regular_repeat = run_cli(
+        regular_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "regular.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(regular_repeat))
+    require_rc(ref_of(regular_repeat), "format regular repeat write", 0)
+    require_exact_output(
+        ref_of(regular_repeat), "already formatted regular.mt\n", "format regular repeat write",
+    )
+    var regular_check = run_cli(
+        regular_dir.as_str(), self_bin,
+        array[str, 3]("format", "--check", "regular.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(regular_check))
+    require_rc(ref_of(regular_check), "format regular check", 0)
+    require_exact_output(
+        ref_of(regular_check), "already formatted regular.mt\n", "format regular check",
+    )
+    require_dir_entry_count(regular_dir.as_str(), 1, "format regular repeat cleanup")
+
+    # Read-only targets: --write refuses without changing bytes/mode; --check
+    # remains a read-only operation and reports formatting need normally.
+    var readonly_dir = path_ops.join(base.as_str(), "readonly")
+    defer: readonly_dir.release()
+    write_repo_file(readonly_dir.as_str(), "ro.mt", unformatted)
+    write_repo_file(readonly_dir.as_str(), "rofmt.mt", formatted)
+    var ro_path = path_ops.join(readonly_dir.as_str(), "ro.mt")
+    defer: ro_path.release()
+    var rofmt_path = path_ops.join(readonly_dir.as_str(), "rofmt.mt")
+    defer: rofmt_path.release()
+    fs.set_permissions(ro_path.as_str(), 292).expect("format ro mode 0444")
+    fs.set_permissions(rofmt_path.as_str(), 292).expect("format rofmt mode 0444")
+    var ro_write = run_cli(
+        readonly_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "ro.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ro_write))
+    require_rc(ref_of(ro_write), "format readonly write refusal", 1)
+    require_exact_output(
+        ref_of(ro_write),
+        "error: cannot write ro.mt: target is read-only (no write permission bits); refusing to replace it\n",
+        "format readonly write refusal",
+    )
+    var ro_after = common_mod.read_text_required(ro_path.as_str())
+    defer: ro_after.release()
+    if not ro_after.as_str().equal(unformatted):
+        common_mod.die(1, "format readonly write refusal: bytes changed")
+    if int<-fs.metadata(ro_path.as_str()).expect("format ro metadata").mode != 292:
+        common_mod.die(1, "format readonly write refusal: mode changed")
+    var ro_check = run_cli(
+        readonly_dir.as_str(), self_bin,
+        array[str, 3]("format", "--check", "ro.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ro_check))
+    require_rc(ref_of(ro_check), "format readonly check", 1)
+    require_exact_output(ref_of(ro_check), "needs formatting ro.mt\n", "format readonly check")
+    var rofmt_check = run_cli(
+        readonly_dir.as_str(), self_bin,
+        array[str, 3]("format", "--check", "rofmt.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(rofmt_check))
+    require_rc(ref_of(rofmt_check), "format readonly formatted check", 0)
+    require_exact_output(
+        ref_of(rofmt_check), "already formatted rofmt.mt\n", "format readonly formatted check",
+    )
+    var rofmt_noop = run_cli(
+        readonly_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "rofmt.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(rofmt_noop))
+    require_rc(ref_of(rofmt_noop), "format readonly noop write", 0)
+    require_exact_output(
+        ref_of(rofmt_noop), "already formatted rofmt.mt\n", "format readonly noop write",
+    )
+    fs.set_permissions(ro_path.as_str(), 420).expect("restore ro mode")
+    fs.set_permissions(rofmt_path.as_str(), 420).expect("restore rofmt mode")
+
+    # Symlink and hard-link targets are refused before replacement; peers
+    # and link topology remain intact.
+    var links_dir = path_ops.join(base.as_str(), "links")
+    defer: links_dir.release()
+    write_repo_file(links_dir.as_str(), "template.mt", unformatted)
+    var link_path = path_ops.join(links_dir.as_str(), "link.mt")
+    defer: link_path.release()
+    create_symlink_for_test("template.mt", link_path.as_str(), "format symlink fixture")
+    var link_write = run_cli(
+        links_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "link.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(link_write))
+    require_rc(ref_of(link_write), "format symlink write refusal", 1)
+    require_exact_output(
+        ref_of(link_write),
+        "error: cannot write link.mt: target is not a regular file (symbolic links, directories and special files are refused)\n",
+        "format symlink write refusal",
+    )
+    var link_template_path = path_ops.join(links_dir.as_str(), "template.mt")
+    defer: link_template_path.release()
+    var link_template_after = common_mod.read_text_required(link_template_path.as_str())
+    defer: link_template_after.release()
+    if not link_template_after.as_str().equal(unformatted):
+        common_mod.die(1, "format symlink write refusal: template changed")
+    if fs.metadata(link_path.as_str()).expect("format symlink metadata").is_file():
+        common_mod.die(1, "format symlink write refusal: symlink was replaced")
+    require_dir_entry_count(links_dir.as_str(), 2, "format symlink write cleanup")
+
+    write_repo_file(links_dir.as_str(), "hpeer.mt", unformatted)
+    var hard_path = path_ops.join(links_dir.as_str(), "hard.mt")
+    defer: hard_path.release()
+    var hpeer_path = path_ops.join(links_dir.as_str(), "hpeer.mt")
+    defer: hpeer_path.release()
+    fs.hardlink(hpeer_path.as_str(), hard_path.as_str()).expect("format hardlink fixture")
+    var hard_write = run_cli(
+        links_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "hard.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(hard_write))
+    require_rc(ref_of(hard_write), "format hardlink write refusal", 1)
+    require_exact_output(
+        ref_of(hard_write),
+        "error: cannot write hard.mt: target has multiple hard links; refusing to replace a multiply linked file\n",
+        "format hardlink write refusal",
+    )
+    var hard_after = common_mod.read_text_required(hard_path.as_str())
+    defer: hard_after.release()
+    var hpeer_after = common_mod.read_text_required(hpeer_path.as_str())
+    defer: hpeer_after.release()
+    if not hard_after.as_str().equal(unformatted) or not hpeer_after.as_str().equal(unformatted):
+        common_mod.die(1, "format hardlink write refusal: content changed")
+    if fs.metadata(hard_path.as_str()).expect("format hardlink metadata").link_count != 2:
+        common_mod.die(1, "format hardlink write refusal: link topology changed")
+    require_dir_entry_count(links_dir.as_str(), 4, "format hardlink write cleanup")
+
+    # Mixed batch: refusal is reported per file, remaining files continue,
+    # summary counts only changed files and exit is nonzero.
+    var batch_dir = path_ops.join(base.as_str(), "batch")
+    defer: batch_dir.release()
+    write_repo_file(batch_dir.as_str(), "change.mt", unformatted)
+    write_repo_file(batch_dir.as_str(), "readonly.mt", unformatted)
+    write_repo_file(batch_dir.as_str(), "link_template.mt", unformatted)
+    write_repo_file(batch_dir.as_str(), "late.mt", unformatted)
+    write_repo_file(batch_dir.as_str(), "noop.mt", formatted)
+    write_repo_file(batch_dir.as_str(), "hpeer.mt", unformatted)
+    var batch_change = path_ops.join(batch_dir.as_str(), "change.mt")
+    defer: batch_change.release()
+    var batch_readonly = path_ops.join(batch_dir.as_str(), "readonly.mt")
+    defer: batch_readonly.release()
+    var batch_late = path_ops.join(batch_dir.as_str(), "late.mt")
+    defer: batch_late.release()
+    var batch_noop = path_ops.join(batch_dir.as_str(), "noop.mt")
+    defer: batch_noop.release()
+    var batch_hard = path_ops.join(batch_dir.as_str(), "hard.mt")
+    defer: batch_hard.release()
+    var batch_link = path_ops.join(batch_dir.as_str(), "link.mt")
+    defer: batch_link.release()
+    fs.set_permissions(batch_change.as_str(), 416).expect("batch change mode")
+    fs.set_permissions(batch_readonly.as_str(), 292).expect("batch readonly mode")
+    fs.set_permissions(batch_late.as_str(), 416).expect("batch late mode")
+    create_symlink_for_test("link_template.mt", batch_link.as_str(), "batch symlink fixture")
+    var batch_hpeer = path_ops.join(batch_dir.as_str(), "hpeer.mt")
+    defer: batch_hpeer.release()
+    fs.hardlink(batch_hpeer.as_str(), batch_hard.as_str()).expect("batch hardlink fixture")
+    var batch_write = run_cli(
+        batch_dir.as_str(), self_bin,
+        array[str, 8](
+            "format", "--write", "change.mt", "readonly.mt", "link.mt",
+            "hard.mt", "late.mt", "noop.mt",
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(batch_write))
+    require_rc(ref_of(batch_write), "format mixed batch write", 1)
+    require_exact_output(
+        ref_of(batch_write),
+        "formatted change.mt\n"
+        + "error: cannot write readonly.mt: target is read-only (no write permission bits); refusing to replace it\n"
+        + "error: cannot write link.mt: target is not a regular file (symbolic links, directories and special files are refused)\n"
+        + "error: cannot write hard.mt: target has multiple hard links; refusing to replace a multiply linked file\n"
+        + "formatted late.mt\n"
+        + "formatted 2 of 6 file(s)\n",
+        "format mixed batch write",
+    )
+    var batch_change_after = common_mod.read_text_required(batch_change.as_str())
+    defer: batch_change_after.release()
+    var batch_late_after = common_mod.read_text_required(batch_late.as_str())
+    defer: batch_late_after.release()
+    var batch_readonly_after = common_mod.read_text_required(batch_readonly.as_str())
+    defer: batch_readonly_after.release()
+    var batch_noop_after = common_mod.read_text_required(batch_noop.as_str())
+    defer: batch_noop_after.release()
+    if (
+        not batch_change_after.as_str().equal(formatted)
+        or not batch_late_after.as_str().equal(formatted)
+        or not batch_readonly_after.as_str().equal(unformatted)
+        or not batch_noop_after.as_str().equal(formatted)
+    ):
+        common_mod.die(1, "format mixed batch write: changed/unchanged file state mismatch")
+    if (
+        int<-fs.metadata(batch_change.as_str()).expect("batch change metadata").mode != 416
+        or int<-fs.metadata(batch_late.as_str()).expect("batch late metadata").mode != 416
+        or int<-fs.metadata(batch_readonly.as_str()).expect("batch readonly metadata").mode != 292
+    ):
+        common_mod.die(1, "format mixed batch write: modes not preserved")
+    require_dir_entry_count(batch_dir.as_str(), 8, "format mixed batch cleanup")
+    fs.set_permissions(batch_readonly.as_str(), 420).expect("restore batch readonly mode")
+
+    # Read-only parent directory: write failure is refused without temp
+    # leftovers; --check on the same unformatted file is still allowed.
+    var parent_dir = path_ops.join(base.as_str(), "parent")
+    defer: parent_dir.release()
+    var locked_dir = path_ops.join(parent_dir.as_str(), "ro")
+    defer: locked_dir.release()
+    write_repo_file(locked_dir.as_str(), "locked.mt", unformatted)
+    var locked_path = path_ops.join(locked_dir.as_str(), "locked.mt")
+    defer: locked_path.release()
+    fs.set_permissions(locked_dir.as_str(), 365).expect("format readonly parent")
+    var locked_write = run_cli(
+        parent_dir.as_str(), self_bin,
+        array[str, 3]("format", "--write", "ro/locked.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(locked_write))
+    require_rc(ref_of(locked_write), "format readonly parent write", 1)
+    if (
+        not locked_write.stdout.as_str().contains_substring("error: cannot write ro/locked.mt:")
+        or locked_write.stdout.as_str().contains_substring("formatted")
+    ):
+        common_mod.die(1, "format readonly parent write: missing actionable refusal")
+    var locked_check = run_cli(
+        parent_dir.as_str(), self_bin,
+        array[str, 3]("format", "--check", "ro/locked.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(locked_check))
+    require_rc(ref_of(locked_check), "format readonly parent check", 1)
+    require_exact_output(
+        ref_of(locked_check), "needs formatting ro/locked.mt\n", "format readonly parent check",
+    )
+    fs.set_permissions(locked_dir.as_str(), 493).expect("restore format parent mode")
+    var locked_after = common_mod.read_text_required(locked_path.as_str())
+    defer: locked_after.release()
+    if not locked_after.as_str().equal(unformatted):
+        common_mod.die(1, "format readonly parent write: bytes changed")
+    require_dir_entry_count(locked_dir.as_str(), 1, "format readonly parent cleanup")
+
+    # Width 72 wrap fixed point (fixture derived from box3d capsule_stack.mt),
+    # through both CLI `--max-line-length` and nearest `.mt-lint.yml` config.
+    let capsule_source = "## Derived from examples/box3d/capsule_stack.mt.\nfunction capsule_stack_create(world_id: int) -> int:\n    # Keep this comment across wrap passes.\n    let capsule = b3.Capsule(\n        center1 = b3.Vec3(x = -1.0, y = 0.0, z = 0.0), center2 = b3.Vec3(x = 1.0, y = 0.0, z = 0.0), radius = radius\n    )\n    return 0\n"
+    var width_dir = path_ops.join(base.as_str(), "width")
+    defer: width_dir.release()
+    let widths = array[ptr_uint, 5](70, 71, 72, 73, 74)
+    var wi: ptr_uint = 0
+    while wi < 5:
+        var width_text = common_mod.uint_string(widths[wi])
+        defer: width_text.release()
+        write_repo_file(width_dir.as_str(), "cli.mt", capsule_source)
+        var cli_args = vec.Vec[string.String].create()
+        defer: cli_args.release()
+        cli_args.push(string.String.from_str("format"))
+        cli_args.push(string.String.from_str("--max-line-length"))
+        cli_args.push(string.String.from_str(width_text.as_str()))
+        cli_args.push(string.String.from_str("cli.mt"))
+        var cli_first = run_cli_owned_args(width_dir.as_str(), self_bin, ref_of(cli_args))
+        defer: common_mod.release_capture_result(ref_of(cli_first))
+        require_rc(ref_of(cli_first), "format width cli first", 0)
+        write_repo_file(width_dir.as_str(), "cli.mt", cli_first.stdout.as_str())
+        var cli_second = run_cli_owned_args(width_dir.as_str(), self_bin, ref_of(cli_args))
+        defer: common_mod.release_capture_result(ref_of(cli_second))
+        require_rc(ref_of(cli_second), "format width cli second", 0)
+        if not cli_second.stdout.as_str().equal(cli_first.stdout.as_str()):
+            common_mod.die(1, "format width cli: F(F(x)) != F(x)")
+        if (
+            not cli_first.stdout.as_str().contains_substring("## Derived from examples/box3d/capsule_stack.mt.")
+            or not cli_first.stdout.as_str().contains_substring("    # Keep this comment across wrap passes.")
+            or not cli_first.stdout.as_str().contains_substring("let capsule = b3.Capsule(")
+        ):
+            common_mod.die(1, "format width cli: comment or semantic content lost")
+
+        var cfg_text = string.String.from_str("max_line_length: ")
+        defer: cfg_text.release()
+        cfg_text.append(width_text.as_str())
+        cfg_text.append("\n")
+        write_repo_file(width_dir.as_str(), ".mt-lint.yml", cfg_text.as_str())
+        write_repo_file(width_dir.as_str(), "cfg.mt", capsule_source)
+        var cfg_first = run_cli(
+            width_dir.as_str(), self_bin,
+            array[str, 2]("format", "cfg.mt").as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(cfg_first))
+        require_rc(ref_of(cfg_first), "format width config first", 0)
+        write_repo_file(width_dir.as_str(), "cfg.mt", cfg_first.stdout.as_str())
+        var cfg_second = run_cli(
+            width_dir.as_str(), self_bin,
+            array[str, 2]("format", "cfg.mt").as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(cfg_second))
+        require_rc(ref_of(cfg_second), "format width config second", 0)
+        if not cfg_second.stdout.as_str().equal(cfg_first.stdout.as_str()):
+            common_mod.die(1, "format width config: F(F(x)) != F(x)")
+        if not cfg_first.stdout.as_str().equal(cli_first.stdout.as_str()):
+            common_mod.die(1, "format width config: output differs from CLI width")
+        wi += 1
+
+    # Default width (no config/parent override) remains stable and independent.
+    var default_dir = path_ops.join(base.as_str(), "width-default")
+    defer: default_dir.release()
+    write_repo_file(default_dir.as_str(), "default.mt", capsule_source)
+    var default_first = run_cli(
+        default_dir.as_str(), self_bin,
+        array[str, 2]("format", "default.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(default_first))
+    require_rc(ref_of(default_first), "format default width first", 0)
+    write_repo_file(default_dir.as_str(), "default.mt", default_first.stdout.as_str())
+    var default_second = run_cli(
+        default_dir.as_str(), self_bin,
+        array[str, 2]("format", "default.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(default_second))
+    require_rc(ref_of(default_second), "format default width second", 0)
+    if not default_second.stdout.as_str().equal(default_first.stdout.as_str()):
+        common_mod.die(1, "format default width: F(F(x)) != F(x)")
+    if not default_first.stdout.as_str().contains_substring("    # Keep this comment across wrap passes."):
+        common_mod.die(1, "format default width: comment lost")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -5174,6 +6650,7 @@ public function run(args: span[str]) -> int:
     exercise_interrupt_cancellation(temp.as_str(), self_path.as_str())
     exercise_query_symbol_cases(temp.as_str(), self_path.as_str())
     exercise_query_discovery_cases(temp.as_str(), self_path.as_str())
+    exercise_query_retry_and_bounded_errors(temp.as_str(), self_path.as_str())
     exercise_changed_verify_decision(temp.as_str(), self_path.as_str())
     exercise_export_and_raw_inputs(temp.as_str(), self_path.as_str())
     exercise_nested_dependency_parity(temp.as_str(), self_path.as_str())
@@ -5186,5 +6663,6 @@ public function run(args: span[str]) -> int:
     exercise_repair_workflow(temp.as_str(), self_path.as_str())
     exercise_stabilization_workflow(temp.as_str(), self_path.as_str())
     exercise_repair_cli_guards(temp.as_str(), self_path.as_str())
+    exercise_format_safe_write_and_width_contract(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0
