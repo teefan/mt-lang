@@ -83,7 +83,7 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
     if index == 27:
         return CommandSummary(name = "inspect", summary = "Inspect checked declarations and attributes as JSON")
     if index == 28:
-        return CommandSummary(name = "query", summary = "Resolve a symbol and gather typed compiler facts")
+        return CommandSummary(name = "query", summary = "Resolve symbols, relationships and project discovery")
     if index == 29:
         return CommandSummary(name = "context", summary = "Gather bounded source-linked context for a symbol")
     if index == 30:
@@ -238,7 +238,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 41:
         return UsageEntry(
             command = "query",
-            text = "       mtc query symbol|references NAME [PATH_OR_PACKAGE] [--format human|json] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+            text = "       mtc query symbol|references|callers|callees|implementations NAME [PATH_OR_PACKAGE] | mtc query project [PATH_OR_PACKAGE] [--format human|json] [--select N] [--max-bytes N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     if index == 42:
         return UsageEntry(
@@ -954,22 +954,30 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
     if command == "query":
         emit_line(
             to_err,
-            "Usage: mtc query symbol NAME [PATH_OR_PACKAGE] [options]",
+            "Usage: mtc query symbol|references|callers|callees|implementations NAME [PATH_OR_PACKAGE] [options]",
         )
-        emit_line(to_err, "       mtc query references NAME [PATH_OR_PACKAGE] [options]")
+        emit_line(to_err, "       mtc query project [PATH_OR_PACKAGE] [options]")
         emit_line(to_err, "")
-        emit_line(to_err, "  Resolve a declared symbol in the checked project snapshot.")
+        emit_line(to_err, "  Resolve declared symbols and gather typed compiler facts.")
         emit_line(to_err, "  `symbol` is a name lookup: a bare name can return deterministic")
         emit_line(to_err, "  candidates; a qualified name resolves one identity. `--select INDEX`")
         emit_line(to_err, "  chooses a candidate without guessing a module string.")
-        emit_line(to_err, "  `references` requires a unique identity and reports typed uses")
-        emit_line(to_err, "  (calls, value references, type references, member accesses and")
-        emit_line(to_err, "  constructions) with evidence and certainty.")
+        emit_line(to_err, "  `references` reports typed uses. `callers` and `callees` report")
+        emit_line(to_err, "  direct call edges with stable origin ranges, certainty and reasons,")
+        emit_line(to_err, "  plus explicit unresolved/indirect coverage gaps.")
+        emit_line(to_err, "  `implementations` maps interfaces/interface methods to proven")
+        emit_line(to_err, "  concrete implementations and lists unknown dynamic dispatch.")
+        emit_line(to_err, "  `project` describes selected package/target scope, active modules,")
+        emit_line(to_err, "  dependency identities and supported build/test scope without")
+        emit_line(to_err, "  executing code or walking an unstructured source tree.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    --format human|json           Output format (default human).")
         emit_line(to_err, "    --path PATH                   Project file or package directory.")
         emit_line(to_err, "    --select N                    Choose the Nth candidate (1-based).")
+        emit_line(to_err, "    --max-bytes N                 Bound project/callers/callees/")
+        emit_line(to_err, "                                  implementations responses (minimum")
+        emit_line(to_err, "                                  1536, default 32768).")
         emit_line(to_err, "    --platform PLATFORM           linux|windows|wasm|android.")
         emit_line(to_err, "    --locked, --frozen            Package lock resolution modes.")
         emit_line(to_err, "    -I PATH                       Additional module root (repeatable).")

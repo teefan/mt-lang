@@ -8,6 +8,7 @@ import std.vec as vec
 import mtc.inspect.json as inspect_json
 import mtc.loader.path_resolver as resolver
 import mtc.main as main
+import mtc.query.discovery as discovery_mod
 import mtc.query.facts as facts_mod
 import mtc.query.output as output_mod
 import mtc.query.project as project_mod
@@ -133,6 +134,82 @@ function emit_target_failure(
         return 1
     print_diagnostic_lines(diagnostics)
     return 1
+
+
+function emit_query_failure(
+    schema: str,
+    json_mode: bool,
+    snapshot: ref[snapshot_mod.Snapshot],
+    query: str,
+    code: str,
+    message: str,
+) -> int:
+    var diagnostics = vec.Vec[output_mod.Diagnostic].create()
+    defer: output_mod.release_diagnostics(ref_of(diagnostics))
+    diagnostics.push(output_mod.create_diagnostic(
+        "", 0, 0, 0, "error", code, message,
+    ))
+    if json_mode:
+        var output = string.String.create()
+        defer: output.release()
+        output_mod.begin_document(
+            ref_of(output), schema, false, false, ref_of(snapshot),
+        )
+        output.push_byte(44)
+        var first = true
+        inspect_json.key_string(ref_of(output), ref_of(first), "query", query)
+        output_mod.close_document(ref_of(output), diagnostics)
+        output_mod.print_json_line(output.as_str())
+        return 1
+    var line = string.String.create()
+    defer: line.release()
+    line.append("error[")
+    line.append(code)
+    line.append("]: ")
+    line.append(message)
+    main.eprint_line(line.as_str())
+    return 1
+
+
+function emit_budget_failure(
+    schema: str,
+    json_mode: bool,
+    snapshot: ref[snapshot_mod.Snapshot],
+    query: str,
+    max_bytes: ptr_uint,
+) -> int:
+    var message = string.String.create()
+    defer: message.release()
+    if max_bytes < discovery_mod.MIN_QUERY_BYTES:
+        message.append("--max-bytes ")
+        fmt.append_ptr_uint(ref_of(message), max_bytes)
+        message.append(" is below the minimum supported budget ")
+        fmt.append_ptr_uint(ref_of(message), discovery_mod.MIN_QUERY_BYTES)
+    else:
+        message.append("response for ")
+        message.append(query)
+        message.append(" cannot fit within --max-bytes ")
+        fmt.append_ptr_uint(ref_of(message), max_bytes)
+        message.append("; increase the budget")
+    return emit_query_failure(
+        schema, json_mode, snapshot, query, "query/budget-too-small",
+        message.as_str(),
+    )
+
+
+function is_discovery_command(subcommand: str) -> bool:
+    return (
+        subcommand == "project" or subcommand == "callers"
+        or subcommand == "callees" or subcommand == "implementations"
+    )
+
+
+function query_budget(max_bytes_opt: Option[ptr_uint]) -> ptr_uint:
+    match max_bytes_opt:
+        Option.some as value:
+            return value.value
+        Option.none:
+            return discovery_mod.DEFAULT_QUERY_BYTES
 
 
 function write_symbol_field(
@@ -456,6 +533,7 @@ function run_resolved_query(
     query: str,
     json_mode: bool,
     select: Option[ptr_uint],
+    max_bytes: ptr_uint,
     facts: ref[symbols.FactSet],
     snapshot: ref[snapshot_mod.Snapshot],
 ) -> int:
@@ -465,7 +543,63 @@ function run_resolved_query(
         return run_query_symbol(query, json_mode, facts, snapshot, ref_of(result))
     match result.selected:
         Option.some as selected:
-            return run_query_references(query, json_mode, facts, snapshot, selected.value)
+            if subcommand == "references":
+                return run_query_references(query, json_mode, facts, snapshot, selected.value)
+            if subcommand == "callers" or subcommand == "callees":
+                let rendered = discovery_mod.render_relation(
+                    subcommand, query, json_mode, ref_of(snapshot), ref_of(facts),
+                    selected.value, max_bytes,
+                )
+                match rendered:
+                    Option.some as text:
+                        defer: text.value.release()
+                        if json_mode:
+                            output_mod.print_json_line(text.value.as_str())
+                        else:
+                            output_mod.print_text_line(text.value.as_str())
+                        return 0
+                    Option.none:
+                        return emit_budget_failure(
+                            QUERY_SCHEMA, json_mode, ref_of(snapshot), query, max_bytes,
+                        )
+            if subcommand == "implementations":
+                let sym_ptr = facts.symbols.get(selected.value) else:
+                    return emit_query_failure(
+                        QUERY_SCHEMA, json_mode, ref_of(snapshot), query,
+                        "query/target-not-found", "symbol not found",
+                    )
+                let sym = unsafe: read(sym_ptr)
+                if not discovery_mod.symbol_supports_implementations(sym.kind):
+                    var message = string.String.create()
+                    defer: message.release()
+                    message.append("implementations query supports interface or interface_method symbols, not ")
+                    message.append(sym.kind)
+                    message.append(": ")
+                    message.append(sym.qualified_name.as_str())
+                    return emit_query_failure(
+                        QUERY_SCHEMA, json_mode, ref_of(snapshot), query,
+                        "query/implementations-unsupported", message.as_str(),
+                    )
+                let rendered = discovery_mod.render_implementations(
+                    query, json_mode, ref_of(snapshot), ref_of(facts),
+                    selected.value, max_bytes,
+                )
+                match rendered:
+                    Option.some as text:
+                        defer: text.value.release()
+                        if json_mode:
+                            output_mod.print_json_line(text.value.as_str())
+                        else:
+                            output_mod.print_text_line(text.value.as_str())
+                        return 0
+                    Option.none:
+                        return emit_budget_failure(
+                            QUERY_SCHEMA, json_mode, ref_of(snapshot), query, max_bytes,
+                        )
+            return emit_query_failure(
+                QUERY_SCHEMA, json_mode, ref_of(snapshot), query,
+                "query/unsupported-operation", "unsupported query operation",
+            )
         Option.none:
             var message = string.String.create()
             defer: message.release()
@@ -496,9 +630,12 @@ public function run_query_target(
     query: str,
     json_mode: bool,
     select: Option[ptr_uint],
+    max_bytes_opt: Option[ptr_uint],
     target: ref[project_mod.Target],
     schema: str,
 ) -> int:
+    let max_bytes = query_budget(max_bytes_opt)
+    let bounded = is_discovery_command(subcommand)
     var attempt: ptr_uint = 0
     while attempt < 2:
         attempt += 1
@@ -507,6 +644,39 @@ public function run_query_target(
             let code = emit_snapshot_failure(schema, json_mode, ref_of(snapshot))
             snapshot.release()
             return code
+        if bounded and max_bytes < discovery_mod.MIN_QUERY_BYTES:
+            let code = emit_budget_failure(
+                schema, json_mode, ref_of(snapshot), query, max_bytes,
+            )
+            snapshot.release()
+            return code
+        if subcommand == "project":
+            var rendered = discovery_mod.render_project(
+                json_mode, ref_of(snapshot), max_bytes,
+            )
+            if not snapshot.is_fresh():
+                match rendered:
+                    Option.some as text:
+                        text.value.release()
+                    Option.none:
+                        pass
+                snapshot.release()
+                continue
+            match rendered:
+                Option.some as text:
+                    defer: text.value.release()
+                    if json_mode:
+                        output_mod.print_json_line(text.value.as_str())
+                    else:
+                        output_mod.print_text_line(text.value.as_str())
+                    snapshot.release()
+                    return 0
+                Option.none:
+                    let code = emit_budget_failure(
+                        schema, json_mode, ref_of(snapshot), query, max_bytes,
+                    )
+                    snapshot.release()
+                    return code
         var facts = if subcommand.equal("symbol"):
             facts_mod.build_declaration_facts(ref_of(snapshot))
         else:
@@ -516,7 +686,8 @@ public function run_query_target(
             snapshot.release()
             continue
         let code = run_resolved_query(
-            subcommand, query, json_mode, select, ref_of(facts), ref_of(snapshot),
+            subcommand, query, json_mode, select, max_bytes,
+            ref_of(facts), ref_of(snapshot),
         )
         facts.release()
         snapshot.release()
@@ -540,6 +711,7 @@ public function query_command(args: span[str]) -> int:
     var locked = false
     var frozen = false
     var select_opt: Option[ptr_uint] = Option[ptr_uint].none
+    var max_bytes_opt: Option[ptr_uint] = Option[ptr_uint].none
     var index: ptr_uint = 1
     var seen_separator = false
     while index < args.len:
@@ -608,6 +780,20 @@ public function query_command(args: span[str]) -> int:
             select_opt = Option[ptr_uint].some(value = parsed)
             index += 1
             continue
+        if not seen_separator and arg == "--max-bytes":
+            if index + 1 >= args.len:
+                return error_message("query: ", "--max-bytes requires a positive integer")
+            let parsed = main.parse_positive_int(args[index + 1]) else:
+                return error_message("query: ", "--max-bytes requires a positive integer")
+            max_bytes_opt = Option[ptr_uint].some(value = parsed)
+            index += 2
+            continue
+        if not seen_separator and arg.starts_with("--max-bytes="):
+            let parsed = main.parse_positive_int(arg.slice(12, arg.len - 12)) else:
+                return error_message("query: ", "--max-bytes requires a positive integer")
+            max_bytes_opt = Option[ptr_uint].some(value = parsed)
+            index += 1
+            continue
         if not seen_separator and arg == "--locked":
             locked = true
             index += 1
@@ -621,25 +807,62 @@ public function query_command(args: span[str]) -> int:
         positionals.push(arg)
         index += 1
 
-    if positionals.len() < 2:
-        return error_message("query: ", "expected `symbol NAME` or `references NAME`")
+    if positionals.len() < 1:
+        return error_message(
+            "query: ",
+            "expected `project` or `symbol|references|callers|callees|implementations NAME`",
+        )
     let subcommand_ptr = positionals.get(0) else:
         return 1
     let subcommand = unsafe: read(subcommand_ptr)
-    let query_ptr = positionals.get(1) else:
-        return 1
-    let query = unsafe: read(query_ptr)
-    if not subcommand.equal("symbol") and not subcommand.equal("references"):
-        return error_message("query: ", "unknown subcommand (expected symbol or references)")
-    if positionals.len() > 3:
-        return error_message("query: ", "unexpected extra operand")
-    if path_opt.is_some() and positionals.len() > 2:
-        return error_message("query: ", "pass the path either positionally or with --path")
+    let known_subcommand = (
+        subcommand.equal("symbol") or subcommand.equal("references")
+        or subcommand.equal("project") or subcommand.equal("callers")
+        or subcommand.equal("callees") or subcommand.equal("implementations")
+    )
+    if not known_subcommand:
+        return error_message(
+            "query: ",
+            "unknown subcommand (expected symbol, references, project, callers, callees or implementations)",
+        )
+    var query = "project"
     var operand: Option[str] = path_opt
-    if positionals.len() == 3:
-        let third_ptr = positionals.get(2) else:
+    if subcommand.equal("project"):
+        if select_opt.is_some():
+            return error_message("query: ", "--select is not valid for project")
+        if positionals.len() > 2:
+            return error_message("query: ", "unexpected extra operand")
+        if positionals.len() == 2:
+            if path_opt.is_some():
+                return error_message("query: ", "pass the path either positionally or with --path")
+            let second_ptr = positionals.get(1) else:
+                return 1
+            operand = Option[str].some(value = unsafe: read(second_ptr))
+    else:
+        if max_bytes_opt.is_some() and not (
+            subcommand.equal("callers") or subcommand.equal("callees")
+            or subcommand.equal("implementations")
+        ):
+            return error_message(
+                "query: ",
+                "--max-bytes is only supported for project, callers, callees and implementations",
+            )
+        if positionals.len() < 2:
+            return error_message(
+                "query: ",
+                "expected `symbol NAME`, `references NAME`, `callers NAME`, `callees NAME` or `implementations NAME`",
+            )
+        let query_ptr = positionals.get(1) else:
             return 1
-        operand = Option[str].some(value = unsafe: read(third_ptr))
+        query = unsafe: read(query_ptr)
+        if positionals.len() > 3:
+            return error_message("query: ", "unexpected extra operand")
+        if path_opt.is_some() and positionals.len() > 2:
+            return error_message("query: ", "pass the path either positionally or with --path")
+        if positionals.len() == 3:
+            let third_ptr = positionals.get(2) else:
+                return 1
+            operand = Option[str].some(value = unsafe: read(third_ptr))
     let json_mode = format_text == "json"
     var fail_target_label = project_mod.target_label_for(platform, "")
     defer: fail_target_label.release()
@@ -658,5 +881,6 @@ public function query_command(args: span[str]) -> int:
             var target = resolved.value
             defer: target.release()
             return run_query_target(
-                subcommand, query, json_mode, select_opt, ref_of(target), QUERY_SCHEMA,
+                subcommand, query, json_mode, select_opt, max_bytes_opt,
+                ref_of(target), QUERY_SCHEMA,
             )
