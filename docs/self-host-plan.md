@@ -25,6 +25,181 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 382 — M4.2 read-only project and relationship discovery
+
+**Branch/state:** `feat/ai-first-query-m4.2`, stacked on the reviewed M4.1
+stabilization tip `f74e9b48` (itself on `feat/ai-first-repair-m4.1`; M4.1
+corrections `6eed445e`, `01b87f0d`).  No merge, push, release, version/seed
+change or upstream Boba change was made; `main`'s translated `docs/index.html`
+and the untracked review archive were not committed.  Feature commits:
+`6bc060e` (new `query/discovery.mt`, CLI grammar/dispatch and help/usage,
+recorded CLI help/completion oracle, reviewed refactor baseline),
+`bc075f0` (native discovery tests and services smoke), plus this
+contracts/evidence record.
+
+- **Read-only query grammar and contracts.**  Extended the existing query
+  service with `mtc query project [PATH_OR_PACKAGE]` and
+  `mtc query callers|callees|implementations NAME [PATH_OR_PACKAGE]` using the
+  shared target resolution, snapshot/freshness, disambiguation and
+  `--platform`/`--locked`/`--frozen`/`-I` rules.  `--max-bytes N` applies only
+  to the four discovery subcommands (minimum 1536, default 32768) and bounds
+  the exact UTF-8 response including escaping and the trailing LF; one list
+  limit K is shared by every list in a response, with honest per-category
+  `budget.omitted` counts and a `next` hint when truncated.  Successful
+  responses with gaps or truncation keep `ok:true` and exit 0 with
+  `complete:false`; symbol/target resolution failures, unsupported
+  implementations and budget refusals exit 1 with structured JSON diagnostics
+  (or human stderr diagnostics).  JSON `query` echoes the requested NAME for
+  symbol-based queries and `"project"` for project discovery.  All emitted
+  paths are relative to the resolved target root (dependency paths may use
+  `../`), list order is deterministic, and commands never execute project
+  code, fetch dependencies or write files/indices.  Help summary/usage/help
+  output and bash/zsh/fish completions were updated; `golden_cli` re-recorded
+  only the 33 help/usage/completion rows whose query summary/usage text
+  changed (300/300 differ=0; existing query symbol/references fixtures
+  unchanged).
+- **Project discovery (`query project`).**  Reads snapshot and project
+  metadata without materializing the full edge graph, reporting package kind,
+  entry/root module, platform/target, source roots, lockfile presence, active
+  modules (`kind` source/expect-error and `has_tests`), loaded non-project
+  dependency module identities/relative paths, declared build scope/inputs
+  completeness and test discovery (active project modules with `@[test]`
+  declarations plus expect-error fixtures; expect-error fixtures report
+  `has_tests:false` while remaining listed in `tests.files`).  Package-less
+  single-file targets keep the existing target rules (use `-I` when needed)
+  and report `query/file-target`; unresolved required build inputs report
+  `query/build-inputs-incomplete`.  Nested packages resolve from their own
+  nearest `package.toml` with paths relative to that package root.
+- **Direct callers and callees.**  `callers`/`callees` filter resolved
+  `call`/`method_call` fact edges per call site, preserving multiple sites,
+  imports/aliases, methods, generic specializations, recursion and genuine
+  unresolved/possible calls (`callee:null` where unresolved).  Each edge
+  carries caller/callee qualified identities, kind, certainty, reason, module
+  and relative origin path/range.  Gaps are explicit:
+  `query/not-callable-symbol`, `query/indirect-callers-possible`,
+  `query/no-body`, `query/unresolved-callees`, `query/possible-callees`.
+  Counts describe the full matched set, independent of the returned prefix.
+- **Implementations.**  `implementations` supports `interface` and
+  `interface_method` targets and maps proven `implementation` type-reference
+  edges plus the concrete method owned by the implementing type; unsupported
+  kinds are an explicit `query/implementations-unsupported` JSON/human failure
+  (exit 1), distinct from a supported interface with no implementors and no
+  dynamic uses (ok/complete empty success, exit 0).  `unknown_dispatch` lists
+  every `dyn[Interface]` type-reference site without inferring runtime
+  receiver types; gaps include `query/dynamic-dispatch-unknown`,
+  `query/external-interface-boundary`, `query/interface-declaration-missing`
+  and `query/unresolved-implementation`.
+- **Tests and docs.**  `projects/mtc/test/query_services_test.mt` adds two
+  native tests (26/26 passing): full/bounded/human project metadata,
+  active-module and test/expect-error scope, root-relative paths, callers and
+  callees (aliases, methods, generic specialization, recursion, unresolved
+  callable/dynamic calls, empty results, gaps), proven implementations,
+  no-results versus dynamic coverage, unsupported-kind refusal and UTF-8
+  bounded output.  `tools/mtc_tools/cmd_services_smoke.mt` adds end-to-end
+  fixture checks for nested/package-less targets, standalone file-target gap
+  with `-I`, expect-error `has_tests`, UTF-8 valid JSON, same-output relocation
+  and deterministic repeats, direct/indirect caller coverage, method/generic/
+  recursive/unresolved callee edges, proven/unknown implementation mappings,
+  no-results versus refusal, minimum-budget/truncation in JSON/human,
+  ambiguous/missing targets, unknown-subcommand and legacy `--max-bytes`
+  syntax rejection, and same-snapshot cross-checks against `query references`,
+  `context` and `impact`.  `docs/compiler-services.md` and `docs/testing.md`
+  document the syntax, versioned human/JSON contracts, examples, budget/exit
+  rules, gaps, boundaries, troubleshooting and test coverage.
+- **Boba dogfood (disposable fixture `a7fbee9`, upstream untouched).**
+  `query project examples/lantern --format json`: complete, 2902 B, 5 active
+  modules, 10 `boba.runtime.*` dependencies with
+  `../../packages/runtime/...` paths, 1 test file; `query project
+  packages/runtime --format json`: complete, 3771 B, 22 active modules, 8 test
+  files.  `query callers lantern.rules.legal_action_ids examples/lantern`:
+  complete, 4 proven call sites; `query callees` on the same symbol: complete,
+  5 proven edges including local `lantern.rules.plan_action`.
+  `query callees lantern.generated_adapter.register_adapter examples/lantern`:
+  complete, 4 proven edges including cross-package
+  `boba.runtime.schema.SchemaRegistry.find_component`.
+  `query callers boba.runtime.schema.SchemaRegistry.find_component
+  examples/lantern`: 18 proven call sites spanning `boba.runtime.scene/schema/
+  world` and `lantern.generated_adapter`, `complete:false` with
+  `query/indirect-callers-possible`.  `query callees
+  boba.runtime.world.World.invoke_node_hooks examples/lantern`: 17 matched
+  (11 proven, 6 unresolved), `complete:false` with `query/unresolved-callees`;
+  all six genuine `callable-field` gaps at
+  `../../packages/runtime/src/boba/runtime/world.mt` lines 983, 985, 987, 989,
+  991 and 993 are preserved with no forced selectivity.  The Boba fixture has
+  no interface declarations, so `query implementations
+  boba.runtime.world.World examples/lantern` reports the explicit
+  `query/implementations-unsupported` refusal (rc1, 803 B); proven/dynamic
+  implementation success and refusal envelopes are covered by native tests,
+  smoke and manual fixture samples.
+- **Release runtime comparison.**  Same release flags (`seed build projects/mtc
+  -I . --profile release --no-cache -o tmp/mtc-m42-release`, binary 10,061,448
+  B), fresh processes on Boba fixture, three runs per command; output bytes and
+  SHA-256 identical across runs (table shows median wall / max VmHWM / stdout
+  bytes):
+
+  | Command (Boba fixture root) | rc | wall s | HWM KiB | stdout B | Result |
+  |---|---:|---:|---:|---:|---|
+  | `query project examples/lantern --format json` | 0 | 0.120 | 43,568 | 2,902 | complete |
+  | `query project packages/runtime --format json` | 0 | 0.180 | 59,588 | 3,771 | complete |
+  | `query project packages/runtime --max-bytes 2048 --format json` | 0 | 0.180 | 59,652 | 1,959 | bounded, complete:false |
+  | `query callers lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,576 | 2,670 | complete, 4 proven |
+  | `query callees lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,600 | 2,865 | complete, 5 proven |
+  | `query callees lantern.generated_adapter.register_adapter examples/lantern --format json` | 0 | 0.160 | 48,692 | 2,816 | complete, 4 proven |
+  | `query callers boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,556 | 8,495 | complete:false, indirect gap |
+  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --format json` | 0 | 0.150 | 48,632 | 7,500 | complete:false, 11 proven + 6 unresolved |
+  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --max-bytes 2048 --format json` | 0 | 0.160 | 48,632 | 1,958 | bounded, 1 returned/16 omitted |
+  | `query implementations boba.runtime.world.World examples/lantern --format json` | 1 | 0.150 | 48,668 | 803 | unsupported refusal |
+  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.120 | 45,308 | 1,346 | existing service |
+  | `query symbol lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.120 | 45,276 | 1,463 | existing service |
+  | `query references lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,460 | 2,531 | existing service |
+  | `query references boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,616 | 8,117 | existing service, complete:false |
+  | `context lantern.rules.legal_action_ids examples/lantern --depth 2 --max-bytes 8192 --format json` | 0 | 0.230 | 49,132 | 5,210 | existing service, complete:false |
+  | `context boba.runtime.schema.SchemaRegistry.find_component examples/lantern --max-bytes 8192 --format json` | 0 | 0.290 | 50,676 | 5,911 | existing service, complete:false |
+  | `impact --since HEAD examples/lantern --format json` | 0 | 0.350 | 85,512 | 1,405 | existing service |
+  | `impact lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.170 | 48,788 | 3,286 | existing service, complete:false |
+
+  New discovery commands stay in the same release footprint as symbol/
+  references/context (roughly 0.12–0.18 s wall and 43–60 MiB VmHWM; the
+  bounded commands report omissions rather than exceeding their budgets).
+- **Golden and structural baseline.**  `golden_cli` 300/300 differ=0 after
+  reviewed re-record of 33 help/no-args/help-json/usage/completion rows
+  (query summary/usage text only).  Reviewed `tools/refactor_baseline.json`:
+  total code `204262 → 205990` (+1728; new
+  `projects/mtc/src/mtc/query/discovery.mt` 1504 code lines),
+  duplicated lines `11498 → 11569` (+71, window 12, windows 1750→1759),
+  functions ≥200 lines remains 74, files ≥2000 code lines remains 21,
+  aliases add `query.discovery` (248→249); no guard threshold or limit changed.
+- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed (new discovery tests included); `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` clean; `services_smoke` OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files (206 skipped, 74 unrecorded) differ=0; `golden_format` 3 modes × 732 files (228 skipped, 171 unrecorded) differ=0; `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 14.0 s, final/peak 74,780 KiB, slope 251.3 KiB/cycle; `docs_smoke` self=ok.  Meter `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0 memory errors, 509,448 bytes definitely lost (11,085 blocks) against the unchanged 16 KiB budget; LSP code untouched and threshold not relaxed.
+- **Combined `main` check:** - **Combined `main` check:** detached disposable worktree at `main` `9f8aeba5`
+  merged `feat/ai-first-query-m4.2` (`bc075f0`) with **0 conflicts** (no merge
+  commit created; pending `docs/compiler-services.md` and `docs/testing.md`
+  updates copied into the merged tree); `main`'s translated `docs/index.html`
+  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
+  ran green on the merged tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40
+  LSP conformance, 87/87 conformance, oracle differs 0, smoke/soak OK, fixed
+  point, strict C); `soak` 200 cycles 13.4 s, final/peak 74,044 KiB, slope
+  247.1 KiB/cycle.  `valgrind_lsp` again stayed the sole meter failure (0
+  errors, 512,520 bytes definitely lost in 11,086 blocks, 16 KiB unchanged).
+  Ignored `third_party/` sources were linked from the checkout for the merged
+  worktree run.
+- **Known limits/out of scope:** M4.2 remains read-only snapshot projection
+  (no persistent index/cache, semantic rename, multi-file writes, runtime
+  flow narrowing or new repair rules); dynamic/indirect calls and interface
+  dispatch are reported as unresolved/unknown rather than guessed; project
+  dependencies are loaded non-project modules rather than a resolved manifest
+  version graph; package-less single-file project discovery is a single active
+  module target, not a recursive subtree.  Known pre-existing exceptions remain
+  the `valgrind_lsp` 16 KiB leak-budget meter (0 memory errors; threshold
+  unchanged) and the documented non-default-width tidy wrap oscillation at
+  width 72 (`examples/box3d/capsule_stack.mt`).  M4.2 is ready for maintainer
+  review; merge/push/release remain maintainer actions (recommended merge
+  order: M3 `feat/ai-first-compiler-services` → M4.1 stabilization
+  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`).
+
+
 ## Unreleased session 381 — M4.1 stabilization corrections (lint/format/CLI/repair)
 
 **Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M4.1

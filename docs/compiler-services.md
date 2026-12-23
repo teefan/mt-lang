@@ -12,6 +12,10 @@ connection.
 ```sh
 mtc query symbol inventory.can_add --format json
 mtc query references inventory.can_add --format json
+mtc query project --format json
+mtc query callers inventory.can_add --format json
+mtc query callees pickup.try_pickup --max-bytes 8192 --format json
+mtc query implementations app.Greeter --format json
 mtc context inventory.can_add --depth 2 --max-bytes 8192 --format json
 mtc context inventory.can_add --depth 2 --max-bytes 8192 --format markdown
 mtc impact inventory.can_add --format json
@@ -125,8 +129,10 @@ only after compiler validation and safe-write preconditions pass.
 
 `ok` says the operation fulfilled its request.  `complete` says coverage is
 complete (for `query references` unresolved/callable dispatch can make it
-false; for `context` budget omissions or coverage gaps make it false; for
-`verify` it is true only when every required stage passed).  `scope` identifies
+false; `query project`, `callers`, `callees` and `implementations` report
+explicit coverage gaps or budget omissions with `complete:false`; for `context`
+budget omissions or coverage gaps make it false; for `verify` it is true only
+when every required stage passed).  `scope` identifies
 the selected package/source root, logical root module, platform/target and
 loaded non-project dependency module names.  Diagnostics use the canonical
 `path`, `line`, `column`, `length`, `severity`, `code`, `message` fields;
@@ -201,6 +207,261 @@ and include `candidates` when relevant.  Human output goes to stdout;
 diagnostics and usage errors go to stderr.  The `human` format prints
 candidate lists or the resolved declaration and references; `--format json`
 is for automation.
+
+### Project and relationship discovery syntax
+
+```sh
+mtc query project [PATH_OR_PACKAGE] [options]
+mtc query callers NAME [PATH_OR_PACKAGE] [options]
+mtc query callees NAME [PATH_OR_PACKAGE] [options]
+mtc query implementations NAME [PATH_OR_PACKAGE] [options]
+```
+
+`options` are `--format human|json`, `--max-bytes N` (discovery subcommands
+only: minimum **1536**, default **32768**), `--path PATH`, `--select N`
+(relationship/implementation symbol lookup; rejected for `project`),
+`--platform linux|windows|wasm|android`, `--locked`, `--frozen` and repeatable
+`-I PATH`.  `project` takes no symbol operand; the other subcommands require
+`NAME`.  The path may be positional or `--path`, never both.  All four
+subcommands reuse the same target/snapshot/freshness/disambiguation rules as
+`symbol`/`references` and never execute project code, fetch dependencies,
+write files or modify the Git index/worktree.  `project` reads the snapshot and
+project metadata without building the full edge graph; the relationship
+queries materialize the shared resolved fact edges.
+
+For `project`, `query` in JSON is `"project"`; for the symbol-based
+subcommands it echoes the requested `NAME` operand (the resolved identity is
+in `symbol`/`declaration`), matching `symbol`/`references`.  Paths are relative
+to the resolved target root (`path_root`, normally the package root); loaded
+dependency module paths may contain `../` segments relative to that root and
+absolute host paths are never emitted.  Output is deterministic UTF-8; list
+orders follow sorted active project files, dependency module names, or sorted
+fact edges (module, path, byte offset, kind, target, source, reason,
+certainty).  `--max-bytes N` is a hard cap on the complete UTF-8 success
+response, including escaping and the trailing LF, for both human and JSON
+output.  The response carries (examples below abbreviate common
+`compiler`/`scope` and repeated nested symbol/range objects):
+
+```json
+"budget": {
+  "max_bytes": 1536,
+  "minimum_bytes": 1536,
+  "truncated": true,
+  "omitted": {"edges": 24},
+  "next": "mtc query callers util.helper --max-bytes 3072"
+}
+```
+
+One limit `K` is applied to every list in a response (`edges` for relations;
+`active_modules`, `dependencies`, `source_roots`, `test_files` for project;
+`implementors`, `implementations`, `unknown_dispatch` for implementations), so
+the reported omission counts equal the items not rendered.  `next` is null
+when not truncated; otherwise it suggests a doubled budget command.  A
+truncated or gap-bearing response is successful (`ok:true`, exit 0) but
+`complete:false`; `budget.omitted` counts are separate from semantic
+`coverage_gaps`.  If even the empty-list envelope cannot fit, or N is below
+1536, JSON/human returns exit 1 with `query/budget-too-small` (JSON failure
+envelope on stdout; human diagnostic on stderr).  Successful project/relation/
+implementation responses exit 0; symbol resolution errors (`target-not-found`,
+`ambiguous-target`, `invalid-selection`), unsupported implementations, target
+resolution errors and stale snapshots exit 1.  Semantic failures in JSON mode
+emit one JSON object on stdout with a diagnostic code; malformed command
+syntax prints a usage error on stderr with empty stdout as for the other
+services.  `human` writes reports to stdout and failures to stderr.
+
+### Project discovery (`query project`)
+
+`query project` describes the resolved target without dumping the source tree.
+It reports `query:"project"`, `resolved:true`, and a `project` object with
+`package` (null for a package-less file), `package_kind` (`application`,
+`library` or `none`), `has_package`, `entry`, `root_module`, `platform`,
+`target`, `source_root`, `source_roots` (root-relative module roots inside the
+target root), `lockfile` (`"package.lock"` when present, otherwise null),
+`active_modules`, `dependencies`, `build` and `tests`.  Each active module is
+`{name, path, kind, has_tests}` where `kind` is `"source"` or
+`"expect-error"`; `has_tests` reflects `@[test]` declarations in that module
+(expect-error fixtures are reported by `tests.expect_error_files`/`tests.files`
+rather than as `has_tests`).  `tests.discovery` states the rule
+(`active project modules with @[test] declarations plus expect-error fixtures`);
+`tests.files` lists matching paths and `expect_error_files` counts compile-fail
+fixtures.  `dependencies` lists loaded non-project dependency module identities
+as `{module, path}` (`scope.dependencies` carries the same module names; std
+modules and project files are excluded).  `build` reports declared build scope
+and completeness (`package_build`, `kind`, `profile_default`,
+`declared_assets`, `declared_sources`, `compiler_flags`, `has_html_template`,
+`has_linker_script`, `build_inputs`, `build_inputs_complete`).  Top-level
+`counts` summarizes module/dependency/source-root/test/build-input totals and
+`budget.omitted` reports truncation by category.  `coverage_gaps` reports
+`query/file-target` for a single source-file target outside a package and
+`query/build-inputs-incomplete` when required build inputs cannot be resolved;
+either keeps `ok:true` with `complete:false`.  Package-less single files use
+the same existing target rules as the other queries (with `-I` supplying their
+source root when needed).  Nested packages resolve from their own nearest
+`package.toml` with paths relative to that package root.  No source tree walk
+is emitted and no target code is executed:
+
+```json
+{
+  "schema": "mtc.query.v1", "ok": true, "complete": true,
+  "compiler": {}, "scope": {},
+  "query": "project", "resolved": true,
+  "project": {
+    "package": "demo", "package_kind": "library", "has_package": true,
+    "entry": "src/app.mt", "root_module": "app",
+    "platform": "linux", "target": "linux-x86_64",
+    "source_root": "src", "source_roots": [".", "src"], "lockfile": null,
+    "active_modules": [
+      {"name": "app", "path": "src/app.mt", "kind": "source", "has_tests": false},
+      {"name": "tests.app_test", "path": "tests/app_test.mt", "kind": "source", "has_tests": true}
+    ],
+    "dependencies": [],
+    "build": {"package_build": true, "kind": "library", "profile_default": "debug",
+      "declared_assets": 0, "declared_sources": 0, "compiler_flags": 0,
+      "has_html_template": false, "has_linker_script": false,
+      "build_inputs": 1, "build_inputs_complete": true},
+    "tests": {"discovery": "active project modules with @[test] declarations plus expect-error fixtures",
+      "expect_error_files": 0, "files": ["tests/app_test.mt"]}
+  },
+  "counts": {"active_modules": 2, "dependencies": 0, "source_roots": 2,
+    "test_files": 1, "expect_error_files": 0, "build_inputs": 1},
+  "budget": {"max_bytes": 32768, "minimum_bytes": 1536, "truncated": false,
+    "omitted": {"active_modules": 0, "dependencies": 0, "source_roots": 0, "test_files": 0},
+    "next": null},
+  "coverage_gaps": [], "diagnostics": []
+}
+```
+
+### Direct callers and callees (`query callers|callees`)
+
+`query callers NAME` and `query callees NAME` require a symbol resolvable to
+one identity (or `--select N`) and report **per-call-site** direct
+`call`/`method_call` fact edges, never name matches.  Each edge has:
+
+```json
+{
+  "caller": "app.direct", "callee": "util.helper",
+  "kind": "call", "certainty": "proven", "reason": "imported-alias",
+  "module": "app",
+  "origin": {"path": "src/app.mt",
+    "range": {"start": {"line": 27, "column": 14, "offset": 459},
+              "end": {"line": 27, "column": 20, "offset": 465}}}
+}
+```
+
+`caller`/`callee` are qualified symbol identities (`callee` is null for an
+unresolved call such as a dynamic receiver or callable value); `kind` is `call`
+or `method_call`; `certainty` is `proven`, `possible` or `unresolved`; `reason`
+is the existing fact reason (`direct-call`, `imported-alias`,
+`specialized-direct-call`, `method-call`, `callable-field`,
+`dynamic-dispatch`, `indirect-call`, `unknown-receiver`, etc.); `module` is
+the caller module; `origin.path`/`origin.range` locate the call token with
+relative path and UTF-8 byte columns.  Multiple call sites stay separate,
+including recursion and generic specialization calls.  The response carries
+`query` (the requested operand), `resolved:true`, `symbol`, `counts`
+(`matched`, `returned`, `omitted`, `proven`, `possible`, `unresolved`), the
+`callers` or `callees` array in deterministic edge order, `coverage_gaps` and
+diagnostics.  A tight budget retains the first `K` edges and records the rest
+as omitted:
+
+```json
+{
+  "schema": "mtc.query.v1", "ok": true, "complete": false,
+  "query": "util.helper", "resolved": true, "symbol": {},
+  "counts": {"matched": 26, "returned": 2, "omitted": 24,
+    "proven": 26, "possible": 0, "unresolved": 0},
+  "budget": {"max_bytes": 1536, "minimum_bytes": 1536, "truncated": true,
+    "omitted": {"edges": 24},
+    "next": "mtc query callers util.helper --max-bytes 3072"},
+  "callers": [
+    {"caller": "app.direct", "callee": "util.helper", "kind": "call",
+     "certainty": "proven", "reason": "imported-alias", "module": "app",
+     "origin": {"path": "src/app.mt", "range": {"start": {"line": 27, "column": 14,
+       "offset": 459}, "end": {"line": 27, "column": 20, "offset": 465}}}},
+    {"caller": "app.direct", "callee": "util.helper", "kind": "call",
+     "certainty": "proven", "reason": "imported-alias", "module": "app",
+     "origin": {"path": "src/app.mt", "range": {"start": {"line": 27, "column": 28,
+       "offset": 473}, "end": {"line": 27, "column": 34, "offset": 479}}}}
+  ], "coverage_gaps": [], "diagnostics": []
+}
+```
+
+`callers`/`callees` on a non-callable symbol succeed with no result and
+`query/not-callable-symbol` (`complete:false`).  `callers` adds
+`query/indirect-callers-possible` when the symbol is used as a callable value;
+methods/interface methods also add it while any unresolved call edge exists in
+the project.  `callees` preserves unresolved/possible edges verbatim and adds
+`query/unresolved-callees` or `query/possible-callees`; a declaration with no
+body adds `query/no-body`.  Gaps or truncation set `complete:false` but keep
+`ok:true`; result counts always describe the full matched set, independent of
+the returned prefix.  `human` prints the header (`callers of NAME [kind]
+(path:line:column) — matched/returned/omitted`), one line per site, an
+`omitted ... rerun with a larger budget` line when truncated, and gap lines.
+
+### Implementations (`query implementations`)
+
+`query implementations NAME` supports only `interface` and
+`interface_method` targets.  An interface query maps the interface's methods;
+an interface-method query maps just that declared method while still showing
+the interface's implementors and dynamic-dispatch sites.  Any other target
+kind is an explicit failure: `ok:false`, `complete:false`, exit 1, diagnostic
+`query/implementations-unsupported` (`query` echoes the operand).  No results
+is distinct: a supported interface with no implementors and no dynamic
+dispatch returns `ok:true`, `complete:true`, empty `implementors`/
+`implementations`/`unknown_dispatch` arrays and exit 0.  Proven mappings come
+from resolved `type_reference` `implementation` edges plus the concrete method
+owned by the implementing type (`module.Type.method`); `implementors` carries
+each type and clause evidence, `implementations` carries `{implementor,
+interface_method, implementation, evidence}`, and `unknown_dispatch` carries
+each `dyn[Interface]` type-reference site as `{container, evidence}` (container
+may be null).  The declaration is in `declaration`; `counts` reports
+`implementors`, `implementations`, `unknown_dispatch` and
+`unresolved_implementations`; `budget.omitted` reports the same three list
+categories.  Dynamic uses add `query/dynamic-dispatch-unknown`; unresolved
+mappings/clauses add `query/unresolved-implementation`; an external interface
+adds `query/external-interface-boundary` and a missing declaration adds
+`query/interface-declaration-missing`.  Any gap keeps `ok:true` with
+`complete:false`.  Example with one proven implementation and one unknown
+dynamic-dispatch site:
+
+```json
+{
+  "schema": "mtc.query.v1", "ok": true, "complete": false,
+  "query": "app.Greeter", "resolved": true, "declaration": {},
+  "counts": {"implementors": 1, "implementations": 1,
+    "unknown_dispatch": 1, "unresolved_implementations": 0},
+  "budget": {"max_bytes": 32768, "minimum_bytes": 1536, "truncated": false,
+    "omitted": {"implementors": 0, "implementations": 0, "unknown_dispatch": 0},
+    "next": null},
+  "implementors": [{"type": {"qualified_name": "app.Fr"},
+    "evidence": {"path": "src/app.mt", "range": {}}}],
+  "implementations": [{"implementor": {"qualified_name": "app.Fr"},
+    "interface_method": {"qualified_name": "app.Greeter.greet"},
+    "implementation": {"qualified_name": "app.Fr.greet"},
+    "evidence": {"path": "src/app.mt", "range": {}}}],
+  "unknown_dispatch": [{"container": "app.dyn_call",
+    "evidence": {"path": "src/app.mt", "range": {}}}],
+  "coverage_gaps": [{"code": "query/dynamic-dispatch-unknown",
+    "message": "dyn[Interface] uses exist; runtime receiver types are not inferred"}],
+  "diagnostics": []
+}
+```
+
+Unsupported target refusal:
+
+```json
+{
+  "schema": "mtc.query.v1", "ok": false, "complete": false,
+  "query": "app.En", "diagnostics": [{
+    "path": "", "line": 0, "column": 0, "length": 0,
+    "severity": "error", "code": "query/implementations-unsupported",
+    "message": "implementations query supports interface or interface_method symbols, not struct: app.En"
+  }]
+}
+```
+
+Budget refusal uses the same failure envelope with
+`query/budget-too-small` (for example `--max-bytes 1200` reports
+`--max-bytes 1200 is below the minimum supported budget 1536`).
 
 ---
 
@@ -688,8 +949,15 @@ proven `prefer-let` local edit; it does not offer semantic rename, arbitrary
 edits, multi-file edits, automatic test/build validation or automatic
 conflict resolution, and its plan binding covers the target snapshot/scope and
 effective ignore configuration rather than the entire repository history.
-Project description, callers/callees and implementation-query slices remain
-separate future work.
+Project description, callers/callees and implementation-query slices are
+implemented in §2; they remain read-only snapshot projections and do not add
+persistent caching/indexing, semantic rename, multi-file writes or new repair
+rules.  Static interface/dynamic dispatch and indirect calls are reported as
+unresolved/unknown rather than guessed, unknown dispatch is not narrowed by
+runtime flow analysis, project dependencies describe loaded non-project
+modules rather than a resolved manifest version graph, and the project file
+target is a single active source module outside a package (not a recursive
+subtree).
 
 ## 8. Troubleshooting
 
@@ -697,7 +965,14 @@ separate future work.
   qualified `module.name` or `--select N`.  `references` and `context` require
   one unique identity.
 - **Budget error**: increase `--max-bytes` above the reported minimum (1536);
-  check the `next` suggestion on truncated context.
+  check the `next` suggestion on truncated context or query discovery results.
+- **Discovery query gaps**: `query project` reports `query/file-target` for a
+  single source-file target and `query/build-inputs-incomplete` when any
+  required build input is unresolved; `callers`/`callees` report indirect,
+  unresolved or no-body gaps, and `implementations` reports dynamic dispatch
+  and unresolved clauses.  Use `--format json` and inspect
+  `coverage_gaps`/`budget.omitted`; these are deliberate coverage facts, not
+  successful proof of completeness.
 - **Stale snapshot**: let builds/editors finish and rerun; verification never
   certifies results collected across a source edit.  For declared C
   `build.sources`, any local file under the package/include roots is covered

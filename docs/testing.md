@@ -184,7 +184,13 @@ at three levels:
   `build.output` and executable-sidecar output controls (a sidecar on a
   non-executable file does not suppress it), builtin `array`/`str` constructor
   non-edges versus genuine indirect-call fallback, and the two-module
-  selective verification contract.
+  selective verification contract.  M4.2 adds native project/relationship
+  discovery tests: full/bounded/human project metadata with active-module and
+  test/expect-error scope and root-relative paths, single/multiple callers and
+  callees (imported alias, methods, generic specialization, recursion,
+  unresolved callable/dynamic call gaps and no-callee empty results), proven
+  interface/interface-method implementations, no-results versus dynamic
+  dispatch coverage, unsupported-kind helper and UTF-8 bounded output.
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
   smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
@@ -214,9 +220,19 @@ at three levels:
   before injection, value-only/synchronized-stale hidden cases, and a
   two-independent-module/two-runner `verify --changed` matrix proving exact
   one-runner selection and executed failure for either module, selective pass,
-  and full fallback for a genuine indirect callable call.
-  It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
-  through the `services` area.
+  and full fallback for a genuine indirect callable call.  M4.2 smoke adds
+  end-to-end `query project`/`callers`/`callees`/`implementations` fixture
+  checks: package/nested-package resolution, standalone file-target gap with
+  `-I`, test/expect-error `has_tests` distinction, UTF-8 docs/valid JSON,
+  same-output relocation and deterministic repeats, direct callers with
+  multiple sites/imported aliases, method/generic/recursive/unresolved callee
+  edges and indirect-caller coverage gaps, proven implementation mappings with
+  unknown dynamic dispatch, no-results success versus unsupported-target JSON
+  failure, minimum-budget and truncation omissions in JSON/human, ambiguous/
+  missing targets, unknown-subcommand and legacy `--max-bytes` syntax
+  rejection, plus same-snapshot cross-checks against references, context and
+  impact.  It is wired as the hard `services_smoke` gate in `tools/gates.sh`
+  and runs through the `services` area.
 - `projects/mtc/test/repair_test.mt` adds native contracts for the
   compiler-verified repair slice: exact `var` byte range/target identity and
   bounded unified diff, apply bytes matching `expected.mt` and the existing
@@ -244,7 +260,10 @@ at three levels:
   behavior changed).  Stabilization leaves those 300 rows unchanged: the
   materialized CLI fixture root now carries a default `.mt-lint.yml` so the
   repaired path-normalized ancestor-config lookup does not inherit this
-  repository's enclosing lint selection.
+  repository's enclosing lint selection.  M4.2 re-records only the 33
+  help/usage/completion rows whose `query` summary/help text gained the new
+  subcommands and `--max-bytes` contract; existing query symbol/references
+  fixtures remain unchanged.
 
 - `projects/mtc/test/fix_engine_test.mt`, `linter_test.mt` and
   `tidy_formatter_test.mt` add the M4.1 stabilization regressions:
