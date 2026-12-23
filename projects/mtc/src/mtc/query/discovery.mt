@@ -259,21 +259,45 @@ function write_retry_instruction(output: ref[string.String], budget: ptr_uint) -
     fmt.append_ptr_uint(output, budget)
     output.append(" (insert it before any -- separator if absent)\"")
 
+## How much retry detail still fits the byte budget.  The ladder is shared by
+## every bounded query renderer so a long operand degrades deterministically:
+## keep the display command and full argv, then drop only the duplicate shell
+## command, then fall back to the argv=null + instruction contract.
+public enum RetryDetail: ubyte
+    full = 0
+    no_next = 1
+    instruction = 2
+
+
+## The next, less detailed level, or none when the instruction contract is the
+## last resort.
+public function compact_retry_detail(current: RetryDetail) -> Option[RetryDetail]:
+    match current:
+        RetryDetail.full:
+            return Option[RetryDetail].some(value = RetryDetail.no_next)
+        RetryDetail.no_next:
+            return Option[RetryDetail].some(value = RetryDetail.instruction)
+        RetryDetail.instruction:
+            return Option[RetryDetail].none
+
 
 ## Append budget `next` and structured `retry` fields.  `next` remains the
 ## shell-quoted informational command for compatible clients; `retry` carries
-## the option replacement contract and a complete argv when every original
-## token is representable.  Unsafe tokens (absolute paths, controls, invalid
-## UTF-8) suppress `next` and `retry.argv` but keep the reuse instruction.
+## the option replacement contract and a complete argv when the detail level
+## allows it and every original token is representable.  Unsafe tokens
+## (absolute paths, controls, invalid UTF-8) suppress `next` and `retry.argv`
+## but keep the reuse instruction.
 public function write_budget_retry(
     output: ref[string.String],
     retry_args: span[str],
     truncated: bool,
     max_bytes: ptr_uint,
-    include_next: bool = true,
+    detail: RetryDetail = RetryDetail.full,
 ) -> void:
     let next_budget = max_bytes * 2
     let safe = retry_args_safe(retry_args)
+    let include_next = detail == RetryDetail.full
+    let include_argv = detail != RetryDetail.instruction
     output.append(",\"next\":")
     if not truncated or not safe or not include_next:
         inspect_json.value_null(output)
@@ -291,7 +315,7 @@ public function write_budget_retry(
     output.append("{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":")
     inspect_json.value_uint(output, next_budget)
     output.append(",\"argv\":")
-    if safe:
+    if safe and include_argv:
         var argv = build_retry_argv(retry_args, next_budget)
         defer: release_retry_argv(ref_of(argv))
         output.push_byte(91)
@@ -532,7 +556,7 @@ function render_relation_json(
     max_bytes: ptr_uint,
     limit: ptr_uint,
     retry_args: span[str],
-    include_next: bool,
+    detail: RetryDetail,
 ) -> string.String:
     let total = view.edges.len()
     let returned = if limit < total: limit else: total
@@ -570,7 +594,7 @@ function render_relation_json(
     inspect_json.value_uint(output, omitted)
     output.push_byte(125)
     write_budget_retry(
-        ref_of(output), retry_args, truncated, max_bytes, include_next,
+        ref_of(output), retry_args, truncated, max_bytes, detail,
     )
     output.push_byte(125)
     inspect_json.key(
@@ -680,13 +704,13 @@ public function render_relation(
 ) -> Option[string.String]:
     var view = build_relation_view(ref_of(facts), selected, query_kind)
     defer: view.release()
-    var include_next = true
+    var detail = RetryDetail.full
     while true:
         var full = if json_mode:
             render_relation_json(
                 ref_of(snapshot), ref_of(facts), query_kind, query, selected,
                 ref_of(view), max_bytes, view.edges.len(), retry_args,
-                include_next,
+                detail,
             )
         else:
             render_relation_human(
@@ -699,7 +723,7 @@ public function render_relation(
         var base = if json_mode:
             render_relation_json(
                 ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-                ref_of(view), max_bytes, 0, retry_args, include_next,
+                ref_of(view), max_bytes, 0, retry_args, detail,
             )
         else:
             render_relation_human(
@@ -716,7 +740,7 @@ public function render_relation(
                     render_relation_json(
                         ref_of(snapshot), ref_of(facts), query_kind, query,
                         selected, ref_of(view), max_bytes, mid, retry_args,
-                        include_next,
+                        detail,
                     )
                 else:
                     render_relation_human(
@@ -732,7 +756,7 @@ public function render_relation(
             var result = if json_mode:
                 render_relation_json(
                     ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-                    ref_of(view), max_bytes, low, retry_args, include_next,
+                    ref_of(view), max_bytes, low, retry_args, detail,
                 )
             else:
                 render_relation_human(
@@ -741,12 +765,16 @@ public function render_relation(
                 )
             return Option[string.String].some(value = result)
         base.release()
-        if not json_mode or not include_next:
+        if not json_mode:
             return Option[string.String].none
-        # Retry metadata is the larger addition to a minimal envelope; keep
-        # the structured argv and values and drop only the duplicate shell
-        # command when both cannot fit the exact byte cap.
-        include_next = false
+        # Retry metadata is the larger addition to a minimal envelope: drop the
+        # duplicate shell command first, then fall back to the argv=null +
+        # instruction contract before refusing the response.
+        match compact_retry_detail(detail):
+            Option.some as next_detail:
+                detail = next_detail.value
+            Option.none:
+                return Option[string.String].none
 
 # =============================================================================
 #  Implementations
@@ -939,7 +967,7 @@ function render_implementations_json(
     max_bytes: ptr_uint,
     limit: ptr_uint,
     retry_args: span[str],
-    include_next: bool,
+    detail: RetryDetail,
 ) -> string.String:
     let total_implementors = view.implementors.len()
     let total_implementations = view.implementations.len()
@@ -985,7 +1013,7 @@ function render_implementations_json(
     inspect_json.value_uint(output, omitted_dynamic)
     output.push_byte(125)
     write_budget_retry(
-        ref_of(output), retry_args, truncated, max_bytes, include_next,
+        ref_of(output), retry_args, truncated, max_bytes, detail,
     )
     output.push_byte(125)
 
@@ -1192,12 +1220,12 @@ public function render_implementations(
         max_items = view.implementations.len()
     if view.unknown_dispatch.len() > max_items:
         max_items = view.unknown_dispatch.len()
-    var include_next = true
+    var detail = RetryDetail.full
     while true:
         var full = if json_mode:
             render_implementations_json(
                 ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-                max_bytes, max_items, retry_args, include_next,
+                max_bytes, max_items, retry_args, detail,
             )
         else:
             render_implementations_human(
@@ -1210,7 +1238,7 @@ public function render_implementations(
         var base = if json_mode:
             render_implementations_json(
                 ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-                max_bytes, 0, retry_args, include_next,
+                max_bytes, 0, retry_args, detail,
             )
         else:
             render_implementations_human(
@@ -1226,7 +1254,7 @@ public function render_implementations(
                 var probe = if json_mode:
                     render_implementations_json(
                         ref_of(snapshot), ref_of(facts), query, selected,
-                        ref_of(view), max_bytes, mid, retry_args, include_next,
+                        ref_of(view), max_bytes, mid, retry_args, detail,
                     )
                 else:
                     render_implementations_human(
@@ -1242,7 +1270,7 @@ public function render_implementations(
             var result = if json_mode:
                 render_implementations_json(
                     ref_of(snapshot), ref_of(facts), query, selected,
-                    ref_of(view), max_bytes, low, retry_args, include_next,
+                    ref_of(view), max_bytes, low, retry_args, detail,
                 )
             else:
                 render_implementations_human(
@@ -1251,9 +1279,13 @@ public function render_implementations(
                 )
             return Option[string.String].some(value = result)
         base.release()
-        if not json_mode or not include_next:
+        if not json_mode:
             return Option[string.String].none
-        include_next = false
+        match compact_retry_detail(detail):
+            Option.some as next_detail:
+                detail = next_detail.value
+            Option.none:
+                return Option[string.String].none
 
 # =============================================================================
 #  Project discovery
@@ -1614,7 +1646,7 @@ function render_project_json(
     max_bytes: ptr_uint,
     limit: ptr_uint,
     retry_args: span[str],
-    include_next: bool,
+    detail: RetryDetail,
 ) -> string.String:
     let total_modules = snapshot.project_files.len()
     let total_dependencies = view.dependencies.len()
@@ -1673,7 +1705,7 @@ function render_project_json(
     inspect_json.value_uint(ref_of(output), omitted_tests)
     output.push_byte(125)
     write_budget_retry(
-        ref_of(output), retry_args, truncated, max_bytes, include_next,
+        ref_of(output), retry_args, truncated, max_bytes, detail,
     )
     output.push_byte(125)
     inspect_json.key(ref_of(output), ref_of(first), "coverage_gaps")
@@ -1858,12 +1890,12 @@ public function render_project(
         max_items = view.source_roots.len()
     if view.test_indices.len() > max_items:
         max_items = view.test_indices.len()
-    var include_next = true
+    var detail = RetryDetail.full
     while true:
         var full = if json_mode:
             render_project_json(
                 ref_of(snapshot), ref_of(view), max_bytes, max_items, retry_args,
-                include_next,
+                detail,
             )
         else:
             render_project_human(
@@ -1875,7 +1907,7 @@ public function render_project(
         var base = if json_mode:
             render_project_json(
                 ref_of(snapshot), ref_of(view), max_bytes, 0, retry_args,
-                include_next,
+                detail,
             )
         else:
             render_project_human(
@@ -1890,7 +1922,7 @@ public function render_project(
                 var probe = if json_mode:
                     render_project_json(
                         ref_of(snapshot), ref_of(view), max_bytes, mid,
-                        retry_args, include_next,
+                        retry_args, detail,
                     )
                 else:
                     render_project_human(
@@ -1905,7 +1937,7 @@ public function render_project(
             var result = if json_mode:
                 render_project_json(
                     ref_of(snapshot), ref_of(view), max_bytes, low, retry_args,
-                    include_next,
+                    detail,
                 )
             else:
                 render_project_human(
@@ -1913,6 +1945,10 @@ public function render_project(
                 )
             return Option[string.String].some(value = result)
         base.release()
-        if not json_mode or not include_next:
+        if not json_mode:
             return Option[string.String].none
-        include_next = false
+        match compact_retry_detail(detail):
+            Option.some as next_detail:
+                detail = next_detail.value
+            Option.none:
+                return Option[string.String].none

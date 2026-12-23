@@ -3,6 +3,7 @@
 # Run with: mtc test projects/mtc
 
 import std.env as env
+import std.fmt as fmt
 import std.fs as fs
 import std.path as path_ops
 import std.process as process_mod
@@ -2002,11 +2003,23 @@ function test_query_discovery_retry_metadata_and_safe_argv() -> void:
     discovery_mod.write_budget_retry(ref_of(output), basic_args, false, 1536)
     expect_eq(output.as_str(), ",\"next\":null,\"retry\":null")
     output.clear()
-    discovery_mod.write_budget_retry(ref_of(output), basic_args, true, 1536, false)
+    discovery_mod.write_budget_retry(
+        ref_of(output), basic_args, true, 1536, discovery_mod.RetryDetail.no_next,
+    )
     expect(output.as_str().contains_substring("\"next\":null"))
     expect(output.as_str().contains_substring(
         "\"argv\":[\"query\",\"callers\",\"util.helper\",\"game\",\"-I\",\".\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]"
     ))
+    output.clear()
+    discovery_mod.write_budget_retry(
+        ref_of(output), basic_args, true, 1536,
+        discovery_mod.RetryDetail.instruction,
+    )
+    expect(output.as_str().contains_substring("\"next\":null"))
+    expect(output.as_str().contains_substring(
+        "\"argv\":null,\"instruction\":\"reuse the original argument vector and replace --max-bytes with 3072 (insert it before any -- separator if absent)\""
+    ))
+    expect(not output.as_str().contains_substring("util.helper"))
 
     ## Unsafe original tokens never leak into `next` or `argv`; the reuse
     ## instruction stays actionable instead.
@@ -2469,3 +2482,203 @@ function test_query_relationships_implementations_and_coverage() -> void:
             expect(false, "human implementations retry args")
     expect(discovery_mod.symbol_supports_implementations("interface"))
     expect(not discovery_mod.symbol_supports_implementations("struct"))
+
+
+## A relative operand of exactly `length` printable bytes (no separators,
+## quotes or absolute prefix) for exercising retry metadata against a budget.
+function relative_operand(length: ptr_uint) -> string.String:
+    var text = string.String.create()
+    text.append("game")
+    while text.len < length:
+        text.push_byte('x')
+    return text
+
+
+## Numeric rank so enum results can be compared with expect_eq.
+function retry_detail_rank(detail: discovery_mod.RetryDetail) -> int:
+    match detail:
+        discovery_mod.RetryDetail.full:
+            return 0
+        discovery_mod.RetryDetail.no_next:
+            return 1
+        discovery_mod.RetryDetail.instruction:
+            return 2
+
+
+function write_ambiguous_fixture(root: str) -> void:
+    write_in(
+        root, "package.toml",
+        "[package]\nname = \"ambiguous\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var index: ptr_uint = 0
+    while index < 12:
+        var rel = string.String.create()
+        rel.append("src/unit")
+        fmt.append_ptr_uint(ref_of(rel), index)
+        rel.append(".mt")
+        write_in(root, rel.as_str(), "public function other() -> int:\n    return 0\n")
+        rel.release()
+        index += 1
+
+
+@[test]
+function test_query_budget_retry_ladder_and_long_relative_operands() -> void:
+    ## The shared ladder is deterministic and ends at the instruction contract.
+    let first = discovery_mod.compact_retry_detail(discovery_mod.RetryDetail.full)
+    expect_eq(retry_detail_rank(first.unwrap()), 1)
+    let second = discovery_mod.compact_retry_detail(discovery_mod.RetryDetail.no_next)
+    expect_eq(retry_detail_rank(second.unwrap()), 2)
+    expect(discovery_mod.compact_retry_detail(discovery_mod.RetryDetail.instruction).is_none())
+
+    var root = make_temp("mt-query-budget-")
+    defer: remove_temp(ref_of(root))
+    write_discovery_fixture(root.as_str())
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+
+    var long_operand = relative_operand(815)
+    defer: long_operand.release()
+    let project_args = array[str, 5](
+        "query", "project", long_operand.as_str(), "--format", "json"
+    ).as_span()
+    var bounded_project = discovery_mod.render_project(
+        true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES, project_args,
+    )
+    var project_len: ptr_uint = 0
+    match bounded_project:
+        Option.some as text:
+            defer: text.value.release()
+            project_len = text.value.as_str().len + 1
+            expect(project_len <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"truncated\":true"))
+            expect(text.value.as_str().contains_substring(
+                "\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072"
+            ))
+            expect(text.value.as_str().contains_substring(
+                "\"argv\":null,\"instruction\":\"reuse the original argument vector"
+            ))
+            expect(not text.value.as_str().contains_substring(long_operand.as_str()))
+        Option.none:
+            expect(false, "bounded project with a long relative operand")
+
+    var helper = resolve_mod.resolve_symbol(
+        ref_of(facts), "util.helper", Option[ptr_uint].none,
+    )
+    defer: helper.release()
+    let helper_idx = helper.selected else:
+        expect(false, "selected helper")
+        return
+    let callers_args = array[str, 6](
+        "query", "callers", "util.helper", long_operand.as_str(), "--format", "json"
+    ).as_span()
+    var bounded_callers = discovery_mod.render_relation(
+        "callers", "util.helper", true, ref_of(snapshot), ref_of(facts),
+        helper_idx, discovery_mod.MIN_QUERY_BYTES, callers_args,
+    )
+    match bounded_callers:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"matched\":26"))
+            expect(text.value.as_str().contains_substring("\"argv\":null,\"instruction\":"))
+        Option.none:
+            expect(false, "bounded callers with a long relative operand")
+
+    var iface = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.Greeter", Option[ptr_uint].none,
+    )
+    defer: iface.release()
+    let iface_idx = iface.selected else:
+        expect(false, "selected interface")
+        return
+    let impls_args = array[str, 6](
+        "query", "implementations", "app.Greeter", long_operand.as_str(),
+        "--format", "json",
+    ).as_span()
+    var bounded_impls = discovery_mod.render_implementations(
+        "app.Greeter", true, ref_of(snapshot), ref_of(facts), iface_idx,
+        discovery_mod.MIN_QUERY_BYTES, impls_args,
+    )
+    match bounded_impls:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"truncated\":true"))
+            expect(text.value.as_str().contains_substring("\"argv\":null,\"instruction\":"))
+        Option.none:
+            expect(false, "bounded implementations with a long relative operand")
+
+    ## Near-boundary invariant: the reported size fits at exactly that cap and
+    ## a one-byte-smaller cap never yields an oversized document.
+    let exact = project_len
+    if exact > 0:
+        var at_exact = discovery_mod.render_project(
+            true, ref_of(snapshot), exact, project_args,
+        )
+        match at_exact:
+            Option.some as text:
+                defer: text.value.release()
+                expect(text.value.as_str().len + 1 <= exact)
+            Option.none:
+                pass
+        var below_exact = discovery_mod.render_project(
+            true, ref_of(snapshot), exact - 1, project_args,
+        )
+        match below_exact:
+            Option.some as text:
+                defer: text.value.release()
+                expect(text.value.as_str().len + 1 <= exact - 1)
+            Option.none:
+                pass
+
+    ## Bounded target diagnostics: a 12-candidate ambiguity with a long
+    ## relative operand stays a bounded v1 envelope with honest counts.
+    var ambiguous_root = make_temp("mt-query-ambiguous-")
+    defer: remove_temp(ref_of(ambiguous_root))
+    write_ambiguous_fixture(ambiguous_root.as_str())
+    var ambiguous_target = target_for(ambiguous_root.as_str())
+    defer: ambiguous_target.release()
+    var ambiguous_snapshot = snapshot_mod.open_snapshot(ref_of(ambiguous_target))
+    defer: ambiguous_snapshot.release()
+    expect(not ambiguous_snapshot.has_errors())
+    var ambiguous_facts = facts_mod.build_facts(ref_of(ambiguous_snapshot))
+    defer: ambiguous_facts.release()
+    var ambiguous = resolve_mod.resolve_symbol(
+        ref_of(ambiguous_facts), "other", Option[ptr_uint].none,
+    )
+    defer: ambiguous.release()
+    expect_eq(int<-ambiguous.candidates.len(), 12)
+    let target_args = array[str, 6](
+        "query", "callers", "other", long_operand.as_str(), "--format", "json"
+    ).as_span()
+    var rendered = query_cli.render_target_failure(
+        query_cli.QUERY_SCHEMA, "other", "query/ambiguous-target",
+        "ambiguous symbol other (12 candidates); pass a qualified name or --select INDEX",
+        ambiguous.candidates, ref_of(ambiguous_facts), ref_of(ambiguous_snapshot),
+        discovery_mod.MIN_QUERY_BYTES, target_args,
+    )
+    defer: rendered.release()
+    expect(rendered.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+    expect(rendered.as_str().contains_substring("\"counts\":{\"matched\":12"))
+    expect(rendered.as_str().contains_substring("\"truncated\":true"))
+    expect(rendered.as_str().contains_substring("\"omitted\":{\"candidates\":"))
+    expect(rendered.as_str().contains_substring("query/ambiguous-target"))
+    expect(rendered.as_str().contains_substring("\"argv\":null,\"instruction\":"))
+    expect(not rendered.as_str().contains_substring(ambiguous_root.as_str()))
+    ## Replaying with a larger budget reaches all 12 candidates, still as an
+    ## ambiguity (the renderer never auto-selects one).
+    var replayed = query_cli.render_target_failure(
+        query_cli.QUERY_SCHEMA, "other", "query/ambiguous-target",
+        "ambiguous symbol other (12 candidates); pass a qualified name or --select INDEX",
+        ambiguous.candidates, ref_of(ambiguous_facts), ref_of(ambiguous_snapshot),
+        32768, target_args,
+    )
+    defer: replayed.release()
+    expect(replayed.as_str().contains_substring("unit0.other"))
+    expect(replayed.as_str().contains_substring("unit11.other"))
+    expect(not replayed.as_str().contains_substring("\"selected\""))

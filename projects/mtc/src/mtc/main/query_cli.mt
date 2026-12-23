@@ -137,6 +137,7 @@ function render_target_failure_json(
     bounded: bool,
     max_bytes: ptr_uint,
     retry_args: span[str],
+    detail: discovery_mod.RetryDetail = discovery_mod.RetryDetail.full,
 ) -> string.String:
     var output = string.String.create()
     output_mod.begin_document(ref_of(output), schema, false, false, snapshot)
@@ -168,7 +169,7 @@ function render_target_failure_json(
         inspect_json.value_uint(ref_of(output), omitted)
         output.push_byte(125)
         discovery_mod.write_budget_retry(
-            ref_of(output), retry_args, omitted > 0, max_bytes,
+            ref_of(output), retry_args, omitted > 0, max_bytes, detail,
         )
         output.push_byte(125)
     else:
@@ -180,6 +181,77 @@ function render_target_failure_json(
     ))
     output_mod.close_document(ref_of(output), diagnostics)
     return output
+
+
+## Render one target-resolution failure.  The full candidate list is kept when
+## it fits; otherwise the shared retry ladder is tried (drop the display
+## command, then the argv) before the candidate list is shrunk, so a long
+## relative operand still yields an actionable bounded v1 envelope.
+public function render_target_failure(
+    schema: str,
+    query: str,
+    code: str,
+    message: str,
+    candidates: vec.Vec[ptr_uint],
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+    max_bytes: ptr_uint,
+    retry_args: span[str],
+) -> string.String:
+    var output = render_target_failure_json(
+        schema, query, code, message, candidates, facts, snapshot,
+        candidates.len(), false, 0, retry_args,
+    )
+    if max_bytes == 0 or output.as_str().len + 1 <= max_bytes:
+        return output
+    output.release()
+    var bounded_message = bounded_target_failure_message(code, candidates.len())
+    defer: bounded_message.release()
+    var detail = discovery_mod.RetryDetail.full
+    while true:
+        var base = render_target_failure_json(
+            schema, query, code, bounded_message.as_str(), candidates,
+            facts, snapshot, 0, true, max_bytes, retry_args, detail,
+        )
+        if base.as_str().len + 1 <= max_bytes:
+            base.release()
+            var low: ptr_uint = 0
+            var high = candidates.len() + 1
+            while high - low > 1:
+                let mid = low + (high - low) / 2
+                var probe = render_target_failure_json(
+                    schema, query, code, bounded_message.as_str(),
+                    candidates, facts, snapshot, mid, true, max_bytes,
+                    retry_args, detail,
+                )
+                let fits = probe.as_str().len + 1 <= max_bytes
+                probe.release()
+                if fits:
+                    low = mid
+                else:
+                    high = mid
+            var bounded = render_target_failure_json(
+                schema, query, code, bounded_message.as_str(),
+                candidates, facts, snapshot, low, true, max_bytes,
+                retry_args, detail,
+            )
+            if bounded.as_str().len + 1 <= max_bytes:
+                return bounded
+            bounded.release()
+        else:
+            base.release()
+        match discovery_mod.compact_retry_detail(detail):
+            Option.some as next_detail:
+                detail = next_detail.value
+            Option.none:
+                break
+    # Last resort: no candidates, short text, instruction-only retry.  This
+    # stays a bounded v1 envelope instead of reverting to the oversized error.
+    return render_target_failure_json(
+        schema, query, code, "diagnostic truncated by --max-bytes",
+        candidates, facts, snapshot, 0, true, max_bytes, retry_args,
+        discovery_mod.RetryDetail.instruction,
+    )
 
 
 function emit_target_failure(
@@ -195,53 +267,10 @@ function emit_target_failure(
     retry_args: span[str] = span[str](),
 ) -> int:
     if json_mode:
-        var output = render_target_failure_json(
+        var output = render_target_failure(
             schema, query, code, message, candidates, facts, snapshot,
-            candidates.len(), false, 0, retry_args,
+            max_bytes, retry_args,
         )
-        if max_bytes > 0 and output.as_str().len + 1 > max_bytes:
-            output.release()
-            var bounded_message = bounded_target_failure_message(code, candidates.len())
-            defer: bounded_message.release()
-            var bounded = render_target_failure_json(
-                schema, query, code, bounded_message.as_str(), candidates, facts,
-                snapshot, 0, true, max_bytes, retry_args,
-            )
-            if bounded.as_str().len + 1 > max_bytes:
-                bounded.release()
-                output = render_target_failure_json(
-                    schema, query, code, message, candidates, facts, snapshot,
-                    candidates.len(), false, 0, retry_args,
-                )
-            else:
-                var low: ptr_uint = 0
-                var high = candidates.len() + 1
-                while high - low > 1:
-                    let mid = low + (high - low) / 2
-                    var probe = render_target_failure_json(
-                        schema, query, code, bounded_message.as_str(),
-                        candidates, facts, snapshot, mid, true, max_bytes,
-                        retry_args,
-                    )
-                    let fits = probe.as_str().len + 1 <= max_bytes
-                    probe.release()
-                    if fits:
-                        low = mid
-                    else:
-                        high = mid
-                bounded.release()
-                bounded = render_target_failure_json(
-                    schema, query, code, bounded_message.as_str(), candidates,
-                    facts, snapshot, low, true, max_bytes, retry_args,
-                )
-                if bounded.as_str().len + 1 <= max_bytes:
-                    output = bounded
-                else:
-                    bounded.release()
-                    output = render_target_failure_json(
-                        schema, query, code, message, candidates, facts,
-                        snapshot, candidates.len(), false, 0, retry_args,
-                    )
         defer: output.release()
         output_mod.print_json_line(output.as_str())
         return 1
