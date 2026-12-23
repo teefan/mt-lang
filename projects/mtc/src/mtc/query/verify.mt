@@ -1881,6 +1881,7 @@ public function run_verify(
 
     var quick_runner_files = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(quick_runner_files))
+    var current_facts_opt: Option[symbols.FactSet] = Option[symbols.FactSet].none
 
     if options.mode == "changed":
         var revision_text = options.since
@@ -1952,13 +1953,16 @@ public function run_verify(
             return 1
         var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
         defer: base_facts.release()
-        var current_facts_early = facts_mod.build_facts(ref_of(snapshot))
-        defer: current_facts_early.release()
+        var current_facts = facts_mod.build_facts(ref_of(snapshot))
+        var current_facts_transferred = false
+        defer:
+            if not current_facts_transferred:
+                current_facts.release()
         if not snapshot.is_fresh():
             return verify_stale_failure(options.json_mode, ref_of(snapshot))
         let analyzed = impact_mod.analyze_revision_impact(
             ref_of(base_checkout), ref_of(base_snapshot), ref_of(base_facts),
-            ref_of(snapshot), ref_of(current_facts_early),
+            ref_of(snapshot), ref_of(current_facts),
         )
         report.impact = Option[impact_mod.ImpactReport].some(value = analyzed)
         if not snapshot.is_fresh():
@@ -1968,6 +1972,8 @@ public function run_verify(
                 clone_owned_strings(ref_of(impact_ref.value.runner_files), ref_of(quick_runner_files))
             Option.none:
                 pass
+        current_facts_opt = Option[symbols.FactSet].some(value = current_facts)
+        current_facts_transferred = true
 
     if snapshot.has_errors():
         var format_stage = run_format_stage(ref_of(snapshot), ref_of(target))
@@ -2000,7 +2006,9 @@ public function run_verify(
             output_mod.print_text_line(rendered.as_str())
         return 1
 
-    var facts = facts_mod.build_facts(ref_of(snapshot))
+    var facts = match current_facts_opt:
+        Option.some as held: held.value
+        Option.none: facts_mod.build_facts(ref_of(snapshot))
     defer: facts.release()
 
     var format_stage = run_format_stage(ref_of(snapshot), ref_of(target))
