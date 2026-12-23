@@ -385,6 +385,7 @@
     "main.inspect_cli": "inspect_cli",
     "main.pack_cli": "pack_cli",
     "main.query_cli": "query_cli",
+    "main.repair_cli": "repair_cli",
     "main.scaffold_cli": "scaffold_cli",
     "main.snapshot_debug_cli": "snapshot_debug_cli",
     "main.std_cli": "std_cli",
@@ -429,6 +430,7 @@
     "query.process_runner": "runner_mod",
     "query.project": "project_mod",
     "query.refs": "refs_mod",
+    "query.repair": "repair_mod",
     "query.resolve": "resolve_mod",
     "query.snapshot": "snapshot_mod",
     "query.symbols": "symbols",
@@ -2227,7 +2229,7 @@
     ]
   },
   "sizes": {
-    "total_code": 200732,
+    "total_code": 202752,
     "functions_over_limit": 74,
     "files_over_limit": 21,
     "files": {
@@ -2370,8 +2372,8 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "lines": 1073,
-        "code": 1020,
+        "lines": 1117,
+        "code": 1058,
         "max_line": 455,
         "max_function": 270
       },
@@ -2610,8 +2612,8 @@
         "max_function": 116
       },
       "projects/mtc/src/mtc/linter/fix_engine.mt": {
-        "lines": 1377,
-        "code": 1069,
+        "lines": 1408,
+        "code": 1093,
         "max_line": 117,
         "max_function": 91
       },
@@ -3192,9 +3194,9 @@
         "max_function": 46
       },
       "projects/mtc/src/mtc/main.mt": {
-        "lines": 4217,
-        "code": 3431,
-        "max_line": 340,
+        "lines": 4221,
+        "code": 3434,
+        "max_line": 363,
         "max_function": 257
       },
       "projects/mtc/src/mtc/main/assets_cli.mt": {
@@ -3262,6 +3264,12 @@
         "code": 614,
         "max_line": 164,
         "max_function": 133
+      },
+      "projects/mtc/src/mtc/main/repair_cli.mt": {
+        "lines": 723,
+        "code": 679,
+        "max_line": 116,
+        "max_function": 165
       },
       "projects/mtc/src/mtc/main/scaffold_cli.mt": {
         "lines": 983,
@@ -3527,6 +3535,12 @@
         "max_line": 114,
         "max_function": 258
       },
+      "projects/mtc/src/mtc/query/repair.mt": {
+        "lines": 1391,
+        "code": 1265,
+        "max_line": 160,
+        "max_function": 151
+      },
       "projects/mtc/src/mtc/query/resolve.mt": {
         "lines": 188,
         "code": 164,
@@ -3558,8 +3572,8 @@
         "max_function": 367
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 15365,
-        "code": 12146,
+        "lines": 15385,
+        "code": 12157,
         "max_line": 203,
         "max_function": 201
       },
@@ -3699,7 +3713,7 @@
   },
   "markers": [],
   "tests": {
-    "projects": 31,
+    "projects": 32,
     "test_mt": 262
   }
 }

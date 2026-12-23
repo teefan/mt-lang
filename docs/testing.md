@@ -217,5 +217,28 @@ at three levels:
   and full fallback for a genuine indirect callable call.
   It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
   through the `services` area.
+- `projects/mtc/test/repair_test.mt` adds native contracts for the
+  compiler-verified repair slice: exact `var` byte range/target identity and
+  bounded unified diff, apply bytes matching `expected.mt` and the existing
+  `fix_engine.fix_source` output, mode preservation, replay refusal, mutated
+  and implicit/explicit reference-mutation rejection, `.as_span()` view
+  rejection, shadowing and two-binding disambiguation, UTF-8 (Vietnamese and
+  emoji), CRLF and no-final-newline locations, stale comment/mutation/target
+  plans, malformed/tampered plans, invalid byte ranges, expected mismatch,
+  overlapping candidates, concurrent-edit preservation, validation refusals
+  (syntax, semantics, diagnostic still present), and safe-write failure with
+  the original intact.
+- `tools/mtc_tools/cmd_services_smoke.mt` adds the end-to-end CLI repair
+  workflow over a real Git package fixture: two byte-identical read-only JSON
+  previews, no host paths/writes, expected-field checks, human preview output,
+  existing `mtc lint --select prefer-let --fix` byte comparison on an
+  independent copy, exact `--apply` token replacement with permission mode
+  preservation, `mtc verify --full` and `--changed` both passing with one
+  executed test, second-preview `no-changes` versus stale-plan replay refusal,
+  malformed plan refusal, mutated/ref-parameter no-changes, ambiguous
+  two-candidate preview with `--select` applying only the chosen binding,
+  comment-stale plan byte preservation, and CRLF range/apply byte agreement.
 - `tools/golden/cli.json` records help/completion output changes alongside the
-  existing CLI oracle.
+  existing CLI oracle.  The M4.1 refresh changes only help/usage/completion
+  cases for the new `repair` command (34 cases; no existing lint/check/diagnostic
+  behavior changed).

@@ -1748,7 +1748,22 @@ mtc lint src/                              # lint all .mt files in a directory
 mtc lint --fix path/to/file.mt             # apply auto-fixes in place
 mtc lint --select prefer-let,dead-assignment file.mt
 mtc lint --ignore shadow file.mt
+mtc repair src/score.mt --format json      # read-only compiler-verified prefer-let preview
+mtc repair src/score.mt --format json --apply PLAN_ID  # apply one exact plan
 ```
+
+`mtc repair` is the compiler-verified single-edit repair workflow for a local
+`prefer-let` binding.  Its default preview is read-only, returns deterministic
+`mtc.repair.v1` JSON (or human output) with the exact original UTF-8 byte
+range, original file SHA-256, expected/replacement token, bounded unified diff
+and plan identifier, and requires `--select N` when multiple eligible
+bindings exist.  `--apply PLAN_ID` rediscovers and revalidates the exact edit
+and safe-writes only that `var` token, preserving unrelated bytes, comments,
+permissions and newline convention; stale, ambiguous, tampered or unsupported
+plans are refused without modifying files.  The existing `mtc lint --fix`
+command keeps its multi-rule in-place behavior; repair applies only one
+compiler-validated edit.  See `docs/compiler-services.md` §6 for the schema,
+units, validation coverage, refusal codes and eligibility limits.
 
 ### 12.2 Rules
 

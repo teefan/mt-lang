@@ -1,10 +1,13 @@
-# Compiler services — `query`, `context`, `impact` and `verify`
+# Compiler services — `query`, `context`, `impact`, `verify` and `repair`
 
-`mtc` exposes four read-mostly compiler services over the same package
-resolution, platform selection, include roots, dependency graph, parser,
-analyzer and symbol facts used by `mtc check`, `mtc build`, `mtc test` and
-`mtc inspect`.  They are available on every build without an editor, daemon or
-network connection.
+`mtc` exposes compiler services over the same package resolution, platform
+selection, include roots, dependency graph, parser, analyzer and symbol facts
+used by `mtc check`, `mtc build`, `mtc test` and `mtc inspect`.  `query`,
+`context` and `impact` are read-only; `verify` runs read-only checks and then
+child build/tests; `repair` previews a compiler-verified edit read-only and can
+apply exactly one explicitly selected plan through a safe atomic replacement.
+They are available on every build without an editor, daemon or network
+connection.
 
 ```sh
 mtc query symbol inventory.can_add --format json
@@ -16,14 +19,17 @@ mtc impact --since HEAD --format json
 mtc verify --quick --format json
 mtc verify --changed --since HEAD --format json
 mtc verify --full --format json
+mtc repair src/score.mt --format json
+mtc repair src/score.mt --format json --apply PLAN_ID
 ```
 
 Every command accepts a positional path/package or `--path PATH` and `-I PATH`
 (repeatable), `--platform linux|windows|wasm|android`, `--locked` and
 `--frozen`.  From a package root the path operand may be omitted.  `query`,
-`context` and `impact` are read-only and never execute project code.  `verify`
-runs read-only format/check/lint stages first and only then builds/tests in
-child processes.
+`context`, `impact` and `repair` preview never execute project code or write
+project files.  `verify` runs read-only format/check/lint stages first and only
+then builds/tests in child processes.  `repair --apply PLAN_ID` writes one file
+only after compiler validation and safe-write preconditions pass.
 
 ## 1. Process contract
 
@@ -463,16 +469,164 @@ locations.
 
 ---
 
-## 6. Reuse and deliberate boundaries
+---
+
+## 6. `mtc repair` (`mtc.repair.v1`)
+
+`mtc repair` is the first compiler-verified repair workflow: one file, one
+proven local `prefer-let` edit.  It reuses the linter's `prefer-let` diagnostic,
+the fix engine's token edit and the checked snapshot facts; it does not fork
+the linter, add a parser or invent syntax.  It never auto-removes unused
+imports or applies other auto-fixable lint rules, and `mtc lint --fix` keeps
+its existing multi-rule in-place behavior.
+
+```sh
+mtc repair src/score.mt --format json
+mtc repair src/score.mt --format json --apply PLAN_ID
+mtc repair src/score.mt --format json --select 2
+```
+
+Options: `[PATH_OR_PACKAGE]` (or `--path PATH`), `--format human|json`
+(default human), `--select N` (1-based candidate index for preview
+disambiguation), `--apply PLAN_ID`, `--platform linux|windows|wasm|android`,
+`--locked`, `--frozen`, and `-I PATH`.  `--select` and `--apply` are mutually
+exclusive.  A target is one active project source file (the package entry when
+a package/directory operand is given).  Compile-fail fixtures, generated
+directories and hidden/non-project files are refused with
+`repair/target-error`; parse/lex errors are `repair/parse-error`; unresolved
+imports are `repair/unresolved-imports`.
+
+**Preview is the default and is strictly read-only.**  It reports at most one
+eligible compiler-authorized edit.  Multiple eligible bindings (including a
+shadowed pair or two independent `var` bindings) are an explicit ambiguity:
+preview exits 1 with `ok:false`, `status:"ambiguous"`,
+`diagnostics[0].code = "repair/ambiguous-target"` and a deterministic
+`candidates` array of `{index, explanation, target, path, range, expected,
+replacement, diff, diff_truncated}` records; the caller chooses
+`--select INDEX`.  An out-of-range selection is `repair/invalid-selection`.
+No candidate output contains a plan identifier until one candidate is selected.
+
+A proposed preview document is deterministic and versioned:
+
+```json
+{
+  "schema": "mtc.repair.v1",
+  "ok": true,
+  "complete": true,
+  "compiler": {"version": "0.45.0", "commit": "unknown", "target": "linux-x86_64"},
+  "scope": {"package": "scorelib", "package_kind": "library", "entry": "src/score.mt",
+    "root_module": "score", "source_root": "src", "platform": "linux",
+    "target": "linux-x86_64", "dependencies": []},
+  "mode": "preview",
+  "status": "change-proposed",
+  "rule": "prefer-let",
+  "explanation": "variable 'points' is never reassigned, prefer 'let'",
+  "applicability": "safe",
+  "target": {"kind": "local-binding", "name": "points", "module": "score",
+    "path": "src/score.mt", "line": 3, "column": 9, "length": 6},
+  "path": "src/score.mt",
+  "original_sha256": "282681fec1acab2cc243686c65d67f6158b720c6f37d0b1bd2988c84bdc722a3",
+  "range": {"start_byte": 65, "end_byte": 68},
+  "expected": "var",
+  "replacement": "let",
+  "diff": "--- a/src/score.mt\n+++ b/src/score.mt\n@@ -1,4 +1,4 @@\n public function score() -> int:\n     # Điểm thưởng 🍵\n-    var points = 7\n+    let points = 7\n     return points\n",
+  "diff_truncated": false,
+  "plan_id": "cf7d713de2cd60e1a191d06c4ade062253c0b3dfa974bfa6a77101543216e482",
+  "validation": {"performed": true, "syntax": "passed", "semantics": "passed",
+    "target_diagnostic_removed": true, "errors_before": 0, "errors_after": 0,
+    "tests_run": false,
+    "coverage": "target-file lex/parse, semantic reanalysis against original import facts, and selected prefer-let lint; project build/tests are not run",
+    "detail": "syntax clean; no new semantic errors; selected prefer-let diagnostic removed"},
+  "diagnostics": []
+}
+```
+
+Units and boundaries:
+
+- `path` and `target.path` are stable project-relative `/` paths; no absolute
+  host path, timestamp or source dump is emitted.
+- `target` identity names the local binding and declaration: 1-based `line`
+  and UTF-8 byte `column`, byte `length`, module name, kind `local-binding`.
+- `original_sha256` is lowercase hex SHA-256 of the exact original file bytes.
+- `range` is the **zero-based half-open UTF-8 byte range** in the original
+  file bytes: `[start_byte, end_byte)`.  It covers only the selected `var`
+  token (`expected`, three bytes); `replacement` is `let`.
+- `diff` is a bounded unified diff with three context lines (`--- a/PATH`,
+  `+++ b/PATH`, one hunk), at most 4096 UTF-8 bytes including its newline; when
+  the bound clips it, the string ends with `...` and `diff_truncated` is true.
+  CRLF files display LF-normalized review lines while `range` remains exact
+  original byte offsets; a missing final newline is marked in the diff.
+- `plan_id` is a 64-character lowercase SHA-256 binding schema, rule,
+  explanation, applicability, stable path, module, target identity fields,
+  original file SHA-256, range, expected/replacement text, snapshot scope
+  (compiler version, target, package/kind/entry/root module/source root), and
+  the effective config ignore list.  It is a selection capability, never an
+  authority for client-supplied replacement text or byte ranges.
+- `validation` reports the exact coverage: candidate lex/parse, semantic
+  reanalysis with the original imported module facts (no new error diagnostic
+  signatures), and the selected `prefer-let` lint recheck proving the target
+  diagnostic is gone.  It always reports `tests_run:false`; preview never runs
+  project builds/tests or writes files.  Use `mtc verify --full` separately
+  after applying when project verification is needed.
+
+**Eligibility is conservative.**  The candidate must be a linter `prefer-let`
+diagnostic (respecting `# lint: ignore` suppressions and configured ignore
+rules) whose binding is not mutably borrowed through implicit `ref[T]`/mutable
+`span[T]` call arguments (recorded as a compiler fact) or `.as_span()` view
+use; explicit `ref_of`/`ptr_of`, editable-method receiver and FFI mutation
+cases remain handled by the existing linter analysis.  If the linter emits no
+eligible candidate, preview returns `ok:true`, `status:"no-changes"`,
+`applicability:"none"`, null target/range/expected/replacement/plan_id/
+validation, empty `diff` and the current `original_sha256`; this read-only
+no-op (exit 0) is distinct from a stale plan replay.
+
+**Apply requires `--apply PLAN_ID`.**  It re-resolves the target, opens fresh
+compiler facts, rediscovers the exact authorized candidate, and requires one
+unique plan-id match.  It rechecks the on-disk bytes against
+`original_sha256`, validates the target identity, range, expected text,
+replacement, rule/applicability, overlap against other candidates, and reruns
+candidate validation before writing.  Refusals leave every file byte-identical
+and return `ok:false`, `complete:false`, `status:"refused"`, `applied:false`,
+`new_sha256:null` and an actionable diagnostic: `repair/stale-plan` (file,
+target or diagnostics changed or replay after success; `plan_id` shown is the
+requested id), `repair/invalid-plan`, `repair/plan-mismatch`,
+`repair/invalid-range`, `repair/expected-mismatch`, `repair/target-mismatch`,
+`repair/unsupported-edit`, `repair/overlapping-edits`, `repair/concurrent-edit`,
+`repair/validation-failed`, `repair/write-failed`, or the target/io/parse codes
+above.  On success it writes the candidate bytes to a sibling temporary file,
+copies the original permission mode, rechecks concurrent edits before the
+atomic rename, and returns mode `apply`, `status:"applied"`, `applied:true`,
+`new_sha256` of the written bytes and the same validation coverage.  Only the
+selected `var` token range changes: unrelated bytes, comments, CRLF/LF line
+endings, a missing final newline, file permissions and any pre-existing
+on-disk edits are preserved; editor buffers are never touched.  A second
+preview after success returns `status:"no-changes"` (exit 0), while replaying
+the old plan returns `repair/stale-plan` (exit 1) without writing.
+
+Exit codes: `0` for a proposed/no-change preview or applied plan; `1` for
+ambiguity, invalid selection, target/parse/io errors, refused or failed
+validation/write.  JSON mode emits exactly one UTF-8 object followed by one LF
+on stdout, including failures (diagnostics inside the document); malformed
+command syntax prints usage diagnostics on stderr with empty stdout as for the
+other compiler services.  Human mode prints the plan/diff or apply summary on
+stdout, and refused diagnostics on stderr.
+
+---
+
+## 7. Reuse and deliberate boundaries
 
 The services reuse the loader's package/platform/include/dependency resolution,
 the parser AST, analyzer types/resolutions, `mtc inspect`'s source-coordinate
-and documentation helpers, the linter/formatter, the build CLI and the
-`mtc test` TAP runner.  They do not introduce a second semantic analyzer, a
+and documentation helpers, the linter/fix engine/formatter, the build CLI and
+the `mtc test` TAP runner.  `mtc repair` additionally reuses the fix engine's
+`prefer-let` producer (a token-level `var`→`let` edit on top of the same
+engine) and compiler analysis; it records implicit `ref[T]`/mutable `span[T]`
+borrow sites as an analysis fact without changing existing linter diagnostics
+or `mtc lint --fix`.  They do not introduce a second semantic analyzer, a
 persistent daemon, a language model or a network call.  The only intentional
 read-only adaptation is package resolution without source materialization for
-remote dependencies.  `mtc inspect`, `mtc.check.v1` and `mtc test` output
-contracts are preserved unchanged.
+remote dependencies.  `mtc inspect`, `mtc.check.v1`, `mtc test` and existing
+lint fix contracts are preserved unchanged.
 
 Known boundaries: static interface/dynamic dispatch and indirect calls are
 reported as unresolved rather than guessed; attribute or manifest/native/asset
@@ -488,9 +642,15 @@ an unsupported native macro/conditional include outside those roots is a
 limitation of the conservative model); compiler `std`/system headers are
 external toolchain inputs and not fingerprinted; verify does not install tools
 or fetch packages; and full verification records only the selected
-target/platform.
+target/platform.  `mtc repair` deliberately covers only one file and a single
+proven `prefer-let` local edit; it does not offer semantic rename, arbitrary
+edits, multi-file edits, automatic test/build validation or automatic
+conflict resolution, and its plan binding covers the target snapshot/scope and
+effective ignore configuration rather than the entire repository history.
+Project description, callers/callees and implementation-query slices remain
+separate future work.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 - **Ambiguous symbol**: run `mtc query symbol NAME --format json`, then pass a
   qualified `module.name` or `--select N`.  `references` and `context` require
@@ -513,3 +673,9 @@ target/platform.
 - **Offline dependency failure**: run `mtc deps lock` (when sources are
   available) or use an existing `package.lock` with `--locked`/`--frozen`;
   these services never silently clone or update packages.
+- **Repair stale or ambiguous**: rerun `mtc repair PATH --format json` after
+  any edit.  `repair/ambiguous-target` lists candidates; pass `--select N` and
+  apply the returned `plan_id` with `--apply PLAN_ID`.  `repair/stale-plan`
+  means the file or target changed, the candidate disappeared, or the plan was
+  already applied; never reuse an old plan id.  `no-changes` with exit 0 means
+  there is no eligible compiler-authorized repair right now.

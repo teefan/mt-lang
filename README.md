@@ -1300,6 +1300,7 @@ mtc query symbol|references NAME [path] [--format json] [--select N]  # Resolve 
 mtc context NAME [path] [--depth N] [--max-bytes N] [--format json|markdown|human]  # Bounded source-linked context (mtc.context.v1)
 mtc impact SYMBOL [path] | --since REV [path] [--format json]  # Predict/compare changes and affected tests (mtc.impact.v1)
 mtc verify [--quick|--changed [--since REV]|--full] [path] [--format json]  # Quick checks, selective changed verification or full verification (mtc.verify.v1)
+mtc repair [path] [--format json] [--select N] [--apply PLAN_ID]  # Preview/apply one compiler-verified prefer-let repair (mtc.repair.v1)
 mtc emit-c <path>             # Emit generated C to stdout
 mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies; --tidy is the default)
 mtc lint   [path]             # Run linter (--fix to apply fixes, --select/--ignore to filter)
@@ -1411,15 +1412,17 @@ Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc
 - Discover templates with `mtc new --list --json`. Both `new` and `init` normalize the directory name, reject collisions and roll back files created by a failed invocation. Use nested help such as `mtc deps add --help`.
 - Schema 3 of `package.lock` keeps relative local dependencies portable. Explicit absolute paths stay absolute. For schema 1 or 2, run `mtc deps lock .` and review re-resolved Git and registry pins. Neither `--locked` nor `--frozen` rewrites the lock.
 
-`mtc query`, `mtc context`, `mtc impact` and `mtc verify` expose reusable
-compiler facts without an editor or daemon: symbol resolution and typed
-references, bounded source-linked context with hard `--max-bytes` budgets,
-symbol/revision impact with ordered test plans and conservative full fallback,
-and staged quick/changed/full verification (format, check, lint, build and
-file-level TAP tests).  See `docs/compiler-services.md` for all four versioned
-contracts, failure reason codes, offline/read-only resolution rules and
-examples.  Normal help (`mtc help verify`), `mtc help --json` and bash/zsh/fish
-completions include the new commands.
+`mtc query`, `mtc context`, `mtc impact`, `mtc verify` and `mtc repair` expose
+reusable compiler facts without an editor or daemon: symbol resolution and
+typed references, bounded source-linked context with hard `--max-bytes`
+budgets, symbol/revision impact with ordered test plans and conservative full
+fallback, staged quick/changed/full verification (format, check, lint, build
+and file-level TAP tests), and a read-only preview plus explicit-plan safe
+apply for one compiler-validated local `prefer-let` repair.  See
+`docs/compiler-services.md` for all five versioned contracts, failure reason
+codes, offline/read-only resolution rules, units, validation coverage and
+examples.  Normal help (`mtc help verify`, `mtc help repair`), `mtc help --json`
+and bash/zsh/fish completions include the new commands.
 
 `mtc inspect [PATH|PACKAGE] --format json` prints the checked declaration surface
 as a deterministic `mtc.inspect.v1` document (modules, imports, declarations,
