@@ -1954,11 +1954,8 @@ public function run_verify(
         var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
         defer: base_facts.release()
         var current_facts = facts_mod.build_facts(ref_of(snapshot))
-        var current_facts_transferred = false
-        defer:
-            if not current_facts_transferred:
-                current_facts.release()
         if not snapshot.is_fresh():
+            current_facts.release()
             return verify_stale_failure(options.json_mode, ref_of(snapshot))
         let analyzed = impact_mod.analyze_revision_impact(
             ref_of(base_checkout), ref_of(base_snapshot), ref_of(base_facts),
@@ -1966,6 +1963,7 @@ public function run_verify(
         )
         report.impact = Option[impact_mod.ImpactReport].some(value = analyzed)
         if not snapshot.is_fresh():
+            current_facts.release()
             return verify_stale_failure(options.json_mode, ref_of(snapshot))
         match report.impact:
             Option.some as impact_ref:
@@ -1973,7 +1971,6 @@ public function run_verify(
             Option.none:
                 pass
         current_facts_opt = Option[symbols.FactSet].some(value = current_facts)
-        current_facts_transferred = true
 
     if snapshot.has_errors():
         var format_stage = run_format_stage(ref_of(snapshot), ref_of(target))
