@@ -25,6 +25,108 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 376 — M3.2 services correctness and optimization review
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`a22f401d` (Session 375); no merge, release, version/seed update or M4 work.
+Feature commits: `609abcf2` (base export policy), `8dee13f6` (resolved build
+input reconciliation), `67de0b40` (changed verification decision),
+`d1ebb464` (reuse current facts), `1192bf0d` (declaration-only query symbol),
+`cca2ca6f` (native/CLI regression coverage), `bbf3d408` (changed-fact stale
+ownership), plus this docs/baseline commit.
+
+- **Correct changed verification skip decision:** added one
+  `changed_verify_decision`/`changed_verify_decision_for` decision used for
+  changed-mode build/test execution, runner scope, stage requirements,
+  selection/status behavior and exit code.  Build/test are skipped only when
+  impact is complete, current input coverage is complete and no fallback is
+  required; required fallback now runs full build and full tests even when
+  Git-visible changes and impact `has_changes` are false.  Current incomplete
+  inputs fail `verify/build-input-unavailable`; required zero-test fallback
+  fails `no-tests-discovered`; failing tests fail the command; impact
+  `build-inputs-incomplete` reason stays in selection JSON.  Native direct
+  no-Git matrix test feeds incomplete-base/complete-current/fallback/one-test
+  plus clean/selective/missing-current cases; smoke covers pass, fail,
+  missing-current, zero-test fallback and genuine clean targets.
+- **Raw build-input revision reconciliation and export policy:**
+  `impact_git.mt` now restores tracked files omitted by `git archive`
+  `export-ignore` and raw committed blobs for `export-subst` paths from the
+  immutable commit before base resolution (`ls-tree`/`check-attr`/`cat-file`,
+  with failures kept as explicit Git discovery errors).  Line endings follow
+  archive/eol behavior; a clean export/export-subst fixture is a legitimate
+  no-change skip.  `impact.mt` compares resolved base/current `BuildInputSet`
+  entries by stable logical path and raw SHA-256, merges/deduplicates with Git
+  evidence and preserves README irrelevance.  This catches LF/CRLF-only edits
+  Git's clean filter hides and new ignored files under declared asset
+  directories (the native builder copies declared asset directories
+  recursively, so those bytes are consumed).  When `build.sources` are
+  declared, all local headers under package/local-dependency roots are covered
+  conservatively because the C compiler owns their include closure; a
+  declared C source -> local.h -> nested/leaf.h barrier test now returns
+  `verify/stale-snapshot` instead of falsely certifying success.
+- **Facts reuse:** changed verification builds the current fact set once,
+  releases base facts promptly after impact analysis, and owns the retained
+  set through stale/error/cancellation exits (lint-clean explicit release
+  paths).
+- **Declaration-only `query symbol`:** shared `build_declaration_facts`
+  keeps snapshot semantic checks, symbols, imports, docs and JSON fields identical
+  to full facts while skipping reference-edge population and global edge
+  sorting; references/context/impact keep full facts.  Native parity test
+  compares declaration/full rendered JSON for resolved, ambiguous-candidate,
+  missing and Unicode-bearing fixtures; smoke covers stable JSON, Unicode
+  docs and broken-source diagnostics.
+- **Benchmarks (final debug/release candidates built from the frozen tree
+  with identical `--no-cache` flags; 5 fresh processes each):**
+  - `projects/mtc` `query symbol mtc.formatter.tidy.format_source` debug:
+    first/median baseline `18.377/18.431 s`, 897,012 KiB median HWM -> candidate
+    `14.008/14.561 s` (-21.0%), 834,616 KiB (-62,396 KiB); release
+    `5.547/5.500 s`, 894,672 KiB -> `4.317/4.587 s` (-16.6%), 833,384 KiB.
+    Output 1506 bytes, identical SHA-256 and stable across runs.
+  - `projects/mtc` `context ... --max-bytes 8192` debug `21.209 -> 20.528 s`
+    (-3.2%, within load variance; HWM +416 KiB), release `5.573 -> 5.579 s`
+    (+0.1%, HWM -48 KiB); output 7830 bytes identical SHA-256 and stable;
+    8192-byte context contract preserved.
+  - Boba `packages/runtime` `verify --changed --since HEAD` debug
+    `5.633 -> 5.268 s` (-6.5%), release `1.552 -> 1.435 s` (-7.5%), identical
+    118,844-byte output and rc=1 (pre-existing format diagnostics unchanged).
+  - Boba `examples/lantern` `query symbol lantern.rules.rules_version` debug
+    `0.665 -> 0.412 s` (-38.1%, HWM 49,816 -> 46,656 KiB), release
+    `0.175 -> 0.134 s` (-23.6%, HWM 48,400 -> 45,100 KiB); output 1346 bytes
+    identical and stable.
+- **64 MiB tracked-asset archive measurement (separate from correctness):**
+  small `app` target inside a repo with an unrelated 64 MiB tracked
+  `bulk.bin`.  Three runs each (median wall / max HWM): debug baseline
+  `0.098 s / 78,916 KiB`, debug candidate `0.130 s / 79,044 KiB`; release
+  baseline `0.155 s / 77,632 KiB`, release candidate `0.110 s / 77,752 KiB`;
+  peak temp usage `134,232,251 B` (5 files, cleaned to 0; 64 MiB tar + 64 MiB
+  extracted tree).  Current `git archive` materializes the full tar in memory
+  and on disk; bounded alternative for next cycle: stream archive extraction
+  or use a temporary-index checkout to avoid the whole-tar buffer and halve
+  temp-disk peak.
+- **Verification (frozen tree):** `tools/bootstrap.sh --fast` fixed point
+  holds; dev tests 31 files/0 failed (native query file 19/19); `test_mt`
+  250/0; strict C self-build `-Werror` ok; golden CLI 300/300 differ=0;
+  golden diag 415/0, lint 528/0, format 737x3/0; format_lint 1038 files clean;
+  services_smoke OK (15 CLI exercises); docs_smoke OK; conformance 87/87;
+  refactor_guard strict+ratchet OK; guard tests 15/0; tools_check OK; LSP
+  conformance 40/40; LSP soak 200 cycles final/peak 71,344/73,440 KiB
+  (`slope=233.6KB/cycle`).  `valgrind_lsp` separately fails its 16 KiB gate
+  on pre-existing leaks: candidate 512,568 definite bytes/11,088 blocks,
+  reviewed `a22f401d` 511,540 bytes/11,086 blocks, 0 memory errors both; budget
+  not relaxed.  Gate selection was areas `services,oracles,lsp,conformance,
+  docs_cli,tools`; unrelated examples/bindings/DAP/wasm/Android gates not
+  rerun.
+- **Refactor baseline delta:** total code 200215 -> 200680 (+465), functions
+  >= 200 lines 73 -> 74, files >= 2000 code lines 19 -> 21, duplicated lines
+  11430 unchanged (window 12); no new layering aliases/edges.
+- **Limitations/next:** fresh-process full-project analysis remains
+  memory/latency heavy (query symbol improves ~21%/62 MiB debug); C-source
+  header coverage is conservative rather than a second preprocessor;
+  export-subst/restored raw blobs with eol conversion can conservatively
+  report a difference; whole-tar archive memory/disk measurement needs bounded
+  streaming next cycle; `valgrind_lsp` pre-existing leak budget failure
+  remains outside this branch; no daemon/cache or M4 work.
+
 ## Unreleased session 375 — Pre-merge compiler-services review corrections
 
 **Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip

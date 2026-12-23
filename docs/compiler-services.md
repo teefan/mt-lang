@@ -57,10 +57,16 @@ child processes.
   `build.html_template`, `build.linker_script`, compiler-flag include
   directories and forced headers, every quoted local header reachable through
   the checked program, and local dependency manifests, lockfiles, `.mt` roots
-  and headers outside the package subtree.  Files are fingerprinted as raw
-  bytes with streaming SHA-256 (never decoded as UTF-8), so large binary
-  assets are handled safely.  An unreadable or unresolvable required input
-  marks coverage incomplete rather than being ignored.
+  and headers outside the package subtree.  When `build.sources` declares
+  native C inputs, all local header files under the package and local
+  dependency roots are also covered conservatively because their include
+  closure belongs to the C compiler (the services do not implement a second C
+  preprocessor).  Files are fingerprinted as raw bytes with streaming SHA-256
+  (never decoded as UTF-8), so large binary assets are handled safely.  An
+  unreadable or unresolvable required input marks coverage incomplete rather
+  than being ignored.  The builder stages declared asset directories
+  recursively, so ignored files inside a declared asset directory are still
+  consumed and compared; ignored files outside declared inputs are excluded.
 - If source, build input, dependency manifest/lockfile or local-header bytes
   change between snapshot load and output, the command detects staleness by
   rescanning files, directory membership and hashes, retries once for
@@ -153,12 +159,17 @@ exists in the project.  Same-named methods are keyed by owner type
 generic specialization calls resolve to the generic declaration with a
 `specialized-*` reason (no synthetic backend symbol is exposed).
 
-Failure envelopes set `ok:false`, `complete:false`, a diagnostic code such as
-`query/target-not-found`, `query/ambiguous-target`, `query/invalid-selection`,
-`query/target-error` or `query/stale-snapshot`, and include `candidates` when
-relevant.  Human output goes to stdout; diagnostics and usage errors go to
-stderr.  The `human` format prints candidate lists or the resolved declaration
-and references; `--format json` is for automation.
+`query symbol` uses a declaration-only fact build with the same snapshot
+semantic checks, declarations, identities, docs, ordering and JSON fields as
+the full fact implementation, while avoiding reference-edge materialization
+and global edge sorting; `query references` and context/impact consumers keep
+full facts.  Failure envelopes set `ok:false`, `complete:false`, a diagnostic
+code such as `query/target-not-found`, `query/ambiguous-target`,
+`query/invalid-selection`, `query/target-error` or `query/stale-snapshot`,
+and include `candidates` when relevant.  Human output goes to stdout;
+diagnostics and usage errors go to stderr.  The `human` format prints
+candidate lists or the resolved declaration and references; `--format json`
+is for automation.
 
 ---
 
@@ -244,11 +255,23 @@ an addition.
 Git output is consumed as NUL-delimited bytes, preserving whitespace, tabs,
 quotes and UTF-8 paths without `quotePath` escaping; malformed records,
 invalid UTF-8 path bytes, non-repository-relative paths, failed `diff`,
-`ls-files` or `archive` commands, and unrunnable Git all produce one nonzero
-JSON `impact/git-discovery-failed` diagnostic instead of an inferred empty
-change set.  Paths outside the package subtree (local dependency sources,
-manifests and shared headers) are emitted root-relative with `../` segments;
-unrelated repository files are excluded.  File-level changes carry categories:
+`ls-files`, `archive`, `ls-tree`, `check-attr` or `cat-file` commands, and
+unrunnable Git all produce one nonzero JSON `impact/git-discovery-failed`
+diagnostic instead of an inferred empty change set.  Base archive policy:
+`git archive` supplies normal checkout line-ending conversion, omitted
+`export-ignore` tracked files and raw committed blobs for `export-subst`
+paths are restored from the immutable commit before base snapshots resolve
+(so a clean export/subst repository remains a genuine clean result; an
+eol-converted restored blob may conservatively report a difference).  Resolved
+base and current build inputs are then compared by stable logical path and raw
+SHA-256 fingerprint, covering additions, removals, CRLF-only edits Git's clean
+filter hides, and ignored files consumed by declared asset directories.  Git
+evidence is deduplicated and sorted with these input changes; both incomplete
+coverage and unresolved raw equality force conservative fallback or explicit
+failure, never an assumed equality.  Paths outside the package subtree (local
+dependency sources, manifests and shared headers) are emitted root-relative
+with `../` segments; unrelated repository files are excluded.  File-level
+changes carry categories:
 `source`, `manifest` (`package.toml`), `lockfile` (`package.lock`),
 `native-source` (declared native inputs, `.h/.hpp/.c/.cc/.cpp/...` and local
 headers), `asset` (manifest-declared `build.assets` entries including
@@ -370,11 +393,21 @@ fixture.  Stage statuses are `passed`, `failed`, `blocked`, `skipped`,
 - **changed** first runs the same quick stages over project scope, then the
   impact analysis against `--since`; `selection` records selective/full
   fallback, reasons, changed symbol count, selected/full test file counts and
-  affected files.  Quick-check failure blocks build and test; build failure
-  blocks test.
+  affected files.  One decision drives runner selection, stage requirements,
+  status, selection reporting and exit code: build/test stages are skipped
+  only when impact is complete, current input coverage is complete and no
+  fallback is required.  A required fallback (including incomplete base
+  coverage with no Git-visible changes) runs full build and required full
+  tests; a failing test fails the command, a zero-test required target fails
+  with `no-tests-discovered`, and incomplete current inputs still fail
+  `build-input-unavailable`.  Impact completeness remains distinct from an
+  executed full verification result.  Quick-check failure blocks build and
+  test; build failure blocks test.
 - **full** runs all stages and every discovered test file for the selected
   target.  It covers the declared project scope and discovered tests, not
-  undeclared targets, external consumers or unsupported platforms.
+  undeclared targets, external consumers or unsupported platforms.  Changed
+  verification builds current facts once and reuses them across impact and
+  quick-check/test stages; base facts are released after impact analysis.
 - If source, build input, asset, local header or dependency-manifest bytes
   change during verification, the command returns an explicit
   `verify/stale-snapshot` failure with the current scope and exit 1.

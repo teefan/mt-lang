@@ -162,11 +162,16 @@ at three levels:
   truncation/timeout cleanup, and failure-envelope well-formedness.  Review
   regressions add root/nested Git `-z` path discovery (Vietnamese, whitespace,
   tabs, quotes, staged/unstaged, untracked, removals, quotePath, moved branch
-  refs), injected failed/malformed/invalid-byte Git discovery, declared
-  `build.assets`/directory/binary/header/shared-dependency freshness and
-  incomplete-input coverage, UTF-8 split/fit/two-stream/malformed-child
-  boundaries, report capture beyond the display cap, and structured TAP parser
-  coverage (malformed, missing, duplicate, skipped, mixed, fixture, >64 KiB).
+  refs), injected failed/malformed/invalid-byte Git discovery (including
+  `ls-tree`/`check-attr`), declared `build.assets`/directory/binary/header/
+  shared-dependency freshness and incomplete-input coverage, UTF-8 split/fit/
+  two-stream/malformed-child boundaries, report capture beyond the display
+  cap, and structured TAP parser coverage (malformed, missing, duplicate,
+  skipped, mixed, fixture, >64 KiB).  M3.2 adds native export-ignore/
+  export-subst restoration, raw revision input reconciliation (CRLF, ignored
+  declared assets, README irrelevance, removal), direct changed-verification
+  decision matrix without Git, C-source header leaf freshness and query-symbol
+  declaration-vs-full JSON parity.
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
   smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
@@ -180,6 +185,11 @@ at three levels:
   truncation, TAP fixture-only/mixed/large/final-failure accounting, Git
   discovery failure JSON, synchronized asset/header stale-edit detection,
   and SIGINT cancellation with process-group/descendant/temp-output cleanup.
+  M3.2 smoke adds query-symbol Unicode/broken/stable-JSON cases, direct
+  changed-verification fallback pass/fail/missing-input/zero-test/clean cases,
+  clean/export/export-subst/CRLF/ignored build-input fixtures with packaged
+  asset byte checks, nested sibling-dependency parity with full verification,
+  and synchronized C-source leaf-header staleness detection.
   It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
   through the `services` area.
 - `tools/golden/cli.json` records help/completion output changes alongside the
