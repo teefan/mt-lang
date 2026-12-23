@@ -3,9 +3,10 @@
 - **Base:** `9f8aeba5` (`main`) plus merge commit `be3bcc04` merging
   `feat/ai-first-query-m4.2` (the linear M3 compiler services → M4.1 repair
   stabilization → M4.2 discovery stack through `ae2d9e7b`) with zero conflicts.
-- **Release:** version `0.46.0`, tag `v0.46.0`, pushed to `origin/main` and
-  published as GitHub release `v0.46.0` with
-  `mtc-0.46.0-linux-x86_64.tar.gz` and its `.sha256` sidecar.
+- **Release:** version `0.46.0`, tag `v0.46.0` at `53b719c9`, pushed to
+  `origin` and published as GitHub release `v0.46.0` with
+  `mtc-0.46.0-linux-x86_64.tar.gz` and its `.sha256` sidecar. `main` has since
+  moved ahead with post-tag fixes (below); the tag was not moved.
 - **Candidate executable:** release artifact
   `dist/mtc-0.46.0-linux-x86_64.tar.gz` (14,226,849 bytes, SHA-256
   `964591f6ee2e830b69b69c2e2835b6fc7620e6da5520141b0e9cfbfa4fcdaa06`, `mtc 0.46.0`, linux x86_64); seed
@@ -23,13 +24,25 @@
   re-recorded for 0.46.0); golden diag/lint/format differ=0; format_lint 1046
   clean; docs_smoke OK; services_smoke OK; split_build full OK; strict/ratchet
   refactor guard OK and guard tests 15/0; soak 200 cycles 14.7 s, peak
-  74,540 KiB. `valgrind_lsp` passes after the Session 385 arena-scoping and
-  owned-render fix (0 memory errors, 1,720 bytes definitely lost against the
-  unchanged 16 KiB budget; was 512,544 bytes).
-- **Merge documentation:** `docs/index.html` was preserved byte-identically
-  from `main` (SHA-256
+  74,540 KiB. At the tag, `valgrind_lsp` was the known pre-existing failure
+  (0 memory errors, 512,544 bytes definitely lost against the unchanged
+  16 KiB budget); it is fixed by post-tag commits, listed below, not by the
+  release.
+- **Post-tag work on `main` (not part of the v0.46.0 release or tag):**
+  - `5caa4e31` `fix: scope formatter and interface arenas to stop LSP leaks`
+  - `e9fe0d24` `lsp: own rendered type text and scope lint temporaries`
+  - `b337e11` `gates: make the valgrind_lsp verdict trustworthy`
+  - Independent matching stage-1 builds (same seed
+    `8f249ebc…`, Linux, identical Valgrind options and stress snapshot) now
+    measure v0.46.0 at 509,432 bytes definitely lost vs `main` at 1,720, both
+    with 0 memory errors; soak is 250.0 KB/cycle (peak 75,892 KiB) at the tag
+    vs a flat ~41,296 KiB peak on `main`. The later query-retry and M5.1 work
+    is recorded in `docs/self-host-plan.md`.
+- **Merge documentation:** at the release merge, `docs/index.html` was
+  preserved byte-identically from `main` (SHA-256
   `4b7e50f2de014f73a334946882d5f037fd9b088aed7f39bf7e9d86d541190e28`);
-  its display version strings were intentionally not rewritten.
+  its display version strings were intentionally not rewritten then. It has
+  since been updated to 0.46.0 in both locales as post-tag documentation.
 
 ## 0.46.0 summary
 
@@ -79,11 +92,15 @@ tools/inspect_smoke.sh
 
 ## Open issues and follow-up
 
-- **Resolved meter failure (Session 385):** `valgrind_lsp` now passes with 0
-  memory errors and 1,720 bytes definitely lost against the unchanged 16 KiB
-  leak budget (was 512,544); scratch arenas are scoped and `render_type` has an
-  owned entry point.  The remainder is mostly `debug_info` rendering
+- **Meter status after post-tag fixes:** `valgrind_lsp` passes on `main` with
+  0 memory errors and 1,720 bytes definitely lost against the unchanged
+  16 KiB budget (the v0.46.0 tag measured 509–512 KiB); scratch arenas are
+  scoped, `render_type` has an owned entry point, and the gate now rejects
+  truncated or stale logs.  The remainder is mostly `debug_info` rendering
   temporaries plus small code-action/completion buffers.
+- **Patch-release advice:** a `0.46.1` patch release is reasonable after the
+  query-retry fix and the M5.1 branch are reviewed and the full gate set is
+  rerun; do not retag or replace `v0.46.0`.
 - **Out of scope for 0.46.0:** persistent indices/caches, semantic rename,
   multi-file repair/writes, runtime flow narrowing, new repair rules, and
   resolution/guessing of dynamic or indirect calls (reported as explicit gaps).

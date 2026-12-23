@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiB2aWV3Qm94PSIwIDAgMTI4IDEyOCIgZmlsbD0ibm9uZSI+CiAgPHBhdGggZD0iTTc4IDEwbDE2IDgtMTggMzUtMTYtOCAxOC0zNXoiIGZpbGw9IiNkOTc3MDYiLz4KCiAgPHBhdGggZD0iTTMxIDMzaDY2YzQgMCA4IDQgOCA4djJIMjN2LTJjMC00IDQtOCA4LTh6IiBmaWxsPSIjZTBmMmZlIi8+CiAgPHBhdGggZD0iTTI3IDQ0aDc0IiBzdHJva2U9IiM3ZGQzZmMiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CgogIDxwYXRoIGQ9Ik0zNCA0M2g2MGwtOCA3MEg0MmwtOC03MHoiIGZpbGw9IiNhMTYyMDciLz4KICA8cGF0aCBkPSJNMzggNDNoNTJsLTcgNzBINDVsLTctNzB6IiBmaWxsPSIjZDZhNTZiIi8+CgogIDxjaXJjbGUgY3g9IjQ5IiBjeT0iOTYiIHI9IjYiIGZpbGw9IiMyYTE1MGQiLz4KICA8Y2lyY2xlIGN4PSI2MyIgY3k9Ijk4IiByPSI2IiBmaWxsPSIjMmExNTBkIi8+CiAgPGNpcmNsZSBjeD0iNzciIGN5PSI5NiIgcj0iNiIgZmlsbD0iIzJhMTUwZCIvPgogIDxjaXJjbGUgY3g9IjU2IiBjeT0iODYiIHI9IjUiIGZpbGw9IiMyYTE1MGQiLz4KICA8Y2lyY2xlIGN4PSI3MCIgY3k9Ijg2IiByPSI1IiBmaWxsPSIjMmExNTBkIi8+CgogIDxwYXRoIGQ9Ik00NyAxMTZoMzQiIHN0cm9rZT0iI2I0NTMwOSIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+Cg==">
-  <title>Milk Tea 0.45.0 · Language Reference</title>
+  <title>Milk Tea 0.46.0 · Language Reference</title>
 <script>
   // Apply the reader's preference before the reference paints.
   let preferredLanguage
@@ -301,7 +301,7 @@ html[lang="en"] span[lang="vi"],html[lang="vi"] span[lang="en"]{display:none}
     </button>
     <span style="font-size:.75rem">
       <a href="https://github.com/teefan/mt-lang" style="color:inherit;text-decoration:none" title="Source code on GitHub">&#9757; GitHub</a>
-      &nbsp;&middot;&nbsp; v0.45.0
+      &nbsp;&middot;&nbsp; v0.46.0
     </span>
   </div>
 </aside>
@@ -319,7 +319,7 @@ html[lang="en"] span[lang="vi"],html[lang="vi"] span[lang="en"]{display:none}
 
 <!-- ── Hero ────────────────────────────────────────────────────────────────── -->
 <div class="hero">
-  <div class="release-line"><b>mtc 0.45.0</b> <span lang="en">Language reference</span><span lang="vi">Tài liệu ngôn ngữ</span> <a href="https://github.com/teefan/mt-lang/blob/main/docs/migration-guide.md"><span lang="en">Migration guide</span><span lang="vi">Hướng dẫn nâng cấp (EN)</span></a></div>
+  <div class="release-line"><b>mtc 0.46.0</b> <span lang="en">Language reference</span><span lang="vi">Tài liệu ngôn ngữ</span> <a href="https://github.com/teefan/mt-lang/blob/main/docs/migration-guide.md"><span lang="en">Migration guide</span><span lang="vi">Hướng dẫn nâng cấp (EN)</span></a></div>
   <h1><span lang="en">Milk Tea <em>Reference</em></span><span lang="vi"><em>Sổ tay</em> Milk Tea</span></h1>
   <p class="tagline"><span lang="en">A statically typed systems language for games and tools. Write indentation-based code, control memory layout and compile to readable C.</span><span lang="vi">Milk Tea là ngôn ngữ lập trình hệ thống có kiểu tĩnh dành cho game và công cụ. Bạn dùng thụt lề để chia khối lệnh, kiểm soát cách bố trí bộ nhớ và biên dịch ra mã C dễ đọc.</span></p>
   <nav class="routes" aria-label="Reference shortcuts">
@@ -361,10 +361,10 @@ function main() -> int:
   <h2><span lang="en">Getting Started</span><span lang="vi">Bắt đầu</span></h2>
 
   <h3><span lang="en">Install and run on Linux x86-64</span><span lang="vi">Cài đặt và chạy trên Linux x86-64</span></h3>
-  <p><span lang="en">Download the 0.45.0 archive from <a href="https://github.com/teefan/mt-lang/releases">GitHub Releases</a>. Use a directory with no existing <code>hello</code> package. You need <code>cc</code> with libc headers, glibc 2.38+, OpenSSL 3 and zlib. The installer leaves shell startup files untouched.</span><span lang="vi">Tải gói nén 0.45.0 từ <a href="https://github.com/teefan/mt-lang/releases">GitHub Releases</a>. Chọn thư mục chưa có gói <code>hello</code>. Bạn cần <code>cc</code> cùng các tệp tiêu đề của libc, glibc 2.38 trở lên, OpenSSL 3 và zlib. Trình cài đặt giữ nguyên các tệp khởi động shell.</span></p>
+  <p><span lang="en">Download the 0.46.0 archive from <a href="https://github.com/teefan/mt-lang/releases">GitHub Releases</a>. Use a directory with no existing <code>hello</code> package. You need <code>cc</code> with libc headers, glibc 2.38+, OpenSSL 3 and zlib. The installer leaves shell startup files untouched.</span><span lang="vi">Tải gói nén 0.46.0 từ <a href="https://github.com/teefan/mt-lang/releases">GitHub Releases</a>. Chọn thư mục chưa có gói <code>hello</code>. Bạn cần <code>cc</code> cùng các tệp tiêu đề của libc, glibc 2.38 trở lên, OpenSSL 3 và zlib. Trình cài đặt giữ nguyên các tệp khởi động shell.</span></p>
 <div class="code-wrap"><button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre class="shell"><code>tar xzf mtc-0.45.0-linux-x86_64.tar.gz
-./mtc-0.45.0-linux-x86_64/install.sh
+<pre class="shell"><code>tar xzf mtc-0.46.0-linux-x86_64.tar.gz
+./mtc-0.46.0-linux-x86_64/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mtc --version
 mtc new hello
@@ -2439,6 +2439,11 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc new NAME [--template NAME]</code></td><td><span lang="en">Create a package. List templates with <code>mtc new --list --json</code>.</span><span lang="vi">Tạo gói. Dùng <code>mtc new --list --json</code> để liệt kê các mẫu.</span></td></tr>
       <tr><td><code>mtc init [--template NAME]</code></td><td><span lang="en">Initialize the current directory.</span><span lang="vi">Khởi tạo trong thư mục hiện tại.</span></td></tr>
       <tr><td><code>mtc inspect [path] --format json</code></td><td><span lang="en">Read checked declarations, types, attributes and source ranges as <code>mtc.inspect.v1</code> without running the program.</span><span lang="vi">Đọc khai báo, kiểu, thuộc tính và vị trí trong mã nguồn sau khi kiểm tra dưới dạng <code>mtc.inspect.v1</code> mà không chạy chương trình.</span></td></tr>
+      <tr><td><code>mtc query &lt;symbol|references|callers|callees|implementations&gt; NAME [path]</code><br><code>mtc query project [path]</code></td><td><span lang="en">Resolve symbols and typed compiler facts: references, direct call edges, proven implementations or project scope. <code>--format json</code>, <code>--select N</code> and bounded <code>--max-bytes N</code> with retry guidance.</span><span lang="vi">Phân giải ký hiệu và dữ kiện có kiểu từ trình biên dịch: tham chiếu, cạnh gọi trực tiếp, hiện thực đã chứng minh hoặc phạm vi dự án. Hỗ trợ <code>--format json</code>, <code>--select N</code> và <code>--max-bytes N</code> có giới hạn kèm gợi ý thử lại.</span></td></tr>
+      <tr><td><code>mtc context NAME [path]</code></td><td><span lang="en">Print bounded, source-linked context for one unique symbol: declaration, signature, docs, callers/callees, type dependencies, tests and coverage gaps.</span><span lang="vi">In ngữ cảnh liên kết nguồn có giới hạn cho một ký hiệu duy nhất: khai báo, chữ ký, tài liệu, nơi gọi/được gọi, phụ thuộc kiểu, kiểm thử và khoảng trống độ phủ.</span></td></tr>
+      <tr><td><code>mtc impact SYMBOL [path]</code><br><code>mtc impact --since REV [path]</code></td><td><span lang="en">Predict possible effects of changing one symbol, or compare a Git revision with the working tree (reverse call/type/test closure, ABI evidence, explicit fallback).</span><span lang="vi">Dự đoán ảnh hưởng có thể có khi thay đổi một ký hiệu, hoặc so sánh một bản sửa đổi Git với cây làm việc (bao đóng ngược theo lời gọi/kiểu/kiểm thử, bằng chứng ABI, dự phòng rõ ràng).</span></td></tr>
+      <tr><td><code>mtc verify [--quick|--changed|--full] [path]</code></td><td><span lang="en">Verify a project: <code>--quick</code> read-only format/check/lint, <code>--changed</code> impact-selected tests, <code>--full</code> the declared build plus every discovered test file.</span><span lang="vi">Kiểm chứng dự án: <code>--quick</code> chỉ kiểm tra định dạng/mã/chẩn đoán, <code>--changed</code> chạy kiểm thử theo ảnh hưởng, <code>--full</code> biên dịch theo khai báo và chạy mọi tệp kiểm thử được tìm thấy.</span></td></tr>
+      <tr><td><code>mtc repair [path] [--apply PLAN_ID]</code></td><td><span lang="en">Preview or apply one compiler-verified <code>prefer-let</code> repair; applying needs the exact plan ID and refuses stale, overlapping or unsupported edits without writing.</span><span lang="vi">Xem trước hoặc áp dụng một bản sửa <code>prefer-let</code> đã được trình biên dịch kiểm chứng; lệnh áp dụng cần đúng mã kế hoạch và từ chối bản sửa cũ, chồng lấn hoặc không hỗ trợ mà không ghi tệp.</span></td></tr>
       <tr><td><code>mtc run-module &lt;module&gt;</code></td><td><span lang="en">Resolve a module by name, build it, and run it</span><span lang="vi">Tìm mô-đun theo tên, biên dịch và chạy</span></td></tr>
       <tr><td><code>mtc std list [--json]</code></td><td><span lang="en">List hand-written standard library modules grouped by category (<code>--json</code> for machine-readable output)</span><span lang="vi">Liệt kê các mô-đun thư viện chuẩn viết tay theo nhóm (dùng <code>--json</code> để xuất dữ liệu cho máy đọc)</span></td></tr>
       <tr><td><code>mtc std show &lt;module&gt;</code></td><td><span lang="en">Print a standard library module's source (dotted or slashed names; platform variants resolve to the active platform)</span><span lang="vi">In mã nguồn mô-đun thư viện chuẩn (tên phân cách bằng dấu chấm hoặc gạch chéo, chọn biến thể theo nền tảng hiện tại)</span></td></tr>
