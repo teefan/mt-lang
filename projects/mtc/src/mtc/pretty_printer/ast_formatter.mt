@@ -466,22 +466,24 @@ function render_type_ptr(t: ptr[ast.TypeRef]?) -> str:
     let tp = t else:
         return ""
     unsafe:
-        return render_type(read(tp))
+        return render_type_text(read(tp))
 
 
 ## Render one expression the formatter's way (`Formatter#render_expr`),
 ## used by hover's enum-member value text (`Mask.a` → `1 << 0`; the host's
 ## `enum_member_value_text`).  `file` only supplies the formatter's module kind.
-public function render_expression_text(file: ast.SourceFile, e: ast.Expr) -> str:
+public function render_expression_text(file: ast.SourceFile, e: ast.Expr) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
     var f = create_formatter(file)
-    defer:
-        f.comments.release()
-        f.blank_lines.release()
-        f.line_starts.release()
-    return render_expr(ref_of(f), e, 0)
+    let text = render_expr(ref_of(f), e, 0)
+    heap.end_region(previous)
+    var result = string.String.from_str(text)
+    scratch.release_all()
+    return result
 
 
-public function render_type(t: ast.TypeRef) -> str:
+function render_type_text(t: ast.TypeRef) -> str:
     if t.is_fn or t.is_proc:
         let kw = if t.is_proc: "proc" else: "fn"
         var params_buf = string.String.create()
@@ -516,13 +518,27 @@ public function render_type(t: ast.TypeRef) -> str:
     var ai: ptr_uint = 0
     while ai < t.arguments.len:
         unsafe:
-            args.push(render_type(read(t.arguments.data + ai)))
+            args.push(render_type_text(read(t.arguments.data + ai)))
         ai += 1
     if args.len() > 0:
         text = strings.join_four(text, "[", join_strs(args.as_span(), ", "), "]")
     if t.nullable:
         return strings.join_two(text, "?")
     return text
+
+
+## Owned entry point for one-off type rendering: the recursive helpers build
+## `str` views inside a scratch region, and the result is copied to the heap so
+## the caller can release it.  Formatting code inside an emit path calls
+## `render_type_text` directly (its region already owns the temporaries).
+public function render_type(t: ast.TypeRef) -> string.String:
+    var scratch = heap.create_region()
+    let previous = heap.begin_region(ptr_of(scratch))
+    let text = render_type_text(t)
+    heap.end_region(previous)
+    var result = string.String.from_str(text)
+    scratch.release_all()
+    return result
 
 
 function render_type_seq(args: span[ast.TypeRef]) -> str:
@@ -532,13 +548,13 @@ function render_type_seq(args: span[ast.TypeRef]) -> str:
         if i > 0:
             buf.append(", ")
         unsafe:
-            buf.append(render_type(read(args.data + i)))
+            buf.append(render_type_text(read(args.data + i)))
         i += 1
     return buf.as_str()
 
 
 function render_param(p: ast.Param) -> str:
-    return strings.join_three(p.name, ": ", render_type(p.param_type))
+    return strings.join_three(p.name, ": ", render_type_text(p.param_type))
 
 
 ## Declaration-site parameter rendering: preserves `= default` expressions so
@@ -565,10 +581,10 @@ function render_foreign_param(p: ast.ForeignParam) -> str:
             prefix = "consuming "
         ast.ForeignParamMode.fmode_plain:
             prefix = ""
-    var text = strings.join_four(prefix, p.name, ": ", render_type(p.param_type))
+    var text = strings.join_four(prefix, p.name, ": ", render_type_text(p.param_type))
     match p.boundary_type:
         Option.some as bt:
-            text = strings.join_three(text, " as ", render_type(bt.value))
+            text = strings.join_three(text, " as ", render_type_text(bt.value))
         Option.none:
             pass
     return text
@@ -1016,7 +1032,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                         field_visibility_prefix(f, field.visibility),
                         field.name,
                         ": ",
-                        render_type(field.field_type),
+                        render_type_text(field.field_type),
                     ),
                 )
                 fi += 1
@@ -1181,7 +1197,7 @@ function emit_decl_struct(f: ref[Formatter], d: ast.Decl) -> ptr_uint:
                         field_visibility_prefix(f, field.visibility),
                         field.name,
                         ": ",
-                        render_type(field.field_type),
+                        render_type_text(field.field_type),
                     ),
                 )
                 fi += 1
@@ -1227,7 +1243,7 @@ function emit_decl_variant(f: ref[Formatter], d: ast.Decl) -> void:
                         var field: ast.Field
                         unsafe:
                             field = read(arm.arm_fields.data + afi)
-                        fields.push(strings.join_three(field.name, ": ", render_type(field.field_type)))
+                        fields.push(strings.join_three(field.name, ": ", render_type_text(field.field_type)))
                         afi += 1
                     text = strings.join_four(text, "(", join_strs(fields.as_span(), ", "), ")")
                 emit_line(f, text)

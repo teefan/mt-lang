@@ -1054,11 +1054,12 @@ function append_metadata(
                     line.append(type_text(unsafe: read(type_ptr)))
                 let value_expr = c.value
                 if value_expr != null:
-                    let rendered = ast_formatter.render_expression_text(
+                    var rendered = ast_formatter.render_expression_text(
                         analysis.source_file, unsafe: read(value_expr)
                     )
                     line.append(" value=")
-                    line.append(rendered)
+                    line.append(rendered.as_str())
+                    rendered.release()
                 append_meta_line(meta, "abi", line.as_str())
                 line.release()
             ast.Decl.decl_var as v:
@@ -1224,7 +1225,7 @@ function append_metadata(
                 append_meta_line(meta, "abi", line.as_str())
                 line.release()
             ast.Decl.decl_extending_block as ex:
-                let receiver = ast_formatter.render_type(unsafe: read(ex.type_name))
+                var receiver = ast_formatter.render_type(unsafe: read(ex.type_name))
                 var mi: ptr_uint = 0
                 while mi < ex.methods.len:
                     let m = unsafe: read(ex.methods.data + mi)
@@ -1232,7 +1233,7 @@ function append_metadata(
                     line.append("method ")
                     line.append(module_name)
                     line.push_byte('.')
-                    line.append(receiver)
+                    line.append(receiver.as_str())
                     line.push_byte('.')
                     line.append(m.name)
                     line.append(" public=")
@@ -1246,6 +1247,7 @@ function append_metadata(
                     append_meta_line(meta, "abi", line.as_str())
                     line.release()
                     mi += 1
+                receiver.release()
             ast.Decl.decl_extern_function as ef:
                 var line = string.String.create()
                 line.append("extern_function ")

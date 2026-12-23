@@ -2864,7 +2864,9 @@ function member_result_in_members(
                 let value_expr = member.value
                 if value_expr != null:
                     hover.append(" = ")
-                    hover.append(ast_formatter.render_expression_text(file, unsafe: read(value_expr)))
+                    var rendered = ast_formatter.render_expression_text(file, unsafe: read(value_expr))
+                    hover.append(rendered.as_str())
+                    rendered.release()
             return Option[CursorResult].some(value = CursorResult(
                 line = member.line,
                 column = if member.column > 0: member.column - 1 else: 0z,
@@ -3351,11 +3353,15 @@ function interface_name_hover(
                                 hover.append(", ")
                             hover.append(p.name)
                             hover.append(": ")
-                            hover.append(ast_formatter.render_type(p.param_type))
+                            var rendered = ast_formatter.render_type(p.param_type)
+                            hover.append(rendered.as_str())
+                            rendered.release()
                             pi += 1
                         hover.append(") -> ")
                         if m.return_type != null:
-                            hover.append(ast_formatter.render_type(unsafe: read(ptr[ast.TypeRef]<-m.return_type)))
+                            var ret_rendered = ast_formatter.render_type(unsafe: read(ptr[ast.TypeRef]<-m.return_type))
+                            hover.append(ret_rendered.as_str())
+                            ret_rendered.release()
                         else:
                             hover.append("void")
                         mi += 1
@@ -4644,7 +4650,9 @@ function variant_arm_name_result(type_name: str, arm: ast.VariantArm, name: str)
                 hover.append(", ")
             hover.append(field.name)
             hover.append(": ")
-            hover.append(ast_formatter.render_type(field.field_type))
+            var rendered = ast_formatter.render_type(field.field_type)
+            hover.append(rendered.as_str())
+            rendered.release()
             fi += 1
         hover.append(")")
     return CursorResult(
@@ -4727,7 +4735,9 @@ function variant_arm_field_type_text(
                                 let field = unsafe: read(arm.arm_fields.data + fi)
                                 if field.name.equal(field_name):
                                     var text = string.String.create()
-                                    text.append(ast_formatter.render_type(field.field_type))
+                                    var rendered = ast_formatter.render_type(field.field_type)
+                                    text.append(rendered.as_str())
+                                    rendered.release()
                                     return Option[string.String].some(value = text)
                                 fi += 1
                         ai += 1
@@ -5358,7 +5368,9 @@ function declared_attribute_hover(file: ast.SourceFile, name: str) -> Option[Cur
                         let param = unsafe: read(attr.attr_params.data + pi)
                         hover.append(param.name)
                         hover.append(": ")
-                        hover.append(ast_formatter.render_type(param.param_type))
+                        var rendered = ast_formatter.render_type(param.param_type)
+                        hover.append(rendered.as_str())
+                        rendered.release()
                         pi += 1
                     hover.append(")")
                     return Option[CursorResult].some(value = CursorResult(
@@ -5810,7 +5822,9 @@ function method_signature_for(
 function annotated_type_text(tref: ast.TypeRef, analysis: ref[analyzer.Analysis], current_module: str) -> string.String:
     var text = string.String.create()
     if tref.is_fn or tref.is_proc or tref.is_dyn:
-        text.append(ast_formatter.render_type(tref))
+        var rendered = ast_formatter.render_type(tref)
+        text.append(rendered.as_str())
+        rendered.release()
         return text
     if tref.is_tuple:
         text.append("(")

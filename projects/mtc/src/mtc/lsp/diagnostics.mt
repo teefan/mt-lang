@@ -4,6 +4,7 @@
 
 import std.fmt
 import std.json as json
+import std.mem.heap as heap
 import std.str
 import std.string as string
 import std.vec as vec
@@ -64,6 +65,13 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
 
     # Lint the root module's source file.
     var lint_warnings = vec.Vec[linter_mod.Warning].create()
+    # The linter's Warning messages are non-owning `str` views; dynamic ones
+    # point at buffers built during the lint pass.  Scope the pass in a region
+    # so those buffers are freed together, and deactivate the region before
+    # converting warnings to JSON (the JSON values must outlive it).
+    var lint_arena = heap.create_region()
+    var lint_previous: ptr[heap.Region]?= null
+    var lint_active = false
     var root_source: str = ""
     # Only lint when the root module parsed and checked successfully.  The
     # root's ANALYSIS is last in dependency order, but `modules` is filled in
@@ -100,12 +108,17 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
             )
             defer: providers.release()
             options.method_providers = providers.as_span()
+            lint_previous = heap.begin_region(ptr_of(lint_arena))
+            lint_active = true
             lint_warnings = linter_mod.lint_source_with(
                 read(last_analysis_ptr).source_file,
                 root_source,
                 root_path,
                 options,
             )
+
+    if lint_active:
+        heap.end_region(lint_previous)
 
     var wi: ptr_uint = 0
     while wi < lint_warnings.len():
@@ -119,7 +132,12 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
 
         wi += 1
 
-    lint_warnings.release()
+    # The warning vector itself lives in the lint region when the pass ran, so
+    # the region release frees it; releasing it here would free region memory.
+    if lint_active:
+        lint_arena.release_all()
+    else:
+        lint_warnings.release()
 
     match ws.package_resolution_error_for(root_path):
         Option.some as resolution_error:

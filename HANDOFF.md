@@ -23,8 +23,8 @@
   re-recorded for 0.46.0); golden diag/lint/format differ=0; format_lint 1046
   clean; docs_smoke OK; services_smoke OK; split_build full OK; strict/ratchet
   refactor guard OK and guard tests 15/0; soak 200 cycles 14.7 s, peak
-  74,540 KiB. `valgrind_lsp` passes after the Session 385 formatter
-  arena-scoping fix (0 memory errors, 5,300 bytes definitely lost against the
+  74,540 KiB. `valgrind_lsp` passes after the Session 385 arena-scoping and
+  owned-render fix (0 memory errors, 1,720 bytes definitely lost against the
   unchanged 16 KiB budget; was 512,544 bytes).
 - **Merge documentation:** `docs/index.html` was preserved byte-identically
   from `main` (SHA-256
@@ -80,10 +80,10 @@ tools/inspect_smoke.sh
 ## Open issues and follow-up
 
 - **Resolved meter failure (Session 385):** `valgrind_lsp` now passes with 0
-  memory errors and 5,300 bytes definitely lost against the unchanged 16 KiB
-  leak budget (was 512,544); the fix scopes the formatter/interface scratch
-  arenas instead of leaking them.  The remaining 5.3 KiB are pre-existing
-  small `str` temporaries in linter messages and `debug_info` rendering.
+  memory errors and 1,720 bytes definitely lost against the unchanged 16 KiB
+  leak budget (was 512,544); scratch arenas are scoped and `render_type` has an
+  owned entry point.  The remainder is mostly `debug_info` rendering
+  temporaries plus small code-action/completion buffers.
 - **Out of scope for 0.46.0:** persistent indices/caches, semantic rename,
   multi-file repair/writes, runtime flow narrowing, new repair rules, and
   resolution/guessing of dynamic or indirect calls (reported as explicit gaps).

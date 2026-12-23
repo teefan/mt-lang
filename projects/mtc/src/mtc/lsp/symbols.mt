@@ -1044,7 +1044,9 @@ function append_type_decl_detail(
                 while ai < iface.type_arguments.len:
                     if ai > 0:
                         part.append(", ")
-                    part.append(ast_formatter.render_type(unsafe: read(iface.type_arguments.data + ai)))
+                    var rendered = ast_formatter.render_type(unsafe: read(iface.type_arguments.data + ai))
+                    part.append(rendered.as_str())
+                    rendered.release()
                     ai += 1
                 part.append("]")
             target.append(part.as_str())
@@ -1121,7 +1123,9 @@ function append_ast_type(target: ref[string.String], type_ref: ptr[ast.TypeRef]?
         target.append(analyzer.qname_to_str(tref.dyn_interface))
         target.append("]")
         return
-    target.append(ast_formatter.render_type(tref))
+    var rendered = ast_formatter.render_type(tref)
+    target.append(rendered.as_str())
+    rendered.release()
 
 
 ## The host's `type_detail_string` for a nested type: a plain ref renders its
@@ -1353,7 +1357,7 @@ function field_detail_type(analysis: ref[analyzer.Analysis], owner_name: str, fi
                         return type_render.short_name(entry.ty)
                     break
                 i += 1
-    return string.String.from_str(ast_formatter.render_type(field.field_type))
+    return ast_formatter.render_type(field.field_type)
 
 
 ## The members of a struct: fields, nested types and events, in the host's
@@ -1487,7 +1491,9 @@ function collect_variant_children(arms: span[ast.VariantArm], variant_line: ptr_
                 let f = unsafe: read(arm.arm_fields.data + fi)
                 detail.append(f.name)
                 detail.append(": ")
-                detail.append(ast_formatter.render_type(f.field_type))
+                var rendered = ast_formatter.render_type(f.field_type)
+                detail.append(rendered.as_str())
+                rendered.release()
                 fi += 1
             detail.append(")")
         children.push(render_arm_symbol(arm.name, variant_line, detail.as_str()))

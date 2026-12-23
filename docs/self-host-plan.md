@@ -14743,7 +14743,7 @@ target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
   pushed to `origin`; GitHub release `v0.46.0` published with the archive and
   checksum sidecar; hosted CI triggered by the `main` push.
 
-### Session 385 — LSP valgrind leak: real arena scope for the formatter
+### Session 385 — LSP valgrind leak: scoped arenas and owned type rendering
 
 - **Root cause:** `ast_formatter`'s `str`-returning helpers dropped their
   `String` handles, documented as intentional ("arena-style since one file is
@@ -14759,17 +14759,24 @@ target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
   and releases the region.  `interface_source` scopes the filtered interface
   AST the same way, `compute_interface_digest` scopes the interface source,
   metadata and digest input together, and `tidy.resolve_max_line_length`
-  releases the loaded lint config instead of dropping it.
+  releases the loaded lint config instead of dropping it.  `render_type` is
+  now an owned entry point (`string.String`) over the recursive
+  `render_type_text`, with every LSP/loader caller releasing the result.  The
+  LSP diagnostics lint pass runs in a region that is deactivated before the
+  warnings become JSON and released afterwards (Warning messages are
+  non-owning views by design).
 - **Verification:** dev build; `projects/mtc/test` 33 files/0 failed;
   `bootstrap --fast` fixed point (`stage2.c == stage3.c`); strict C
   `-Werror`; `test/mt` 250/0; refactor guard strict/ratchet (reviewed
-  baseline refresh: +27 code lines, only the three touched files changed);
-  `lsp_conformance` 40/40; soak 200 cycles 13.7 s, final/peak RSS
-  33,420/34,984 KiB.  `valgrind_lsp` now **passes**: 0 memory errors and
-  5,300 bytes definitely lost (287 blocks) against the unchanged 16 KiB
-  budget (was 512,544).  The remaining 5.3 KiB are pre-existing small `str`
-  temporaries in linter messages and `debug_info` rendering.
+  baseline refresh: +82 code lines across the touched files);
+  `lsp_conformance` 40/40; soak 200 cycles 14.2 s, final/peak RSS
+  35,036/40,920 KiB.  `valgrind_lsp` now **passes**: 0 memory errors and
+  1,720 bytes definitely lost (150 blocks) against the unchanged 16 KiB
+  budget (was 512,544).  The remainder is 1,424 bytes of `debug_info`
+  rendering plus small code-action/completion temporaries.
 - **Files:** `projects/mtc/src/mtc/pretty_printer/ast_formatter.mt`,
   `projects/mtc/src/mtc/loader/interface.mt`,
-  `projects/mtc/src/mtc/formatter/tidy.mt`, `tools/refactor_baseline.json`.
-  `docs/index.html` untouched.
+  `projects/mtc/src/mtc/formatter/tidy.mt`,
+  `projects/mtc/src/mtc/lsp/diagnostics.mt`,
+  `projects/mtc/src/mtc/lsp/{completion,navigation,symbols}.mt`,
+  `tools/refactor_baseline.json`.  `docs/index.html` untouched.

@@ -1095,7 +1095,9 @@ function emit_module_foreign_function(
             snippet.append(", ")
         params_text.append(param.name)
         params_text.append(": ")
-        params_text.append(ast_formatter.render_type(param.param_type))
+        var rendered = ast_formatter.render_type(param.param_type)
+        params_text.append(rendered.as_str())
+        rendered.release()
         snippet.append("${")
         snippet.append_format(f"#{pi + 1}:")
         snippet.append(param.name)
@@ -1105,7 +1107,9 @@ function emit_module_foreign_function(
 
     var return_text = string.String.create()
     defer: return_text.release()
-    return_text.append(ast_formatter.render_type(unsafe: read(return_type)))
+    var return_rendered = ast_formatter.render_type(unsafe: read(return_type))
+    return_text.append(return_rendered.as_str())
+    return_rendered.release()
 
     emit_module_callable_item(
         items_json, name, params_text.as_str(), return_text.as_str(),
@@ -2948,16 +2952,18 @@ function emit_local_binding_items(
     while pi < params.len and read(count) < MAX_COMPLETION_ITEMS:
         let p = unsafe: read(params.data + pi)
         if p.name.len > 0 and p.name != "_" and prefix_matches(p.name, prefix):
+            var rendered = ast_formatter.render_type(p.param_type)
             emit_local_item(
                 items_json,
                 p.name,
-                ast_formatter.render_type(p.param_type),
+                rendered.as_str(),
                 "parameter ",
                 "3_",
                 uri,
                 first,
                 count,
             )
+            rendered.release()
         pi += 1
 
     if enclosing.body != null:
@@ -3294,9 +3300,11 @@ function emit_format_local_items(
         while pi < params.len:
             let param = unsafe: read(params.data + pi)
             if param.name.len > 0 and param.name != "_" and prefix_matches(param.name, prefix):
+                var rendered = ast_formatter.render_type(param.param_type)
                 emit_local_item(
-                    items_json, param.name, ast_formatter.render_type(param.param_type), "",
+                    items_json, param.name, rendered.as_str(), "",
                     "2_", uri, first, count)
+                rendered.release()
             pi += 1
 
     if enclosing.body == null:
@@ -3712,7 +3720,9 @@ function append_ast_params(target: ref[string.String], params: span[ast.Param]) 
             target.append(", ")
         target.append(param.name)
         target.append(": ")
-        target.append(ast_formatter.render_type(param.param_type))
+        var rendered = ast_formatter.render_type(param.param_type)
+        target.append(rendered.as_str())
+        rendered.release()
         pi += 1
 
 
@@ -3721,7 +3731,9 @@ function append_ast_type(target: ref[string.String], type_ref: ptr[ast.TypeRef]?
     let tp = type_ref else:
         target.append(fallback)
         return
-    target.append(ast_formatter.render_type(unsafe: read(tp)))
+    var rendered = ast_formatter.render_type(unsafe: read(tp))
+    target.append(rendered.as_str())
+    rendered.release()
 
 
 ## The host's `snippet_for_callable` over semantic parameters: `name()` for

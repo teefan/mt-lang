@@ -2230,7 +2230,7 @@
     ]
   },
   "sizes": {
-    "total_code": 206450,
+    "total_code": 206505,
     "functions_over_limit": 74,
     "files_over_limit": 21,
     "files": {
@@ -2697,10 +2697,10 @@
         "max_function": 5
       },
       "projects/mtc/src/mtc/loader/interface.mt": {
-        "lines": 1933,
-        "code": 1753,
+        "lines": 1934,
+        "code": 1755,
         "max_line": 118,
-        "max_function": 266
+        "max_function": 268
       },
       "projects/mtc/src/mtc/loader/interface_store.mt": {
         "lines": 168,
@@ -2943,8 +2943,8 @@
         "max_function": 53
       },
       "projects/mtc/src/mtc/lsp/completion.mt": {
-        "lines": 3885,
-        "code": 3201,
+        "lines": 3897,
+        "code": 3213,
         "max_line": 130,
         "max_function": 145
       },
@@ -2979,10 +2979,10 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/lsp/diagnostics.mt": {
-        "lines": 676,
-        "code": 517,
+        "lines": 694,
+        "code": 528,
         "max_line": 119,
-        "max_function": 95
+        "max_function": 110
       },
       "projects/mtc/src/mtc/lsp/document_context.mt": {
         "lines": 44,
@@ -3051,8 +3051,8 @@
         "max_function": 86
       },
       "projects/mtc/src/mtc/lsp/navigation.mt": {
-        "lines": 6080,
-        "code": 4774,
+        "lines": 6094,
+        "code": 4788,
         "max_line": 267,
         "max_function": 226
       },
@@ -3135,8 +3135,8 @@
         "max_function": 70
       },
       "projects/mtc/src/mtc/lsp/symbols.mt": {
-        "lines": 1823,
-        "code": 1549,
+        "lines": 1829,
+        "code": 1555,
         "max_line": 123,
         "max_function": 336
       },
@@ -3465,8 +3465,8 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "lines": 2105,
-        "code": 1782,
+        "lines": 2121,
+        "code": 1792,
         "max_line": 120,
         "max_function": 196
       },
