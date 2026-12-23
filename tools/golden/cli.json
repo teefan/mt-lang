@@ -1488,7 +1488,7 @@
       "rc": 0
     },
     "impact-not-git": {
-      "stdout": "{\"schema\":\"mtc.impact.v1\",\"ok\":false,\"complete\":false,\"compiler\":{\"version\":\"0.45.0\",\"commit\":\"unknown\",\"target\":\"linux-x86_64\"},\"scope\":{\"package\":null,\"package_kind\":\"none\",\"entry\":null,\"root_module\":\"\",\"target\":\"linux-x86_64\"},\"diagnostics\":[{\"path\":\"\",\"line\":0,\"column\":0,\"length\":0,\"severity\":\"error\",\"code\":\"impact/base-error\",\"message\":\"git archive failed for revision HEAD\"}]}\n",
+      "stdout": "{\"schema\":\"mtc.impact.v1\",\"ok\":false,\"complete\":false,\"compiler\":{\"version\":\"0.45.0\",\"commit\":\"unknown\",\"target\":\"linux-x86_64\"},\"scope\":{\"package\":null,\"package_kind\":\"none\",\"entry\":null,\"root_module\":\"\",\"target\":\"linux-x86_64\"},\"diagnostics\":[{\"path\":\"\",\"line\":0,\"column\":0,\"length\":0,\"severity\":\"error\",\"code\":\"impact/base-error\",\"message\":\"base checkout failed for revision HEAD\"}]}\n",
       "stderr": "",
       "rc": 1
     },
