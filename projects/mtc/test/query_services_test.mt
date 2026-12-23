@@ -525,22 +525,14 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     script.append("    invalid_utf8_ls) printf 'assets/\\377\\0'; exit 0;;\n")
     script.append("  esac\n")
     script.append("fi\n")
-    script.append("if [ \"$3\" = \"ls-tree\" ]; then\n")
+    script.append("if [ \"$3\" = \"read-tree\" ]; then\n")
     script.append("  case \"$mode\" in\n")
-    script.append("    fail_tree) echo injected-tree >&2; exit 44;;\n")
-    script.append("    malformed_tree) printf '100644 blob deadbeef\\tsrc/p.mt'; exit 0;;\n")
+    script.append("    fail_read_tree) echo injected-read-tree >&2; exit 44;;\n")
     script.append("  esac\n")
     script.append("fi\n")
-    script.append("if [ \"$3\" = \"check-attr\" ]; then\n")
+    script.append("if [ \"$3\" = \"checkout-index\" ]; then\n")
     script.append("  case \"$mode\" in\n")
-    script.append("    fail_attr) echo injected-attr >&2; exit 45;;\n")
-    script.append("    empty_attr) exit 0;;\n")
-    script.append("    truncated_attr) printf 'package.toml\\0export-subst\\0unspecified\\0src/p.mt\\0export-subst'; exit 0;;\n")
-    script.append("    missing_attr) printf 'package.toml\\0export-subst\\0unspecified\\0'; exit 0;;\n")
-    script.append("    wrong_path_attr) printf 'package.toml\\0export-subst\\0unspecified\\0other.txt\\0export-subst\\0set\\0'; exit 0;;\n")
-    script.append("    wrong_attr_attr) printf 'package.toml\\0export-ignore\\0unspecified\\0src/p.mt\\0export-ignore\\0set\\0'; exit 0;;\n")
-    script.append("    duplicate_attr) printf 'package.toml\\0export-subst\\0unspecified\\0package.toml\\0export-subst\\0set\\0'; exit 0;;\n")
-    script.append("    old_git_attr) for arg in \"$@\"; do if [ \"$arg\" = \"--source\" ]; then echo \"error: unknown option 'source'\" >&2; exit 129; fi; done;;\n")
+    script.append("    fail_checkout) echo injected-checkout >&2; exit 46;;\n")
     script.append("  esac\n")
     script.append("fi\n")
     script.append("exec ")
@@ -573,15 +565,13 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     new_path.append(original_path.as_str())
     let _ = env.set("PATH", new_path.as_str(), 1)
 
-    let modes = array[str, 16](
+    let modes = array[str, 9](
         "fail_diff", "fail_ls", "malformed_diff", "malformed_ls",
         "bad_status", "invalid_utf8_diff", "invalid_utf8_ls",
-        "fail_tree", "malformed_tree", "fail_attr", "empty_attr",
-        "truncated_attr", "missing_attr", "wrong_path_attr",
-        "wrong_attr_attr", "duplicate_attr",
+        "fail_read_tree", "fail_checkout",
     )
     var index: ptr_uint = 0
-    while index < 16:
+    while index < 9:
         let _ = env.set("MT_TEST_GIT_MODE", modes[index], 1)
         match impact_git.prepare_base_checkout(ref_of(target), "HEAD"):
             Result.success as payload:
@@ -593,10 +583,6 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
                 expect(error.as_str().contains_substring("git discovery failed"))
                 error.release()
         index += 1
-    let _ = env.set("MT_TEST_GIT_MODE", "old_git_attr", 1)
-    var fallback = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("old git attribute fallback")
-    defer: fallback.release()
-    expect_eq(fallback.changed_files.len(), 1)
     let _ = env.set("MT_TEST_GIT_MODE", "none", 1)
     var good = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("clean git discovery")
     defer: good.release()
