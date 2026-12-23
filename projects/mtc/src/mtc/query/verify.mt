@@ -120,6 +120,57 @@ function release_owned_strings(items: ref[vec.Vec[string.String]]) -> void:
         index += 1
     items.release()
 
+public struct ChangedVerifyDecision:
+    skip_build_and_tests: bool
+    full_scope: bool
+    build_required: bool
+    tests_required: bool
+
+
+## One changed-mode decision shared by build/test execution, stage
+## requirements, selection reporting and the final exit status.  Skipping is
+## valid only with a complete impact result, complete current input coverage
+## and no required fallback.
+public function changed_verify_decision(
+    has_changes: bool,
+    impact_complete: bool,
+    fallback_required: bool,
+    current_inputs_complete: bool,
+    runnable_tests: ptr_uint,
+) -> ChangedVerifyDecision:
+    if not current_inputs_complete:
+        return ChangedVerifyDecision(
+            skip_build_and_tests = false, full_scope = true,
+            build_required = true, tests_required = true,
+        )
+    if fallback_required or not impact_complete:
+        return ChangedVerifyDecision(
+            skip_build_and_tests = false, full_scope = true,
+            build_required = true, tests_required = true,
+        )
+    if not has_changes:
+        return ChangedVerifyDecision(
+            skip_build_and_tests = true, full_scope = false,
+            build_required = false, tests_required = false,
+        )
+    return ChangedVerifyDecision(
+        skip_build_and_tests = false, full_scope = false,
+        build_required = true, tests_required = runnable_tests > 0,
+    )
+
+
+public function changed_verify_decision_for(
+    impact_report: ref[impact_mod.ImpactReport],
+    current_inputs_complete: bool,
+) -> ChangedVerifyDecision:
+    return changed_verify_decision(
+        impact_report.has_changes,
+        impact_report.complete,
+        impact_report.fallback_required,
+        current_inputs_complete,
+        impact_report.runner_files.len(),
+    )
+
 
 function add_owned_unique(items: ref[vec.Vec[string.String]], text: str) -> void:
     var index: ptr_uint = 0
@@ -1256,7 +1307,7 @@ function run_test_stage(
     options: ref[VerifyOptions],
     runner_files: vec.Vec[string.String],
     required: bool,
-    has_changes: bool,
+    full_scope: bool,
     temp_marker: str,
 ) -> VerifyStage:
     var stage = make_stage("test", target.target_label.as_str(), required)
@@ -1269,17 +1320,14 @@ function run_test_stage(
         return stage
     if runner_files.len() == 0:
         stage.status = "skipped"
-        if options.mode == "changed" and not has_changes:
-            add_stage_reason(ref_of(stage), "no-changes", "no project changes were detected")
-            set_stage_summary(ref_of(stage), "tests skipped (no changes)")
-        else if options.mode == "changed":
-            add_stage_reason(ref_of(stage), "no-affected-tests", "no test files were affected by the change set")
-            set_stage_summary(ref_of(stage), "tests skipped (no affected tests)")
-        else:
+        if full_scope or options.mode == "full":
             add_stage_reason(
                 ref_of(stage), "no-tests-discovered", "no @[test] functions or expect-error fixtures were discovered"
             )
             set_stage_summary(ref_of(stage), "0 tests discovered")
+        else:
+            add_stage_reason(ref_of(stage), "no-affected-tests", "no test files were affected by the change set")
+            set_stage_summary(ref_of(stage), "tests skipped (no affected tests)")
         return stage
     if target.platform == resolver.Platform.android:
         stage.status = "blocked"
@@ -2018,64 +2066,62 @@ public function run_verify(
             )
             report.stages.push(test_stage)
     else:
-        var changed_now = false
-        var fallback_now = false
+        var decision = ChangedVerifyDecision(
+            skip_build_and_tests = false, full_scope = true,
+            build_required = true, tests_required = true,
+        )
         match report.impact:
             Option.some as impact_ref:
-                changed_now = impact_ref.value.has_changes
-                fallback_now = impact_ref.value.fallback_required
+                decision = changed_verify_decision_for(
+                    ref_of(impact_ref.value), snapshot.build_inputs.complete,
+                )
             Option.none:
                 pass
-        if not changed_now:
-            if not snapshot.build_inputs.complete:
-                var no_allowed = vec.Vec[string.String].create()
-                defer: no_allowed.release()
-                var build_stage = run_build_stage(
-                    ref_of(snapshot), ref_of(target), ref_of(options), no_allowed,
-                )
-                let build_status = build_stage.status
-                report.stages.push(build_stage)
-                var blocked_tests = blocked_test_stage(
-                    ref_of(snapshot), ref_of(target), ref_of(facts), false, build_status,
-                )
-                report.stages.push(blocked_tests)
-            else:
-                var build_stage = make_stage("build", target.target_label.as_str(), false)
-                build_stage.status = "skipped"
-                add_stage_reason(ref_of(build_stage), "no-changes", "no project changes were detected")
-                set_stage_summary(ref_of(build_stage), "build skipped (no changes)")
-                report.stages.push(build_stage)
-                var test_stage = make_stage("test", target.target_label.as_str(), false)
-                test_stage.status = "skipped"
-                add_stage_reason(ref_of(test_stage), "no-changes", "no project changes were detected")
-                set_stage_summary(ref_of(test_stage), "tests skipped (no changes)")
-                test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
-                report.stages.push(test_stage)
+        if decision.skip_build_and_tests:
+            var build_stage = make_stage("build", target.target_label.as_str(), false)
+            build_stage.status = "skipped"
+            add_stage_reason(ref_of(build_stage), "no-changes", "no project changes were detected")
+            set_stage_summary(ref_of(build_stage), "build skipped (no changes)")
+            report.stages.push(build_stage)
+            var test_stage = make_stage("test", target.target_label.as_str(), false)
+            test_stage.status = "skipped"
+            add_stage_reason(ref_of(test_stage), "no-changes", "no project changes were detected")
+            set_stage_summary(ref_of(test_stage), "tests skipped (no changes)")
+            test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
+            report.stages.push(test_stage)
         else:
             var allowed_build = vec.Vec[string.String].create()
             defer: release_owned_strings(ref_of(allowed_build))
-            match report.impact:
-                Option.some as impact_wrap:
-                    clone_owned_strings(ref_of(impact_wrap.value.affected_files), ref_of(allowed_build))
-                Option.none:
-                    pass
-            var build_stage = run_build_stage(ref_of(snapshot), ref_of(target), ref_of(options), allowed_build)
+            if not decision.full_scope:
+                match report.impact:
+                    Option.some as impact_wrap:
+                        clone_owned_strings(ref_of(impact_wrap.value.affected_files), ref_of(allowed_build))
+                    Option.none:
+                        pass
+            var build_stage = run_build_stage(
+                ref_of(snapshot), ref_of(target), ref_of(options), allowed_build,
+            )
             let build_passed = build_stage.status == "passed"
             let build_status = build_stage.status
             report.stages.push(build_stage)
-            let test_required = quick_runner_files.len() > 0 or fallback_now
+            let test_required = decision.tests_required
             if not build_passed:
                 var blocked_tests = blocked_test_stage(
-                    ref_of(snapshot), ref_of(target), ref_of(facts), test_required, build_status
+                    ref_of(snapshot), ref_of(target), ref_of(facts), test_required, build_status,
                 )
                 report.stages.push(blocked_tests)
             else:
+                var runner_files = vec.Vec[string.String].create()
+                defer: release_owned_strings(ref_of(runner_files))
+                if decision.full_scope:
+                    full_runner_files(ref_of(snapshot), ref_of(facts), ref_of(runner_files))
+                else:
+                    clone_owned_strings(ref_of(quick_runner_files), ref_of(runner_files))
                 var test_stage = run_test_stage(
                     ref_of(snapshot), ref_of(facts), ref_of(target), ref_of(options),
-                    quick_runner_files, test_required, true, temp_marker.as_str(),
+                    runner_files, test_required, decision.full_scope, temp_marker.as_str(),
                 )
                 report.stages.push(test_stage)
-
     if not snapshot.is_fresh():
         return verify_stale_failure(options.json_mode, ref_of(snapshot))
     var any_cancelled = false
