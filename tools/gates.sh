@@ -52,6 +52,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
+source "$SCRIPT_DIR/valgrind_gate.sh"
 
 AREA_LIST=""
 DIFF_REF=""
@@ -286,7 +287,7 @@ gate_summary() {
         hot_reload_smoke) echo "^hot reload smoke:" ;;
         audio_bank_smoke) echo "^audio bank smoke:" ;;
         lsp_conformance) echo "^lsp conformance:" ;;
-        valgrind_lsp)   echo "ERROR SUMMARY|skipped" ;;
+        valgrind_lsp)   echo "ERROR SUMMARY|definitely lost|memory error|skipped" ;;
         neovim)         echo "HOVER|Error|skipped" ;;
         soak)           echo "^label=" ;;
         bindings)       echo "verified|changed" ;;
@@ -678,6 +679,9 @@ gates_neovim() {
 
 gates_valgrind() {
     local wrapper="tmp/mtc-vg-gates.sh" log="tmp/mtc-vg-gates.log"
+    # A stale log from an earlier run would otherwise be read as this run's
+    # evidence (and an absent one used to count as zero leaked bytes).
+    rm -f "$wrapper" "$log"
     cat > "$wrapper" <<EOF
 #!/usr/bin/env bash
 exec valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=none --log-file=$ROOT/$log $ROOT/build/stage2/mtc "\$@"
@@ -687,19 +691,15 @@ EOF
     # passing it through `--self` drives it with the server argument.
     tools/mtc-tools lsp_snapshot record --self "$wrapper" --out tmp/lsp-self-vg-gates.json --stress --timeout 120 >/dev/null 2>&1
     local rc=$?
-    grep -A3 "ERROR SUMMARY" "$log" | tail -2
-    [ $rc -eq 0 ] || return $rc
-    ! grep -qE "ERROR SUMMARY: [1-9]" "$log" || return 1
-    # The LSP's linter/render paths intentionally keep small arena temporaries;
-    # a real request-path regression is orders of magnitude larger.  Keep the
-    # stress corpus under a 16 KiB definite-leak budget.
-    local lost
-    lost=$(sed -n 's/.*definitely lost: \([0-9,]*\) bytes.*/\1/p' "$log" | tail -1 | tr -d ',')
-    if [ -n "$lost" ] && [ "$lost" -gt 16384 ]; then
-        echo "lsp leak budget exceeded: ${lost} bytes definitely lost (limit 16384)"
+    if [ $rc -ne 0 ]; then
+        echo "lsp stress driver failed (rc=$rc)"
         return 1
     fi
-    echo "definitely lost: ${lost:-0} bytes (budget 16384)"
+    # The LSP's linter/render paths keep small arena temporaries; a real
+    # request-path regression is orders of magnitude larger.  Keep the stress
+    # corpus under a 16 KiB definite-leak budget, and require a complete
+    # Valgrind report with zero memory errors.
+    valgrind_gate_verdict "$log" 16384
 }
 
 # ── area → gate mapping ─────────────────────────────────────────────────────
