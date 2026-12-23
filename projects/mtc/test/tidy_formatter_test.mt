@@ -454,6 +454,54 @@ function test_tidy_measures_multibyte_lines_in_characters() -> void:
         "function main() -> int:\n    let message = \"Falsches \u00dcben von Xylophonmusik qu\u00e4lt jeden gr\u00f6\u00dferen Zwerg\"\n    return message.len\n",
     )
 
+
+@[test]
+function test_tidy_capsule_wrap_is_idempotent_at_71_72_73_and_neighbors() -> void:
+    ## Derived from `examples/box3d/capsule_stack.mt`: a broad constructor
+    ## spanning a trailing-comma wrap boundary.  Before the pending-comma
+    ## width accounting fix, width 72 needed an extra pass (242 -> 264 bytes
+    ## on the reduced fixture).  Adjacent widths and the default must reach a
+    ## fixed point in one pass, keep comments and remain parseable.  The
+    ## documented `--preserve` continuation exception is tested separately.
+    let source = "## Derived from examples/box3d/capsule_stack.mt.\nfunction capsule_stack_create(world_id: int) -> int:\n    # Keep this comment across wrap passes.\n    let capsule = b3.Capsule(\n        center1 = b3.Vec3(x = -1.0, y = 0.0, z = 0.0), center2 = b3.Vec3(x = 1.0, y = 0.0, z = 0.0), radius = radius\n    )\n    return 0\n"
+    let widths = array[ptr_uint, 5](70, 71, 72, 73, 74)
+    var wi: ptr_uint = 0
+    while wi < 5:
+        let width = widths[wi]
+        var first = format_tidy_at(source, width)
+        defer: first.release()
+        var second = format_tidy_at(first.as_str(), width)
+        defer: second.release()
+        if not second.as_str().equal(first.as_str()):
+            fatal(c"tidy capsule wrap: F(F(x)) != F(x)")
+        if not first.as_str().contains_substring("## Derived from examples/box3d/capsule_stack.mt."):
+            fatal(c"tidy capsule wrap: doc comment lost")
+        if not first.as_str().contains_substring("    # Keep this comment across wrap passes."):
+            fatal(c"tidy capsule wrap: inline comment lost")
+        if not first.as_str().contains_substring("let capsule = b3.Capsule("):
+            fatal(c"tidy capsule wrap: semantic expression changed")
+        if not tidy.regenerated_source_is_valid(first.as_str()):
+            fatal(c"tidy capsule wrap: formatted output is not parseable")
+        wi += 1
+
+    var narrow = format_tidy_at(source, 70)
+    defer: narrow.release()
+    var wider = format_tidy_at(source, 73)
+    defer: wider.release()
+    if wider.as_str().equal(narrow.as_str()):
+        fatal(c"tidy capsule wrap: width option ignored (hardcoded width?)")
+
+    var default_first = format_tidy(source)
+    defer: default_first.release()
+    var default_second = format_tidy(default_first.as_str())
+    defer: default_second.release()
+    if not default_second.as_str().equal(default_first.as_str()):
+        fatal(c"tidy capsule wrap: default width not idempotent")
+    if not default_first.as_str().contains_substring("# Keep this comment across wrap passes."):
+        fatal(c"tidy capsule wrap: default width lost comment")
+    if not tidy.regenerated_source_is_valid(default_first.as_str()):
+        fatal(c"tidy capsule wrap: default width output not parseable")
+
 # =============================================================================
 #  Preserve (CST reconstruct)
 # =============================================================================

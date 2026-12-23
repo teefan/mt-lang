@@ -659,16 +659,19 @@ function operator_is_binary(
     )
 
 
-## Add a trailing comma to an already-multiline call or declaration list.
-## Black/ruff treat the comma as the "keep this exploded" marker, and an
-## exploded list without it is half-formatted.  Only `(` groups whose opening
-## delimiter follows a callable name are touched; parenthesized expressions
-## (`if (...)`, `return (...)`, `let x = (...)`) must not grow a comma.
-function ensure_multiline_trailing_commas(source: str) -> string.String:
-    var tokens = lexer_mod.lex(source)
-    defer: tokens.release()
-    var edits = vec.Vec[SpacingEdit].create()
-    defer: edits.release()
+## One comma that the trailing-comma pass will insert, with its zero-based
+## source line so the wrap pass can measure the post-comma line width.
+struct TrailingCommaInsertion:
+    line: ptr_uint
+    offset: ptr_uint
+
+
+## Collect trailing commas required by already-multiline call/declaration
+## lists.  Only `(` groups whose opening delimiter follows a callable name are
+## touched; parenthesized expressions (`if (...)`, `return (...)`,
+## `let x = (...)`) must not grow a comma.
+function collect_trailing_comma_insertions(tokens: vec.Vec[token_mod.Token]) -> vec.Vec[TrailingCommaInsertion]:
+    var insertions = vec.Vec[TrailingCommaInsertion].create()
     var stack = vec.Vec[ptr_uint].create()
     defer: stack.release()
 
@@ -726,11 +729,35 @@ function ensure_multiline_trailing_commas(source: str) -> string.String:
                 i += 1
                 continue
 
-            push_spacing_edit(edits, last_token.end_offset, last_token.end_offset, ",")
+            let target_line = if last_token.line > 0: last_token.line - 1 else: 0
+            insertions.push(TrailingCommaInsertion(
+                line = target_line,
+                offset = last_token.end_offset,
+            ))
         i += 1
 
-    if edits.len() == 0:
+    return insertions
+
+
+## Add a trailing comma to an already-multiline call or declaration list.
+## Black/ruff treat the comma as the "keep this exploded" marker, and an
+## exploded list without it is half-formatted.
+function ensure_multiline_trailing_commas(source: str) -> string.String:
+    var tokens = lexer_mod.lex(source)
+    defer: tokens.release()
+    var insertions = collect_trailing_comma_insertions(tokens)
+    defer: insertions.release()
+    if insertions.len() == 0:
         return string.String.from_str(source)
+    var edits = vec.Vec[SpacingEdit].create()
+    defer: edits.release()
+    var index: ptr_uint = 0
+    while index < insertions.len():
+        let insertion_ptr = insertions.get(index) else:
+            break
+        let insertion = unsafe: read(insertion_ptr)
+        push_spacing_edit(edits, insertion.offset, insertion.offset, ",")
+        index += 1
     sort_spacing_edits(ref_of(edits))
     return apply_spacing_edits(source, ref_of(edits))
 
@@ -1790,7 +1817,9 @@ public function build_line_wrap_fix_with_tokens(
     let original_line = line_at(lines, line_index) else:
         return Option[WrapFix].none
     let line = strip_trailing_newline(original_line)
-    return build_wrap_fix_from_parts(lines, line_index, line, original_line, max_line_length, tokens, validate)
+    return build_wrap_fix_from_parts(
+        lines, line_index, line, original_line, max_line_length, 0, tokens, validate,
+    )
 
 
 ## Collapse long delimited argument lists / logical chains onto continuation
@@ -1853,6 +1882,8 @@ function find_wrap_fix(text: str, lines: vec.Vec[str], max_line_length: ptr_uint
     defer: tokens.release()
     var protected = protected_string_lines(text, tokens, true)
     defer: protected.release()
+    var comma_insertions = collect_trailing_comma_insertions(tokens)
+    defer: comma_insertions.release()
 
     var line_index: ptr_uint = 0
     while line_index < lines.len():
@@ -1862,8 +1893,22 @@ function find_wrap_fix(text: str, lines: vec.Vec[str], max_line_length: ptr_uint
             line_index += 1
             continue
         let line = strip_trailing_newline(original_line)
-        if utf8_char_count(line) > max_line_length:
-            let fix = build_wrap_fix_from_parts(lines, line_index, line, original_line, max_line_length, tokens, true)
+        ## Trailing commas from an enclosing multiline list are appended after
+        ## wrapping; measure them now so a line at the exact width wraps in
+        ## this pass instead of growing past the limit on the next pass.
+        var pending_chars: ptr_uint = 0
+        var ci: ptr_uint = 0
+        while ci < comma_insertions.len():
+            let insertion_ptr = comma_insertions.get(ci) else:
+                break
+            if unsafe: read(insertion_ptr).line == line_index:
+                pending_chars += 1
+            ci += 1
+        if utf8_char_count(line) + pending_chars > max_line_length:
+            let fix = build_wrap_fix_from_parts(
+                lines, line_index, line, original_line, max_line_length,
+                pending_chars, tokens, true,
+            )
             if fix.is_some():
                 return fix
         line_index += 1
@@ -1877,6 +1922,7 @@ function build_wrap_fix_from_parts(
     line: str,
     original_line: str,
     max_line_length: ptr_uint,
+    pending_chars: ptr_uint,
     tokens: vec.Vec[token_mod.Token],
     validate: bool,
 ) -> Option[WrapFix]:
@@ -1886,7 +1932,7 @@ function build_wrap_fix_from_parts(
         return Option[WrapFix].none
     if line_inside_fn_type_signature(lines, line_index):
         return Option[WrapFix].none
-    if utf8_char_count(line) <= max_line_length:
+    if utf8_char_count(line) + pending_chars <= max_line_length:
         return Option[WrapFix].none
     if not wrappable_long_line_candidate_text(line):
         return Option[WrapFix].none
