@@ -25,6 +25,132 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 380 — M4.1 compiler-verified single-edit repair (preview/apply)
+
+**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M3
+services tip `c4ae6def` (`feat/ai-first-compiler-services`; Session 379 and the
+combined-main M3 review record).  No integrated-main branch was available, so
+this branch remains stacked on the reviewed services tip; no merge, push,
+release, version/seed change or broader M4 work was performed, and `main`'s
+translated `docs/index.html` and the upstream Boba Engine checkout were not
+modified.  Feature commits: `33a00f13` (the `mtc repair` engine/CLI, exact
+token-level fix-engine producer, implicit-borrow compiler fact, help and
+recorded CLI help/completion oracle), `c86dec5d` (native repair tests and
+services smoke), `00aea18c` (contracts, testing guide, manual/README and
+reviewed refactor baseline), plus this session record.
+
+- **One end-to-end compiler-proven repair shipped.**  `mtc repair
+  [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID]`
+  defaults to a read-only preview of one local `prefer-let` edit.  Discovery
+  reuses the linter's `prefer-let` diagnostic, the fix engine's
+  `prefer_let_token_edit` exact `var` token range and snapshot compiler facts;
+  `fix_engine`'s existing whole-line `--fix` producers and `mtc lint --fix`
+  behavior are unchanged.  Preview JSON (`mtc.repair.v1`) carries rule,
+  explanation, applicability, target identity (binding name/module/line/
+  byte column/length), stable project-relative path, original-file SHA-256,
+  zero-based half-open UTF-8 original byte range (`start_byte`/`end_byte`),
+  expected/replacement (`var`→`let`), bounded unified diff (max 4096 UTF-8
+  bytes, three context lines, truncation flag), plan id bound to schema/rule/
+  explanation/path/module/target/original SHA/range/edit/snapshot scope/
+  effective config ignore list, and exact validation coverage
+  (`syntax`, `semantics`, `target_diagnostic_removed`, error counts,
+  `tests_run:false`; target-file lex/parse, semantic reanalysis and selected
+  prefer-let lint only; no project build/tests).  Validation reports exact
+  counts and coverage, while preview never writes files or runs project tests.
+  Multiple candidates (shadowing, two independent eligible bindings) fail
+  ambiguous with a deterministic candidate list and require `--select N`;
+  invalid selection is `repair/invalid-selection`.  No-change preview returns
+  `ok:true, status:"no-changes"` (exit 0) with null edit/plan fields, distinct
+  from stale-plan replay refusal.
+- **Conservative eligibility and exclusions.**  Explicit `ref_of`/`ptr_of`,
+  editable-method receiver and FFI mutation cases remain handled by the
+  existing linter analysis.  A new compiler fact records implicit mutable
+  borrows through `ref[T]` and mutable `span[T]` call arguments without
+  changing existing linter diagnostics; repair also conservatively declines
+  bindings with `.as_span()` view use.  Mutated bindings, reference aliases,
+  implicit ref-parameter mutation and span-view cases never propose `let`.
+  Repair never removes unused imports or applies other auto-fixable rules.
+  Candidate validation rejects syntax errors, new semantic error signatures
+  and candidates where the selected prefer-let diagnostic remains.
+- **Apply safety.**  `--apply PLAN_ID` re-resolves the target, opens fresh
+  facts, rediscovers the exact candidate, requires one unique matching plan
+  id, checks on-disk bytes against original SHA-256, target identity, range,
+  expected/replacement, rule/applicability and candidate overlap, reruns
+  validation before writing, writes candidate bytes to a sibling temporary
+  file, copies the original permission mode, rechecks concurrent disk bytes
+  immediately before atomic rename, and reports `new_sha256`/`applied:true`.
+  Refusals (`repair/stale-plan`, `repair/invalid-plan`, `repair/plan-mismatch`,
+  `repair/invalid-range`, `repair/expected-mismatch`, `repair/target-mismatch`,
+  `repair/unsupported-edit`, `repair/overlapping-edits`,
+  `repair/concurrent-edit`, `repair/validation-failed`,
+  `repair/write-failed`, and target/io/parse/unresolved codes) leave files
+  byte-identical.  Only the selected three-byte `var` token changes;
+  unrelated bytes, comments, pre-existing on-disk edits, permissions,
+  LF/CRLF and no-final-newline convention are preserved; editor buffers are
+  untouched.
+- **Acceptance evidence (supplied fixture in a real temporary package with a
+  passing test):** two identical read-only previews (zero source writes,
+  original SHA 282681fec1acab2cc243686c65d67f6158b720c6f37d0b1bd2988c84bdc722a3,
+  range 65..68, plan cf7d713de2cd60e1a191d06c4ade062253c0b3dfa974bfa6a77101543216e482);
+  applying only the selected token matched `expected.mt` and the independent
+  `mtc lint --select prefer-let --fix` copy byte-for-byte, preserved mode
+  0640 and produced new SHA 26191aa069782bee9c0f79b978fba29a450e4bf34cab53697bfeb4a6b3d46161;
+  second preview returned `no-changes` (exit 0) and replaying the old plan
+  returned `refused`/`repair/stale-plan` (exit 1) with bytes unchanged.
+  `mtc verify --full` and `mtc verify --changed --since HEAD` both completed
+  with one discovered/executed/passed test.  Native tests also cover
+  UTF-8/Vietnamese/emoji offsets, CRLF, no final newline, permissions,
+  pre-existing edits, mutation/reference/shadow/two-binding cases,
+  tampered/invalid/overlap/concurrent/write-failure refusals and validation
+  boundary refusals; smoke covers CLI JSON/human workflow, ambiguous `--select`
+  and CRLF dry-run/apply agreement.  No Python dependency in tests.
+- **Gates:** (frozen tree, 2026-12-23): `tools/gates.sh --areas
+  services,oracles,lsp,conformance,docs_cli,tools,linter,cli --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,
+  conformance --run` passed `dev_build` (build + IR verify), `dev_tests` (32
+  files / 0 failed, including native `repair_test` 8/8), `refactor_guard`
+  (`--strict --ratchet`), `tools_check`, `guard_tests` (15/0), `bootstrap
+  --fast` (fixed point `stage2.c == stage3.c`), `strict_c` (`-Werror`),
+  `test_mt` (250/0), `golden_cli` (300/300 differ=0), `format_lint` (1041
+  files clean), `services_smoke` OK, `golden_diag` (415 differ=0),
+  `golden_lint` (528 differ=0), `golden_format` (737 x 3 differ=0),
+  `lsp_conformance` (40/40), `conformance` (87/87), `docs_smoke` self=ok and
+  `soak` (200 cycles, 14.6 s, 75,300 KiB peak/final RSS, slope 253.4
+  KiB/cycle).  `valgrind_lsp` remains **rc1 known pre-existing leak-budget
+  failure**: 0 memory errors, 512,504 bytes definitely lost against the
+  unchanged 16 KiB limit; LSP code untouched and budget not relaxed (not
+  marked passed).  Unrelated examples, bindings, DAP, wasm, Android, Neovim
+  and strict-types gates were not selected and remain skipped.  A manual
+  long-line preview produced a bounded 4096-byte diff with
+  `diff_truncated:true`; `mtc repair --help` and human preview/apply output
+  were also exercised.
+- **Golden oracle inspection:** `tools/golden/cli.json` changed 34 existing
+  cases, all only in stdout/stderr help usage/command list/completion text for
+  the new `repair` command (`no-args`, help variants/help-json, option-error
+  usage blocks and bash/zsh/fish completions); no exit-code, lint, check,
+  query/context/impact/verify, diagnostic or formatting behavior changed.
+  `golden_cli` replays 300/300 with differ=0.
+- **Refactor baseline:** total source code `200732 -> 202752` (+2020: new
+  `query/repair.mt` 1265 code lines, `main/repair_cli.mt` 679, `cli_help`
+  +38, `fix_engine` +24, `analyzer` +11, `main` +3); functions ≥200 lines
+  remains 74 and files ≥2000 code lines remains 21; duplicated lines remains
+  11474 (same 12-line window); aliases add `main.repair_cli -> repair_cli` and
+  `query.repair -> repair_mod`; test projects 31 -> 32 for `repair_test.mt`.
+  No guard assertion/budget limit was weakened; baseline refreshed for the
+  reviewed new modules/test file and cli_help/analyzer/fix_engine additions.
+- **Limitations/next:** single file and single `prefer-let` token only; no
+  semantic rename, multi-file edits, agent/editor integration, daemon or model
+  provider; project build/tests are intentionally not run during repair
+  preview/apply validation; conservative borrow/span-view eligibility refuses
+  some otherwise valid prefer-let repairs; `mtc lint --fix` retains its old
+  broader multi-rule in-place behavior; `valgrind_lsp` 16 KiB leak-budget
+  failure remains pre-existing and visible.  Project description,
+  callers/callees and implementation-query slices remain for the next M4
+  slice.
+
+
 ## Unreleased session 379 — M3 maintainer review readiness (combined main check)
 
 **Branch/state:** `feat/ai-first-compiler-services`, followed by this review

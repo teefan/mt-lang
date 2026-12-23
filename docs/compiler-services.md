@@ -469,8 +469,6 @@ locations.
 
 ---
 
----
-
 ## 6. `mtc repair` (`mtc.repair.v1`)
 
 `mtc repair` is the first compiler-verified repair workflow: one file, one
