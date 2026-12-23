@@ -190,7 +190,18 @@ at three levels:
   callees (imported alias, methods, generic specialization, recursion,
   unresolved callable/dynamic call gaps and no-callee empty results), proven
   interface/interface-method implementations, no-results versus dynamic
-  dispatch coverage, unsupported-kind helper and UTF-8 bounded output.
+  dispatch coverage, unsupported-kind helper and UTF-8 bounded output.  The
+  M4.2 review follow-up adds structured retry metadata coverage across all
+  four discovery subcommands: complete retry argv for monorepo-root and
+  nested-cwd targets, package-less files with `-I`, Unicode/spaces operands,
+  `--select`, explicit platforms, lock modes and positional `--` separators;
+  replay from the original cwd with the same query/symbol identity, unchanged
+  full counts, increasing coverage and final completeness (while preserving
+  dynamic-dispatch gaps); unsafe absolute tokens yield null argv/next plus an
+  explicit reuse instruction; bounded ambiguous/invalid-selection/target
+  failures carry exact matched/returned/omitted counts, bounded candidate
+  prefixes and actionable diagnostics while retaining failure codes and exit
+  status.
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
   smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
@@ -231,7 +242,18 @@ at three levels:
   failure, minimum-budget and truncation omissions in JSON/human, ambiguous/
   missing targets, unknown-subcommand and legacy `--max-bytes` syntax
   rejection, plus same-snapshot cross-checks against references, context and
-  impact.  It is wired as the hard `services_smoke` gate in `tools/gates.sh`
+  impact.  The review follow-up smoke adds structured retry replay from the
+  original cwd across project lock modes/platform/counts, callers with
+  Unicode/space package, monorepo root, `--path` option values,
+  implementations dynamic gaps, nested cwd `..`, package-less `-I`, `--`
+  separator and unsafe absolute tokens; bounded ambiguous-target errors with
+  counts/diagnostic/retry and `--select` resolution; human retry guidance;
+  single/batch `format --write` safe-writer policy (regular bytes/mode/output/
+  no-op/cleanup, read-only refusal preserving bytes/mode, read-only `--check`
+  allowed, symlink/hardlink refusal preserving peers, mixed-batch continuation
+  and `formatted N of M file(s)` nonzero status, read-only parent failure with
+  no temp leftovers); and width 70-74 CLI/config fixed points plus default
+  width on the capsule fixture with comment preservation.  It is wired as the hard `services_smoke` gate in `tools/gates.sh`
   and runs through the `services` area.
 - `projects/mtc/test/repair_test.mt` adds native contracts for the
   compiler-verified repair slice: exact `var` byte range/target identity and
@@ -278,6 +300,15 @@ at three levels:
   bounded refusal and regenerated-source syntax validation.  The existing
   preserve continuation-newline decision test remains pinned (see manual
   §12.5).
+- `projects/mtc/test/safe_write_test.mt` pins the shared source-writer
+  contract independent of lint rules: regular replacement preserving mode and
+  removing temp files, symlink/hard-link/read-only refusal without byte or
+  topology changes, synchronized-hook concurrent content and metadata
+  revalidation with cleanup, and parent-directory write failure preserving
+  bytes and cleaning staged files.  `tidy_formatter_test.mt` also gains the
+  `capsule_stack.mt`-derived width 70-74 and default-width fixed-point test
+  (`F(F(x)) == F(x)`), comment/semantic preservation and parse validity, while
+  the separate `--preserve` continuation exception remains pinned.
 - `projects/mtc/test/repair_test.mt` extends the M4.1 repair contracts with
   binding-specific eligibility evidence (comments/strings/same-suffix names,
   parentheses/spacing/grouped `.as_span()`, local alias views, shadowed

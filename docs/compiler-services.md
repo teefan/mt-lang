@@ -248,16 +248,49 @@ output.  The response carries (examples below abbreviate common
   "minimum_bytes": 1536,
   "truncated": true,
   "omitted": {"edges": 24},
-  "next": "mtc query callers util.helper --max-bytes 3072"
+  "next": "mtc query callers util.helper --format json --max-bytes 3072",
+  "retry": {
+    "action": "replace", "option": "--max-bytes", "value": 3072,
+    "argv": ["query", "callers", "util.helper", "--format", "json",
+             "--max-bytes", "3072"]
+  }
 }
 ```
 
 One limit `K` is applied to every list in a response (`edges` for relations;
 `active_modules`, `dependencies`, `source_roots`, `test_files` for project;
 `implementors`, `implementations`, `unknown_dispatch` for implementations), so
-the reported omission counts equal the items not rendered.  `next` is null
-when not truncated; otherwise it suggests a doubled budget command.  A
-truncated or gap-bearing response is successful (`ok:true`, exit 0) but
+the reported omission counts equal the items not rendered.  `next` and `retry`
+are null when not truncated.  When truncated, `retry` carries
+`action:"replace"`, `option:"--max-bytes"`, the doubled `value`, and a complete
+`argv` preserving the subcommand, operand, target (positional, `--path` or
+package), `--format`, `--select`, `-I`, platform, lock modes, `--` separator
+and option order, with only the budget replaced or inserted before `--`.
+Clients replay `[the same mtc executable, *retry.argv]` from the original
+working directory without shell evaluation.  `next` is a POSIX-single-quoted
+informational rendering (`mtc ...`) for clients that display a command; do not
+execute it as a shell string.  If any original argument is an absolute path,
+contains a control byte or is not valid UTF-8, `next` and `retry.argv` are null
+and `retry.instruction` explains how to reuse the original argument vector and
+replace `--max-bytes` (inserting it before any `--` separator when absent).
+Absolute host paths are never emitted.  These fields count against the exact
+byte cap together with the response.
+
+Bounded discovery failures are an additive improvement over the success-only
+budget guarantee: for `project`, `callers`, `callees` and `implementations`,
+if a resolution failure's full candidate list would exceed `--max-bytes`
+(including `query/ambiguous-target`, `query/invalid-selection` and
+`query/target-not-found`), the JSON failure envelope remains `ok:false`,
+`complete:false` with the same diagnostic `code` and exit 1, and includes a
+candidate prefix, `counts` (`matched`, `returned`, `omitted`), and `budget`
+(`max_bytes`, `minimum_bytes`, `truncated`, `omitted.candidates`, `next`,
+`retry`) with actionable ambiguity/selection guidance in the diagnostic.  If
+the full envelope fits, it is unchanged; if even the zero-candidate bounded
+envelope cannot fit, the legacy unbounded failure envelope is emitted for
+compatibility.  Human discovery failures shorten an overlong diagnostic line
+to the same actionable guidance while preserving stderr and exit status.
+
+A truncated or gap-bearing response is successful (`ok:true`, exit 0) but
 `complete:false`; `budget.omitted` counts are separate from semantic
 `coverage_gaps`.  If even the empty-list envelope cannot fit, or N is below
 1536, JSON/human returns exit 1 with `query/budget-too-small` (JSON failure
@@ -267,7 +300,9 @@ implementation responses exit 0; symbol resolution errors (`target-not-found`,
 resolution errors and stale snapshots exit 1.  Semantic failures in JSON mode
 emit one JSON object on stdout with a diagnostic code; malformed command
 syntax prints a usage error on stderr with empty stdout as for the other
-services.  `human` writes reports to stdout and failures to stderr.
+services.  `human` writes reports to stdout and failures to stderr; truncated
+human reports append a `retry:` line with the same safe argv rendering or
+reuse instruction.
 
 ### Project discovery (`query project`)
 
@@ -326,7 +361,7 @@ is emitted and no target code is executed:
     "test_files": 1, "expect_error_files": 0, "build_inputs": 1},
   "budget": {"max_bytes": 32768, "minimum_bytes": 1536, "truncated": false,
     "omitted": {"active_modules": 0, "dependencies": 0, "source_roots": 0, "test_files": 0},
-    "next": null},
+    "next": null, "retry": null},
   "coverage_gaps": [], "diagnostics": []
 }
 ```
@@ -371,7 +406,10 @@ as omitted:
     "proven": 26, "possible": 0, "unresolved": 0},
   "budget": {"max_bytes": 1536, "minimum_bytes": 1536, "truncated": true,
     "omitted": {"edges": 24},
-    "next": "mtc query callers util.helper --max-bytes 3072"},
+    "next": "mtc query callers util.helper --format json --max-bytes 3072",
+    "retry": {"action": "replace", "option": "--max-bytes", "value": 3072,
+      "argv": ["query", "callers", "util.helper", "--format", "json",
+               "--max-bytes", "3072"]}},
   "callers": [
     {"caller": "app.direct", "callee": "util.helper", "kind": "call",
      "certainty": "proven", "reason": "imported-alias", "module": "app",
@@ -395,7 +433,8 @@ body adds `query/no-body`.  Gaps or truncation set `complete:false` but keep
 `ok:true`; result counts always describe the full matched set, independent of
 the returned prefix.  `human` prints the header (`callers of NAME [kind]
 (path:line:column) — matched/returned/omitted`), one line per site, an
-`omitted ... rerun with a larger budget` line when truncated, and gap lines.
+`omitted ... rerun with a larger budget` line when truncated, a `retry:` line
+with the complete safe invocation or reuse instruction, and gap lines.
 
 ### Implementations (`query implementations`)
 
@@ -431,7 +470,7 @@ dynamic-dispatch site:
     "unknown_dispatch": 1, "unresolved_implementations": 0},
   "budget": {"max_bytes": 32768, "minimum_bytes": 1536, "truncated": false,
     "omitted": {"implementors": 0, "implementations": 0, "unknown_dispatch": 0},
-    "next": null},
+    "next": null, "retry": null},
   "implementors": [{"type": {"qualified_name": "app.Fr"},
     "evidence": {"path": "src/app.mt", "range": {}}}],
   "implementations": [{"implementor": {"qualified_name": "app.Fr"},
