@@ -32,6 +32,7 @@ public struct Target:
     android_abi: string.String
     profile_default: string.String
     ## Resolved package build inputs (absolute paths) from the manifest.
+    build_output: Option[string.String]
     build_assets: vec.Vec[string.String]
     build_sources: vec.Vec[string.String]
     build_template: Option[string.String]
@@ -67,6 +68,11 @@ extending Target:
         this.target_label.release()
         this.android_abi.release()
         this.profile_default.release()
+        match this.build_output:
+            Option.some as output:
+                output.value.release()
+            Option.none:
+                pass
         release_owned_strings(ref_of(this.build_assets))
         release_owned_strings(ref_of(this.build_sources))
         match this.build_template:
@@ -497,6 +503,7 @@ public function resolve_target(
             copied_entry = Option[string.String].some(value = string.String.from_str(entry_abs.value.as_str()))
         Option.none:
             pass
+    var copied_build_output: Option[string.String] = Option[string.String].none
     var copied_build_assets = vec.Vec[string.String].create()
     var copied_build_sources = vec.Vec[string.String].create()
     var copied_build_template: Option[string.String] = Option[string.String].none
@@ -505,6 +512,13 @@ public function resolve_target(
     match package_opt:
         Option.some as package_ref:
             let package = package_ref.value
+            match package.output_path:
+                Option.some as output:
+                    copied_build_output = Option[string.String].some(
+                        value = string.String.from_str(output.value.as_str())
+                    )
+                Option.none:
+                    pass
             var ai: ptr_uint = 0
             while ai < package.assets.len():
                 let item = package.assets.get(ai) else:
@@ -554,6 +568,7 @@ public function resolve_target(
         target_label = target_label,
         android_abi = string.String.from_str(android_abi.as_str()),
         profile_default = string.String.from_str(profile_default.as_str()),
+        build_output = copied_build_output,
         build_assets = copied_build_assets,
         build_sources = copied_build_sources,
         build_template = copied_build_template,
@@ -598,6 +613,14 @@ public function copy_target(source: ref[Target]) -> Target:
             break
         copied_views.push(unsafe: read(item).as_str())
         vi += 1
+    var copied_output: Option[string.String] = Option[string.String].none
+    match source.build_output:
+        Option.some as output:
+            copied_output = Option[string.String].some(
+                value = string.String.from_str(output.value.as_str())
+            )
+        Option.none:
+            pass
     var copied_assets = vec.Vec[string.String].create()
     var ai: ptr_uint = 0
     while ai < source.build_assets.len():
@@ -646,6 +669,7 @@ public function copy_target(source: ref[Target]) -> Target:
         target_label = string.String.from_str(source.target_label.as_str()),
         android_abi = string.String.from_str(source.android_abi.as_str()),
         profile_default = string.String.from_str(source.profile_default.as_str()),
+        build_output = copied_output,
         build_assets = copied_assets,
         build_sources = copied_sources,
         build_template = copied_template,

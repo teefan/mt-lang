@@ -408,7 +408,7 @@ function native_scan_ignored(rel_scan: str, rel_package: str) -> bool:
     while index <= rel_scan.len:
         if index == rel_scan.len or rel_scan.byte_at(index) == 47:
             let component = rel_scan.slice(start, index - start)
-            if component.len > 0 and component.byte_at(0) == 46:
+            if component.equal(".git"):
                 return true
             if depth == 0 and is_generated_output_dir(component):
                 return true
@@ -416,6 +416,36 @@ function native_scan_ignored(rel_scan: str, rel_package: str) -> bool:
             start = index + 1
         index += 1
     return false
+
+
+function has_compiler_sidecar(path: str) -> bool:
+    match fs.metadata(path):
+        Result.success as metadata_payload:
+            if (metadata_payload.value.mode & 73) == 0:
+                return false
+        Result.failure:
+            return false
+    var debug_sidecar = string.String.from_str(path)
+    defer: debug_sidecar.release()
+    debug_sidecar.append(".mtdbg.json")
+    if fs.is_file(debug_sidecar.as_str()):
+        return true
+    var idsig_sidecar = string.String.from_str(path)
+    defer: idsig_sidecar.release()
+    idsig_sidecar.append(".idsig")
+    return fs.is_file(idsig_sidecar.as_str())
+
+
+function same_absolute_path(left: str, right: str) -> bool:
+    if left.equal(right):
+        return true
+    match path_ops.relative_path(left, right):
+        Option.some as relative:
+            var owned = relative.value
+            defer: owned.release()
+            return owned.as_str().equal(".")
+        Option.none:
+            return false
 
 
 function path_is_covered(set: ref[BuildInputSet], path_rel: str) -> bool:
@@ -466,21 +496,19 @@ function add_native_tree(
                 index += 1
                 var rel_package = relative_to_target(target.path_root.as_str(), path)
                 var rel_scan = relative_to_target(scan_root, path)
+                var declared_output_match = false
+                match target.build_output:
+                    Option.some as output:
+                        declared_output_match = same_absolute_path(path, output.value.as_str())
+                    Option.none:
+                        pass
                 let skip = (
                     native_scan_ignored(rel_scan.as_str(), rel_package.as_str())
+                    or declared_output_match
+                    or has_compiler_sidecar(path)
                     or path_is_covered(ref_of(set), rel_package.as_str())
                 )
-                if skip:
-                    rel_package.release()
-                    rel_scan.release()
-                    continue
-                var executable = false
-                match fs.metadata(path):
-                    Result.success as metadata_payload:
-                        executable = (metadata_payload.value.mode & 73) != 0
-                    Result.failure:
-                        pass
-                if not executable:
+                if not skip:
                     add_file_absolute(
                         ref_of(set), target.path_root.as_str(), path, "native-source",
                     )
