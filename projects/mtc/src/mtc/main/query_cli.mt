@@ -400,6 +400,22 @@ function run_query_references(
     return 0
 
 
+public function render_query_symbol_json(
+    query: str,
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+    result: ref[resolve_mod.CandidateSet],
+) -> string.String:
+    let candidates_mode = result.status == "candidates"
+    var output = string.String.create()
+    output_mod.begin_document(ref_of(output), QUERY_SCHEMA, true, true, snapshot)
+    write_common_query_fields(ref_of(output), query, not candidates_mode)
+    write_symbol_field(ref_of(output), facts, result.selected)
+    write_symbol_candidates_field(ref_of(output), facts, result.candidates)
+    output_mod.close_document_empty(ref_of(output))
+    return output
+
+
 function run_query_symbol(
     query: str,
     json_mode: bool,
@@ -427,13 +443,8 @@ function run_query_symbol(
         )
     let candidates_mode = result.status == "candidates"
     if json_mode:
-        var output = string.String.create()
+        var output = render_query_symbol_json(query, facts, snapshot, result)
         defer: output.release()
-        output_mod.begin_document(ref_of(output), QUERY_SCHEMA, true, true, snapshot)
-        write_common_query_fields(ref_of(output), query, not candidates_mode)
-        write_symbol_field(ref_of(output), facts, result.selected)
-        write_symbol_candidates_field(ref_of(output), facts, result.candidates)
-        output_mod.close_document_empty(ref_of(output))
         output_mod.print_json_line(output.as_str())
         return 0
     print_query_symbol_human(ref_of(facts), ref_of(result))
@@ -496,7 +507,10 @@ public function run_query_target(
             let code = emit_snapshot_failure(schema, json_mode, ref_of(snapshot))
             snapshot.release()
             return code
-        var facts = facts_mod.build_facts(ref_of(snapshot))
+        var facts = if subcommand.equal("symbol"):
+            facts_mod.build_declaration_facts(ref_of(snapshot))
+        else:
+            facts_mod.build_facts(ref_of(snapshot))
         if not snapshot.is_fresh():
             facts.release()
             snapshot.release()
