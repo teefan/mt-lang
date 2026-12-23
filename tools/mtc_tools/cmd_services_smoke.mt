@@ -3467,6 +3467,452 @@ function exercise_selective_test_execution(root: str, self_bin: str) -> void:
     require_test_counters(ambiguous_test, "selective ambiguous call fallback", 2, 2, 2)
 
 
+function json_first_diag_code(value: json.Value, label: str) -> string.String:
+    let object = require_object(value, label)
+    let diags = object_array(object, "diagnostics", label)
+    if array_len(diags) == 0:
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": missing diagnostic", "")).as_str())
+    let first = common_mod.json_array_object(diags, 0) else:
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": missing first diagnostic", "")).as_str())
+        return string.String.create()
+    return object_string(first, "code", label)
+
+
+function exercise_repair_workflow(root: str, self_bin: str) -> void:
+    let before = "public function score() -> int:\n    # Điểm thưởng 🍵\n    var points = 7\n    return points\n"
+    let expected = "public function score() -> int:\n    # Điểm thưởng 🍵\n    let points = 7\n    return points\n"
+    var repo_dir = path_ops.join(root, "repair-workflow")
+    defer: repo_dir.release()
+    var repo = string.String.from_str(repo_dir.as_str())
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"scorelib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(repo.as_str(), "src/score.mt", before)
+    write_repo_file(
+        repo.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 7)\n",
+    )
+    var score_abs = path_ops.join(repo.as_str(), "src/score.mt")
+    defer: score_abs.release()
+    fs.set_permissions(score_abs.as_str(), 416).expect("repair fixture mode")
+    init_smoke_git(repo.as_str())
+
+    # Preview twice: identical deterministic JSON, exact token range, no writes.
+    let preview1 = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/score.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(preview1))
+    let preview1_value = parse_json_capture(ref_of(preview1), "repair preview 1", 0)
+    defer: json.release_value(preview1_value)
+    let preview1_object = require_object(preview1_value, "repair preview 1")
+    if (
+        not object_bool(preview1_object, "ok", "repair preview 1")
+        or not object_bool(preview1_object, "complete", "repair preview 1")
+    ):
+        common_mod.die(1, "repair preview 1: expected ok/complete true")
+    var preview1_text = string.String.from_str(preview1.stdout.as_str())
+    defer: preview1_text.release()
+    if preview1_text.as_str().contains_substring(repo.as_str()):
+        common_mod.die(1, "repair preview: absolute host path leaked in JSON")
+    var mode = object_string(preview1_object, "mode", "repair preview 1")
+    defer: mode.release()
+    var status = object_string(preview1_object, "status", "repair preview 1")
+    defer: status.release()
+    if not mode.as_str().equal("preview") or not status.as_str().equal("change-proposed"):
+        common_mod.die(1, "repair preview 1: expected preview change-proposed")
+    var rule = object_string(preview1_object, "rule", "repair preview 1")
+    defer: rule.release()
+    var applicability = object_string(preview1_object, "applicability", "repair preview 1")
+    defer: applicability.release()
+    if not rule.as_str().equal("prefer-let") or not applicability.as_str().equal("safe"):
+        common_mod.die(1, "repair preview 1: wrong rule/applicability")
+    var path_text = object_string(preview1_object, "path", "repair preview 1")
+    defer: path_text.release()
+    if not path_text.as_str().equal("src/score.mt"):
+        common_mod.die(1, "repair preview 1: expected project-relative path")
+    var original_sha = object_string(preview1_object, "original_sha256", "repair preview 1")
+    defer: original_sha.release()
+    var before_sha = common_mod.sha256_text(before)
+    defer: before_sha.release()
+    if not original_sha.as_str().equal(before_sha.as_str()):
+        common_mod.die(1, "repair preview 1: original SHA-256 mismatch")
+    let target_obj = object_object(preview1_object, "target", "repair preview 1")
+    var target_name = object_string(target_obj, "name", "repair preview 1")
+    defer: target_name.release()
+    var target_path = object_string(target_obj, "path", "repair preview 1")
+    defer: target_path.release()
+    if (
+        not target_name.as_str().equal("points")
+        or not target_path.as_str().equal("src/score.mt")
+        or object_number_int(target_obj, "line", "repair preview 1") != 3
+        or object_number_int(target_obj, "column", "repair preview 1") != 9
+    ):
+        common_mod.die(1, "repair preview 1: target identity mismatch")
+    let range_obj = object_object(preview1_object, "range", "repair preview 1")
+    if (
+        object_number_int(range_obj, "start_byte", "repair preview 1") != 65
+        or object_number_int(range_obj, "end_byte", "repair preview 1") != 68
+    ):
+        common_mod.die(1, "repair preview 1: expected byte range [65,68)")
+    var expected_text = object_string(preview1_object, "expected", "repair preview 1")
+    defer: expected_text.release()
+    var replacement_text = object_string(preview1_object, "replacement", "repair preview 1")
+    defer: replacement_text.release()
+    if not expected_text.as_str().equal("var") or not replacement_text.as_str().equal("let"):
+        common_mod.die(1, "repair preview 1: expected var -> let")
+    var diff_text = object_string(preview1_object, "diff", "repair preview 1")
+    defer: diff_text.release()
+    if (
+        not diff_text.as_str().contains_substring("--- a/src/score.mt")
+        or not diff_text.as_str().contains_substring("-    var points = 7")
+        or not diff_text.as_str().contains_substring("+    let points = 7")
+    ):
+        common_mod.die(1, "repair preview 1: missing reviewable diff")
+    var plan_id = object_string(preview1_object, "plan_id", "repair preview 1")
+    defer: plan_id.release()
+    if plan_id.as_str().len != 64:
+        common_mod.die(1, "repair preview 1: expected 64-char plan id")
+    let validation_obj = object_object(preview1_object, "validation", "repair preview 1")
+    if (
+        not object_bool(validation_obj, "performed", "repair preview 1")
+        or object_bool(validation_obj, "tests_run", "repair preview 1")
+        or not object_string(validation_obj, "syntax", "repair preview 1").as_str().equal("passed")
+    ):
+        common_mod.die(1, "repair preview 1: unexpected validation coverage")
+
+    let preview2 = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/score.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(preview2))
+    let preview2_value = parse_json_capture(ref_of(preview2), "repair preview 2", 0)
+    defer: json.release_value(preview2_value)
+    if not preview1.stdout.as_str().equal(preview2.stdout.as_str()):
+        common_mod.die(1, "repair preview: repeated output is not byte-identical")
+    var current_before = common_mod.read_text_required(score_abs.as_str())
+    defer: current_before.release()
+    if not current_before.as_str().equal(before):
+        common_mod.die(1, "repair preview: read-only preview changed the source")
+
+    # Existing lint --fix on an independent copy produces the same bytes.
+    var lint_copy_path = path_ops.join(root, "repair-lint-copy.mt")
+    defer: lint_copy_path.release()
+    common_mod.write_text_required(lint_copy_path.as_str(), before)
+    let lint_fix = run_cli(
+        root, self_bin,
+        array[str, 5]("lint", "--select", "prefer-let", "--fix", lint_copy_path.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(lint_fix))
+    require_rc(ref_of(lint_fix), "repair lint-fix comparison", 0)
+    var lint_fixed = common_mod.read_text_required(lint_copy_path.as_str())
+    defer: lint_fixed.release()
+    if not lint_fixed.as_str().equal(expected):
+        common_mod.die(1, "repair: existing lint --fix bytes differ from expected.mt")
+
+    # Human preview output (separate package to keep this package's scope stable).
+    var human_dir = path_ops.join(root, "repair-human")
+    defer: human_dir.release()
+    var human_repo = string.String.from_str(human_dir.as_str())
+    defer: human_repo.release()
+    write_repo_file(
+        human_repo.as_str(), "package.toml",
+        "[package]\nname = \"human\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        human_repo.as_str(), "src/human.mt",
+        "public function human() -> int:\n    var value = 1\n    return value\n",
+    )
+    let human_preview = run_cli(
+        human_repo.as_str(), self_bin,
+        array[str, 2]("repair", "src/human.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(human_preview))
+    require_rc(ref_of(human_preview), "repair human preview", 0)
+    if (
+        not human_preview.stdout.as_str().contains_substring("prefer-let src/human.mt:")
+        or not human_preview.stdout.as_str().contains_substring("--- a/src/human.mt")
+    ):
+        common_mod.die(1, "repair human preview: missing plan or diff")
+
+    # Apply only the selected var token.
+    let apply = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/score.mt", "--format", "json", "--apply", plan_id.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(apply))
+    let apply_value = parse_json_capture(ref_of(apply), "repair apply", 0)
+    defer: json.release_value(apply_value)
+    let apply_object = require_object(apply_value, "repair apply")
+    var apply_status = object_string(apply_object, "status", "repair apply")
+    defer: apply_status.release()
+    if (
+        not object_bool(apply_object, "ok", "repair apply")
+        or not object_bool(apply_object, "applied", "repair apply")
+        or not apply_status.as_str().equal("applied")
+    ):
+        common_mod.die(1, "repair apply: expected applied ok")
+    var new_sha = object_string(apply_object, "new_sha256", "repair apply")
+    defer: new_sha.release()
+    var expected_sha = common_mod.sha256_text(expected)
+    defer: expected_sha.release()
+    if not new_sha.as_str().equal(expected_sha.as_str()):
+        common_mod.die(1, "repair apply: new_sha256 mismatch")
+    var applied_text = common_mod.read_text_required(score_abs.as_str())
+    defer: applied_text.release()
+    if not applied_text.as_str().equal(expected):
+        common_mod.die(1, "repair apply: applied bytes differ from expected.mt")
+    let applied_meta = fs.metadata(score_abs.as_str()).expect("repair applied metadata")
+    if int<-applied_meta.mode != 416:
+        common_mod.die(1, "repair apply: file mode was not preserved")
+
+    # verify --full and changed mode on the applied fixture.
+    let full_verify = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(full_verify))
+    let full_value = parse_json_capture(ref_of(full_verify), "repair verify full", 0)
+    defer: json.release_value(full_value)
+    let full_object = require_object(full_value, "repair verify full")
+    if (
+        not object_bool(full_object, "ok", "repair verify full")
+        or not object_bool(full_object, "complete", "repair verify full")
+    ):
+        common_mod.die(1, "repair verify full: expected complete success")
+    let full_test = stage_by_name(full_object, "test", "repair verify full")
+    require_test_counters(full_test, "repair verify full", 1, 1, 1)
+    let changed_verify = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(changed_verify))
+    let changed_value = parse_json_capture(ref_of(changed_verify), "repair verify changed", 0)
+    defer: json.release_value(changed_value)
+    let changed_object = require_object(changed_value, "repair verify changed")
+    if (
+        not object_bool(changed_object, "ok", "repair verify changed")
+        or not object_bool(changed_object, "complete", "repair verify changed")
+    ):
+        common_mod.die(1, "repair verify changed: expected complete success")
+    let changed_test = stage_by_name(changed_object, "test", "repair verify changed")
+    require_test_counters(changed_test, "repair verify changed", 1, 1, 1)
+
+    # Second preview returns no proposed changes; replaying the plan is stale.
+    let nochange = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/score.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nochange))
+    let nochange_value = parse_json_capture(ref_of(nochange), "repair no-changes", 0)
+    defer: json.release_value(nochange_value)
+    let nochange_object = require_object(nochange_value, "repair no-changes")
+    var nochange_status = object_string(nochange_object, "status", "repair no-changes")
+    defer: nochange_status.release()
+    if (
+        not object_bool(nochange_object, "ok", "repair no-changes")
+        or not nochange_status.as_str().equal("no-changes")
+        or not nochange.stdout.as_str().contains_substring("\"plan_id\":null")
+    ):
+        common_mod.die(1, "repair no-changes: expected no proposed changes")
+    let replay = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/score.mt", "--format", "json", "--apply", plan_id.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(replay))
+    let replay_value = parse_json_capture(ref_of(replay), "repair stale replay", 1)
+    defer: json.release_value(replay_value)
+    var replay_code = json_first_diag_code(replay_value, "repair stale replay")
+    defer: replay_code.release()
+    if not replay_code.as_str().equal("repair/stale-plan"):
+        common_mod.die(1, "repair stale replay: expected repair/stale-plan")
+    var after_replay = common_mod.read_text_required(score_abs.as_str())
+    defer: after_replay.release()
+    if not after_replay.as_str().equal(expected):
+        common_mod.die(1, "repair stale replay: file changed")
+
+    # Malformed / wrong plan identifiers refuse without writing.
+    let bad_plan = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/score.mt", "--format", "json", "--apply", "not-a-plan").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bad_plan))
+    let bad_plan_value = parse_json_capture(ref_of(bad_plan), "repair invalid plan", 1)
+    defer: json.release_value(bad_plan_value)
+    var bad_code = json_first_diag_code(bad_plan_value, "repair invalid plan")
+    defer: bad_code.release()
+    if not bad_code.as_str().equal("repair/invalid-plan"):
+        common_mod.die(1, "repair invalid plan: expected repair/invalid-plan")
+
+    # Mutated and implicit ref-parameter bindings never propose let.
+    write_repo_file(
+        repo.as_str(), "src/mutated.mt",
+        "public function mutated() -> int:\n    var points = 7\n    points += 1\n    return points\n",
+    )
+    write_repo_file(
+        repo.as_str(), "src/refparam.mt",
+        "function bump(target: ref[int]) -> void:\n    read(target) = 1\n\npublic function refparam() -> int:\n    var points = 7\n    bump(points)\n    return points\n",
+    )
+    var negative_files = array[str, 2]("src/mutated.mt", "src/refparam.mt")
+    var ni: ptr_uint = 0
+    while ni < 2:
+        let neg_path = negative_files[ni]
+        let neg_capture = run_cli(
+            repo.as_str(), self_bin,
+            array[str, 4]("repair", neg_path, "--format", "json").as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(neg_capture))
+        let neg_value = parse_json_capture(ref_of(neg_capture), "repair negative", 0)
+        defer: json.release_value(neg_value)
+        let neg_object = require_object(neg_value, "repair negative")
+        var neg_status = object_string(neg_object, "status", "repair negative")
+        defer: neg_status.release()
+        if not neg_status.as_str().equal("no-changes"):
+            common_mod.die(
+                1,
+                common_mod.build_message(array[str, 3](
+                    "repair negative: expected no-changes for ", neg_path, ""
+                )).as_str(),
+            )
+        ni += 1
+
+    # Ambiguous multi-candidate preview requires disambiguation; --select
+    # applies only the selected binding.
+    write_repo_file(
+        repo.as_str(), "src/two.mt",
+        "public function two(a: int) -> int:\n    var first = a\n    var second = 7\n    return first + second\n",
+    )
+    let ambiguous = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/two.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ambiguous))
+    let ambiguous_value = parse_json_capture(ref_of(ambiguous), "repair ambiguous", 1)
+    defer: json.release_value(ambiguous_value)
+    let ambiguous_object = require_object(ambiguous_value, "repair ambiguous")
+    var ambiguous_status = object_string(ambiguous_object, "status", "repair ambiguous")
+    defer: ambiguous_status.release()
+    let ambiguous_candidates = object_array(ambiguous_object, "candidates", "repair ambiguous")
+    if (
+        not ambiguous_status.as_str().equal("ambiguous")
+        or array_len(ambiguous_candidates) != 2
+        or not json_first_diag_code(ambiguous_value, "repair ambiguous").as_str().equal("repair/ambiguous-target")
+    ):
+        common_mod.die(1, "repair ambiguous: expected two candidates and repair/ambiguous-target")
+    let invalid_select = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/two.mt", "--format", "json", "--select", "9").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(invalid_select))
+    let invalid_select_value = parse_json_capture(
+        ref_of(invalid_select), "repair invalid select", 1,
+    )
+    defer: json.release_value(invalid_select_value)
+    var invalid_select_code = json_first_diag_code(
+        invalid_select_value, "repair invalid select",
+    )
+    defer: invalid_select_code.release()
+    if not invalid_select_code.as_str().equal("repair/invalid-selection"):
+        common_mod.die(1, "repair invalid select: expected repair/invalid-selection")
+    let select2 = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/two.mt", "--format", "json", "--select", "2").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(select2))
+    let select2_value = parse_json_capture(ref_of(select2), "repair select 2", 0)
+    defer: json.release_value(select2_value)
+    let select2_object = require_object(select2_value, "repair select 2")
+    var select2_plan = object_string(select2_object, "plan_id", "repair select 2")
+    defer: select2_plan.release()
+    let select2_apply = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/two.mt", "--format", "json", "--apply", select2_plan.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(select2_apply))
+    let select2_apply_value = parse_json_capture(ref_of(select2_apply), "repair select 2 apply", 0)
+    defer: json.release_value(select2_apply_value)
+    var two_after = common_mod.read_text_required(
+        path_ops.join(repo.as_str(), "src/two.mt").as_str(),
+    )
+    defer: two_after.release()
+    if (
+        not two_after.as_str().contains_substring("    var first = a\n")
+        or not two_after.as_str().contains_substring("    let second = 7\n")
+    ):
+        common_mod.die(1, "repair select 2: applied the wrong binding")
+
+    # Stale comment edit refuses and preserves bytes.
+    write_repo_file(
+        repo.as_str(), "src/stale.mt",
+        "public function stale() -> int:\n    var points = 7\n    return points\n",
+    )
+    let stale_preview = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/stale.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(stale_preview))
+    let stale_preview_value = parse_json_capture(ref_of(stale_preview), "repair stale preview", 0)
+    defer: json.release_value(stale_preview_value)
+    var stale_plan = object_string(
+        require_object(stale_preview_value, "repair stale preview"),
+        "plan_id", "repair stale preview",
+    )
+    defer: stale_plan.release()
+    let stale_edited = "public function stale() -> int:\n    var points = 7\n    return points\n# comment after preview\n"
+    write_repo_file(repo.as_str(), "src/stale.mt", stale_edited)
+    var stale_path = path_ops.join(repo.as_str(), "src/stale.mt")
+    defer: stale_path.release()
+    let stale_apply = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/stale.mt", "--format", "json", "--apply", stale_plan.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(stale_apply))
+    let stale_apply_value = parse_json_capture(ref_of(stale_apply), "repair stale apply", 1)
+    defer: json.release_value(stale_apply_value)
+    if not json_first_diag_code(stale_apply_value, "repair stale apply").as_str().equal("repair/stale-plan"):
+        common_mod.die(1, "repair stale apply: expected repair/stale-plan")
+    var stale_after = common_mod.read_text_required(stale_path.as_str())
+    defer: stale_after.release()
+    if not stale_after.as_str().equal(stale_edited):
+        common_mod.die(1, "repair stale apply: comment edit was discarded")
+
+    # CRLF dry-run and execution range agreement.
+    let crlf_before = "public function crlf() -> int:\r\n    # Điểm thưởng 🍵\r\n    var points = 7\r\n    return points\r\n"
+    let crlf_expected = "public function crlf() -> int:\r\n    # Điểm thưởng 🍵\r\n    let points = 7\r\n    return points\r\n"
+    write_repo_file(repo.as_str(), "src/crlf.mt", crlf_before)
+    let crlf_preview = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 4]("repair", "src/crlf.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(crlf_preview))
+    let crlf_value = parse_json_capture(ref_of(crlf_preview), "repair crlf preview", 0)
+    defer: json.release_value(crlf_value)
+    let crlf_object = require_object(crlf_value, "repair crlf preview")
+    let crlf_range = object_object(crlf_object, "range", "repair crlf preview")
+    if (
+        object_number_int(crlf_range, "start_byte", "repair crlf preview") != 66
+        or object_number_int(crlf_range, "end_byte", "repair crlf preview") != 69
+    ):
+        common_mod.die(1, "repair crlf preview: expected byte range [66,69)")
+    var crlf_plan = object_string(crlf_object, "plan_id", "repair crlf preview")
+    defer: crlf_plan.release()
+    let crlf_apply = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("repair", "src/crlf.mt", "--format", "json", "--apply", crlf_plan.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(crlf_apply))
+    let crlf_apply_value = parse_json_capture(ref_of(crlf_apply), "repair crlf apply", 0)
+    defer: json.release_value(crlf_apply_value)
+    var crlf_after = common_mod.read_text_required(
+        path_ops.join(repo.as_str(), "src/crlf.mt").as_str(),
+    )
+    defer: crlf_after.release()
+    if not crlf_after.as_str().equal(crlf_expected):
+        common_mod.die(1, "repair crlf apply: bytes or CRLF not preserved")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -3522,5 +3968,6 @@ public function run(args: span[str]) -> int:
     exercise_export_attribute_pinning(temp.as_str(), self_path.as_str())
     exercise_verify_invocation_cwd(temp.as_str(), self_path.as_str())
     exercise_selective_test_execution(temp.as_str(), self_path.as_str())
+    exercise_repair_workflow(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0
