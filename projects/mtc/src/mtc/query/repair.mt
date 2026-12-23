@@ -26,14 +26,15 @@ import mtc.parser.parser as parser
 import mtc.parser.state as pstate
 import mtc.query.output as output_mod
 import mtc.query.project as project_mod
+import mtc.query.repair_diff as repair_diff_mod
+import mtc.query.repair_evidence as repair_evidence_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.semantic.analyzer as analyzer
+import mtc.semantic.types as types
 
 public const REPAIR_SCHEMA: str = "mtc.repair.v1"
 public const REPAIR_RULE: str = "prefer-let"
 public const REPAIR_DIFF_LIMIT: ptr_uint = 4096
-
-const DIFF_CONTEXT_LINES: ptr_uint = 3
 
 public struct RepairValidation:
     performed: bool
@@ -79,6 +80,7 @@ public struct RepairPlan:
     diff_truncated: bool
     plan_id: string.String
     scope_key: string.String
+    semantic_key: string.String
     ignore_key: string.String
     validation: RepairValidation
 
@@ -95,6 +97,7 @@ extending RepairPlan:
         this.diff.release()
         this.plan_id.release()
         this.scope_key.release()
+        this.semantic_key.release()
         this.ignore_key.release()
         this.validation.release()
 
@@ -261,6 +264,7 @@ function compute_plan_id(plan: ref[RepairPlan]) -> string.String:
     append_plan_field(ref_of(buf), "expected", plan.expected.as_str())
     append_plan_field(ref_of(buf), "replacement", plan.replacement.as_str())
     append_plan_field(ref_of(buf), "scope_key", plan.scope_key.as_str())
+    append_plan_field(ref_of(buf), "semantic_key", plan.semantic_key.as_str())
     append_plan_field(ref_of(buf), "ignore_key", plan.ignore_key.as_str())
     return crypto.sha256_to_str(text_ops.as_byte_span(buf.as_str()))
 
@@ -383,118 +387,6 @@ function line_slice_at(source: str, line: ptr_uint) -> Option[str]:
     return Option[str].none
 
 
-struct DiffLine:
-    start: ptr_uint
-    content_end: ptr_uint
-    end: ptr_uint
-
-
-function split_diff_lines(text: str, collected: ref[vec.Vec[DiffLine]]) -> void:
-    var start: ptr_uint = 0
-    var i: ptr_uint = 0
-    while i < text.len:
-        if text.byte_at(i) == 10:
-            var content_end = i
-            if content_end > start and text.byte_at(content_end - 1) == 13:
-                content_end -= 1
-            collected.push(DiffLine(start = start, content_end = content_end, end = i + 1))
-            start = i + 1
-        i += 1
-    if start < text.len:
-        var content_end = text.len
-        if content_end > start and text.byte_at(content_end - 1) == 13:
-            content_end -= 1
-        collected.push(DiffLine(start = start, content_end = content_end, end = text.len))
-
-
-function append_diff_line(
-    buffer: ref[string.String],
-    prefix: str,
-    line_text: str,
-    has_newline: bool,
-) -> void:
-    buffer.append(prefix)
-    buffer.append(line_text)
-    buffer.push_byte(10)
-    if not has_newline:
-        buffer.append("\\ No newline at end of file\n")
-
-
-function build_diff(
-    source: str,
-    candidate: str,
-    path_rel: str,
-    changed_line_one_based: ptr_uint,
-) -> (string.String, bool):
-    var old_lines = vec.Vec[DiffLine].create()
-    defer: old_lines.release()
-    var new_lines = vec.Vec[DiffLine].create()
-    defer: new_lines.release()
-    split_diff_lines(source, ref_of(old_lines))
-    split_diff_lines(candidate, ref_of(new_lines))
-    var diff = string.String.create()
-    if old_lines.len() == 0 and new_lines.len() == 0:
-        return (diff, false)
-    var changed_index: ptr_uint = if changed_line_one_based > 0: changed_line_one_based - 1 else: 0
-    if changed_index >= old_lines.len():
-        changed_index = if old_lines.len() > 0: old_lines.len() - 1 else: 0
-    var first_index: ptr_uint = if changed_index > DIFF_CONTEXT_LINES: changed_index - DIFF_CONTEXT_LINES else: 0
-    var old_end = changed_index + DIFF_CONTEXT_LINES + 1
-    if old_end > old_lines.len():
-        old_end = old_lines.len()
-    var new_end = changed_index + DIFF_CONTEXT_LINES + 1
-    if new_end > new_lines.len():
-        new_end = new_lines.len()
-    diff.append("--- a/")
-    diff.append(path_rel)
-    diff.push_byte(10)
-    diff.append("+++ b/")
-    diff.append(path_rel)
-    diff.push_byte(10)
-    diff.append("@@ -")
-    fmt.append_ptr_uint(ref_of(diff), first_index + 1)
-    diff.push_byte(44)
-    fmt.append_ptr_uint(ref_of(diff), old_end - first_index)
-    diff.append(" +")
-    fmt.append_ptr_uint(ref_of(diff), first_index + 1)
-    diff.push_byte(44)
-    fmt.append_ptr_uint(ref_of(diff), new_end - first_index)
-    diff.append(" @@\n")
-    var index = first_index
-    while index < old_end or index < new_end:
-        let old_has = index < old_end
-        let new_has = index < new_end
-        if old_has and new_has and index != changed_index:
-            let old_line_ptr = old_lines.get(index) else:
-                break
-            let old_line = unsafe: read(old_line_ptr)
-            let old_text = source.slice(old_line.start, old_line.content_end - old_line.start)
-            let old_has_nl = old_line.end > old_line.content_end and source.byte_at(old_line.end - 1) == 10
-            append_diff_line(ref_of(diff), " ", old_text, old_has_nl)
-        else:
-            if old_has:
-                let old_line_ptr = old_lines.get(index) else:
-                    break
-                let old_line = unsafe: read(old_line_ptr)
-                let old_text = source.slice(old_line.start, old_line.content_end - old_line.start)
-                let old_has_nl = old_line.end > old_line.content_end and source.byte_at(old_line.end - 1) == 10
-                append_diff_line(ref_of(diff), "-", old_text, old_has_nl)
-            if new_has:
-                let new_line_ptr = new_lines.get(index) else:
-                    break
-                let new_line = unsafe: read(new_line_ptr)
-                let new_text = candidate.slice(new_line.start, new_line.content_end - new_line.start)
-                let new_has_nl = new_line.end > new_line.content_end and candidate.byte_at(new_line.end - 1) == 10
-                append_diff_line(ref_of(diff), "+", new_text, new_has_nl)
-        index += 1
-    let truncated = diff.len() > REPAIR_DIFF_LIMIT
-    if truncated:
-        let clipped = output_mod.truncate_utf8_with_ellipsis(diff.as_str(), REPAIR_DIFF_LIMIT)
-        diff.release()
-        return (clipped, true)
-    return (diff, false)
-
-
 function compare_warnings(left: ptr[linter_mod.Warning], right: ptr[linter_mod.Warning]) -> int:
     let a = unsafe: read(left)
     let b = unsafe: read(right)
@@ -506,32 +398,6 @@ function compare_warnings(left: ptr[linter_mod.Warning], right: ptr[linter_mod.W
     if by_code != 0:
         return by_code
     return a.message.compare(b.message)
-
-
-function has_borrow_site(
-    analysis: ptr[analyzer.Analysis],
-    target_line: ptr_uint,
-    target_column: ptr_uint,
-    target_name: str,
-) -> bool:
-    let info = unsafe: read(analysis)
-    var i: ptr_uint = 0
-    while i < info.borrow_argument_sites.len():
-        let site = info.borrow_argument_sites.get(i) else:
-            break
-        let s = unsafe: read(site)
-        if s.name.equal(target_name):
-            return true
-        i += 1
-    return false
-
-
-function has_span_view_use(source: str, target_name: str) -> bool:
-    var needle = string.String.create()
-    defer: needle.release()
-    needle.append(target_name)
-    needle.append(".as_span(")
-    return source.find_substring(needle.as_str()).is_some()
 
 
 function count_error_diagnostics(analysis: ref[analyzer.Analysis]) -> ptr_uint:
@@ -565,7 +431,81 @@ function count_diag_signature(
     return count
 
 
+function program_sema_error_count(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
+) -> ptr_uint:
+    var count: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < read(snapshot).program.diagnostics.len():
+        let dp = read(snapshot).program.diagnostics.get(i) else:
+            break
+        let d = unsafe: read(dp)
+        if (
+            d.severity.equal("error")
+            and d.code.equal("sema/error")
+            and d.path.as_str().equal(path_abs)
+        ):
+            count += 1
+        i += 1
+    return count
+
+
+function program_sema_error_signature_count(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    message: str,
+) -> ptr_uint:
+    var count: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < read(snapshot).program.diagnostics.len():
+        let dp = read(snapshot).program.diagnostics.get(i) else:
+            break
+        let d = unsafe: read(dp)
+        if (
+            d.severity.equal("error")
+            and d.code.equal("sema/error")
+            and d.path.as_str().equal(path_abs)
+            and d.line == line
+            and d.column == column
+            and d.message.as_str().equal(message)
+        ):
+            count += 1
+        i += 1
+    return count
+
+
+function original_error_count(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
+    analysis: ref[analyzer.Analysis],
+) -> ptr_uint:
+    let direct = count_error_diagnostics(analysis)
+    if direct > 0:
+        return direct
+    return program_sema_error_count(snapshot, path_abs)
+
+
+function original_error_signature_count(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
+    analysis: ref[analyzer.Analysis],
+    line: ptr_uint,
+    column: ptr_uint,
+    message: str,
+) -> ptr_uint:
+    if count_error_diagnostics(analysis) > 0:
+        return count_diag_signature(analysis, line, column, message)
+    return program_sema_error_signature_count(
+        snapshot, path_abs, line, column, message,
+    )
+
+
 function introduces_new_error(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
     original: ref[analyzer.Analysis],
     candidate: ref[analyzer.Analysis],
 ) -> bool:
@@ -575,7 +515,9 @@ function introduces_new_error(
             break
         let d = unsafe: read(item)
         if d.severity.equal("error"):
-            let before = count_diag_signature(original, d.line, d.column, d.message)
+            let before = original_error_signature_count(
+                snapshot, path_abs, original, d.line, d.column, d.message,
+            )
             let after = count_diag_signature(candidate, d.line, d.column, d.message)
             if after > before:
                 return true
@@ -584,6 +526,8 @@ function introduces_new_error(
 
 
 function first_new_error_message(
+    snapshot: ref[snapshot_mod.Snapshot],
+    path_abs: str,
     original: ref[analyzer.Analysis],
     candidate: ref[analyzer.Analysis],
 ) -> string.String:
@@ -593,7 +537,9 @@ function first_new_error_message(
             break
         let d = unsafe: read(item)
         if d.severity.equal("error"):
-            let before = count_diag_signature(original, d.line, d.column, d.message)
+            let before = original_error_signature_count(
+                snapshot, path_abs, original, d.line, d.column, d.message,
+            )
             let after = count_diag_signature(candidate, d.line, d.column, d.message)
             if after > before:
                 return string.String.from_str(d.message)
@@ -649,7 +595,9 @@ public function validate_candidate_text(
 ) -> RepairValidation:
     var result = default_validation()
     result.performed = true
-    result.errors_before = count_error_diagnostics(unsafe: ref_of(read(original_analysis)))
+    result.errors_before = original_error_count(
+        snapshot, path_abs, unsafe: ref_of(read(original_analysis)),
+    )
 
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
@@ -686,11 +634,13 @@ public function validate_candidate_text(
     result.semantics_checked = true
     result.errors_after = count_error_diagnostics(ref_of(candidate_analysis))
     if introduces_new_error(
+        snapshot, path_abs,
         unsafe: ref_of(read(original_analysis)), ref_of(candidate_analysis),
     ):
         result.semantics_ok = false
         result.detail.release()
         result.detail = first_new_error_message(
+            snapshot, path_abs,
             unsafe: ref_of(read(original_analysis)), ref_of(candidate_analysis),
         )
         return result
@@ -734,6 +684,31 @@ function config_for_ignore_key(path_abs: str) -> string.String:
     return config_ignore_key(ref_of(config))
 
 
+function binding_semantic_key(
+    analysis: ref[analyzer.Analysis],
+    line: ptr_uint,
+    column: ptr_uint,
+    evidence: repair_evidence_mod.BindingEvidence,
+) -> string.String:
+    let id = repair_evidence_mod.declaration_binding_id(analysis, line, column)
+    var type_text = "<unknown>"
+    var info = unsafe: read(analysis)
+    var i: ptr_uint = 0
+    while i < info.binding_types.len():
+        let bp = info.binding_types.get(i) else:
+            break
+        let entry = unsafe: read(bp)
+        if entry.id == id:
+            type_text = types.type_to_string(entry.ty)
+            break
+        i += 1
+    var key = string.String.create()
+    append_plan_field(ref_of(key), "binding_type", type_text)
+    append_plan_field(ref_of(key), "has_span_view", if evidence.has_span_view: "true" else: "false")
+    append_plan_field(ref_of(key), "has_borrow_argument", if evidence.has_borrow_argument: "true" else: "false")
+    return key
+
+
 function make_plan_candidate(
     snapshot: ref[snapshot_mod.Snapshot],
     module_info: ptr[snapshot_mod.ModuleInfo],
@@ -761,11 +736,11 @@ function make_plan_candidate(
                 return Option[RepairPlan].none
         Option.none:
             return Option[RepairPlan].none
-    if has_borrow_site(
-        unsafe: read(module_info).analysis, warning.line, warning.column, name,
-    ):
-        return Option[RepairPlan].none
-    if has_span_view_use(source, name):
+    let analysis_ptr = unsafe: read(module_info).analysis
+    let evidence = repair_evidence_mod.binding_evidence(
+        unsafe: ref_of(read(analysis_ptr)), warning.line, warning.column,
+    )
+    if not evidence.found or evidence.has_span_view or evidence.has_borrow_argument:
         return Option[RepairPlan].none
 
     let token_edit_opt = fix_engine.prefer_let_token_edit(
@@ -813,8 +788,13 @@ function make_plan_candidate(
                 validation.release()
                 return Option[RepairPlan].none
 
-            let (diff, diff_truncated) = build_diff(
+            let (diff, diff_truncated) = repair_diff_mod.build_diff(
                 source, candidate.as_str(), path_rel, warning.line,
+                start_byte, end_byte, REPAIR_DIFF_LIMIT,
+            )
+            let analysis_ref = unsafe: ref_of(read(unsafe: read(module_info).analysis))
+            var semantic_key = binding_semantic_key(
+                analysis_ref, warning.line, warning.column, evidence,
             )
             var plan = RepairPlan(
                 rule = REPAIR_RULE,
@@ -836,6 +816,7 @@ function make_plan_candidate(
                 diff_truncated = diff_truncated,
                 plan_id = string.String.create(),
                 scope_key = string.String.from_str(scope_key),
+                semantic_key = semantic_key,
                 ignore_key = string.String.from_str(ignore_key),
                 validation = validation,
             )
@@ -882,6 +863,18 @@ public function inspect_target(
             result.module_name = string.String.from_str(unsafe: read(module_info).name)
             result.scope_key.release()
             result.scope_key = snapshot_scope_key(snapshot)
+
+            match fix_engine.check_safe_write_target(result.path_abs.as_str()):
+                Option.some as refusal:
+                    var refusal_message = refusal.value
+                    push_diag(
+                        ref_of(result.diagnostics), path_rel, 1, 1,
+                        "repair/target-error", refusal_message.as_str(),
+                    )
+                    refusal_message.release()
+                    return result
+                Option.none:
+                    pass
 
             match fs.read_text(result.path_abs.as_str()):
                 Result.failure as failure:
@@ -997,96 +990,6 @@ public function inspect_target(
     return result
 
 
-function remove_quietly(path: str) -> void:
-    match fs.remove(path):
-        Result.success:
-            pass
-        Result.failure as failure:
-            var err = failure.error
-            err.release()
-
-
-function rewrite_with_safe_replace(
-    path_abs: str,
-    original_text: str,
-    original_sha: str,
-    new_text: str,
-) -> Option[string.String]:
-    match fs.metadata(path_abs):
-        Result.failure as failure:
-            var err = failure.error
-            var message = string.String.from_str(err.message.as_str())
-            err.release()
-            return Option[string.String].some(value = message)
-        Result.success as payload:
-            let metadata = payload.value
-            if not metadata.is_file():
-                return Option[string.String].some(value = string.String.from_str(
-                    "target is not a regular file",
-                ))
-            let directory = path_ops.dirname(path_abs)
-            match fs.create_temporary_file(directory, "mtc-repair-", ".tmp"):
-                Result.failure as failure:
-                    var err = failure.error
-                    var message = string.String.from_str(err.message.as_str())
-                    err.release()
-                    return Option[string.String].some(value = message)
-                Result.success as staged_payload:
-                    var staged = staged_payload.value
-                    defer: staged.release()
-                    match fs.write_bytes(
-                        staged.as_str(), text_ops.as_byte_span(new_text),
-                    ):
-                        Result.failure as failure:
-                            var err = failure.error
-                            var message = string.String.from_str(err.message.as_str())
-                            err.release()
-                            remove_quietly(staged.as_str())
-                            return Option[string.String].some(value = message)
-                        Result.success:
-                            pass
-                    match fs.set_permissions(staged.as_str(), metadata.mode):
-                        Result.failure as failure:
-                            var err = failure.error
-                            var message = string.String.from_str(err.message.as_str())
-                            err.release()
-                            remove_quietly(staged.as_str())
-                            return Option[string.String].some(value = message)
-                        Result.success:
-                            pass
-                    match fs.read_text(path_abs):
-                        Result.failure as failure:
-                            var err = failure.error
-                            var message = string.String.from_str(err.message.as_str())
-                            err.release()
-                            remove_quietly(staged.as_str())
-                            return Option[string.String].some(value = message)
-                        Result.success as current_payload:
-                            var current = current_payload.value
-                            defer: current.release()
-                            var current_sha = sha256_source(current.as_str())
-                            defer: current_sha.release()
-                            if (
-                                not current.as_str().equal(original_text)
-                                or not current_sha.as_str().equal(original_sha)
-                            ):
-                                remove_quietly(staged.as_str())
-                                return Option[string.String].some(value = string.String.from_str(
-                                    "source changed concurrently before replacement; refusing to overwrite",
-                                ))
-                    match fs.rename(staged.as_str(), path_abs):
-                        Result.failure as failure:
-                            var err = failure.error
-                            var message = string.String.from_str(err.message.as_str())
-                            err.release()
-                            remove_quietly(staged.as_str())
-                            return Option[string.String].some(value = message)
-                        Result.success:
-                            pass
-                    return Option[string.String].none
-    return Option[string.String].some(value = string.String.from_str("cannot inspect target"))
-
-
 function validate_plan_preconditions(
     inspection: ref[RepairInspection],
     plan_ptr: ptr[RepairPlan],
@@ -1199,6 +1102,33 @@ public function apply_plan(
     inspection: ref[RepairInspection],
     plan_id: str,
 ) -> RepairApplyResult:
+    return apply_plan_with_hook(
+        snapshot, inspection, plan_id,
+        proc() -> void: noop_repair_before_rename(),
+    )
+
+
+public function apply_plan_with_hook(
+    snapshot: ref[snapshot_mod.Snapshot],
+    inspection: ref[RepairInspection],
+    plan_id: str,
+    before_rename: proc() -> void,
+) -> RepairApplyResult:
+    return apply_plan_internal(
+        snapshot, inspection, plan_id, before_rename,
+    )
+
+
+function noop_repair_before_rename() -> void:
+    pass
+
+
+function apply_plan_internal(
+    snapshot: ref[snapshot_mod.Snapshot],
+    inspection: ref[RepairInspection],
+    plan_id: str,
+    before_rename: proc() -> void,
+) -> RepairApplyResult:
     var result = RepairApplyResult(
         ok = false,
         status = "refused",
@@ -1216,10 +1146,17 @@ public function apply_plan(
         )
         return result
     if not inspection.ok:
+        var code = "repair/target-error"
+        var message = "no valid compiler inspection is available for apply"
+        if inspection.diagnostics.len() > 0:
+            let dp = inspection.diagnostics.get(0) else:
+                fatal(c"repair: missing inspection diagnostic")
+            let diag = unsafe: read(dp)
+            code = diag.code.as_str()
+            message = diag.message.as_str()
         push_diag(
             ref_of(result.diagnostics), inspection.path_rel.as_str(), 1, 1,
-            "repair/target-error",
-            "no valid compiler inspection is available for apply",
+            code, message,
         )
         return result
     var match_index: ptr_uint = 0
@@ -1320,16 +1257,16 @@ public function apply_plan(
                 msg.release()
                 return result
 
-            match rewrite_with_safe_replace(
+            match fix_engine.rewrite_file_safely_hooked(
                 inspection.path_abs.as_str(),
                 inspection.source.as_str(),
-                inspection.original_sha256.as_str(),
                 candidate.as_str(),
+                before_rename,
             ):
                 Option.some as error_opt:
                     var message = error_opt.value
-                    var is_concurrent = message.as_str().contains_substring("concurrently")
-                    var code = if is_concurrent: "repair/concurrent-edit" else: "repair/write-failed"
+                    let is_concurrent = message.as_str().contains_substring("concurrently")
+                    let code = if is_concurrent: "repair/concurrent-edit" else: "repair/write-failed"
                     push_diag(
                         ref_of(result.diagnostics), inspection.path_rel.as_str(), 1, 1,
                         code, message.as_str(),
@@ -1338,8 +1275,29 @@ public function apply_plan(
                     return result
                 Option.none:
                     pass
-            result.new_sha256.release()
-            result.new_sha256 = sha256_source(candidate.as_str())
+            match fs.read_text(inspection.path_abs.as_str()):
+                Result.failure as failure:
+                    var err = failure.error
+                    var message = string.String.from_str(err.message.as_str())
+                    err.release()
+                    push_diag(
+                        ref_of(result.diagnostics), inspection.path_rel.as_str(), 1, 1,
+                        "repair/write-failed", message.as_str(),
+                    )
+                    message.release()
+                    return result
+                Result.success as disk_payload:
+                    var disk_text = disk_payload.value
+                    defer: disk_text.release()
+                    if not disk_text.as_str().equal(candidate.as_str()):
+                        push_diag(
+                            ref_of(result.diagnostics), inspection.path_rel.as_str(), 1, 1,
+                            "repair/concurrent-edit",
+                            "target changed concurrently after replacement; not reporting success",
+                        )
+                        return result
+                    result.new_sha256.release()
+                    result.new_sha256 = sha256_source(disk_text.as_str())
             result.ok = true
             result.status = "applied"
             return result

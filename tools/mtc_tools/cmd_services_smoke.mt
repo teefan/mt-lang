@@ -3913,6 +3913,692 @@ function exercise_repair_workflow(root: str, self_bin: str) -> void:
         common_mod.die(1, "repair crlf apply: bytes or CRLF not preserved")
 
 
+function require_lint_selector_rejected(
+    dir: str,
+    self_bin: str,
+    args: span[str],
+    file_path: str,
+    expected: str,
+    label: str,
+) -> void:
+    let capture = run_cli(dir, self_bin, args)
+    defer: common_mod.release_capture_result(ref_of(capture))
+    require_rc(ref_of(capture), label, 1)
+    if capture.stderr.as_str().len == 0:
+        common_mod.die(1, "invalid selector: missing stderr diagnostic")
+    var current = common_mod.read_text_required(file_path)
+    defer: current.release()
+    if not current.as_str().equal(expected):
+        common_mod.die(1, "invalid selector: file was modified")
+
+
+function require_repair_option_rejected(
+    dir: str,
+    self_bin: str,
+    args: span[str],
+    file_path: str,
+    expected: str,
+    label: str,
+) -> void:
+    let capture = run_cli(dir, self_bin, args)
+    defer: common_mod.release_capture_result(ref_of(capture))
+    require_rc(ref_of(capture), label, 1)
+    if capture.stdout.as_str().len != 0 or capture.stderr.as_str().len == 0:
+        common_mod.die(1, "duplicate repair option: expected stderr-only failure")
+    var current = common_mod.read_text_required(file_path)
+    defer: current.release()
+    if not current.as_str().equal(expected):
+        common_mod.die(1, "duplicate repair option: file was modified")
+
+
+function exercise_stabilization_workflow(root: str, self_bin: str) -> void:
+    var base = path_ops.join(root, "stabilization")
+    defer: base.release()
+    fs.create_directories(base.as_str()).expect("stabilization fixture dir")
+
+    # --- Boolean auto-fix: executable behavior, strings/comments, idempotence.
+    write_repo_file(
+        base.as_str(), "bool_false.mt",
+        "function clean(flag: bool) -> bool:\n    return \"x == true\" == \"x\" or flag == true\n\nfunction main() -> int:\n    if clean(false):\n        return 7\n    return 0\n",
+    )
+    var bool_false_path = path_ops.join(base.as_str(), "bool_false.mt")
+    defer: bool_false_path.release()
+    var bool_false_before = common_mod.read_text_required(bool_false_path.as_str())
+    defer: bool_false_before.release()
+    let before_run = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "bool_false.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(before_run))
+    require_rc(ref_of(before_run), "bool fix before run", 0)
+    let bool_fix = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--fix", "--select", "redundant-bool-compare", "bool_false.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_fix))
+    require_rc(ref_of(bool_fix), "bool fix lint", 0)
+    var bool_false_after = common_mod.read_text_required(bool_false_path.as_str())
+    defer: bool_false_after.release()
+    if (
+        not bool_false_after.as_str().contains_substring("\"x == true\"")
+        or not bool_false_after.as_str().contains_substring("or flag\n")
+    ):
+        common_mod.die(1, "bool fix: string literal was corrupted or comparison not simplified")
+    let after_run = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "bool_false.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(after_run))
+    require_rc(ref_of(after_run), "bool fix after run", 0)
+    let bool_second = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--fix", "--select", "redundant-bool-compare", "bool_false.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_second))
+    require_rc(ref_of(bool_second), "bool fix idempotent", 0)
+    var bool_second_text = common_mod.read_text_required(bool_false_path.as_str())
+    defer: bool_second_text.release()
+    if not bool_second_text.as_str().equal(bool_false_after.as_str()):
+        common_mod.die(1, "bool fix: second run changed bytes")
+
+    write_repo_file(
+        base.as_str(), "bool_true.mt",
+        "function clean(flag: bool) -> bool:\n    return \"x == true\" == \"x\" or flag == true\n\nfunction main() -> int:\n    if clean(true):\n        return 7\n    return 0\n",
+    )
+    let bool_true_before = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "bool_true.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_true_before))
+    require_rc(ref_of(bool_true_before), "bool true before run", 7)
+    let bool_true_fix = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--fix", "--select", "redundant-bool-compare", "bool_true.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_true_fix))
+    require_rc(ref_of(bool_true_fix), "bool true fix", 0)
+    let bool_true_after = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "bool_true.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_true_after))
+    require_rc(ref_of(bool_true_after), "bool true after run", 7)
+
+    write_repo_file(
+        base.as_str(), "bool_comment.mt",
+        "public function sample(flag: bool) -> bool:\n    return true == flag  # x == true\n",
+    )
+    var bool_comment_path = path_ops.join(base.as_str(), "bool_comment.mt")
+    defer: bool_comment_path.release()
+    var bool_comment_before = common_mod.read_text_required(bool_comment_path.as_str())
+    defer: bool_comment_before.release()
+    let bool_comment_fix = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--fix", "--select", "redundant-bool-compare", "bool_comment.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_comment_fix))
+    require_rc(ref_of(bool_comment_fix), "bool comment fix", 0)
+    var bool_comment_after = common_mod.read_text_required(bool_comment_path.as_str())
+    defer: bool_comment_after.release()
+    if not bool_comment_after.as_str().equal(bool_comment_before.as_str()):
+        common_mod.die(1, "bool comment: literal-first comment fixture changed")
+
+    write_repo_file(
+        base.as_str(), "bool_real_comment.mt",
+        "public function sample(flag: bool) -> bool:\n    return flag == true  # x == true\n",
+    )
+    let bool_real_fix = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--fix", "--select", "redundant-bool-compare", "bool_real_comment.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bool_real_fix))
+    require_rc(ref_of(bool_real_fix), "bool real comment fix", 0)
+    var bool_real_path = path_ops.join(base.as_str(), "bool_real_comment.mt")
+    defer: bool_real_path.release()
+    var bool_real_after = common_mod.read_text_required(bool_real_path.as_str())
+    defer: bool_real_after.release()
+    if not bool_real_after.as_str().equal("public function sample(flag: bool) -> bool:\n    return flag  # x == true\n"):
+        common_mod.die(1, "bool real comment: code changed incorrectly or comment lost")
+
+    # --- Canonical formatter: singleton execution and heredoc valid output.
+    write_repo_file(
+        base.as_str(), "singleton.mt",
+        "function main() -> int:\n    let a: array[int, 1] = (7,)\n    return a[0]\n",
+    )
+    var single_path = path_ops.join(base.as_str(), "singleton.mt")
+    defer: single_path.release()
+    let single_before = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "singleton.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(single_before))
+    require_rc(ref_of(single_before), "singleton before", 7)
+    let single_fmt = run_cli(
+        base.as_str(), self_bin,
+        array[str, 4]("format", "--canonical", "--write", "singleton.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(single_fmt))
+    require_rc(ref_of(single_fmt), "singleton canonical write", 0)
+    var single_text = common_mod.read_text_required(single_path.as_str())
+    defer: single_text.release()
+    if not single_text.as_str().contains_substring("(7,)"):
+        common_mod.die(1, "singleton canonical: removed required trailing comma")
+    let single_after = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "singleton.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(single_after))
+    require_rc(ref_of(single_after), "singleton after", 7)
+    let single_check = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("format", "--canonical", "singleton.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(single_check))
+    require_rc(ref_of(single_check), "singleton canonical stable", 0)
+    if not single_check.stdout.as_str().equal(single_text.as_str()):
+        common_mod.die(1, "singleton canonical: second pass not stable")
+
+    write_repo_file(
+        base.as_str(), "heredoc.mt",
+        "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM\n    )\n    return 0\n",
+    )
+    var heredoc_path = path_ops.join(base.as_str(), "heredoc.mt")
+    defer: heredoc_path.release()
+    let heredoc_fmt = run_cli(
+        base.as_str(), self_bin,
+        array[str, 4]("format", "--canonical", "--write", "heredoc.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(heredoc_fmt))
+    require_rc(ref_of(heredoc_fmt), "heredoc canonical write", 0)
+    var heredoc_text = common_mod.read_text_required(heredoc_path.as_str())
+    defer: heredoc_text.release()
+    if (
+        not heredoc_text.as_str().contains_substring("    ASM\n    )")
+        or heredoc_text.as_str().contains_substring("ASM)")
+    ):
+        common_mod.die(1, "heredoc canonical: terminator/closing punctuation layout invalid")
+    let heredoc_run = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("run", "heredoc.mt", "--no-cache").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(heredoc_run))
+    require_rc(ref_of(heredoc_run), "heredoc canonical executable", 0)
+    let heredoc_check = run_cli(
+        base.as_str(), self_bin,
+        array[str, 3]("format", "--canonical", "heredoc.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(heredoc_check))
+    require_rc(ref_of(heredoc_check), "heredoc canonical stable", 0)
+    if not heredoc_check.stdout.as_str().equal(heredoc_text.as_str()):
+        common_mod.die(1, "heredoc canonical: second pass not stable")
+
+    let malformed = "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM)\n    return 0\n"
+    write_repo_file(base.as_str(), "malformed.mt", malformed)
+    var malformed_path = path_ops.join(base.as_str(), "malformed.mt")
+    defer: malformed_path.release()
+    let malformed_fmt = run_cli(
+        base.as_str(), self_bin,
+        array[str, 4]("format", "--canonical", "--write", "malformed.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(malformed_fmt))
+    require_rc(ref_of(malformed_fmt), "malformed canonical refusal", 1)
+    var malformed_after = common_mod.read_text_required(malformed_path.as_str())
+    defer: malformed_after.release()
+    if not malformed_after.as_str().equal(malformed):
+        common_mod.die(1, "malformed canonical: bytes changed on failure")
+
+    # --- Hierarchical config resolution across path spellings and cwd.
+    var cfg_root = path_ops.join(base.as_str(), "cfg")
+    defer: cfg_root.release()
+    var cfg_nested = path_ops.join(cfg_root.as_str(), "nested")
+    defer: cfg_nested.release()
+    write_repo_file(
+        cfg_root.as_str(), ".mt-lint.yml",
+        "max_line_length: 40\nignore:\n  - prefer-let\n",
+    )
+    let cfg_source = "public function add(first: int, second: int, third: int) -> int:\n    var total = first + second + third\n    return total\n"
+    write_repo_file(cfg_nested.as_str(), "sample.mt", cfg_source)
+    var cfg_file_abs = path_ops.join(cfg_nested.as_str(), "sample.mt")
+    defer: cfg_file_abs.release()
+    var lint_paths = array[str, 5]("sample.mt", "./sample.mt", cfg_file_abs.as_str(), "../nested/sample.mt", ".")
+    var lpi: ptr_uint = 0
+    while lpi < 5:
+        let target = lint_paths[lpi]
+        let cap = run_cli(
+            cfg_nested.as_str(), self_bin,
+            array[str, 5]("lint", "--select", "prefer-let", "--fix", target).as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(cap))
+        require_rc(ref_of(cap), "ancestor config lint", 0)
+        var unchanged = common_mod.read_text_required(cfg_file_abs.as_str())
+        defer: unchanged.release()
+        if not unchanged.as_str().equal(cfg_source):
+            common_mod.die(1, "ancestor config lint: ignore rule not applied across path spellings")
+        lpi += 1
+    var fmt_paths = array[str, 4]("sample.mt", "./sample.mt", cfg_file_abs.as_str(), "../nested/sample.mt")
+    var fmt_expected = string.String.create()
+    defer: fmt_expected.release()
+    var fpi: ptr_uint = 0
+    while fpi < 4:
+        let cap = run_cli(
+            cfg_nested.as_str(), self_bin,
+            array[str, 2]("format", fmt_paths[fpi]).as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(cap))
+        require_rc(ref_of(cap), "ancestor config format", 0)
+        if not cap.stdout.as_str().contains_substring("public function add(\n"):
+            common_mod.die(1, "ancestor config format: max_line_length config not applied")
+        if fpi == 0:
+            fmt_expected.append(cap.stdout.as_str())
+        else if not cap.stdout.as_str().equal(fmt_expected.as_str()):
+            common_mod.die(1, "ancestor config format: path spelling changed output")
+        fpi += 1
+
+    write_repo_file(
+        cfg_nested.as_str(), ".mt-lint.yml",
+        "max_line_length: 200\nignore: []\n",
+    )
+    let nearest_fmt = run_cli(
+        cfg_nested.as_str(), self_bin,
+        array[str, 2]("format", "sample.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nearest_fmt))
+    require_rc(ref_of(nearest_fmt), "nearest nested config format", 0)
+    if not nearest_fmt.stdout.as_str().contains_substring("public function add(first: int, second: int, third: int) -> int:"):
+        common_mod.die(1, "nearest nested config: parent width was used instead of nested config")
+    let nearest_lint = run_cli(
+        cfg_nested.as_str(), self_bin,
+        array[str, 4]("lint", "--select", "prefer-let", "sample.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nearest_lint))
+    require_rc(ref_of(nearest_lint), "nearest nested config lint", 1)
+    if not nearest_lint.stdout.as_str().contains_substring("prefer-let"):
+        common_mod.die(1, "nearest nested config lint: expected prefer-let warning")
+    fs.remove(path_ops.join(cfg_nested.as_str(), ".mt-lint.yml").as_str()).expect("remove nested config")
+    let explicit_lint = run_cli(
+        cfg_nested.as_str(), self_bin,
+        array[str, 7]("lint", "--select", "prefer-let", "--ignore", "shadow", "sample.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(explicit_lint))
+    require_rc(ref_of(explicit_lint), "explicit flag overrides config ignore", 1)
+    if not explicit_lint.stdout.as_str().contains_substring("prefer-let"):
+        common_mod.die(1, "explicit flag: expected prefer-let warning despite config ignore")
+
+    var nocfg = path_ops.join(base.as_str(), "nocfg")
+    defer: nocfg.release()
+    write_repo_file(
+        nocfg.as_str(), "clean.mt",
+        "public function clean() -> int:\n    var points = 7\n    return points\n",
+    )
+    let nocfg_fix = run_cli(
+        nocfg.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-let", "--fix", "clean.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nocfg_fix))
+    require_rc(ref_of(nocfg_fix), "no config lint fix", 0)
+    var nocfg_path = path_ops.join(nocfg.as_str(), "clean.mt")
+    defer: nocfg_path.release()
+    var nocfg_after = common_mod.read_text_required(nocfg_path.as_str())
+    defer: nocfg_after.release()
+    if not nocfg_after.as_str().contains_substring("let points"):
+        common_mod.die(1, "no config lint fix: file not fixed")
+
+    # --- Explicit selector validation before writes.
+    var sel_dir = path_ops.join(base.as_str(), "selectors")
+    defer: sel_dir.release()
+    let sel_source = "public function score() -> int:\n    var points = 7\n    return points\n"
+    write_repo_file(sel_dir.as_str(), "selector.mt", sel_source)
+    var sel_path = path_ops.join(sel_dir.as_str(), "selector.mt")
+    defer: sel_path.release()
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 4]("lint", "--select", "prefer-lett", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "unknown selector lint",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-lett", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "unknown selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "empty selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "   ", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "whitespace selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", ",", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "comma-only selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-let,prefer-lett", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "mixed selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-lett,prefer-let", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "mixed reverse selector fix",
+    )
+    require_lint_selector_rejected(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--ignore", "prefer-lett", "--fix", "selector.mt").as_span(),
+        sel_path.as_str(), sel_source, "unknown ignore fix",
+    )
+    let sel_fix = run_cli(
+        sel_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-let", "--fix", "selector.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(sel_fix))
+    require_rc(ref_of(sel_fix), "valid selector fix", 0)
+    var sel_after = common_mod.read_text_required(sel_path.as_str())
+    defer: sel_after.release()
+    if not sel_after.as_str().contains_substring("let points"):
+        common_mod.die(1, "valid selector fix: missing edit")
+
+    # --- Lint --fix write failure propagation and mixed batch.
+    var batch_dir = path_ops.join(base.as_str(), "writebatch")
+    defer: batch_dir.release()
+    let batch_source = "public function value() -> int:\n    var points = 7\n    return points\n"
+    write_repo_file(batch_dir.as_str(), "writable.mt", batch_source)
+    write_repo_file(batch_dir.as_str(), "readonly.mt", batch_source)
+    var writable_path = path_ops.join(batch_dir.as_str(), "writable.mt")
+    defer: writable_path.release()
+    var readonly_path = path_ops.join(batch_dir.as_str(), "readonly.mt")
+    defer: readonly_path.release()
+    fs.set_permissions(readonly_path.as_str(), 292).expect("readonly mode")
+    let mixed = run_cli(
+        batch_dir.as_str(), self_bin,
+        array[str, 6]("lint", "--select", "prefer-let", "--fix", "writable.mt", "readonly.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(mixed))
+    require_rc(ref_of(mixed), "mixed batch write failure", 1)
+    var writable_after = common_mod.read_text_required(writable_path.as_str())
+    defer: writable_after.release()
+    var readonly_after = common_mod.read_text_required(readonly_path.as_str())
+    defer: readonly_after.release()
+    if (
+        not writable_after.as_str().contains_substring("let points")
+        or not readonly_after.as_str().equal(batch_source)
+    ):
+        common_mod.die(1, "mixed batch write failure: wrong changed/unchanged file state")
+    let ro_meta = fs.metadata(readonly_path.as_str()).expect("readonly metadata")
+    if int<-ro_meta.mode != 292:
+        common_mod.die(1, "mixed batch write failure: readonly mode changed")
+    var combined = string.String.from_str(mixed.stdout.as_str())
+    defer: combined.release()
+    combined.append(mixed.stderr.as_str())
+    if (
+        not combined.as_str().contains_substring("error: cannot write")
+        or not combined.as_str().contains_substring("readonly.mt")
+        or not combined.as_str().contains_substring("changed writable.mt")
+        or not combined.as_str().contains_substring("failed readonly.mt")
+    ):
+        common_mod.die(1, "mixed batch write failure: missing path/reason status")
+    fs.set_permissions(readonly_path.as_str(), 416).expect("restore readonly mode")
+
+    var rodir = path_ops.join(base.as_str(), "readonly-dir")
+    defer: rodir.release()
+    write_repo_file(rodir.as_str(), "locked.mt", batch_source)
+    var locked_path = path_ops.join(rodir.as_str(), "locked.mt")
+    defer: locked_path.release()
+    fs.set_permissions(rodir.as_str(), 365).expect("readonly parent dir")
+    let locked = run_cli(
+        base.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-let", "--fix", "readonly-dir/locked.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(locked))
+    fs.set_permissions(rodir.as_str(), 493).expect("restore parent dir")
+    require_rc(ref_of(locked), "readonly parent write failure", 1)
+    var locked_after = common_mod.read_text_required(locked_path.as_str())
+    defer: locked_after.release()
+    if not locked_after.as_str().equal(batch_source):
+        common_mod.die(1, "readonly parent write failure: original bytes changed")
+    var locked_message = string.String.from_str(locked.stdout.as_str())
+    defer: locked_message.release()
+    locked_message.append(locked.stderr.as_str())
+    if (
+        not locked_message.as_str().contains_substring("locked.mt")
+        or not locked_message.as_str().contains_substring("cannot write")
+    ):
+        common_mod.die(1, "readonly parent write failure: missing path/reason")
+
+    var mode_dir = path_ops.join(base.as_str(), "mode")
+    defer: mode_dir.release()
+    write_repo_file(mode_dir.as_str(), "mode.mt", batch_source)
+    var mode_path = path_ops.join(mode_dir.as_str(), "mode.mt")
+    defer: mode_path.release()
+    fs.set_permissions(mode_path.as_str(), 416).expect("mode 0640")
+    let mode_fix = run_cli(
+        mode_dir.as_str(), self_bin,
+        array[str, 5]("lint", "--select", "prefer-let", "--fix", "mode.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(mode_fix))
+    require_rc(ref_of(mode_fix), "lint fix mode preserve", 0)
+    let mode_meta = fs.metadata(mode_path.as_str()).expect("mode metadata")
+    if int<-mode_meta.mode != 416:
+        common_mod.die(1, "lint fix mode preserve: permissions changed")
+    var mode_after = common_mod.read_text_required(mode_path.as_str())
+    defer: mode_after.release()
+    if not mode_after.as_str().contains_substring("let points"):
+        common_mod.die(1, "lint fix mode preserve: edit missing")
+
+
+function exercise_repair_cli_guards(root: str, self_bin: str) -> void:
+    var repo_dir = path_ops.join(root, "repair-guards")
+    defer: repo_dir.release()
+    write_repo_file(
+        repo_dir.as_str(), "package.toml",
+        "[package]\nname = \"guard\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    let source = "public function score() -> int:\n    var points = 7\n    return points\n"
+    write_repo_file(repo_dir.as_str(), "src/guard.mt", source)
+    write_repo_file(
+        repo_dir.as_str(), "src/clean.mt", "public function clean() -> int:\n    let value = 1\n    return value\n"
+    )
+    var guard_path = path_ops.join(repo_dir.as_str(), "src/guard.mt")
+    defer: guard_path.release()
+    var clean_path = path_ops.join(repo_dir.as_str(), "src/clean.mt")
+    defer: clean_path.release()
+
+    let preview = run_cli(
+        repo_dir.as_str(), self_bin,
+        array[str, 4]("repair", "src/guard.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(preview))
+    let preview_value = parse_json_capture(ref_of(preview), "repair guard preview", 0)
+    defer: json.release_value(preview_value)
+    let preview_object = require_object(preview_value, "repair guard preview")
+    var plan_id = object_string(preview_object, "plan_id", "repair guard preview")
+    defer: plan_id.release()
+
+    var original = common_mod.read_text_required(guard_path.as_str())
+    defer: original.release()
+    require_repair_option_rejected(
+        repo_dir.as_str(), self_bin,
+        array[str, 8](
+            "repair", "src/guard.mt", "--format", "json", "--apply", "bad", "--apply", plan_id.as_str()
+        ).as_span(),
+        guard_path.as_str(), original.as_str(), "duplicate repair apply invalid then valid",
+    )
+    require_repair_option_rejected(
+        repo_dir.as_str(), self_bin,
+        array[str, 8](
+            "repair", "src/guard.mt", "--format", "json", "--apply", plan_id.as_str(), "--apply", "bad"
+        ).as_span(),
+        guard_path.as_str(), original.as_str(), "duplicate repair apply valid then invalid",
+    )
+    require_repair_option_rejected(
+        repo_dir.as_str(), self_bin,
+        array[str, 5]("repair", "src/guard.mt", "--apply=bad", "--apply", plan_id.as_str()).as_span(),
+        guard_path.as_str(), original.as_str(), "duplicate repair apply mixed forms",
+    )
+    require_repair_option_rejected(
+        repo_dir.as_str(), self_bin,
+        array[str, 6]("repair", "src/guard.mt", "--select", "1", "--select", "2").as_span(),
+        guard_path.as_str(), original.as_str(), "duplicate repair select",
+    )
+    require_repair_option_rejected(
+        repo_dir.as_str(), self_bin,
+        array[str, 5]("repair", "src/guard.mt", "--select=1", "--select", "2").as_span(),
+        guard_path.as_str(), original.as_str(), "duplicate repair select mixed forms",
+    )
+
+    let zero_select = run_cli(
+        repo_dir.as_str(), self_bin,
+        array[str, 6]("repair", "src/clean.mt", "--format", "json", "--select", "1").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(zero_select))
+    let zero_value = parse_json_capture(ref_of(zero_select), "repair select zero candidates", 1)
+    defer: json.release_value(zero_value)
+    let zero_object = require_object(zero_value, "repair select zero candidates")
+    if (
+        not object_string(zero_object, "status", "repair select zero candidates").as_str().equal("invalid-selection")
+        or not json_first_diag_code(
+            zero_value, "repair select zero candidates"
+        ).as_str().equal("repair/invalid-selection")
+    ):
+        common_mod.die(1, "repair select zero candidates: expected invalid-selection diagnostic")
+    let plain_clean = run_cli(
+        repo_dir.as_str(), self_bin,
+        array[str, 4]("repair", "src/clean.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(plain_clean))
+    let plain_value = parse_json_capture(ref_of(plain_clean), "repair clean no-changes", 0)
+    defer: json.release_value(plain_value)
+    if not object_string(
+        require_object(plain_value, "repair clean no-changes"),
+        "status", "repair clean no-changes",
+    ).as_str().equal("no-changes"):
+        common_mod.die(1, "repair clean no-changes: expected no-changes")
+
+    # Read-only target policy applies to preview and captured-plan apply.
+    fs.set_permissions(guard_path.as_str(), 292).expect("guard readonly mode")
+    let readonly_preview = run_cli(
+        repo_dir.as_str(), self_bin,
+        array[str, 4]("repair", "src/guard.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readonly_preview))
+    let ro_value = parse_json_capture(ref_of(readonly_preview), "repair readonly preview", 1)
+    defer: json.release_value(ro_value)
+    if (
+        not json_first_diag_code(ro_value, "repair readonly preview").as_str().equal("repair/target-error")
+        or not readonly_preview.stdout.as_str().contains_substring("read-only")
+    ):
+        common_mod.die(1, "repair readonly preview: expected read-only refusal")
+    let readonly_apply = run_cli(
+        repo_dir.as_str(), self_bin,
+        array[str, 6]("repair", "src/guard.mt", "--format", "json", "--apply", plan_id.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readonly_apply))
+    let ro_apply_value = parse_json_capture(ref_of(readonly_apply), "repair readonly apply", 1)
+    defer: json.release_value(ro_apply_value)
+    if not json_first_diag_code(ro_apply_value, "repair readonly apply").as_str().equal("repair/target-error"):
+        common_mod.die(1, "repair readonly apply: expected target-error")
+    var ro_text = common_mod.read_text_required(guard_path.as_str())
+    defer: ro_text.release()
+    if not ro_text.as_str().equal(original.as_str()):
+        common_mod.die(1, "repair readonly apply: file changed")
+    fs.set_permissions(guard_path.as_str(), 416).expect("restore guard mode")
+
+    # Long preceding context and long changed line stay bounded and reviewable.
+    var long_dir = path_ops.join(root, "repair-long-cli")
+    defer: long_dir.release()
+    write_repo_file(
+        long_dir.as_str(), "package.toml",
+        "[package]\nname = \"longcli\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var long_source = string.String.from_str("public function long() -> ptr_uint:\n    # ")
+    defer: long_source.release()
+    var li: ptr_uint = 0
+    while li < 1100:
+        long_source.append("🍵")
+        li += 1
+    long_source.append("\n    var points = 7\n    return ptr_uint<-points\n")
+    write_repo_file(long_dir.as_str(), "src/long.mt", long_source.as_str())
+    var long_human = run_cli(
+        long_dir.as_str(), self_bin,
+        array[str, 2]("repair", "src/long.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(long_human))
+    require_rc(ref_of(long_human), "repair long human preview", 0)
+    if (
+        long_human.stdout.len > 6000
+        or not long_human.stdout.as_str().contains_substring("-    var points = 7")
+        or not long_human.stdout.as_str().contains_substring("+    let points = 7")
+    ):
+        common_mod.die(1, "repair long human preview: changed lines clipped or output unbounded")
+    let long_json = run_cli(
+        long_dir.as_str(), self_bin,
+        array[str, 4]("repair", "src/long.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(long_json))
+    let long_value = parse_json_capture(ref_of(long_json), "repair long json preview", 0)
+    defer: json.release_value(long_value)
+    let long_object = require_object(long_value, "repair long json preview")
+    var long_diff = object_string(long_object, "diff", "repair long json preview")
+    defer: long_diff.release()
+    if (
+        long_diff.as_str().len > 4096
+        or not object_bool(long_object, "diff_truncated", "repair long json preview")
+        or not long_diff.as_str().contains_substring("-    var points = 7")
+        or not long_diff.as_str().contains_substring("+    let points = 7")
+    ):
+        common_mod.die(1, "repair long json preview: diff unbounded or missing changed lines")
+
+    var long_line_dir = path_ops.join(root, "repair-long-line-cli")
+    defer: long_line_dir.release()
+    write_repo_file(
+        long_line_dir.as_str(), "package.toml",
+        "[package]\nname = \"longlinecli\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var long_line_src = string.String.from_str("public function longline() -> ptr_uint:\n    var points = \"")
+    defer: long_line_src.release()
+    var lli: ptr_uint = 0
+    while lli < 800:
+        long_line_src.append("🍵")
+        lli += 1
+    long_line_src.append("\"\n    let _ = points\n    return 0\n")
+    write_repo_file(long_line_dir.as_str(), "src/ll.mt", long_line_src.as_str())
+    var ll_human = run_cli(
+        long_line_dir.as_str(), self_bin,
+        array[str, 2]("repair", "src/ll.mt").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ll_human))
+    require_rc(ref_of(ll_human), "repair long-line human preview", 0)
+    if (
+        ll_human.stdout.len > 6000
+        or not ll_human.stdout.as_str().contains_substring("fragment line 2 bytes ")
+        or not ll_human.stdout.as_str().contains_substring("var points")
+        or not ll_human.stdout.as_str().contains_substring("let points")
+    ):
+        common_mod.die(1, "repair long-line human preview: fragment marker or changed token missing")
+    let ll_json = run_cli(
+        long_line_dir.as_str(), self_bin,
+        array[str, 4]("repair", "src/ll.mt", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ll_json))
+    let ll_value = parse_json_capture(ref_of(ll_json), "repair long-line json preview", 0)
+    defer: json.release_value(ll_value)
+    let ll_object = require_object(ll_value, "repair long-line json preview")
+    var ll_diff = object_string(ll_object, "diff", "repair long-line json preview")
+    defer: ll_diff.release()
+    if (
+        ll_diff.as_str().len > 4096
+        or not object_bool(ll_object, "diff_truncated", "repair long-line json preview")
+        or not ll_diff.as_str().contains_substring("fragment line 2 bytes ")
+        or not ll_diff.as_str().contains_substring("; edit ")
+        or not ll_diff.as_str().contains_substring("var points")
+        or not ll_diff.as_str().contains_substring("let points")
+    ):
+        common_mod.die(1, "repair long-line json preview: fragment marker or bounded diff missing")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -3969,5 +4655,7 @@ public function run(args: span[str]) -> int:
     exercise_verify_invocation_cwd(temp.as_str(), self_path.as_str())
     exercise_selective_test_execution(temp.as_str(), self_path.as_str())
     exercise_repair_workflow(temp.as_str(), self_path.as_str())
+    exercise_stabilization_workflow(temp.as_str(), self_path.as_str())
+    exercise_repair_cli_guards(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0

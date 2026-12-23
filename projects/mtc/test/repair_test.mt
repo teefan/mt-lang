@@ -6,6 +6,7 @@
 import std.crypto as crypto
 import std.fs as fs
 import std.path as path_ops
+import std.process as process_mod
 import std.str as text_ops
 import std.string as string
 import std.vec as vec
@@ -672,3 +673,450 @@ function test_repair_write_failure_and_validation_refusals_preserve_original() -
     defer: write_code.release()
     expect_eq(write_code.as_str(), "repair/write-failed")
     expect_eq(read_in(root.as_str(), "src/score.mt").as_str(), BEFORE_SOURCE)
+
+# =============================================================================
+#  Binding-specific eligibility, file policy, plan scope and bounded diff
+# =============================================================================
+
+function make_symlink(target: str, link_path: str) -> bool:
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("ln")
+    command.push("-s")
+    command.push(target)
+    command.push(link_path)
+    var linked = false
+    match process_mod.capture(command.as_span()):
+        Result.failure as failure:
+            var reason = failure.error
+            reason.release()
+        Result.success as captured:
+            var done = captured.value
+            done.release()
+            linked = true
+    return linked
+
+
+function count_dir_entries(path: str) -> ptr_uint:
+    match fs.list_entries(path):
+        Result.success as payload:
+            var entries = payload.value
+            defer: entries.release()
+            return entries.len()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return 0
+
+
+@[test]
+function test_repair_binding_specific_span_alias_shadow_and_receiver_evidence() -> void:
+    var root = make_temp("mt-repair-evidence-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"evidence\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/comment.mt",
+        "public function comment() -> int:\n    # points.as_span()\n    var points = 7\n    return points\n",
+    )
+    write_in(
+        root.as_str(), "src/unrelated.mt",
+        "public function unrelated() -> int:\n    var points = 7\n    var morepoints = array[int, 2](1, 2)\n    let view = morepoints.as_span()\n    let _ = view.len\n    return points\n",
+    )
+    write_in(
+        root.as_str(), "src/span_real.mt",
+        "public function span_real() -> int:\n    var arr = array[int, 2](1, 2)\n    var s = span[int]<-arr.as_span()\n    s[0] = 9\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/span_space.mt",
+        "public function span_space() -> int:\n    var arr = array[int, 2](1, 2)\n    var s = span[int]<-arr.as_span ()\n    s[0] = 9\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/span_parens.mt",
+        "public function span_parens() -> int:\n    var arr = array[int, 2](1, 2)\n    var s = span[int]<-(arr).as_span()\n    s[0] = 9\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/alias.mt",
+        "public function alias() -> int:\n    var arr = array[int, 2](1, 2)\n    let copy = arr\n    let view = copy.as_span()\n    let _ = view.len\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/shadow.mt",
+        "public function shadow(flag: bool) -> int:\n    var arr = array[int, 2](1, 2)\n    if flag:\n        var arr = array[int, 2](3, 4)\n        let view = arr.as_span()\n        let _ = view.len\n        let _used = arr[0]\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/span_param.mt",
+        "function write_span(x: span[int]) -> void:\n    x[0] = 1\n\npublic function span_param() -> int:\n    var arr = array[int, 2](1, 2)\n    write_span(arr)\n    return arr[0]\n",
+    )
+    write_in(
+        root.as_str(), "src/editable.mt",
+        "struct Counter:\n    value: int\n\nextending Counter:\n    public editable function bump() -> void:\n        this.value = this.value + 1\n\npublic function editable_receiver() -> int:\n    var counter = Counter(value = 1)\n    counter.bump()\n    return counter.value\n",
+    )
+    write_in(
+        root.as_str(), "src/ffi.mt",
+        "external\n\nexternal function touch(out x: int) -> void\n",
+    )
+    write_in(
+        root.as_str(), "src/ffi_use.mt",
+        "import ffi\n\npublic function ffi_use() -> int:\n    var points = 7\n    ffi.touch(points)\n    return points\n",
+    )
+
+    let expected_counts = array[str, 10](
+        "src/comment.mt", "src/unrelated.mt", "src/span_real.mt",
+        "src/span_space.mt", "src/span_parens.mt", "src/alias.mt",
+        "src/shadow.mt", "src/span_param.mt", "src/editable.mt", "src/ffi_use.mt",
+    )
+    let expected_candidates = array[ptr_uint, 10](1, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+    var i: ptr_uint = 0
+    while i < 10:
+        var fixture = open_repair(root.as_str(), expected_counts[i])
+        defer: fixture.release()
+        expect(fixture.inspection.ok, "evidence inspection ok")
+        expect_eq(
+            int<-fixture.inspection.candidates.len(),
+            int<-expected_candidates[i],
+        )
+        if expected_counts[i] == "src/shadow.mt" and fixture.inspection.candidates.len() == 1:
+            let plan_ptr = first_plan(ref_of(fixture))
+            let plan = unsafe: read(plan_ptr)
+            expect_eq(int<-plan.target_line, 2)
+        i += 1
+
+
+@[test]
+function test_repair_file_policy_symlink_hardlink_readonly_and_metadata_freshness() -> void:
+    var root = make_package("mt-repair-policy-", BEFORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var target_abs = path_ops.join(root.as_str(), "src/score.mt")
+    defer: target_abs.release()
+
+    # Captured plan remains refused after the target becomes read-only.
+    var fixture = open_repair(root.as_str(), "src/score.mt")
+    let initial_plan_ptr = first_plan(ref_of(fixture))
+    let initial_plan = unsafe: read(initial_plan_ptr)
+    var initial_plan_id = string.String.from_str(initial_plan.plan_id.as_str())
+    defer: initial_plan_id.release()
+    fixture.release()
+
+    fs.set_permissions(target_abs.as_str(), 292).expect("chmod 0444")
+    var readonly_fixture = open_repair(root.as_str(), "src/score.mt")
+    defer: readonly_fixture.release()
+    expect(not readonly_fixture.inspection.ok)
+    let ro_diag_ptr = readonly_fixture.inspection.diagnostics.get(0) else:
+        fatal(c"repair policy: missing readonly diagnostic")
+    let ro_diag = unsafe: read(ro_diag_ptr)
+    expect_eq(ro_diag.code.as_str(), "repair/target-error")
+    expect(ro_diag.message.as_str().contains_substring("read-only"))
+    var ro_apply = repair_mod.apply_plan(
+        ref_of(readonly_fixture.snapshot), ref_of(readonly_fixture.inspection),
+        initial_plan_id.as_str(),
+    )
+    defer: ro_apply.release()
+    expect(not ro_apply.ok)
+    var ro_code = diagnostic_code(ref_of(ro_apply))
+    defer: ro_code.release()
+    expect_eq(ro_code.as_str(), "repair/target-error")
+    expect_eq(read_in(root.as_str(), "src/score.mt").as_str(), BEFORE_SOURCE)
+    fs.set_permissions(target_abs.as_str(), 416).expect("restore 0640")
+
+    # Multiply linked target is refused with an actionable reason and the
+    # sibling content/isolation is preserved.
+    var link_source = path_ops.join(root.as_str(), "template.txt")
+    defer: link_source.release()
+    fs.write_text(link_source.as_str(), BEFORE_SOURCE).expect("template write")
+    fs.remove(target_abs.as_str()).expect("remove target for link")
+    fs.hardlink(link_source.as_str(), target_abs.as_str()).expect("hardlink target")
+    var hardlink_fixture = open_repair(root.as_str(), "src/score.mt")
+    defer: hardlink_fixture.release()
+    expect(not hardlink_fixture.inspection.ok)
+    let hl_diag_ptr = hardlink_fixture.inspection.diagnostics.get(0) else:
+        fatal(c"repair policy: missing hardlink diagnostic")
+    let hl_diag = unsafe: read(hl_diag_ptr)
+    expect(hl_diag.code.as_str().equal("repair/target-error"))
+    expect(hl_diag.message.as_str().contains_substring("hard links"))
+    match fs.read_text(link_source.as_str()):
+        Result.success as payload:
+            var text = payload.value
+            defer: text.release()
+            expect_eq(text.as_str(), BEFORE_SOURCE)
+        Result.failure:
+            expect(false, "hard link sibling unreadable")
+    fs.remove(target_abs.as_str()).expect("remove hard link")
+
+    # Symlink target is offered neither by preview nor apply.
+    let relative_template = "../template.txt"
+    var link_ok = make_symlink(relative_template, target_abs.as_str())
+    expect(link_ok, "ln -s fixture")
+    if link_ok:
+        var symlink_fixture = open_repair(root.as_str(), "src/score.mt")
+        defer: symlink_fixture.release()
+        expect(not symlink_fixture.inspection.ok)
+        let sl_diag_ptr = symlink_fixture.inspection.diagnostics.get(0) else:
+            fatal(c"repair policy: missing symlink diagnostic")
+        let sl_diag = unsafe: read(sl_diag_ptr)
+        expect(sl_diag.code.as_str().equal("repair/target-error"))
+        expect(sl_diag.message.as_str().contains_substring("not a regular file"))
+        var sl_apply = repair_mod.apply_plan(
+            ref_of(symlink_fixture.snapshot), ref_of(symlink_fixture.inspection),
+            initial_plan_id.as_str(),
+        )
+        defer: sl_apply.release()
+        expect(not sl_apply.ok)
+        expect_eq(read_in(root.as_str(), "template.txt").as_str(), BEFORE_SOURCE)
+        fs.remove(target_abs.as_str()).expect("remove symlink")
+    fs.write_text(target_abs.as_str(), BEFORE_SOURCE).expect("restore target")
+    fs.set_permissions(target_abs.as_str(), 416).expect("restore target mode")
+
+
+@[test]
+function test_repair_concurrent_hook_preserves_other_edit_and_cleans_temp() -> void:
+    var root = make_package("mt-repair-hook-", BEFORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var fixture = open_repair(root.as_str(), "src/score.mt")
+    defer: fixture.release()
+    let plan_ptr = first_plan(ref_of(fixture))
+    let plan = unsafe: read(plan_ptr)
+    var plan_id = string.String.from_str(plan.plan_id.as_str())
+    defer: plan_id.release()
+    var target_abs = path_ops.join(root.as_str(), "src/score.mt")
+    defer: target_abs.release()
+    var src_dir = path_ops.join(root.as_str(), "src")
+    defer: src_dir.release()
+    let before_entries = count_dir_entries(src_dir.as_str())
+    let concurrent_text = "public function score() -> int:\n    # Điểm thưởng 🍵\n    var points = 7\n    return points\n# concurrent hook edit\n"
+    let hook_path = target_abs.as_str()
+    let hook_text = concurrent_text
+    let hook = proc() -> void:
+        match fs.write_text(hook_path, hook_text):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+    var result = repair_mod.apply_plan_with_hook(
+        ref_of(fixture.snapshot), ref_of(fixture.inspection),
+        plan_id.as_str(), hook,
+    )
+    defer: result.release()
+    expect(not result.ok)
+    var code = diagnostic_code(ref_of(result))
+    defer: code.release()
+    expect_eq(code.as_str(), "repair/concurrent-edit")
+    expect_eq(read_in(root.as_str(), "src/score.mt").as_str(), concurrent_text)
+    expect_eq(int<-count_dir_entries(src_dir.as_str()), int<-before_entries)
+
+
+@[test]
+function test_repair_plan_scope_config_dependency_and_unrelated_changes() -> void:
+    # Config ignore invalidates the plan and suppresses rediscovery.
+    var root = make_package("mt-repair-scope-", BEFORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var initial = open_repair(root.as_str(), "src/score.mt")
+    let initial_plan_ptr = first_plan(ref_of(initial))
+    let initial_plan = unsafe: read(initial_plan_ptr)
+    var initial_plan_id = string.String.from_str(initial_plan.plan_id.as_str())
+    defer: initial_plan_id.release()
+    initial.release()
+    var cfg = path_ops.join(root.as_str(), ".mt-lint.yml")
+    defer: cfg.release()
+    fs.write_text(cfg.as_str(), "ignore:\n  - prefer-let\n").expect("write lint config")
+    var ignored = open_repair(root.as_str(), "src/score.mt")
+    expect(ignored.inspection.ok)
+    expect_eq(int<-ignored.inspection.candidates.len(), 0)
+    var ignored_apply = repair_mod.apply_plan(
+        ref_of(ignored.snapshot), ref_of(ignored.inspection), initial_plan_id.as_str(),
+    )
+    expect(not ignored_apply.ok)
+    var ignored_code = diagnostic_code(ref_of(ignored_apply))
+    expect_eq(ignored_code.as_str(), "repair/stale-plan")
+    expect_eq(read_in(root.as_str(), "src/score.mt").as_str(), BEFORE_SOURCE)
+    ignored_code.release()
+    ignored_apply.release()
+    ignored.release()
+    fs.remove(cfg.as_str()).expect("remove lint config")
+
+    # An unrelated active module change keeps the same plan and allows apply.
+    var fresh = open_repair(root.as_str(), "src/score.mt")
+    let fresh_plan_ptr = first_plan(ref_of(fresh))
+    let fresh_plan = unsafe: read(fresh_plan_ptr)
+    var fresh_plan_id = string.String.from_str(fresh_plan.plan_id.as_str())
+    defer: fresh_plan_id.release()
+    fresh.release()
+    write_in(root.as_str(), "src/unrelated.mt", "public function other() -> int:\n    return 1\n")
+    var unrelated = open_repair(root.as_str(), "src/score.mt")
+    expect(unrelated.inspection.ok)
+    expect_eq(int<-unrelated.inspection.candidates.len(), 1)
+    if unrelated.inspection.candidates.len() == 1:
+        let unrelated_plan_ptr = first_plan(ref_of(unrelated))
+        let unrelated_plan = unsafe: read(unrelated_plan_ptr)
+        expect_eq(unrelated_plan.plan_id.as_str(), fresh_plan_id.as_str())
+        var unrelated_apply = repair_mod.apply_plan(
+            ref_of(unrelated.snapshot), ref_of(unrelated.inspection),
+            fresh_plan_id.as_str(),
+        )
+        defer: unrelated_apply.release()
+        expect(unrelated_apply.ok)
+        expect_eq(read_in(root.as_str(), "src/score.mt").as_str(), EXPECTED_SOURCE)
+    unrelated.release()
+
+    # Dependency mutability change removes authorization and refuses replay.
+    var dep_root = make_temp("mt-repair-dep-")
+    defer: remove_temp(ref_of(dep_root))
+    write_in(
+        dep_root.as_str(), "package.toml",
+        "[package]\nname = \"depscope\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        dep_root.as_str(), "src/helper.mt",
+        "public function touch(x: int) -> void:\n    let _ = x\n",
+    )
+    let dep_score = "import helper\n\npublic function score() -> int:\n    var points = 7\n    helper.touch(points)\n    return points\n"
+    write_in(dep_root.as_str(), "src/score.mt", dep_score)
+    var dep_fixture = open_repair(dep_root.as_str(), "src/score.mt")
+    let dep_plan_ptr = first_plan(ref_of(dep_fixture))
+    let dep_plan = unsafe: read(dep_plan_ptr)
+    var dep_plan_id = string.String.from_str(dep_plan.plan_id.as_str())
+    defer: dep_plan_id.release()
+    dep_fixture.release()
+    write_in(
+        dep_root.as_str(), "src/helper.mt",
+        "public function touch(x: ref[int]) -> void:\n    read(x) = 8\n",
+    )
+    var dep_changed = open_repair(dep_root.as_str(), "src/score.mt")
+    expect(dep_changed.inspection.ok)
+    expect_eq(int<-dep_changed.inspection.candidates.len(), 0)
+    var dep_apply = repair_mod.apply_plan(
+        ref_of(dep_changed.snapshot), ref_of(dep_changed.inspection), dep_plan_id.as_str(),
+    )
+    defer: dep_apply.release()
+    expect(not dep_apply.ok)
+    var dep_code = diagnostic_code(ref_of(dep_apply))
+    defer: dep_code.release()
+    expect_eq(dep_code.as_str(), "repair/stale-plan")
+    expect_eq(read_in(dep_root.as_str(), "src/score.mt").as_str(), dep_score)
+    dep_changed.release()
+
+    # Dependency type change keeps a candidate but changes its semantic key,
+    # so the previously previewed plan is refused as stale.
+    var type_root = make_temp("mt-repair-type-")
+    defer: remove_temp(ref_of(type_root))
+    write_in(
+        type_root.as_str(), "package.toml",
+        "[package]\nname = \"typescope\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        type_root.as_str(), "src/helper.mt",
+        "public function value() -> int:\n    return 1\n",
+    )
+    let type_score = "import helper\n\npublic function score() -> int:\n    var points = helper.value()\n    let _ = points\n    return 0\n"
+    write_in(type_root.as_str(), "src/score.mt", type_score)
+    var type_fixture = open_repair(type_root.as_str(), "src/score.mt")
+    let type_plan_ptr = first_plan(ref_of(type_fixture))
+    let type_plan = unsafe: read(type_plan_ptr)
+    var type_plan_id = string.String.from_str(type_plan.plan_id.as_str())
+    defer: type_plan_id.release()
+    type_fixture.release()
+    write_in(
+        type_root.as_str(), "src/helper.mt",
+        "public function value() -> str:\n    return \"text\"\n",
+    )
+    var type_changed = open_repair(type_root.as_str(), "src/score.mt")
+    expect(type_changed.inspection.ok)
+    expect_eq(int<-type_changed.inspection.candidates.len(), 1)
+    if type_changed.inspection.candidates.len() == 1:
+        let new_plan_ptr = first_plan(ref_of(type_changed))
+        let new_plan = unsafe: read(new_plan_ptr)
+        expect(not new_plan.plan_id.as_str().equal(type_plan_id.as_str()))
+    var type_apply = repair_mod.apply_plan(
+        ref_of(type_changed.snapshot), ref_of(type_changed.inspection),
+        type_plan_id.as_str(),
+    )
+    defer: type_apply.release()
+    expect(not type_apply.ok)
+    var type_code = diagnostic_code(ref_of(type_apply))
+    defer: type_code.release()
+    expect_eq(type_code.as_str(), "repair/stale-plan")
+    type_changed.release()
+
+
+@[test]
+function test_repair_bounded_diff_prioritizes_changed_lines_and_fragments_long_lines() -> void:
+    var root = make_temp("mt-repair-diff-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"diffscope\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var long_prefix = string.String.from_str("public function score() -> int:\n    # ")
+    defer: long_prefix.release()
+    var ci: ptr_uint = 0
+    while ci < 1100:
+        long_prefix.append("🍵")
+        ci += 1
+    long_prefix.append("\n    var points = 7\n    return points\n")
+    write_in(root.as_str(), "src/score.mt", long_prefix.as_str())
+    var fixture = open_repair(root.as_str(), "src/score.mt")
+    defer: fixture.release()
+    expect(fixture.inspection.ok)
+    expect_eq(int<-fixture.inspection.candidates.len(), 1)
+    if fixture.inspection.candidates.len() == 1:
+        let plan = unsafe: read(first_plan(ref_of(fixture)))
+        let diff_text = plan.diff.as_str()
+        expect(diff_text.len <= repair_mod.REPAIR_DIFF_LIMIT, "diff must stay within 4096 bytes")
+        expect(plan.diff_truncated)
+        expect(diff_text.contains_substring("-    var points = 7\n"))
+        expect(diff_text.contains_substring("+    let points = 7\n"))
+        expect(diff_text.contains_substring("@@ -3,2 +3,2 @@"))
+        expect(text_ops.utf8_byte_span_as_str(text_ops.as_byte_span(diff_text)).is_some())
+
+    var long_line_root = make_temp("mt-repair-longline-")
+    defer: remove_temp(ref_of(long_line_root))
+    write_in(
+        long_line_root.as_str(), "package.toml",
+        "[package]\nname = \"longline\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var long_source = string.String.from_str("public function long() -> ptr_uint:\n    var points = \"")
+    defer: long_source.release()
+    var ei: ptr_uint = 0
+    while ei < 800:
+        long_source.append("🍵")
+        ei += 1
+    long_source.append("\"\n    let _ = points\n    return 0\n")
+    write_in(long_line_root.as_str(), "src/score.mt", long_source.as_str())
+    var long_fixture = open_repair(long_line_root.as_str(), "src/score.mt")
+    defer: long_fixture.release()
+    expect(long_fixture.inspection.ok)
+    expect_eq(int<-long_fixture.inspection.candidates.len(), 1)
+    if long_fixture.inspection.candidates.len() == 1:
+        let plan = unsafe: read(first_plan(ref_of(long_fixture)))
+        let diff_text = plan.diff.as_str()
+        expect(diff_text.len <= repair_mod.REPAIR_DIFF_LIMIT, "long-line diff must stay bounded")
+        expect(plan.diff_truncated)
+        expect(diff_text.contains_substring("fragment line 2 bytes "))
+        expect(diff_text.contains_substring("; edit "))
+        expect(diff_text.contains_substring("var points"))
+        expect(diff_text.contains_substring("let points"))
+        expect(text_ops.utf8_byte_span_as_str(text_ops.as_byte_span(diff_text)).is_some())
+
+
+@[test]
+function test_repair_validation_counts_preexisting_semantic_errors() -> void:
+    var root = make_temp("mt-repair-preexisting-error-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"preerror\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    let source = "public function score() -> int:\n    var points = 7\n    let bad = 1\n    bad = 2\n    return points\n"
+    write_in(root.as_str(), "src/score.mt", source)
+    var fixture = open_repair(root.as_str(), "src/score.mt")
+    defer: fixture.release()
+    expect(fixture.inspection.ok)
+    expect_eq(int<-fixture.inspection.candidates.len(), 1)
+    if fixture.inspection.candidates.len() == 1:
+        let plan = unsafe: read(first_plan(ref_of(fixture)))
+        expect_eq(int<-plan.validation.errors_before, 1)
+        expect_eq(int<-plan.validation.errors_after, 1)
+        expect(plan.validation.all_ok())
+        expect(plan.validation.performed)

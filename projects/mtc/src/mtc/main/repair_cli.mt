@@ -480,6 +480,33 @@ function run_repair_preview(
         else:
             print_repair_diags(inspection.diagnostics)
         return 1
+    if select_opt.is_some():
+        let wanted = select_opt.unwrap()
+        if wanted == 0 or wanted > inspection.candidates.len():
+            var diags = vec.Vec[output_mod.Diagnostic].create()
+            defer: output_mod.release_diagnostics(ref_of(diags))
+            var invalid_message = string.String.create()
+            defer: invalid_message.release()
+            invalid_message.append("--select ")
+            fmt.append_ptr_uint(ref_of(invalid_message), wanted)
+            invalid_message.append(" is outside the current candidate list (")
+            fmt.append_ptr_uint(ref_of(invalid_message), inspection.candidates.len())
+            invalid_message.append(" candidate(s)); pass --select INDEX")
+            diags.push(output_mod.create_diagnostic(
+                inspection.path_rel.as_str(), 1, 1, 0, "error",
+                "repair/invalid-selection", invalid_message.as_str(),
+            ))
+            if json_mode:
+                var rendered = render_preview_candidates_json(
+                    ref_of(snapshot), ref_of(inspection), "invalid-selection",
+                    invalid_message.as_str(), "none", diags,
+                )
+                defer: rendered.release()
+                output_mod.print_json_line(rendered.as_str())
+            else:
+                print_repair_diags(diags)
+            return 1
+
     if inspection.candidates.len() == 0:
         if json_mode:
             var rendered = render_preview_no_changes_json(
@@ -503,19 +530,8 @@ function run_repair_preview(
     var selection_message = string.String.create()
     defer: selection_message.release()
     if select_opt.is_some():
-        let wanted = select_opt.unwrap()
-        if wanted == 0 or wanted > inspection.candidates.len():
-            selection_status = "invalid-selection"
-            selection_code = "repair/invalid-selection"
-            selection_applicability = "none"
-            selection_message.append("--select ")
-            fmt.append_ptr_uint(ref_of(selection_message), wanted)
-            selection_message.append(" is outside the current candidate list (")
-            fmt.append_ptr_uint(ref_of(selection_message), inspection.candidates.len())
-            selection_message.append(" candidate(s)); pass --select INDEX")
-        else:
-            selected_index = wanted - 1
-            has_selected = true
+        selected_index = select_opt.unwrap() - 1
+        has_selected = true
     else if inspection.candidates.len() == 1:
         selected_index = 0
         has_selected = true
@@ -604,6 +620,8 @@ public function repair_command(args: span[str]) -> int:
             index += 2
             continue
         if not seen_separator and arg == "--select":
+            if select_opt.is_some():
+                return repair_argument_error("repair: ", "--select cannot be repeated")
             if index + 1 >= args.len:
                 return repair_argument_error("repair: ", "--select requires a positive integer")
             let parsed = main.parse_positive_int(args[index + 1]) else:
@@ -612,18 +630,24 @@ public function repair_command(args: span[str]) -> int:
             index += 2
             continue
         if not seen_separator and arg.starts_with("--select="):
+            if select_opt.is_some():
+                return repair_argument_error("repair: ", "--select cannot be repeated")
             let parsed = main.parse_positive_int(arg.slice(9, arg.len - 9)) else:
                 return repair_argument_error("repair: ", "--select requires a positive integer")
             select_opt = Option[ptr_uint].some(value = parsed)
             index += 1
             continue
         if not seen_separator and arg == "--apply":
+            if apply_opt.is_some():
+                return repair_argument_error("repair: ", "--apply cannot be repeated")
             if index + 1 >= args.len:
                 return repair_argument_error("repair: ", "--apply requires a plan identifier")
             apply_opt = Option[str].some(value = args[index + 1])
             index += 2
             continue
         if not seen_separator and arg.starts_with("--apply="):
+            if apply_opt.is_some():
+                return repair_argument_error("repair: ", "--apply cannot be repeated")
             let value = arg.slice(8, arg.len - 8)
             if value.len == 0:
                 return repair_argument_error("repair: ", "--apply requires a plan identifier")
