@@ -1314,6 +1314,8 @@ extending Workspace:
         release_parse_cache(ref_of(this.parse_cache))
         loader.release_module_cache(ref_of(this.module_cache))
         package_resolution.release_cache(ref_of(this.package_roots_cache))
+        this.format_mode.release()
+        this.dependency_resolution_mode.release()
         if this.index_built:
             idx.release_index(ref_of(this.index))
 
