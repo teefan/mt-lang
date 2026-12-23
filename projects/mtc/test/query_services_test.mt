@@ -11,6 +11,7 @@ import std.vec as vec
 
 import mtc.loader.path_resolver as resolver
 import mtc.main.query_cli as query_cli
+import mtc.query.discovery as discovery_mod
 import mtc.query.facts as facts_mod
 import mtc.query.impact as impact_mod
 import mtc.query.impact_git as impact_git
@@ -1922,3 +1923,377 @@ function test_git_attributes_pinned_to_revision() -> void:
     expect(report_has_file(ref_of(edited_report), "credits.txt"))
     expect(report_file_category(ref_of(edited_report), "credits.txt", "asset"))
     expect(list_has_value(ref_of(edited_report.fallback_reasons), "asset-changed: asset input changed"))
+
+
+function expect_discovery_text(
+    rendered: Option[string.String],
+    label: str,
+    max_bytes: ptr_uint,
+    required: str,
+) -> void:
+    match rendered:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= max_bytes, label)
+            expect(text.value.as_str().contains_substring(required), label)
+        Option.none:
+            expect(false, label)
+
+
+@[test]
+function test_query_project_callers_callees_and_budget() -> void:
+    var root = make_inventory_fixture("mt-query-discovery-")
+    defer: remove_temp(ref_of(root))
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+
+    var full_project = discovery_mod.render_project(true, ref_of(snapshot), 32768)
+    match full_project:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().is_valid_utf8())
+            expect(text.value.as_str().contains_substring("\"query\":\"project\""))
+            expect(text.value.as_str().contains_substring("\"package\":\"inventory\""))
+            expect(text.value.as_str().contains_substring("\"active_modules\""))
+            expect(text.value.as_str().contains_substring("\"src/inventory.mt\""))
+            expect(text.value.as_str().contains_substring("\"tests/inventory_test.mt\""))
+            expect(text.value.as_str().contains_substring("\"build_inputs_complete\":true"))
+            expect(not text.value.as_str().contains_substring(root.as_str()))
+            expect(text.value.as_str().len + 1 > discovery_mod.MIN_QUERY_BYTES)
+        Option.none:
+            expect(false, "full project metadata")
+    expect_discovery_text(
+        discovery_mod.render_project(true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES),
+        "bounded project metadata", discovery_mod.MIN_QUERY_BYTES,
+        "\"truncated\":true",
+    )
+    let bounded_project = discovery_mod.render_project(
+        true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES,
+    )
+    match bounded_project:
+        Option.some as text:
+            defer: text.value.release()
+            expect(not text.value.as_str().contains_substring(root.as_str()))
+            expect(text.value.as_str().contains_substring("\"complete\":false"))
+        Option.none:
+            expect(false, "bounded project")
+    let human_project = discovery_mod.render_project(false, ref_of(snapshot), 32768)
+    match human_project:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("project: inventory [library]"))
+            expect(text.value.as_str().contains_substring("active modules (6):"))
+            expect(text.value.as_str().contains_substring("coverage gap") == false)
+            expect(not text.value.as_str().contains_substring(root.as_str()))
+        Option.none:
+            expect(false, "human project metadata")
+
+    var selected = resolve_mod.resolve_symbol(
+        ref_of(facts), "inventory.can_add", Option[ptr_uint].none,
+    )
+    defer: selected.release()
+    let selected_idx = selected.selected else:
+        expect(false, "selected can_add")
+        return
+    expect_discovery_text(
+        discovery_mod.render_relation(
+            "callers", "inventory.can_add", true, ref_of(snapshot), ref_of(facts),
+            selected_idx, 32768,
+        ),
+        "callers can_add", 32768,
+        "\"caller\":\"pickup.try_pickup\"",
+    )
+    let callers_text = discovery_mod.render_relation(
+        "callers", "inventory.can_add", true, ref_of(snapshot), ref_of(facts),
+        selected_idx, 32768,
+    )
+    match callers_text:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("\"callee\":\"inventory.can_add\""))
+            expect(text.value.as_str().contains_substring("\"kind\":\"call\""))
+            expect(text.value.as_str().contains_substring("\"certainty\":\"proven\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"imported-alias\""))
+            expect(text.value.as_str().contains_substring("\"origin\":{\"path\":\"src/pickup.mt\""))
+            expect(text.value.as_str().contains_substring("\"matched\":1"))
+            expect(text.value.as_str().contains_substring("\"complete\":true"))
+            expect(not text.value.as_str().contains_substring(root.as_str()))
+        Option.none:
+            expect(false, "callers json")
+    var pickup = resolve_mod.resolve_symbol(
+        ref_of(facts), "pickup.try_pickup", Option[ptr_uint].none,
+    )
+    defer: pickup.release()
+    let pickup_idx = pickup.selected else:
+        expect(false, "selected pickup")
+        return
+    expect_discovery_text(
+        discovery_mod.render_relation(
+            "callees", "pickup.try_pickup", true, ref_of(snapshot), ref_of(facts),
+            pickup_idx, 32768,
+        ),
+        "callees pickup", 32768,
+        "\"callee\":\"inventory.can_add\"",
+    )
+    let no_callees = discovery_mod.render_relation(
+        "callees", "inventory.can_add", true, ref_of(snapshot), ref_of(facts),
+        selected_idx, 32768,
+    )
+    expect_discovery_text(no_callees, "no callees", 32768, "\"matched\":0")
+    let human_callers = discovery_mod.render_relation(
+        "callers", "inventory.can_add", false, ref_of(snapshot), ref_of(facts),
+        selected_idx, 32768,
+    )
+    expect_discovery_text(human_callers, "human callers", 32768, "callers of inventory.can_add")
+
+
+function write_discovery_fixture(root: str) -> void:
+    write_in(
+        root, "package.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root, "src/util.mt",
+        "## Ghi chú: ờ 😀.\npublic function helper(value: int) -> int:\n    return value + 1\n",
+    )
+    write_in(
+        root, "src/app.mt",
+        "import util as u\n\ninterface Greeter:\n    function greet(name: str) -> str\n\ninterface Unused:\n    function unused() -> int\n\nstruct En:\n    prefix: str\n\nextending En:\n    public function greet(name: str) -> str:\n        return \"en\"\n\nstruct Fr implements Greeter:\n    prefix: str\n\nextending Fr:\n    public function greet(name: str) -> str:\n        return \"fr\"\n\nfunction id_value[T](value: T) -> T:\n    return value\n\npublic function direct() -> int:\n    return u.helper(1) + u.helper(2)\n\npublic function generic_call() -> int:\n    return id_value[int](7)\n\npublic function recurse(n: int) -> int:\n    if n <= 1:\n        return 1\n    return recurse(n - 1)\n\nfunction callable_target() -> int:\n    return 3\n\npublic function callable_value_use() -> int:\n    let callback: fn () -> int = callable_target\n    return callback()\n\npublic function dyn_call(g: dyn[Greeter]) -> str:\n    return g.greet(\"x\")\n",
+    )
+    write_in(
+        root, "tests/app_test.mt",
+        "import app\n\n\n@[test]\nfunction test_direct() -> void:\n    expect_eq(app.direct(), 5)\n",
+    )
+    var many = string.String.create()
+    defer: many.release()
+    many.append("import util as u\n\n\npublic function many() -> int:\n    return ")
+    var index: ptr_uint = 0
+    while index < 24:
+        if index > 0:
+            many.append(" + ")
+        many.append("u.helper(1)")
+        index += 1
+    many.append("\n")
+    write_in(root, "src/many.mt", many.as_str())
+
+
+@[test]
+function test_query_relationships_implementations_and_coverage() -> void:
+    var root = make_temp("mt-query-relations-")
+    defer: remove_temp(ref_of(root))
+    write_discovery_fixture(root.as_str())
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+
+    var helper = resolve_mod.resolve_symbol(
+        ref_of(facts), "util.helper", Option[ptr_uint].none,
+    )
+    defer: helper.release()
+    let helper_idx = helper.selected else:
+        expect(false, "selected helper")
+        return
+    var all_callers = discovery_mod.render_relation(
+        "callers", "util.helper", true, ref_of(snapshot), ref_of(facts),
+        helper_idx, 32768,
+    )
+    match all_callers:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().is_valid_utf8())
+            expect(text.value.as_str().contains_substring("\"matched\":26"))
+            expect(text.value.as_str().contains_substring("ờ 😀"))
+            expect(text.value.as_str().contains_substring("\"caller\":\"app.direct\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"imported-alias\""))
+            expect(text.value.as_str().contains_substring("\"path\":\"src/app.mt\""))
+        Option.none:
+            expect(false, "all callers")
+    var bounded_callers = discovery_mod.render_relation(
+        "callers", "util.helper", true, ref_of(snapshot), ref_of(facts),
+        helper_idx, discovery_mod.MIN_QUERY_BYTES,
+    )
+    match bounded_callers:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"truncated\":true"))
+            expect(text.value.as_str().contains_substring("\"complete\":false"))
+            expect(text.value.as_str().contains_substring("\"omitted\":{"))
+        Option.none:
+            expect(false, "bounded callers")
+    let bounded_human = discovery_mod.render_relation(
+        "callers", "util.helper", false, ref_of(snapshot), ref_of(facts),
+        helper_idx, discovery_mod.MIN_QUERY_BYTES,
+    )
+    expect_discovery_text(bounded_human, "bounded human callers", discovery_mod.MIN_QUERY_BYTES, "omitted ")
+
+    var generic_call = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.generic_call", Option[ptr_uint].none,
+    )
+    defer: generic_call.release()
+    let generic_idx = generic_call.selected else:
+        expect(false, "selected generic call")
+        return
+    let generic = discovery_mod.render_relation(
+        "callees", "app.generic_call", true, ref_of(snapshot), ref_of(facts),
+        generic_idx, 32768,
+    )
+    expect_discovery_text(generic, "generic callee", 32768, "\"reason\":\"specialized-direct-call\"")
+    var recurse = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.recurse", Option[ptr_uint].none,
+    )
+    defer: recurse.release()
+    let recurse_idx = recurse.selected else:
+        expect(false, "selected recurse")
+        return
+    let recursive = discovery_mod.render_relation(
+        "callers", "app.recurse", true, ref_of(snapshot), ref_of(facts),
+        recurse_idx, 32768,
+    )
+    expect_discovery_text(recursive, "recursive caller", 32768, "\"caller\":\"app.recurse\"")
+
+    var target_fn = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.callable_target", Option[ptr_uint].none,
+    )
+    defer: target_fn.release()
+    let target_fn_idx = target_fn.selected else:
+        expect(false, "selected callable target")
+        return
+    let indirect_callers = discovery_mod.render_relation(
+        "callers", "app.callable_target", true, ref_of(snapshot), ref_of(facts),
+        target_fn_idx, 32768,
+    )
+    match indirect_callers:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("\"complete\":false"))
+            expect(text.value.as_str().contains_substring("query/indirect-callers-possible"))
+        Option.none:
+            expect(false, "indirect callers")
+    var user_fn = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.callable_value_use", Option[ptr_uint].none,
+    )
+    defer: user_fn.release()
+    let user_fn_idx = user_fn.selected else:
+        expect(false, "selected callable user")
+        return
+    let unresolved_callees = discovery_mod.render_relation(
+        "callees", "app.callable_value_use", true, ref_of(snapshot), ref_of(facts),
+        user_fn_idx, 32768,
+    )
+    match unresolved_callees:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("\"callee\":null"))
+            expect(text.value.as_str().contains_substring("\"certainty\":\"unresolved\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"indirect-call\""))
+            expect(text.value.as_str().contains_substring("query/unresolved-callees"))
+        Option.none:
+            expect(false, "unresolved callees")
+    var dyn_fn = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.dyn_call", Option[ptr_uint].none,
+    )
+    defer: dyn_fn.release()
+    let dyn_idx = dyn_fn.selected else:
+        expect(false, "selected dyn call")
+        return
+    let dyn_callees = discovery_mod.render_relation(
+        "callees", "app.dyn_call", true, ref_of(snapshot), ref_of(facts),
+        dyn_idx, 32768,
+    )
+    expect_discovery_text(dyn_callees, "dynamic callee", 32768, "\"callee\":null")
+    let dyn_callees_more = discovery_mod.render_relation(
+        "callees", "app.dyn_call", true, ref_of(snapshot), ref_of(facts),
+        dyn_idx, 32768,
+    )
+    match dyn_callees_more:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("\"certainty\":\"unresolved\""))
+            expect(text.value.as_str().contains_substring("query/unresolved-callees"))
+        Option.none:
+            expect(false, "dynamic callee detail")
+
+    var iface = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.Greeter", Option[ptr_uint].none,
+    )
+    defer: iface.release()
+    let iface_idx = iface.selected else:
+        expect(false, "selected interface")
+        return
+    let implementations = discovery_mod.render_implementations(
+        "app.Greeter", true, ref_of(snapshot), ref_of(facts), iface_idx, 32768,
+    )
+    match implementations:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().is_valid_utf8())
+            expect(text.value.as_str().contains_substring("\"query\":\"app.Greeter\""))
+            expect(text.value.as_str().contains_substring("\"qualified_name\":\"app.Fr\""))
+            expect(text.value.as_str().contains_substring("\"qualified_name\":\"app.Fr.greet\""))
+            expect(text.value.as_str().contains_substring("\"qualified_name\":\"app.Greeter.greet\""))
+            expect(text.value.as_str().contains_substring("\"container\":\"app.dyn_call\""))
+            expect(text.value.as_str().contains_substring("query/dynamic-dispatch-unknown"))
+            expect(text.value.as_str().contains_substring("\"complete\":false"))
+            expect(text.value.as_str().contains_substring("\"implementations\":1"))
+            expect(text.value.as_str().contains_substring("\"unknown_dispatch\":1"))
+        Option.none:
+            expect(false, "implementations json")
+    var iface_method = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.Greeter.greet", Option[ptr_uint].none,
+    )
+    defer: iface_method.release()
+    let iface_method_idx = iface_method.selected else:
+        expect(false, "selected interface method")
+        return
+    let method_impls = discovery_mod.render_implementations(
+        "app.Greeter.greet", true, ref_of(snapshot), ref_of(facts),
+        iface_method_idx, 32768,
+    )
+    expect_discovery_text(method_impls, "interface method implementations", 32768, "\"kind\":\"interface_method\"")
+    var unused = resolve_mod.resolve_symbol(
+        ref_of(facts), "app.Unused", Option[ptr_uint].none,
+    )
+    defer: unused.release()
+    let unused_idx = unused.selected else:
+        expect(false, "selected unused interface")
+        return
+    let no_impls = discovery_mod.render_implementations(
+        "app.Unused", true, ref_of(snapshot), ref_of(facts), unused_idx, 32768,
+    )
+    match no_impls:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().contains_substring("\"complete\":true"))
+            expect(text.value.as_str().contains_substring("\"implementors\":[]"))
+            expect(text.value.as_str().contains_substring("\"implementations\":[]"))
+        Option.none:
+            expect(false, "empty implementations")
+    let bounded_impls = discovery_mod.render_implementations(
+        "app.Greeter", true, ref_of(snapshot), ref_of(facts), iface_idx,
+        discovery_mod.MIN_QUERY_BYTES,
+    )
+    match bounded_impls:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"truncated\":true"))
+            expect(text.value.as_str().contains_substring("\"complete\":false"))
+            expect(text.value.as_str().contains_substring("\"omitted\":{"))
+        Option.none:
+            expect(false, "bounded implementations")
+    let human_impls = discovery_mod.render_implementations(
+        "app.Greeter", false, ref_of(snapshot), ref_of(facts), iface_idx, 32768,
+    )
+    expect_discovery_text(human_impls, "human implementations", 32768, "implementations of app.Greeter")
+    expect(discovery_mod.symbol_supports_implementations("interface"))
+    expect(not discovery_mod.symbol_supports_implementations("struct"))

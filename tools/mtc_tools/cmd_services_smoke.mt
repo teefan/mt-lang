@@ -512,6 +512,17 @@ function exercise_help(root: str, self_bin: str) -> void:
         or not verify_help.stdout.as_str().contains_substring("--quick")
     ):
         common_mod.die(1, "help verify: missing scope options")
+    var query_help = run_cli(root, self_bin, array[str, 2]("help", "query").as_span())
+    defer: common_mod.release_capture_result(ref_of(query_help))
+    require_rc(ref_of(query_help), "help query", 0)
+    if (
+        not query_help.stdout.as_str().contains_substring("project")
+        or not query_help.stdout.as_str().contains_substring("callers")
+        or not query_help.stdout.as_str().contains_substring("callees")
+        or not query_help.stdout.as_str().contains_substring("implementations")
+        or not query_help.stdout.as_str().contains_substring("--max-bytes")
+    ):
+        common_mod.die(1, "help query: missing discovery syntax or option")
     var completions = run_cli(root, self_bin, array[str, 2]("completions", "bash").as_span())
     defer: common_mod.release_capture_result(ref_of(completions))
     require_rc(ref_of(completions), "completions bash", 0)
@@ -4599,6 +4610,523 @@ function exercise_repair_cli_guards(root: str, self_bin: str) -> void:
         common_mod.die(1, "repair long-line json preview: fragment marker or bounded diff missing")
 
 
+function exercise_query_discovery_cases(root: str, self_bin: str) -> void:
+    var pkg_path = path_ops.join(root, "qdiscovery")
+    defer: pkg_path.release()
+    var pkg = string.String.from_str(pkg_path.as_str())
+    defer: pkg.release()
+    write_repo_file(
+        pkg.as_str(), "package.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "src/util.mt",
+        "## Ghi chú: ờ 😀.\npublic function helper(value: int) -> int:\n    return value + 1\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "src/other.mt",
+        "public function helper(value: int) -> int:\n    return value\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "src/app.mt",
+        "import util as u\n\ninterface Greeter:\n    function greet(name: str) -> str\n\ninterface Unused:\n    function unused() -> int\n\nstruct En:\n    prefix: str\n\nextending En:\n    public function greet(name: str) -> str:\n        return \"en\"\n\nstruct Fr implements Greeter:\n    prefix: str\n\nextending Fr:\n    public function greet(name: str) -> str:\n        return \"fr\"\n\nfunction id_value[T](value: T) -> T:\n    return value\n\npublic function direct() -> int:\n    return u.helper(1) + u.helper(2)\n\npublic function call_method(e: ref[En]) -> str:\n    return e.greet(\"e\")\n\npublic function generic_call() -> int:\n    return id_value[int](7)\n\npublic function recurse(n: int) -> int:\n    if n <= 1:\n        return 1\n    return recurse(n - 1)\n\nfunction callable_target() -> int:\n    return 3\n\npublic function callable_value_use() -> int:\n    let callback: fn () -> int = callable_target\n    return callback()\n\npublic function dyn_call(g: dyn[Greeter]) -> str:\n    return g.greet(\"x\")\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "packages/subpkg/package.toml",
+        "[package]\nname = \"subpkg\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "packages/subpkg/src/sub.mt",
+        "public function sub_value() -> int:\n    return 1\n",
+    )
+    write_repo_file(
+        root, "standalone.mt",
+        "public function standalone_value() -> int:\n    return 1\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "tests/app_test.mt",
+        "import app\n\n\n@[test]\nfunction test_direct() -> void:\n    expect_eq(app.direct(), 5)\n",
+    )
+    write_repo_file(pkg.as_str(), "tests/reject.mt", "# expect-error: parse error\nfunction broken( ->\n")
+    var many = string.String.create()
+    defer: many.release()
+    many.append("import util as u\n\n\npublic function many() -> int:\n    return ")
+    var mi: ptr_uint = 0
+    while mi < 24:
+        if mi > 0:
+            many.append(" + ")
+        many.append("u.helper(1)")
+        mi += 1
+    many.append("\n")
+    write_repo_file(pkg.as_str(), "src/many.mt", many.as_str())
+
+    # Project discovery: relocation-independent, stable paths and explicit
+    # file-target/budget gaps.
+    let project_parent = run_cli(
+        root, self_bin, array[str, 5]("query", "project", "qdiscovery", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_parent))
+    let project_value = parse_json_capture(ref_of(project_parent), "query project", 0)
+    defer: json.release_value(project_value)
+    let project_object = require_object(project_value, "query project")
+    if (
+        not object_bool(project_object, "ok", "query project")
+        or not object_bool(project_object, "complete", "query project")
+    ):
+        common_mod.die(1, "query project: expected complete success")
+    let project_field = object_object(project_object, "project", "query project")
+    var project_package = object_string(project_field, "package", "query project")
+    defer: project_package.release()
+    if not project_package.as_str().equal("demo"):
+        common_mod.die(1, "query project: wrong package")
+    let active_modules = object_array(project_field, "active_modules", "query project")
+    if not array_has_string_field(active_modules, "path", "src/app.mt"):
+        common_mod.die(1, "query project: missing active module")
+    let tests_field = object_object(project_field, "tests", "query project")
+    let test_files = object_array(tests_field, "files", "query project")
+    if (
+        not array_has_string(test_files, "tests/app_test.mt")
+        or not array_has_string(test_files, "tests/reject.mt")
+        or object_number_int(tests_field, "expect_error_files", "query project") != 1
+        or not project_parent.stdout.as_str().contains_substring(
+            "\"path\":\"tests/app_test.mt\",\"kind\":\"source\",\"has_tests\":true"
+        )
+        or not project_parent.stdout.as_str().contains_substring(
+            "\"path\":\"tests/reject.mt\",\"kind\":\"expect-error\",\"has_tests\":false"
+        )
+    ):
+        common_mod.die(1, "query project: test/expect-error scope mismatch")
+    let project_build = object_object(project_field, "build", "query project")
+    if not object_bool(project_build, "build_inputs_complete", "query project"):
+        common_mod.die(1, "query project: build input coverage incomplete")
+    if (
+        project_parent.stdout.as_str().contains_substring(root)
+        or not project_parent.stdout.as_str().is_valid_utf8()
+    ):
+        common_mod.die(1, "query project: host path leaked or invalid UTF-8")
+    let project_local = run_cli(
+        pkg.as_str(), self_bin, array[str, 4]("query", "project", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_local))
+    require_rc(ref_of(project_local), "query project relative cwd", 0)
+    if (
+        project_parent.stdout.len != project_local.stdout.len
+        or not project_parent.stdout.as_str().equal(project_local.stdout.as_str())
+    ):
+        common_mod.die(1, "query project: relocation changed output")
+    let project_bounded = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 6]("query", "project", "--max-bytes", "1536", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_bounded))
+    let pb_value = parse_json_capture(ref_of(project_bounded), "query project bounded", 0)
+    defer: json.release_value(pb_value)
+    let pb_object = require_object(pb_value, "query project bounded")
+    let pb_budget = object_object(pb_object, "budget", "query project bounded")
+    if project_bounded.stdout.len > 1536 or not object_bool(pb_budget, "truncated", "query project bounded"):
+        common_mod.die(1, "query project bounded: budget contract failed")
+    let project_small = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 6]("query", "project", "--max-bytes", "1200", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(project_small))
+    let ps_value = parse_json_capture(ref_of(project_small), "query project min budget", 1)
+    defer: json.release_value(ps_value)
+    let ps_object = require_object(ps_value, "query project min budget")
+    let ps_diags = object_array(ps_object, "diagnostics", "query project min budget")
+    if not array_has_string_field(ps_diags, "code", "query/budget-too-small"):
+        common_mod.die(1, "query project min budget: missing diagnostic")
+    let nested_project = run_cli(
+        root, self_bin,
+        array[str, 5]("query", "project", "qdiscovery/packages/subpkg", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(nested_project))
+    let np_value = parse_json_capture(ref_of(nested_project), "query nested project", 0)
+    defer: json.release_value(np_value)
+    let np_object = require_object(np_value, "query nested project")
+    let np_scope = object_object(np_object, "scope", "query nested project")
+    var np_package = object_string(np_scope, "package", "query nested project")
+    defer: np_package.release()
+    let np_project = object_object(np_object, "project", "query nested project")
+    let np_modules = object_array(np_project, "active_modules", "query nested project")
+    if (
+        not np_package.as_str().equal("subpkg")
+        or not array_has_string_field(np_modules, "path", "src/sub.mt")
+        or nested_project.stdout.as_str().contains_substring(root)
+    ):
+        common_mod.die(1, "query nested project: nested package resolution mismatch")
+    let standalone_project = run_cli(
+        root, self_bin,
+        array[str, 7](
+            "query", "project", "standalone.mt", "-I", ".", "--format", "json"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(standalone_project))
+    let sp_value = parse_json_capture(ref_of(standalone_project), "query standalone project", 0)
+    defer: json.release_value(sp_value)
+    let sp_object = require_object(sp_value, "query standalone project")
+    let sp_gaps = object_array(sp_object, "coverage_gaps", "query standalone project")
+    if (
+        not object_bool(sp_object, "ok", "query standalone project")
+        or object_bool(sp_object, "complete", "query standalone project")
+        or not array_has_string_field(sp_gaps, "code", "query/file-target")
+        or not standalone_project.stdout.as_str().contains_substring("\"package\":null")
+        or standalone_project.stdout.as_str().contains_substring(root)
+        or not standalone_project.stdout.as_str().is_valid_utf8()
+    ):
+        common_mod.die(1, "query standalone project: explicit file-target gap contract failed")
+    let standalone_human = run_cli(
+        root, self_bin,
+        array[str, 7]("query", "project", "standalone.mt", "-I", ".", "--format", "human").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(standalone_human))
+    require_rc(ref_of(standalone_human), "query standalone project human", 0)
+    if not standalone_human.stdout.as_str().contains_substring("coverage gap [query/file-target]"):
+        common_mod.die(1, "query standalone project human: missing file-target gap")
+
+    # Direct caller/callee edges and cross-check with references.
+    let callers_capture = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "util.helper", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_capture))
+    let callers_value = parse_json_capture(ref_of(callers_capture), "query callers", 0)
+    defer: json.release_value(callers_value)
+    let callers_object = require_object(callers_value, "query callers")
+    let callers_array = object_array(callers_object, "callers", "query callers")
+    let callers_counts = object_object(callers_object, "counts", "query callers")
+    if (
+        array_len(callers_array) != 26
+        or object_number_int(callers_counts, "matched", "query callers") != 26
+        or not array_has_string_field(callers_array, "caller", "app.direct")
+        or not array_has_string_field(callers_array, "callee", "util.helper")
+        or not array_has_string_field(callers_array, "reason", "imported-alias")
+        or not array_has_string_field(callers_array, "kind", "call")
+        or not array_has_string_field(callers_array, "certainty", "proven")
+        or not callers_capture.stdout.as_str().contains_substring("\"origin\":{\"path\":\"src/app.mt\"")
+        or not callers_capture.stdout.as_str().contains_substring("ờ 😀")
+        or not callers_capture.stdout.as_str().is_valid_utf8()
+        or callers_capture.stdout.as_str().contains_substring(root)
+    ):
+        common_mod.die(1, "query callers: edge contract mismatch")
+    let callers_relocated = run_cli(
+        root, self_bin,
+        array[str, 6](
+            "query", "callers", "util.helper", "qdiscovery", "--format", "json"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_relocated))
+    require_rc(ref_of(callers_relocated), "query callers relocated", 0)
+    if (
+        callers_relocated.stdout.len != callers_capture.stdout.len
+        or not callers_relocated.stdout.as_str().equal(callers_capture.stdout.as_str())
+    ):
+        common_mod.die(1, "query callers: relocation changed output")
+    let callers_repeat = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "util.helper", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_repeat))
+    require_rc(ref_of(callers_repeat), "query callers repeat", 0)
+    if (
+        callers_repeat.stdout.len != callers_capture.stdout.len
+        or not callers_repeat.stdout.as_str().equal(callers_capture.stdout.as_str())
+    ):
+        common_mod.die(1, "query callers: repeated output is not deterministic")
+    let refs_capture = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "references", "util.helper", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(refs_capture))
+    let refs_value = parse_json_capture(ref_of(refs_capture), "query references cross-check", 0)
+    defer: json.release_value(refs_value)
+    let refs_object = require_object(refs_value, "query references cross-check")
+    let refs_counts = object_object(refs_object, "counts", "query references cross-check")
+    if object_number_int(refs_counts, "calls", "query references cross-check") != 26:
+        common_mod.die(1, "query callers: disagrees with references call count")
+    let callers_bounded = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 7](
+            "query", "callers", "util.helper", "--max-bytes", "1536", "--format", "json"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_bounded))
+    let cb_value = parse_json_capture(ref_of(callers_bounded), "query callers bounded", 0)
+    defer: json.release_value(cb_value)
+    let cb_object = require_object(cb_value, "query callers bounded")
+    let cb_budget = object_object(cb_object, "budget", "query callers bounded")
+    let cb_counts = object_object(cb_object, "counts", "query callers bounded")
+    if (
+        callers_bounded.stdout.len > 1536
+        or not object_bool(cb_budget, "truncated", "query callers bounded")
+        or object_bool(cb_object, "complete", "query callers bounded")
+        or object_number_int(cb_counts, "returned", "query callers bounded") >= 26
+    ):
+        common_mod.die(1, "query callers bounded: truncation contract failed")
+    let callers_human = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 3]("query", "callers", "util.helper").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_human))
+    require_rc(ref_of(callers_human), "query callers human", 0)
+    if not callers_human.stdout.as_str().contains_substring("callers of util.helper"):
+        common_mod.die(1, "query callers human: missing header")
+    let callers_human_bounded = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 7](
+            "query", "callers", "util.helper", "--max-bytes", "1536", "--format", "human"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_human_bounded))
+    require_rc(ref_of(callers_human_bounded), "query callers human bounded", 0)
+    if (
+        callers_human_bounded.stdout.len > 1536
+        or not callers_human_bounded.stdout.as_str().is_valid_utf8()
+        or not callers_human_bounded.stdout.as_str().contains_substring("omitted ")
+        or not callers_human_bounded.stdout.as_str().contains_substring("rerun with a larger budget")
+    ):
+        common_mod.die(1, "query callers human bounded: omission contract failed")
+    let ambiguous = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "helper", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ambiguous))
+    let amb_value = parse_json_capture(ref_of(ambiguous), "query callers ambiguous", 1)
+    defer: json.release_value(amb_value)
+    let amb_object = require_object(amb_value, "query callers ambiguous")
+    let amb_diags = object_array(amb_object, "diagnostics", "query callers ambiguous")
+    if not array_has_string_field(amb_diags, "code", "query/ambiguous-target"):
+        common_mod.die(1, "query callers ambiguous: missing diagnostic")
+    let callees_direct = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callees", "app.direct", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_direct))
+    let cd_value = parse_json_capture(ref_of(callees_direct), "query callees direct", 0)
+    defer: json.release_value(cd_value)
+    let cd_object = require_object(cd_value, "query callees direct")
+    let cd_array = object_array(cd_object, "callees", "query callees direct")
+    if array_len(cd_array) != 2 or not object_bool(cd_object, "complete", "query callees direct"):
+        common_mod.die(1, "query callees direct: edge count or completeness mismatch")
+    let callees_method = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callees", "app.call_method", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_method))
+    let cm_value = parse_json_capture(ref_of(callees_method), "query callees method", 0)
+    defer: json.release_value(cm_value)
+    let cm_object = require_object(cm_value, "query callees method")
+    let cm_array = object_array(cm_object, "callees", "query callees method")
+    if (
+        array_len(cm_array) != 1
+        or not array_has_string_field(cm_array, "reason", "method-call")
+        or not array_has_string_field(cm_array, "callee", "app.En.greet")
+    ):
+        common_mod.die(1, "query callees method: method edge mismatch")
+    let callees_generic = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callees", "app.generic_call", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_generic))
+    let cg_value = parse_json_capture(ref_of(callees_generic), "query callees generic", 0)
+    defer: json.release_value(cg_value)
+    let cg_object = require_object(cg_value, "query callees generic")
+    let cg_array = object_array(cg_object, "callees", "query callees generic")
+    if not array_has_string_field(cg_array, "reason", "specialized-direct-call"):
+        common_mod.die(1, "query callees generic: specialization edge mismatch")
+    let callers_recursive = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "app.recurse", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_recursive))
+    let cr_value = parse_json_capture(ref_of(callers_recursive), "query callers recursive", 0)
+    defer: json.release_value(cr_value)
+    let cr_object = require_object(cr_value, "query callers recursive")
+    let cr_array = object_array(cr_object, "callers", "query callers recursive")
+    if array_len(cr_array) != 1 or not array_has_string_field(cr_array, "caller", "app.recurse"):
+        common_mod.die(1, "query callers recursive: recursion edge mismatch")
+    let callees_unresolved = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callees", "app.callable_value_use", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callees_unresolved))
+    let cu_value = parse_json_capture(ref_of(callees_unresolved), "query callees unresolved", 0)
+    defer: json.release_value(cu_value)
+    let cu_object = require_object(cu_value, "query callees unresolved")
+    let cu_array = object_array(cu_object, "callees", "query callees unresolved")
+    let cu_gaps = object_array(cu_object, "coverage_gaps", "query callees unresolved")
+    if (
+        object_bool(cu_object, "complete", "query callees unresolved")
+        or array_len(cu_array) != 1
+        or not array_has_string_field(cu_array, "certainty", "unresolved")
+        or not array_has_string_field(cu_array, "reason", "indirect-call")
+        or not array_has_string_field(cu_gaps, "code", "query/unresolved-callees")
+    ):
+        common_mod.die(1, "query callees unresolved: coverage contract failed")
+    let callers_value_use = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "app.callable_target", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(callers_value_use))
+    let cv_value = parse_json_capture(ref_of(callers_value_use), "query callers value", 0)
+    defer: json.release_value(cv_value)
+    let cv_object = require_object(cv_value, "query callers value")
+    let cv_gaps = object_array(cv_object, "coverage_gaps", "query callers value")
+    if (
+        object_bool(cv_object, "complete", "query callers value")
+        or not array_has_string_field(cv_gaps, "code", "query/indirect-callers-possible")
+    ):
+        common_mod.die(1, "query callers value: indirect coverage gap missing")
+
+    # Implementations: proven mappings, unknown dispatch, no-results,
+    # unsupported target and negative lookup.
+    let impl_capture = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "implementations", "app.Greeter", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_capture))
+    let impl_value = parse_json_capture(ref_of(impl_capture), "query implementations", 0)
+    defer: json.release_value(impl_value)
+    let impl_object = require_object(impl_value, "query implementations")
+    let impl_counts = object_object(impl_object, "counts", "query implementations")
+    let impl_array = object_array(impl_object, "implementations", "query implementations")
+    let unknown_array = object_array(impl_object, "unknown_dispatch", "query implementations")
+    let impl_gaps = object_array(impl_object, "coverage_gaps", "query implementations")
+    if (
+        object_bool(impl_object, "complete", "query implementations")
+        or object_number_int(impl_counts, "implementors", "query implementations") != 1
+        or object_number_int(impl_counts, "implementations", "query implementations") != 1
+        or object_number_int(impl_counts, "unknown_dispatch", "query implementations") != 1
+        or array_len(impl_array) != 1
+        or array_len(unknown_array) != 1
+        or not array_has_string_field(impl_gaps, "code", "query/dynamic-dispatch-unknown")
+        or not impl_capture.stdout.as_str().contains_substring("\"qualified_name\":\"app.Fr.greet\"")
+        or not impl_capture.stdout.as_str().contains_substring("\"container\":\"app.dyn_call\"")
+    ):
+        common_mod.die(1, "query implementations: mapping or unknown-dispatch contract failed")
+    let impl_method = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "implementations", "app.Greeter.greet", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_method))
+    let im_value = parse_json_capture(ref_of(impl_method), "query implementations method", 0)
+    defer: json.release_value(im_value)
+    let im_object = require_object(im_value, "query implementations method")
+    let im_counts = object_object(im_object, "counts", "query implementations method")
+    if object_number_int(im_counts, "implementations", "query implementations method") != 1:
+        common_mod.die(1, "query implementations method: mapping missing")
+    let impl_unused = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "implementations", "app.Unused", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_unused))
+    let iu_value = parse_json_capture(ref_of(impl_unused), "query implementations no-results", 0)
+    defer: json.release_value(iu_value)
+    let iu_object = require_object(iu_value, "query implementations no-results")
+    let iu_counts = object_object(iu_object, "counts", "query implementations no-results")
+    if (
+        not object_bool(iu_object, "complete", "query implementations no-results")
+        or object_number_int(iu_counts, "implementors", "query implementations no-results") != 0
+    ):
+        common_mod.die(1, "query implementations no-results: expected distinct empty success")
+    let impl_unsupported = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "implementations", "app.En", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_unsupported))
+    let ius_value = parse_json_capture(ref_of(impl_unsupported), "query implementations unsupported", 1)
+    defer: json.release_value(ius_value)
+    let ius_object = require_object(ius_value, "query implementations unsupported")
+    let ius_diags = object_array(ius_object, "diagnostics", "query implementations unsupported")
+    if not array_has_string_field(ius_diags, "code", "query/implementations-unsupported"):
+        common_mod.die(1, "query implementations unsupported: missing diagnostic")
+    let impl_human = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 3]("query", "implementations", "app.Greeter").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_human))
+    require_rc(ref_of(impl_human), "query implementations human", 0)
+    if not impl_human.stdout.as_str().contains_substring("implementations of app.Greeter"):
+        common_mod.die(1, "query implementations human: missing header")
+    let impl_bounded = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 7](
+            "query", "implementations", "app.Greeter", "--max-bytes", "1536", "--format", "json"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_bounded))
+    let ib_value = parse_json_capture(ref_of(impl_bounded), "query implementations bounded", 0)
+    defer: json.release_value(ib_value)
+    let ib_object = require_object(ib_value, "query implementations bounded")
+    let ib_budget = object_object(ib_object, "budget", "query implementations bounded")
+    let ib_omitted = object_object(ib_budget, "omitted", "query implementations bounded")
+    if (
+        impl_bounded.stdout.len > 1536
+        or not object_bool(ib_budget, "truncated", "query implementations bounded")
+        or object_bool(ib_object, "complete", "query implementations bounded")
+        or (
+            object_number_int(ib_omitted, "implementors", "query implementations bounded") == 0
+            and object_number_int(ib_omitted, "implementations", "query implementations bounded") == 0
+            and object_number_int(ib_omitted, "unknown_dispatch", "query implementations bounded") == 0
+        )
+    ):
+        common_mod.die(1, "query implementations bounded: truncation contract failed")
+    let impl_missing = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "callers", "app.missing", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impl_missing))
+    let ims_value = parse_json_capture(ref_of(impl_missing), "query callers missing", 1)
+    defer: json.release_value(ims_value)
+    let ims_object = require_object(ims_value, "query callers missing")
+    let ims_diags = object_array(ims_object, "diagnostics", "query callers missing")
+    if not array_has_string_field(ims_diags, "code", "query/target-not-found"):
+        common_mod.die(1, "query callers missing: missing diagnostic")
+    let max_old = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 7]("query", "symbol", "app.direct", "--max-bytes", "2000", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(max_old))
+    require_rc(ref_of(max_old), "query symbol max-bytes rejected", 1)
+    if max_old.stdout.len != 0 or max_old.stderr.as_str().len == 0:
+        common_mod.die(1, "query symbol max-bytes: expected syntax error on stderr")
+    let unknown_sub = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("query", "bogus", "app.direct", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(unknown_sub))
+    require_rc(ref_of(unknown_sub), "query unknown subcommand rejected", 1)
+    if unknown_sub.stdout.len != 0 or unknown_sub.stderr.as_str().len == 0:
+        common_mod.die(1, "query unknown subcommand: expected syntax error on stderr")
+
+    # Cross-check against existing services on the same snapshot.
+    let context_check = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 8](
+            "context", "app.direct", "--depth", "2", "--max-bytes", "32768", "--format", "json"
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(context_check))
+    let cx_value = parse_json_capture(ref_of(context_check), "query discovery context check", 0)
+    defer: json.release_value(cx_value)
+    let cx_object = require_object(cx_value, "query discovery context check")
+    let cx_callees = object_array(cx_object, "callees", "query discovery context check")
+    if array_len(cx_callees) != 2:
+        common_mod.die(1, "query discovery context check: callee count disagrees with query")
+    let impact_check = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 4]("impact", "util.helper", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impact_check))
+    let ic_value = parse_json_capture(ref_of(impact_check), "query discovery impact check", 0)
+    defer: json.release_value(ic_value)
+    let ic_object = require_object(ic_value, "query discovery impact check")
+    let ic_affected = object_object(ic_object, "affected", "query discovery impact check")
+    let ic_files = object_array(ic_affected, "files", "query discovery impact check")
+    if not array_has_string(ic_files, "src/app.mt"):
+        common_mod.die(1, "query discovery impact check: missing caller file")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -4645,6 +5173,7 @@ public function run(args: span[str]) -> int:
     exercise_stale_edit_detection(temp.as_str(), self_path.as_str())
     exercise_interrupt_cancellation(temp.as_str(), self_path.as_str())
     exercise_query_symbol_cases(temp.as_str(), self_path.as_str())
+    exercise_query_discovery_cases(temp.as_str(), self_path.as_str())
     exercise_changed_verify_decision(temp.as_str(), self_path.as_str())
     exercise_export_and_raw_inputs(temp.as_str(), self_path.as_str())
     exercise_nested_dependency_parity(temp.as_str(), self_path.as_str())
