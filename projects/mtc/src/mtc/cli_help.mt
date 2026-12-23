@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 33
+    return 34
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -90,11 +90,13 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
         return CommandSummary(name = "impact", summary = "Predict or compare changes and map affected tests")
     if index == 31:
         return CommandSummary(name = "verify", summary = "Verify a project with quick, changed or full checks")
+    if index == 32:
+        return CommandSummary(name = "repair", summary = "Preview and apply one compiler-verified prefer-let repair")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 46
+    return 47
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -252,6 +254,11 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(
             command = "verify",
             text = "       mtc verify [--quick|--changed [--since REV]|--full] [PATH_OR_PACKAGE] [--format human|json] [--path PATH] [--profile debug|release] [--platform linux|windows|wasm|android] [--locked] [--frozen] [--cc COMPILER] [--jobs N] [--timeout SECONDS] [--mem MB] [--no-cache] [-Werror] [-I PATH]",
+        )
+    if index == 45:
+        return UsageEntry(
+            command = "repair",
+            text = "       mtc repair [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -1057,9 +1064,46 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
     return false
 
 
+function emit_repair_help_head(to_err: bool) -> void:
+    emit_line(to_err, "Usage: mtc repair [PATH_OR_PACKAGE] [options]")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Preview or apply one compiler-verified local prefer-let repair.")
+    emit_line(to_err, "  Preview is read-only and prints deterministic human or mtc.repair.v1")
+    emit_line(to_err, "  JSON with the rule, target identity, relative path, original SHA-256,")
+    emit_line(to_err, "  zero-based half-open byte range, expected text, replacement, bounded")
+    emit_line(to_err, "  unified diff and plan identifier.")
+    emit_line(to_err, "  Apply requires --apply PLAN_ID and rediscovers the exact authorized edit;")
+    emit_line(to_err, "  stale, ambiguous, overlapping or unsupported edits are refused without")
+    emit_line(to_err, "  modifying files.  Multiple preview candidates require --select INDEX.")
+
+
+function emit_repair_help_tail(to_err: bool) -> void:
+    emit_line(to_err, "")
+    emit_line(to_err, "  Options:")
+    emit_line(to_err, "    --apply PLAN_ID                 Apply exactly the previewed edit.")
+    emit_line(to_err, "    --select N                      Choose the Nth candidate (1-based, preview only).")
+    emit_line(to_err, "    --format human|json             Output format (default human).")
+    emit_line(to_err, "    --path PATH                     Project file or package directory.")
+    emit_line(to_err, "    --platform PLATFORM             linux|windows|wasm|android.")
+    emit_line(to_err, "    --locked, --frozen              Package lock resolution modes.")
+    emit_line(to_err, "    -I PATH                         Additional module root (repeatable).")
+
+
+function print_repair_command_help(command: str, to_err: bool) -> bool:
+    if not command.equal("repair"):
+        return false
+    emit_repair_help_head(to_err)
+    emit_repair_help_tail(to_err)
+    if to_err:
+        let _ = terminal.flush_stderr()
+    return true
+
+
 ## The per-command help (`mtc help <command>`, `mtc <command> --help`).
 ## Returns false when the command has no help block.
 public function print_command_help(command: str, to_err: bool) -> bool:
+    if print_repair_command_help(command, to_err):
+        return true
     if print_cli_command_help(command, to_err):
         return true
     if print_project_command_help(command, to_err):

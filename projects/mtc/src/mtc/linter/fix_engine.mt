@@ -545,6 +545,37 @@ function insert_lines_at(lines: ref[vec.Vec[string.String]], index: ptr_uint, te
         i += 1
 
 
+## Token-level prefer-let repair: the exact `var` keyword on the 1-based
+## warning `line` as a half-open byte range [start_char, end_char) on zero-based
+## line `start_line`, replacing only that token with `let`.  The existing
+## whole-line `--fix` generator above stays unchanged for its callers; the
+## compile-verified repair workflow uses this narrower edit.
+public function prefer_let_token_edit(source: str, line: ptr_uint) -> Option[FixEdit]:
+    if line == 0:
+        return Option[FixEdit].none
+    let line_index = line - 1
+    var lines = split_lines(source)
+    defer: release_lines(ref_of(lines))
+    if line_index >= lines.len():
+        return Option[FixEdit].none
+    let text = line_text(ref_of(lines), line_index)
+    match find_word(text, "var"):
+        Option.some as pos:
+            if pos.value + 3 > text.len:
+                return Option[FixEdit].none
+            if not text.slice(pos.value, 3).equal("var"):
+                return Option[FixEdit].none
+            return Option[FixEdit].some(value = FixEdit(
+                start_line = line_index,
+                start_char = pos.value,
+                end_line = line_index,
+                end_char = pos.value + 3,
+                new_text = string.String.from_str("let"),
+            ))
+        Option.none:
+            return Option[FixEdit].none
+
+
 ## `var` → `let` at the first word-boundary `var` on the line, as a whole-line
 ## rewrite carrying the new line (the host's `prefer_let_edits`).
 function prefer_let_edit(lines: ref[vec.Vec[string.String]], line_index: ptr_uint) -> Option[FixEdit]:
