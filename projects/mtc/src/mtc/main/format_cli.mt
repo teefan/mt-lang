@@ -15,6 +15,7 @@ import mtc.lexer.token as token_mod
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
 import mtc.profile as profile_mod
+import mtc.safe_write as safe_write_mod
 import mtc.cli_help as cli_help
 import mtc.main as main
 
@@ -95,13 +96,17 @@ function format_one_path(
                 if source_text == fmt_text:
                     stdio.print_format(c"already formatted %.*s\n", int<-path.len, path.data)
                 else:
-                    match fs.write_text(path, fmt_text):
-                        Result.success:
+                    match safe_write_mod.rewrite_file_safely(path, source_text, fmt_text):
+                        Option.none:
                             stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
-                        Result.failure as err:
-                            var msg = err.error
-                            defer: msg.release()
-                            stdio.print_format(c"error: cannot write %.*s\n", int<-path.len, path.data)
+                        Option.some as refusal:
+                            var reason = refusal.value
+                            defer: reason.release()
+                            stdio.print_format(
+                                c"error: cannot write %.*s: %.*s\n",
+                                int<-path.len, path.data,
+                                int<-reason.as_str().len, reason.as_str().data,
+                            )
                             exit_code = 1
             else if check_mode:
                 if source_text == fmt_text:
@@ -195,6 +200,7 @@ function format_paths_command(
         return 1
 
     var changed: ptr_uint = 0
+    var failed: ptr_uint = 0
     var pi: ptr_uint = 0
     while pi < paths.len():
         let path_ptr = paths.get(pi) else:
@@ -214,21 +220,29 @@ function format_paths_command(
                     return report_format_failure(path, source.as_str())
                 defer: formatted.release()
                 if source.as_str() != formatted.as_str():
-                    match fs.write_text(path, formatted.as_str()):
-                        Result.success:
+                    match safe_write_mod.rewrite_file_safely(
+                        path, source.as_str(), formatted.as_str(),
+                    ):
+                        Option.none:
                             stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
                             changed += 1
-                        Result.failure as err:
-                            var msg = err.error
-                            defer: msg.release()
-                            stdio.print_format(c"error: cannot write %.*s\n", int<-path.len, path.data)
-                            return 1
+                        Option.some as refusal:
+                            var reason = refusal.value
+                            defer: reason.release()
+                            stdio.print_format(
+                                c"error: cannot write %.*s: %.*s\n",
+                                int<-path.len, path.data,
+                                int<-reason.as_str().len, reason.as_str().data,
+                            )
+                            failed += 1
             Result.failure as err:
                 var msg = err.error
                 defer: msg.release()
                 return main.report_missing_source(path)
         pi += 1
     stdio.print_format(c"formatted %d of %d file(s)\n", int<-changed, int<-paths.len())
+    if failed > 0:
+        return 1
     return 0
 
 

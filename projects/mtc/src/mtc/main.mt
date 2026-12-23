@@ -49,6 +49,7 @@ import mtc.linter.linter as linter_mod
 import mtc.linter.config as lint_config
 import mtc.linter.scope_tracking as scope_tracking
 import mtc.linter.fix_engine as fix_engine
+import mtc.safe_write as safe_write_mod
 import mtc.lsp.server as lsp
 import mtc.lsp.debug_info as debug_info
 import mtc.lsp.debug_text as debug_text
@@ -2400,7 +2401,7 @@ function lint_file_scoped(
         defer: report.source.release()
         let elapsed = format_cli.monotonic_ms() - fix_started_ms
         if report.changed:
-            match fix_engine.rewrite_file_safely(fp, src, report.source.as_str()):
+            match safe_write_mod.rewrite_file_safely(fp, src, report.source.as_str()):
                 Option.none:
                     if not cli_quiet:
                         stdio.print_format(c"fixed %.*s\n", int<-fp.len, fp.data)

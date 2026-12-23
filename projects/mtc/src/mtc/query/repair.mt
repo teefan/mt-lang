@@ -29,6 +29,7 @@ import mtc.query.project as project_mod
 import mtc.query.repair_diff as repair_diff_mod
 import mtc.query.repair_evidence as repair_evidence_mod
 import mtc.query.snapshot as snapshot_mod
+import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.types as types
 
@@ -864,7 +865,7 @@ public function inspect_target(
             result.scope_key.release()
             result.scope_key = snapshot_scope_key(snapshot)
 
-            match fix_engine.check_safe_write_target(result.path_abs.as_str()):
+            match safe_write_mod.check_safe_write_target(result.path_abs.as_str()):
                 Option.some as refusal:
                     var refusal_message = refusal.value
                     push_diag(
@@ -1257,7 +1258,7 @@ function apply_plan_internal(
                 msg.release()
                 return result
 
-            match fix_engine.rewrite_file_safely_hooked(
+            match safe_write_mod.rewrite_file_safely_hooked(
                 inspection.path_abs.as_str(),
                 inspection.source.as_str(),
                 candidate.as_str(),
