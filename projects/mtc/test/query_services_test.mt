@@ -1516,18 +1516,33 @@ function test_native_inputs_cover_arbitrary_leaves_and_skip_artifacts() -> void:
     var root = make_temp("mt-native-leaves-")
     defer: remove_temp(ref_of(root))
     write_native_leaf_fixture(root.as_str(), "nested/leaf.inc")
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"csourceapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nsources = [\"src/shim.c\"]\ncompiler_flags = [\"-Isrc\"]\noutput = \"src/declared-out\"\n",
+    )
     write_in(root.as_str(), "src/nested/leaf.h", "#define LEAF_VALUE 1\n")
     write_in(root.as_str(), "src/nested/leaf.inc", "#define LEAF_VALUE 1\n")
     write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/.generated/leaf.inc", "#define HIDDEN_VALUE 1\n")
     write_in(root.as_str(), "src/out/generated.h", "#define GEN_VALUE 1\n")
     write_in(root.as_str(), "README.md", "unrelated docs\n")
     write_in(root.as_str(), "out/build-output", "compiler output\n")
     write_in(root.as_str(), "src/app.mtdbg.json", "{}\n")
     write_in(root.as_str(), "src/shim.o", "object\n")
     write_in(root.as_str(), "src/app", "binary\n")
+    write_in(root.as_str(), "src/note.inc", "#define NOTE_VALUE 1\n")
+    write_in(root.as_str(), "src/note.inc.mtdbg.json", "{}\n")
+    write_in(root.as_str(), "src/declared-out", "binary\n")
+    write_in(root.as_str(), ".git/config", "[core]\n")
     var app_path = path_ops.join(root.as_str(), "src/app")
     defer: app_path.release()
     fs.set_permissions(app_path.as_str(), 493).expect("executable output mode")
+    var declared_path = path_ops.join(root.as_str(), "src/declared-out")
+    defer: declared_path.release()
+    fs.set_permissions(declared_path.as_str(), 493).expect("declared output mode")
+    var exec_leaf_path = path_ops.join(root.as_str(), "src/nested/leaf.inc")
+    defer: exec_leaf_path.release()
+    fs.set_permissions(exec_leaf_path.as_str(), 493).expect("executable include mode")
     var target = target_for(root.as_str())
     defer: target.release()
     var snapshot = snapshot_mod.open_snapshot(ref_of(target))
@@ -1536,12 +1551,16 @@ function test_native_inputs_cover_arbitrary_leaves_and_skip_artifacts() -> void:
     expect(snapshot_category(ref_of(snapshot), "src/nested/leaf.h", "native-source"))
     expect(snapshot_category(ref_of(snapshot), "src/nested/leaf.inc", "native-source"))
     expect(snapshot_category(ref_of(snapshot), "src/nested/leaf", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/.generated/leaf.inc", "native-source"))
     expect(snapshot_category(ref_of(snapshot), "src/out/generated.h", "native-source"))
     expect(not snapshot_category(ref_of(snapshot), "README.md", "native-source"))
     expect(not snapshot_category(ref_of(snapshot), "out/build-output", "native-source"))
     expect(not snapshot_category(ref_of(snapshot), "src/app.mtdbg.json", "native-source"))
     expect(not snapshot_category(ref_of(snapshot), "src/shim.o", "native-source"))
     expect(not snapshot_category(ref_of(snapshot), "src/app", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/note.inc", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "src/declared-out", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), ".git/config", "native-source"))
     expect(snapshot.is_fresh())
 
     write_in(root.as_str(), "src/nested/leaf.inc", "#define LEAF_VALUE 2\n")
@@ -1551,6 +1570,12 @@ function test_native_inputs_cover_arbitrary_leaves_and_skip_artifacts() -> void:
     write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 2\n")
     expect(not snapshot.is_fresh())
     write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/.generated/leaf.inc", "#define HIDDEN_VALUE 2\n")
+    expect(not snapshot.is_fresh())
+    write_in(root.as_str(), "src/.generated/leaf.inc", "#define HIDDEN_VALUE 1\n")
+    expect(snapshot.is_fresh())
+    write_in(root.as_str(), ".git/config", "[core]\n\tfilemode = true\n")
+    expect(snapshot.is_fresh())
     write_in(root.as_str(), "src/out/generated.h", "#define GEN_VALUE 2\n")
     expect(not snapshot.is_fresh())
     var generated_path = path_ops.join(root.as_str(), "src/out/generated.h")
@@ -1574,6 +1599,93 @@ function test_native_inputs_cover_arbitrary_leaves_and_skip_artifacts() -> void:
     defer: pure_snapshot.release()
     expect(pure_snapshot.build_inputs.complete)
     expect(not snapshot_category(ref_of(pure_snapshot), "notes.inc", "native-source"))
+
+
+@[test]
+function test_builtin_type_constructors_and_dynamic_calls() -> void:
+    var root = make_temp("mt-native-ctors-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"ctors\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/ctors.mt",
+        "public function pair() -> array[int, 2]:\n    return array[int, 2](1, 2)\n\n\npublic function empty_view() -> str:\n    let data = array[char, 1](0)\n    return unsafe: str(data = ptr_of(data[0]), len = 0)\n",
+    )
+    write_in(
+        root.as_str(), "tests/ctors_test.mt",
+        "import ctors\n\n\n@[test]\nfunction test_pair() -> void:\n    let values = ctors.pair()\n    expect_eq(values[0], 1)\n",
+    )
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    var unresolved = 0
+    var ei: ptr_uint = 0
+    while ei < facts.edges.len():
+        let edge_ptr = facts.edges.get(ei) else:
+            break
+        let edge = unsafe: read(edge_ptr)
+        if edge.certainty == "unresolved" and (edge.kind == "call" or edge.kind == "method_call"):
+            unresolved += 1
+        ei += 1
+    expect_eq(int<-unresolved, 0)
+    var pair_index: ptr_uint = 0
+    match facts.find_qname("ctors.pair"):
+        Option.some as found:
+            pair_index = found.value
+        Option.none:
+            expect(false, "missing ctors.pair")
+            return
+    var report = impact_mod.analyze_symbol_impact(ref_of(snapshot), ref_of(facts), pair_index)
+    defer: report.release()
+    expect(not report.fallback_required)
+    expect_eq(int<-report.selected_test_files, 1)
+    expect_eq(int<-report.full_test_files, 1)
+
+    write_in(
+        root.as_str(), "src/dynamic.mt",
+        "public type Step = fn() -> int\n\n\npublic function invoke(step: Step) -> int:\n    return step()\n",
+    )
+    var dynamic_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: dynamic_snapshot.release()
+    expect(not dynamic_snapshot.has_errors())
+    var dynamic_facts = facts_mod.build_facts(ref_of(dynamic_snapshot))
+    defer: dynamic_facts.release()
+    var indirect = 0
+    ei = 0
+    while ei < dynamic_facts.edges.len():
+        let edge_ptr = dynamic_facts.edges.get(ei) else:
+            break
+        let edge = unsafe: read(edge_ptr)
+        if (
+            edge.certainty == "unresolved" and edge.kind == "call"
+            and edge.reason == "indirect-call"
+            and edge.path_rel.as_str().equal("src/dynamic.mt")
+        ):
+            indirect += 1
+        ei += 1
+    expect_eq(int<-indirect, 1)
+    var invoke_index: ptr_uint = 0
+    match dynamic_facts.find_qname("dynamic.invoke"):
+        Option.some as found:
+            invoke_index = found.value
+        Option.none:
+            expect(false, "missing dynamic.invoke")
+            return
+    var dynamic_report = impact_mod.analyze_symbol_impact(
+        ref_of(dynamic_snapshot), ref_of(dynamic_facts), invoke_index,
+    )
+    defer: dynamic_report.release()
+    expect(dynamic_report.fallback_required)
+    expect(list_has_value(
+        ref_of(dynamic_report.fallback_reasons),
+        "unresolved-call-edges: unresolved indirect or dynamic calls exist in the project",
+    ))
 
 
 @[test]

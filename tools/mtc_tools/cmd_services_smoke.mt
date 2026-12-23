@@ -2791,25 +2791,59 @@ function object_has_file_path(object: ptr[json.Object], path_rel: str, label: st
 
 
 function exercise_native_leaf_matrix(root: str, self_bin: str) -> void:
-    let leaves = array[str, 3]("nested/leaf.h", "nested/leaf.inc", "nested/leaf")
-    let reasons = array[str, 3]("native-header-changed", "native-source-changed", "native-source-changed")
+    let leaves = array[str, 5](
+        "nested/leaf.h", "nested/leaf.inc", "nested/leaf.inc", "nested/leaf", ".generated/leaf.inc"
+    )
+    let include_names = array[str, 5](
+        "nested/leaf.h", "nested/leaf.inc", "nested/leaf.inc", "nested/leaf", ".generated/leaf.inc"
+    )
+    let reasons = array[str, 5](
+        "native-header-changed", "native-source-changed", "native-source-changed",
+        "native-source-changed", "native-source-changed",
+    )
+    let flag_values = array[str, 5]("[\"-Isrc\"]", "[\"-Isrc\"]", "[]", "[\"-Isrc\"]", "[]")
     var index: ptr_uint = 0
-    while index < 3:
+    while index < 5:
         var name = string.String.create()
         if index == 0:
             name.append("native-matrix-h")
         else if index == 1:
             name.append("native-matrix-inc")
-        else:
+        else if index == 2:
+            name.append("native-matrix-inc-exec")
+        else if index == 3:
             name.append("native-matrix-noext")
+        else:
+            name.append("native-matrix-hidden")
         var base_dir = path_ops.join(root, name.as_str())
         defer: base_dir.release()
         var base = string.String.from_str(base_dir.as_str())
         defer: base.release()
         let leaf = leaves[index]
-        write_csource_fixture(base.as_str(), "nested/" + leaf.slice(7, leaf.len - 7), "[\"-Isrc\"]")
+        write_csource_fixture(base.as_str(), include_names[index], flag_values[index])
         write_repo_file(base.as_str(), "src/" + leaf, "#define LEAF_VALUE 1\n")
+        if index == 2:
+            var exec_path = path_ops.join(base.as_str(), "src/" + leaf)
+            defer: exec_path.release()
+            fs.set_permissions(exec_path.as_str(), 493).expect("native matrix executable leaf")
         init_smoke_git(base.as_str())
+
+        let base_full = run_cli(
+            base.as_str(), self_bin,
+            array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+        )
+        defer: common_mod.release_capture_result(ref_of(base_full))
+        let base_value = parse_json_capture(ref_of(base_full), "native matrix baseline", 0)
+        defer: json.release_value(base_value)
+        let base_object = require_object(base_value, "native matrix baseline")
+        if (
+            not object_bool(base_object, "ok", "native matrix baseline")
+            or not object_bool(base_object, "complete", "native matrix baseline")
+        ):
+            common_mod.die(1, "native matrix baseline: expected complete full pass")
+        let base_test = stage_by_name(base_object, "test", "native matrix baseline")
+        require_test_counters(base_test, "native matrix baseline", 1, 1, 1)
+
         let modes = array[str, 3]("impact", "changed", "full")
         var mi: ptr_uint = 0
         while mi < 3:
@@ -2926,6 +2960,38 @@ function exercise_native_leaf_matrix(root: str, self_bin: str) -> void:
     if not object_bool(value_test, "required", "native value verify"):
         common_mod.die(1, "native value verify: test must be required")
     require_test_counters(value_test, "native value verify", 1, 1, 1)
+
+    var hidden_value_dir = path_ops.join(root, "native-value-hidden")
+    defer: hidden_value_dir.release()
+    var hidden_value_repo = string.String.from_str(hidden_value_dir.as_str())
+    defer: hidden_value_repo.release()
+    write_csource_fixture(hidden_value_repo.as_str(), ".generated/leaf.inc", "[]")
+    write_repo_file(hidden_value_repo.as_str(), "src/.generated/leaf.inc", "#define LEAF_VALUE 1\n")
+    init_smoke_git(hidden_value_repo.as_str())
+    write_repo_file(hidden_value_repo.as_str(), "src/.generated/leaf.inc", "#define LEAF_VALUE 2\n")
+    let hidden_value_capture = run_cli(
+        hidden_value_repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(hidden_value_capture))
+    let hidden_value_json = parse_json_capture(ref_of(hidden_value_capture), "native hidden value verify", 0)
+    defer: json.release_value(hidden_value_json)
+    let hidden_value_object = require_object(hidden_value_json, "native hidden value verify")
+    if (
+        not object_bool(hidden_value_object, "ok", "native hidden value verify")
+        or not object_bool(hidden_value_object, "complete", "native hidden value verify")
+    ):
+        common_mod.die(1, "native hidden value verify: expected success")
+    let hidden_value_selection = object_object(hidden_value_object, "selection", "native hidden value verify")
+    let hidden_value_reasons = object_array(hidden_value_selection, "reason_codes", "native hidden value verify")
+    require_json_array_has_string(hidden_value_reasons, "native-source-changed", "native hidden value verify")
+    let hidden_value_build = stage_by_name(hidden_value_object, "build", "native hidden value verify")
+    if not object_bool(hidden_value_build, "required", "native hidden value verify"):
+        common_mod.die(1, "native hidden value verify: build must be required")
+    let hidden_value_test = stage_by_name(hidden_value_object, "test", "native hidden value verify")
+    if not object_bool(hidden_value_test, "required", "native hidden value verify"):
+        common_mod.die(1, "native hidden value verify: test must be required")
+    require_test_counters(hidden_value_test, "native hidden value verify", 1, 1, 1)
 
 
 function barrier_cc_child(
@@ -3158,6 +3224,248 @@ function exercise_native_sync_and_controls(root: str, self_bin: str) -> void:
     defer: json.release_value(sib_value)
     require_clean_skip(require_object(sib_value, "native sibling restored verify"), "native sibling restored verify")
 
+    var hidden_sync_dir = path_ops.join(root, "native-sync-hidden")
+    defer: hidden_sync_dir.release()
+    var hidden_sync = string.String.from_str(hidden_sync_dir.as_str())
+    defer: hidden_sync.release()
+    write_csource_fixture(hidden_sync.as_str(), ".generated/leaf.inc", "[]")
+    write_repo_file(hidden_sync.as_str(), "src/.generated/leaf.inc", "#define LEAF_VALUE 1\n")
+    init_smoke_git(hidden_sync.as_str())
+    var hidden_markers_path = path_ops.join(root, "native-hidden-markers")
+    defer: hidden_markers_path.release()
+    var hidden_child = barrier_cc_child(
+        hidden_sync.as_str(), self_bin, hidden_markers_path.as_str(), array[str, 1]("--full").as_span()
+    )
+    var hidden_ready = path_ops.join(hidden_markers_path.as_str(), "ready")
+    defer: hidden_ready.release()
+    if not wait_for_path(hidden_ready.as_str(), 15000.0):
+        common_mod.die(1, "native hidden sync: verifier did not reach cc handshake")
+    write_repo_file(hidden_sync.as_str(), "src/.generated/leaf.inc", "#define LEAF_VALUE 2\n")
+    var hidden_release = path_ops.join(hidden_markers_path.as_str(), "release")
+    defer: hidden_release.release()
+    common_mod.write_text_required(hidden_release.as_str(), "go\n")
+    let hidden_capture = collect_child(ref_of(hidden_child), 60000.0, "native hidden sync")
+    defer: common_mod.release_capture_result(ref_of(hidden_capture))
+    require_stale_capture(ref_of(hidden_capture), "native hidden sync")
+    run_git(hidden_sync.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/.generated/leaf.inc").as_span())
+    let hidden_clean = run_cli(
+        hidden_sync.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(hidden_clean))
+    let hidden_clean_value = parse_json_capture(ref_of(hidden_clean), "native hidden restored verify", 0)
+    defer: json.release_value(hidden_clean_value)
+    require_clean_skip(
+        require_object(hidden_clean_value, "native hidden restored verify"), "native hidden restored verify"
+    )
+
+
+function exercise_selective_test_execution(root: str, self_bin: str) -> void:
+    var repo_dir = path_ops.join(root, "selective-tests")
+    defer: repo_dir.release()
+    var repo = string.String.from_str(repo_dir.as_str())
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"selectapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
+    )
+    write_repo_file(
+        repo.as_str(), "src/main.mt",
+        "import alpha\nimport beta\n\n\nfunction main() -> int:\n    return alpha.value() + beta.value()\n",
+    )
+    write_repo_file(repo.as_str(), "src/alpha.mt", "public function value() -> int:\n    return 1\n")
+    write_repo_file(repo.as_str(), "src/beta.mt", "public function value() -> int:\n    return 2\n")
+    write_repo_file(
+        repo.as_str(), "tests/alpha_test.mt",
+        "import alpha\n\n\n@[test]\nfunction test_alpha_value() -> void:\n    expect_eq(alpha.value(), 1)\n",
+    )
+    write_repo_file(
+        repo.as_str(), "tests/beta_test.mt",
+        "import beta\n\n\n@[test]\nfunction test_beta_value() -> void:\n    expect_eq(beta.value(), 2)\n",
+    )
+    init_smoke_git(repo.as_str())
+
+    let baseline = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(baseline))
+    let baseline_value = parse_json_capture(ref_of(baseline), "selective baseline full", 0)
+    defer: json.release_value(baseline_value)
+    let baseline_object = require_object(baseline_value, "selective baseline full")
+    if (
+        not object_bool(baseline_object, "ok", "selective baseline full")
+        or not object_bool(baseline_object, "complete", "selective baseline full")
+    ):
+        common_mod.die(1, "selective baseline full: expected complete success")
+    let baseline_test = stage_by_name(baseline_object, "test", "selective baseline full")
+    require_test_counters(baseline_test, "selective baseline full", 2, 2, 2)
+    let baseline_counters = object_object(baseline_test, "tests", "selective baseline full")
+    if (
+        object_int(baseline_counters, "discovered", "selective baseline full") != 2
+        or object_int(baseline_counters, "failed", "selective baseline full") != 0
+    ):
+        common_mod.die(1, "selective baseline full: wrong discovered/failed counters")
+
+    let clean_capture = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(clean_capture))
+    let clean_value = parse_json_capture(ref_of(clean_capture), "selective clean skip", 0)
+    defer: json.release_value(clean_value)
+    require_clean_skip(require_object(clean_value, "selective clean skip"), "selective clean skip")
+
+    write_repo_file(repo.as_str(), "src/beta.mt", "public function value() -> int:\n    return 3\n")
+    let beta_changed = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(beta_changed))
+    let beta_value = parse_json_capture(ref_of(beta_changed), "selective beta changed failure", 1)
+    defer: json.release_value(beta_value)
+    let beta_object = require_object(beta_value, "selective beta changed failure")
+    let beta_selection = object_object(beta_object, "selection", "selective beta changed failure")
+    if (
+        object_bool(beta_selection, "fallback_required", "selective beta changed failure")
+        or not object_bool(beta_selection, "has_changes", "selective beta changed failure")
+        or object_number_int(beta_selection, "selected_test_files", "selective beta changed failure") != 1
+        or object_number_int(beta_selection, "full_test_files", "selective beta changed failure") != 2
+    ):
+        common_mod.die(1, "selective beta changed failure: expected one selected of two runners")
+    let beta_affected = object_array(beta_selection, "affected_files", "selective beta changed failure")
+    if (
+        not array_has_string(beta_affected, "tests/beta_test.mt")
+        or array_has_string(beta_affected, "tests/alpha_test.mt")
+    ):
+        common_mod.die(1, "selective beta changed failure: wrong affected runner")
+    let beta_test = stage_by_name(beta_object, "test", "selective beta changed failure")
+    require_test_counters(beta_test, "selective beta changed failure", 1, 1, 0)
+    let beta_counters = object_object(beta_test, "tests", "selective beta changed failure")
+    if (
+        object_int(beta_counters, "discovered", "selective beta changed failure") != 2
+        or object_int(beta_counters, "selected", "selective beta changed failure") != 1
+        or object_int(beta_counters, "failed", "selective beta changed failure") != 1
+    ):
+        common_mod.die(1, "selective beta changed failure: wrong execution counters")
+
+    let beta_full = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(beta_full))
+    let beta_full_value = parse_json_capture(ref_of(beta_full), "selective beta full failure", 1)
+    defer: json.release_value(beta_full_value)
+    let beta_full_test = stage_by_name(
+        require_object(beta_full_value, "selective beta full failure"), "test", "selective beta full failure"
+    )
+    require_test_counters(beta_full_test, "selective beta full failure", 2, 2, 1)
+    let beta_full_counters = object_object(beta_full_test, "tests", "selective beta full failure")
+    if object_int(beta_full_counters, "failed", "selective beta full failure") != 1:
+        common_mod.die(1, "selective beta full failure: wrong failed counter")
+    run_git(repo.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/beta.mt").as_span())
+
+    write_repo_file(repo.as_str(), "src/alpha.mt", "public function value() -> int:\n    return 4\n")
+    let alpha_changed = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(alpha_changed))
+    let alpha_value = parse_json_capture(ref_of(alpha_changed), "selective alpha changed failure", 1)
+    defer: json.release_value(alpha_value)
+    let alpha_object = require_object(alpha_value, "selective alpha changed failure")
+    let alpha_selection = object_object(alpha_object, "selection", "selective alpha changed failure")
+    if (
+        object_bool(alpha_selection, "fallback_required", "selective alpha changed failure")
+        or object_number_int(alpha_selection, "selected_test_files", "selective alpha changed failure") != 1
+        or object_number_int(alpha_selection, "full_test_files", "selective alpha changed failure") != 2
+    ):
+        common_mod.die(1, "selective alpha changed failure: expected one selected of two runners")
+    let alpha_affected = object_array(alpha_selection, "affected_files", "selective alpha changed failure")
+    if (
+        not array_has_string(alpha_affected, "tests/alpha_test.mt")
+        or array_has_string(alpha_affected, "tests/beta_test.mt")
+    ):
+        common_mod.die(1, "selective alpha changed failure: wrong affected runner")
+    let alpha_test = stage_by_name(alpha_object, "test", "selective alpha changed failure")
+    require_test_counters(alpha_test, "selective alpha changed failure", 1, 1, 0)
+    let alpha_counters = object_object(alpha_test, "tests", "selective alpha changed failure")
+    if object_int(alpha_counters, "failed", "selective alpha changed failure") != 1:
+        common_mod.die(1, "selective alpha changed failure: wrong failed counter")
+
+    let alpha_full = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(alpha_full))
+    let alpha_full_value = parse_json_capture(ref_of(alpha_full), "selective alpha full failure", 1)
+    defer: json.release_value(alpha_full_value)
+    let alpha_full_test = stage_by_name(
+        require_object(alpha_full_value, "selective alpha full failure"), "test", "selective alpha full failure"
+    )
+    require_test_counters(alpha_full_test, "selective alpha full failure", 2, 2, 1)
+    run_git(repo.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/alpha.mt").as_span())
+
+    write_repo_file(repo.as_str(), "src/alpha.mt", "public function value() -> int:\n    return 1 + 0\n")
+    let pass_changed = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(pass_changed))
+    let pass_value = parse_json_capture(ref_of(pass_changed), "selective passing changed", 0)
+    defer: json.release_value(pass_value)
+    let pass_object = require_object(pass_value, "selective passing changed")
+    if (
+        not object_bool(pass_object, "ok", "selective passing changed")
+        or not object_bool(pass_object, "complete", "selective passing changed")
+    ):
+        common_mod.die(1, "selective passing changed: expected complete success")
+    let pass_selection = object_object(pass_object, "selection", "selective passing changed")
+    if (
+        object_bool(pass_selection, "fallback_required", "selective passing changed")
+        or object_number_int(pass_selection, "selected_test_files", "selective passing changed") != 1
+        or object_number_int(pass_selection, "full_test_files", "selective passing changed") != 2
+    ):
+        common_mod.die(1, "selective passing changed: expected one selected of two runners")
+    let pass_test = stage_by_name(pass_object, "test", "selective passing changed")
+    require_test_counters(pass_test, "selective passing changed", 1, 1, 1)
+    let pass_full = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(pass_full))
+    let pass_full_value = parse_json_capture(ref_of(pass_full), "selective passing full", 0)
+    defer: json.release_value(pass_full_value)
+    let pass_full_test = stage_by_name(
+        require_object(pass_full_value, "selective passing full"), "test", "selective passing full"
+    )
+    require_test_counters(pass_full_test, "selective passing full", 2, 2, 2)
+    run_git(repo.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/alpha.mt").as_span())
+
+    write_repo_file(
+        repo.as_str(), "src/alpha.mt",
+        "function helper() -> int:\n    return 1\n\n\nfunction invoke(callback: fn() -> int) -> int:\n    return callback()\n\n\npublic function value() -> int:\n    return invoke(helper)\n",
+    )
+    let ambiguous = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(ambiguous))
+    let ambiguous_value = parse_json_capture(ref_of(ambiguous), "selective ambiguous call fallback", 0)
+    defer: json.release_value(ambiguous_value)
+    let ambiguous_object = require_object(ambiguous_value, "selective ambiguous call fallback")
+    let ambiguous_selection = object_object(ambiguous_object, "selection", "selective ambiguous call fallback")
+    let ambiguous_reasons = object_array(ambiguous_selection, "reason_codes", "selective ambiguous call fallback")
+    if (
+        not object_bool(ambiguous_selection, "fallback_required", "selective ambiguous call fallback")
+        or not array_has_string(ambiguous_reasons, "unresolved-call-edges")
+        or object_number_int(ambiguous_selection, "selected_test_files", "selective ambiguous call fallback") != 2
+        or object_number_int(ambiguous_selection, "full_test_files", "selective ambiguous call fallback") != 2
+    ):
+        common_mod.die(1, "selective ambiguous call fallback: expected full fallback")
+    let ambiguous_test = stage_by_name(ambiguous_object, "test", "selective ambiguous call fallback")
+    require_test_counters(ambiguous_test, "selective ambiguous call fallback", 2, 2, 2)
+
 
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
@@ -3213,5 +3521,6 @@ public function run(args: span[str]) -> int:
     exercise_native_sync_and_controls(temp.as_str(), self_path.as_str())
     exercise_export_attribute_pinning(temp.as_str(), self_path.as_str())
     exercise_verify_invocation_cwd(temp.as_str(), self_path.as_str())
+    exercise_selective_test_execution(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0
