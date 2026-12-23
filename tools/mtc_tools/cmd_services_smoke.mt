@@ -2521,6 +2521,644 @@ function exercise_csource_leaf_staleness(root: str, self_bin: str) -> void:
         common_mod.die(1, "csource leaf verify: missing stale-snapshot diagnostic")
 
 
+function assert_attr_change_not_phantom(
+    repo: str,
+    self_bin: str,
+    label: str,
+    since_rev: str,
+) -> void:
+    let impact = run_cli(
+        repo, self_bin,
+        array[str, 7]("impact", "--since", since_rev, "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impact))
+    let impact_value = parse_json_capture(ref_of(impact), label, 0)
+    defer: json.release_value(impact_value)
+    let impact_object = require_object(impact_value, label)
+    if not object_bool(impact_object, "complete", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": expected complete impact", "")).as_str())
+    let selection = object_object(impact_object, "selection", label)
+    if object_bool(selection, "fallback_required", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": unexpected fallback", "")).as_str())
+    if object_has_file_path(impact_object, "credits.txt", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": phantom credits.txt edit", "")).as_str())
+    if object_has_file_path(impact_object, "sub.txt", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": phantom sub.txt edit", "")).as_str())
+    if object_has_file_path(impact_object, "nested/override_on.txt", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": phantom override_on edit", "")).as_str())
+    if object_has_file_path(impact_object, "nested/overridden.txt", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": phantom overridden edit", "")).as_str())
+    var verify_args = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(verify_args))
+    common_mod.push_arg(ref_of(verify_args), "verify")
+    common_mod.push_arg(ref_of(verify_args), "--changed")
+    common_mod.push_arg(ref_of(verify_args), "--since")
+    common_mod.push_arg(ref_of(verify_args), since_rev)
+    common_mod.push_arg(ref_of(verify_args), "--format")
+    common_mod.push_arg(ref_of(verify_args), "json")
+    common_mod.push_arg(ref_of(verify_args), "--")
+    common_mod.push_arg(ref_of(verify_args), ".")
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var vi: ptr_uint = 0
+    while vi < verify_args.len():
+        let item = verify_args.get(vi) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        vi += 1
+    let verify = run_cli(repo, self_bin, views.as_span())
+    defer: common_mod.release_capture_result(ref_of(verify))
+    let verify_value = parse_json_capture(ref_of(verify), label, 0)
+    defer: json.release_value(verify_value)
+    require_clean_skip(require_object(verify_value, label), label)
+
+
+function exercise_export_attribute_pinning(root: str, self_bin: str) -> void:
+    var repo_dir = path_ops.join(root, "attrsapp")
+    defer: repo_dir.release()
+    var repo = string.String.from_str(repo_dir.as_str())
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"credits.txt\", \"sub.txt\", \"nested/override_on.txt\", \"nested/overridden.txt\"]\n",
+    )
+    write_repo_file(
+        repo.as_str(), "src/main.mt", "import score\n\n\nfunction main() -> int:\n    return score.score()\n"
+    )
+    write_repo_file(repo.as_str(), "src/score.mt", "public function score() -> int:\n    return 1\n")
+    write_repo_file(
+        repo.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    write_repo_file(repo.as_str(), "credits.txt", "build $Format:%H$\n")
+    write_repo_file(repo.as_str(), "sub.txt", "hello $Format:%H$\n")
+    write_repo_file(repo.as_str(), "nested/override_on.txt", "on $Format:%H$\n")
+    write_repo_file(repo.as_str(), "nested/overridden.txt", "off $Format:%H$\n")
+    write_repo_file(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt export-subst\nsub.txt export-subst\nnested/overridden.txt export-subst\n",
+    )
+    write_repo_file(
+        repo.as_str(), "nested/.gitattributes",
+        "override_on.txt export-subst\noverridden.txt -export-subst\n",
+    )
+    init_smoke_git(repo.as_str())
+    write_repo_file(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt -export-subst\nsub.txt -export-subst\nnested/overridden.txt -export-subst\n",
+    )
+    write_repo_file(
+        repo.as_str(), "nested/.gitattributes",
+        "override_on.txt -export-subst\noverridden.txt export-subst\n",
+    )
+    assert_attr_change_not_phantom(repo.as_str(), self_bin, "attrs unstaged", "HEAD")
+    run_git(repo.as_str(), array[str, 3]("add", ".gitattributes", "nested/.gitattributes").as_span())
+    assert_attr_change_not_phantom(repo.as_str(), self_bin, "attrs staged", "HEAD")
+    run_git(repo.as_str(), array[str, 4]("commit", "-q", "-m", "inactive attrs").as_span())
+    write_repo_file(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt export-subst\nsub.txt export-subst\nnested/overridden.txt export-subst\n",
+    )
+    write_repo_file(
+        repo.as_str(), "nested/.gitattributes",
+        "override_on.txt export-subst\noverridden.txt -export-subst\n",
+    )
+    assert_attr_change_not_phantom(repo.as_str(), self_bin, "attrs reverse", "HEAD")
+    run_git(repo.as_str(), array[str, 5]("checkout", "HEAD", "--", ".gitattributes", "nested/.gitattributes").as_span())
+    assert_attr_change_not_phantom(repo.as_str(), self_bin, "attrs older since", "HEAD~1")
+
+    write_repo_file(repo.as_str(), "credits.txt", "build $Format:%H$ edited\n")
+    let impact = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impact))
+    let impact_value = parse_json_capture(ref_of(impact), "attrs real edit impact", 0)
+    defer: json.release_value(impact_value)
+    let impact_object = require_object(impact_value, "attrs real edit impact")
+    require_file_change(
+        impact_object, "attrs real edit impact", "credits.txt", "modified", "asset", true,
+    )
+    let selection = object_object(impact_object, "selection", "attrs real edit impact")
+    if not object_bool(selection, "fallback_required", "attrs real edit impact"):
+        common_mod.die(1, "attrs real edit impact: expected fallback")
+    let reason_codes = object_array(selection, "reason_codes", "attrs real edit impact")
+    require_json_array_has_string(reason_codes, "asset-changed", "attrs real edit impact")
+    let verify = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(verify))
+    let verify_value = parse_json_capture(ref_of(verify), "attrs real edit verify", 0)
+    defer: json.release_value(verify_value)
+    let verify_object = require_object(verify_value, "attrs real edit verify")
+    if (
+        not object_bool(verify_object, "ok", "attrs real edit verify")
+        or not object_bool(verify_object, "complete", "attrs real edit verify")
+    ):
+        common_mod.die(1, "attrs real edit verify: expected complete success")
+    let verify_selection = object_object(verify_object, "selection", "attrs real edit verify")
+    let verify_reasons = object_array(verify_selection, "reason_codes", "attrs real edit verify")
+    require_json_array_has_string(verify_reasons, "asset-changed", "attrs real edit verify")
+    let verify_test = stage_by_name(verify_object, "test", "attrs real edit verify")
+    require_test_counters(verify_test, "attrs real edit verify", 1, 1, 1)
+
+
+function exercise_verify_invocation_cwd(root: str, self_bin: str) -> void:
+    var repo_dir = path_ops.join(root, "cwdrepo")
+    defer: repo_dir.release()
+    var repo = string.String.from_str(repo_dir.as_str())
+    defer: repo.release()
+    var app_dir = path_ops.join(repo.as_str(), "app")
+    defer: app_dir.release()
+    var app = string.String.from_str(app_dir.as_str())
+    defer: app.release()
+    write_repo_file(
+        app.as_str(), "package.toml",
+        "[package]\nname = \"cwdapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
+    )
+    write_repo_file(
+        app.as_str(), "src/main.mt",
+        "import std.libc as libc\n\n\nfunction main() -> int:\n    let _ = libc.abs_int(-1)\n    return 0\n",
+    )
+    write_repo_file(app.as_str(), "data.txt", "value\n")
+    write_repo_file(
+        app.as_str(), "tests/unit_test.mt",
+        "import std.fs as fs\n\n\n@[test]\nfunction test_cwd_read() -> void:\n    var text = fs.read_text(\"app/data.txt\") else as failure:\n        expect(false, failure.message.as_str())\n        failure.release()\n        return\n    defer: text.release()\n    expect_eq(text.as_str(), \"value\\n\")\n",
+    )
+    let capture = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", "app").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(capture))
+    let value = parse_json_capture(ref_of(capture), "invocation cwd verify", 0)
+    defer: json.release_value(value)
+    let object = require_object(value, "invocation cwd verify")
+    if (
+        not object_bool(object, "ok", "invocation cwd verify")
+        or not object_bool(object, "complete", "invocation cwd verify")
+    ):
+        common_mod.die(1, "invocation cwd verify: expected complete success")
+    let test_stage = stage_by_name(object, "test", "invocation cwd verify")
+    require_test_counters(test_stage, "invocation cwd verify", 1, 1, 1)
+
+
+function write_csource_fixture(pkg: str, include_name: str, flag_json: str) -> void:
+    write_repo_file(
+        pkg, "package.toml",
+        "[package]\nname = \"csourceapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nsources = [\"src/shim.c\"]\ncompiler_flags = " + flag_json + "\n",
+    )
+    write_repo_file(pkg, "src/main.mt", "function main() -> int:\n    return 0\n")
+    write_repo_file(
+        pkg, "src/shim.c",
+        "#include \"local.h\"\n\nint mt_shim(void) { return local_probe(); }\n",
+    )
+    write_repo_file(
+        pkg, "src/local.h",
+        "#include \"" + include_name + "\"\n\nstatic inline int local_probe(void) { return LEAF_VALUE; }\n",
+    )
+    write_repo_file(
+        pkg, "tests/unit_test.mt",
+        "@[test]\nfunction test_ok() -> void:\n    expect(true)\n",
+    )
+    write_repo_file(pkg, "README.md", "unrelated docs\n")
+
+
+function init_smoke_git(repo: str) -> void:
+    run_git(repo, array[str, 2]("init", "-q").as_span())
+    run_git(repo, array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(repo, array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(repo, array[str, 4]("config", "commit.gpgsign", "false").as_span())
+    run_git(repo, array[str, 2]("add", "-A").as_span())
+    git_commit(repo)
+
+
+function require_file_change(
+    object: ptr[json.Object],
+    label: str,
+    path_rel: str,
+    expected_status: str,
+    expected_category: str,
+    require_present: bool,
+) -> void:
+    let changes = object_array(object, "file_changes", label)
+    var found = false
+    var index: ptr_uint = 0
+    while index < array_len(changes):
+        let item = common_mod.json_array_object(changes, index) else:
+            index += 1
+            continue
+        index += 1
+        let path_opt = common_mod.json_string_field(item, "path")
+        let item_path = path_opt else:
+            continue
+        if not item_path.equal(path_rel):
+            continue
+        found = true
+        let status_opt = common_mod.json_string_field(item, "status")
+        match status_opt:
+            Option.some as status:
+                if not status.value.equal(expected_status):
+                    common_mod.die(1, "file change: wrong status for " + path_rel)
+            Option.none:
+                common_mod.die(1, "file change: missing status for " + path_rel)
+        let cats = object_array(item, "categories", label)
+        if expected_category.len > 0:
+            if not array_has_string(cats, expected_category):
+                common_mod.die(1, "file change: missing category " + expected_category + " for " + path_rel)
+        else:
+            if array_len(cats) != 0:
+                common_mod.die(1, "file change: expected empty categories for " + path_rel)
+        return
+    if require_present:
+        common_mod.die(1, "file change: missing " + path_rel)
+
+
+function object_has_file_path(object: ptr[json.Object], path_rel: str, label: str) -> bool:
+    let changes = object_array(object, "file_changes", label)
+    var index: ptr_uint = 0
+    while index < array_len(changes):
+        let item = common_mod.json_array_object(changes, index) else:
+            index += 1
+            continue
+        index += 1
+        let path_opt = common_mod.json_string_field(item, "path")
+        let item_path = path_opt else:
+            continue
+        if item_path.equal(path_rel):
+            return true
+    return false
+
+
+function exercise_native_leaf_matrix(root: str, self_bin: str) -> void:
+    let leaves = array[str, 3]("nested/leaf.h", "nested/leaf.inc", "nested/leaf")
+    let reasons = array[str, 3]("native-header-changed", "native-source-changed", "native-source-changed")
+    var index: ptr_uint = 0
+    while index < 3:
+        var name = string.String.create()
+        if index == 0:
+            name.append("native-matrix-h")
+        else if index == 1:
+            name.append("native-matrix-inc")
+        else:
+            name.append("native-matrix-noext")
+        var base_dir = path_ops.join(root, name.as_str())
+        defer: base_dir.release()
+        var base = string.String.from_str(base_dir.as_str())
+        defer: base.release()
+        let leaf = leaves[index]
+        write_csource_fixture(base.as_str(), "nested/" + leaf.slice(7, leaf.len - 7), "[\"-Isrc\"]")
+        write_repo_file(base.as_str(), "src/" + leaf, "#define LEAF_VALUE 1\n")
+        init_smoke_git(base.as_str())
+        let modes = array[str, 3]("impact", "changed", "full")
+        var mi: ptr_uint = 0
+        while mi < 3:
+            var copy_name = string.String.from_str(name.as_str())
+            defer: copy_name.release()
+            copy_name.push_byte('-')
+            copy_name.append(modes[mi])
+            var copy_dir = path_ops.join(root, copy_name.as_str())
+            defer: copy_dir.release()
+            var copy = string.String.from_str(copy_dir.as_str())
+            defer: copy.release()
+            fs.copy_entry(base.as_str(), copy.as_str()).expect("copy native fixture")
+            write_repo_file(
+                copy.as_str(), "src/" + leaf,
+                "#error MT_REVIEW_LEAF_CHANGED\n#define LEAF_VALUE 2\n",
+            )
+            if modes[mi].equal("impact"):
+                let capture = run_cli(
+                    copy.as_str(), self_bin,
+                    array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+                )
+                defer: common_mod.release_capture_result(ref_of(capture))
+                let value = parse_json_capture(ref_of(capture), "native leaf impact", 0)
+                defer: json.release_value(value)
+                let object = require_object(value, "native leaf impact")
+                if object_bool(object, "complete", "native leaf impact"):
+                    common_mod.die(1, "native leaf impact: expected incomplete coverage")
+                let selection = object_object(object, "selection", "native leaf impact")
+                if not object_bool(selection, "fallback_required", "native leaf impact"):
+                    common_mod.die(1, "native leaf impact: expected fallback")
+                let reason_codes = object_array(selection, "reason_codes", "native leaf impact")
+                require_json_array_has_string(reason_codes, reasons[index], "native leaf impact")
+                require_file_change(
+                    object, "native leaf impact", "src/" + leaf, "modified", "native-source", true,
+                )
+            else:
+                var verify_args = vec.Vec[string.String].create()
+                defer: common_mod.release_arg_strings(ref_of(verify_args))
+                common_mod.push_arg(ref_of(verify_args), "verify")
+                if modes[mi].equal("changed"):
+                    common_mod.push_arg(ref_of(verify_args), "--changed")
+                    common_mod.push_arg(ref_of(verify_args), "--since")
+                    common_mod.push_arg(ref_of(verify_args), "HEAD")
+                else:
+                    common_mod.push_arg(ref_of(verify_args), "--full")
+                common_mod.push_arg(ref_of(verify_args), "--format")
+                common_mod.push_arg(ref_of(verify_args), "json")
+                common_mod.push_arg(ref_of(verify_args), "--")
+                common_mod.push_arg(ref_of(verify_args), ".")
+                var verify_views = vec.Vec[str].create()
+                defer: verify_views.release()
+                var vvi: ptr_uint = 0
+                while vvi < verify_args.len():
+                    let vv_item = verify_args.get(vvi) else:
+                        break
+                    verify_views.push(unsafe: read(vv_item).as_str())
+                    vvi += 1
+                let capture = run_cli(copy.as_str(), self_bin, verify_views.as_span())
+                defer: common_mod.release_capture_result(ref_of(capture))
+                let value = parse_json_capture(ref_of(capture), "native leaf verify", 1)
+                defer: json.release_value(value)
+                let object = require_object(value, "native leaf verify")
+                if (
+                    object_bool(object, "ok", "native leaf verify")
+                    or object_bool(object, "complete", "native leaf verify")
+                ):
+                    common_mod.die(1, "native leaf verify: false success")
+                if modes[mi].equal("changed"):
+                    let selection = object_object(object, "selection", "native leaf verify")
+                    let reason_codes = object_array(selection, "reason_codes", "native leaf verify")
+                    require_json_array_has_string(reason_codes, reasons[index], "native leaf verify")
+                let build_stage = stage_by_name(object, "build", "native leaf verify")
+                var build_status = object_string(build_stage, "status", "native leaf verify")
+                defer: build_status.release()
+                if not build_status.as_str().equal("failed"):
+                    common_mod.die(1, "native leaf verify: expected failed build")
+                let test_stage = stage_by_name(object, "test", "native leaf verify")
+                var test_status = object_string(test_stage, "status", "native leaf verify")
+                defer: test_status.release()
+                if not test_status.as_str().equal("blocked"):
+                    common_mod.die(1, "native leaf verify: expected blocked test")
+            mi += 1
+        name.release()
+        index += 1
+
+    var value_dir = path_ops.join(root, "native-value")
+    defer: value_dir.release()
+    var value_repo = string.String.from_str(value_dir.as_str())
+    defer: value_repo.release()
+    write_csource_fixture(value_repo.as_str(), "nested/leaf", "[\"-Isrc\"]")
+    write_repo_file(value_repo.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    init_smoke_git(value_repo.as_str())
+    write_repo_file(value_repo.as_str(), "src/nested/leaf", "#define LEAF_VALUE 2\n")
+    let value_capture = run_cli(
+        value_repo.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(value_capture))
+    let value_json = parse_json_capture(ref_of(value_capture), "native value verify", 0)
+    defer: json.release_value(value_json)
+    let value_object = require_object(value_json, "native value verify")
+    if (
+        not object_bool(value_object, "ok", "native value verify")
+        or not object_bool(value_object, "complete", "native value verify")
+    ):
+        common_mod.die(1, "native value verify: expected success")
+    let value_selection = object_object(value_object, "selection", "native value verify")
+    let value_reasons = object_array(value_selection, "reason_codes", "native value verify")
+    require_json_array_has_string(value_reasons, "native-source-changed", "native value verify")
+    let value_build = stage_by_name(value_object, "build", "native value verify")
+    if not object_bool(value_build, "required", "native value verify"):
+        common_mod.die(1, "native value verify: build must be required")
+    let value_test = stage_by_name(value_object, "test", "native value verify")
+    if not object_bool(value_test, "required", "native value verify"):
+        common_mod.die(1, "native value verify: test must be required")
+    require_test_counters(value_test, "native value verify", 1, 1, 1)
+
+
+function barrier_cc_child(
+    pkg: str,
+    self_bin: str,
+    markers: str,
+    extra_args: span[str],
+) -> process_mod.ChildProcess:
+    fs.create_directories(markers).expect("barrier markers")
+    let real_cc = if fs.is_file("/usr/bin/cc"): "/usr/bin/cc" else: "/usr/bin/gcc"
+    var script = string.String.from_str("#!/bin/sh\ntouch '")
+    defer: script.release()
+    script.append(markers)
+    script.append("/ready'\nwhile [ ! -f '")
+    script.append(markers)
+    script.append("/release' ]; do sleep 0.02; done\nexec ")
+    script.append(real_cc)
+    script.append(" \"$@\"\n")
+    var script_path = path_ops.join(markers, "cc.sh")
+    defer: script_path.release()
+    common_mod.write_text_required(script_path.as_str(), script.as_str())
+    fs.set_permissions(script_path.as_str(), 493).expect("barrier cc executable")
+    var args = vec.Vec[string.String].create()
+    defer: common_mod.release_arg_strings(ref_of(args))
+    common_mod.push_arg(ref_of(args), self_bin)
+    common_mod.push_arg(ref_of(args), "verify")
+    var ai: ptr_uint = 0
+    while ai < extra_args.len:
+        common_mod.push_arg(ref_of(args), unsafe: read(extra_args.data + ai))
+        ai += 1
+    common_mod.push_arg(ref_of(args), "--format")
+    common_mod.push_arg(ref_of(args), "json")
+    common_mod.push_arg(ref_of(args), "--cc")
+    common_mod.push_arg(ref_of(args), script_path.as_str())
+    common_mod.push_arg(ref_of(args), ".")
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var vi: ptr_uint = 0
+    while vi < args.len():
+        let item = args.get(vi) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        vi += 1
+    let spawned = process_mod.spawn_in(views.as_span(), pkg)
+    match spawned:
+        Result.success as payload:
+            return payload.value
+        Result.failure as failure:
+            var error = failure.error
+            error.message.release()
+            common_mod.die(1, "barrier verify: spawn failed")
+            return zero[process_mod.ChildProcess]
+
+
+function require_stale_capture(capture: ref[process_mod.CaptureResult], label: str) -> void:
+    let value = parse_json_capture(ref_of(capture), label, 1)
+    defer: json.release_value(value)
+    let object = require_object(value, label)
+    if object_bool(object, "ok", label) or object_bool(object, "complete", label):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": certified stale verification", "")).as_str())
+    let diagnostics = object_array(object, "diagnostics", label)
+    if not array_has_string_field(diagnostics, "code", "verify/stale-snapshot"):
+        common_mod.die(
+            1, common_mod.build_message(array[str, 3](label, ": missing stale-snapshot diagnostic", "")).as_str()
+        )
+
+
+function exercise_native_sync_and_controls(root: str, self_bin: str) -> void:
+    var out_dir = path_ops.join(root, "native-sync-out")
+    defer: out_dir.release()
+    var out_pkg = string.String.from_str(out_dir.as_str())
+    defer: out_pkg.release()
+    write_csource_fixture(out_pkg.as_str(), "out/generated.h", "[\"-Isrc\"]")
+    write_repo_file(out_pkg.as_str(), "src/out/generated.h", "#define LEAF_VALUE 1\n")
+    init_smoke_git(out_pkg.as_str())
+    var markers_dir = path_ops.join(root, "native-out-markers")
+    defer: markers_dir.release()
+    var markers = string.String.from_str(markers_dir.as_str())
+    defer: markers.release()
+    var child = barrier_cc_child(out_pkg.as_str(), self_bin, markers.as_str(), array[str, 1]("--full").as_span())
+    var ready = path_ops.join(markers.as_str(), "ready")
+    defer: ready.release()
+    if not wait_for_path(ready.as_str(), 15000.0):
+        common_mod.die(1, "native out sync: verifier did not reach cc handshake")
+    write_repo_file(out_pkg.as_str(), "src/out/generated.h", "#define LEAF_VALUE 2\n")
+    var out_release = path_ops.join(markers.as_str(), "release")
+    defer: out_release.release()
+    common_mod.write_text_required(out_release.as_str(), "go\n")
+    let capture = collect_child(ref_of(child), 60000.0, "native out sync")
+    defer: common_mod.release_capture_result(ref_of(capture))
+    require_stale_capture(ref_of(capture), "native out sync")
+    run_git(out_pkg.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/out/generated.h").as_span())
+    let cleaned = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(cleaned))
+    let clean_value = parse_json_capture(ref_of(cleaned), "native out restored verify", 0)
+    defer: json.release_value(clean_value)
+    require_clean_skip(require_object(clean_value, "native out restored verify"), "native out restored verify")
+
+    remove_repo_file(out_pkg.as_str(), "src/out/generated.h")
+    let deleted_impact = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(deleted_impact))
+    let deleted_value = parse_json_capture(ref_of(deleted_impact), "native out delete impact", 0)
+    defer: json.release_value(deleted_value)
+    let deleted_object = require_object(deleted_value, "native out delete impact")
+    require_file_change(
+        deleted_object, "native out delete impact", "src/out/generated.h", "deleted", "native-source", true,
+    )
+    let deleted_verify = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(deleted_verify))
+    let deleted_json = parse_json_capture(ref_of(deleted_verify), "native out delete verify", 1)
+    defer: json.release_value(deleted_json)
+    let deleted_build = stage_by_name(
+        require_object(deleted_json, "native out delete verify"), "build", "native out delete verify"
+    )
+    var deleted_status = object_string(deleted_build, "status", "native out delete verify")
+    defer: deleted_status.release()
+    if not deleted_status.as_str().equal("failed"):
+        common_mod.die(1, "native out delete verify: expected failed build")
+    run_git(out_pkg.as_str(), array[str, 4]("checkout", "HEAD", "--", "src/out/generated.h").as_span())
+
+    write_repo_file(out_pkg.as_str(), "README.md", "unrelated changed docs\n")
+    let readme_impact = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readme_impact))
+    let readme_value = parse_json_capture(ref_of(readme_impact), "native README impact", 0)
+    defer: json.release_value(readme_value)
+    let readme_object = require_object(readme_value, "native README impact")
+    if object_bool(readme_object, "complete", "native README impact") == false:
+        common_mod.die(1, "native README impact: expected complete")
+    let readme_selection = object_object(readme_object, "selection", "native README impact")
+    if object_bool(readme_selection, "fallback_required", "native README impact"):
+        common_mod.die(1, "native README impact: README must not require fallback")
+    require_file_change(readme_object, "native README impact", "README.md", "modified", "", false)
+    let readme_verify = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readme_verify))
+    let readme_json = parse_json_capture(ref_of(readme_verify), "native README verify", 0)
+    defer: json.release_value(readme_json)
+    require_clean_skip(require_object(readme_json, "native README verify"), "native README verify")
+    run_git(out_pkg.as_str(), array[str, 4]("checkout", "HEAD", "--", "README.md").as_span())
+
+    var out_bin = path_ops.join(out_pkg.as_str(), "appgame")
+    defer: out_bin.release()
+    let build_capture = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 5]("build", ".", "--no-cache", "-o", out_bin.as_str()).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(build_capture))
+    require_rc(ref_of(build_capture), "native compiler output build", 0)
+    let output_impact = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(output_impact))
+    let output_value = parse_json_capture(ref_of(output_impact), "native compiler output impact", 0)
+    defer: json.release_value(output_value)
+    let output_object = require_object(output_value, "native compiler output impact")
+    let output_selection = object_object(output_object, "selection", "native compiler output impact")
+    if object_bool(output_selection, "fallback_required", "native compiler output impact"):
+        common_mod.die(1, "native compiler output impact: outputs must not require fallback")
+    require_file_change(output_object, "native compiler output impact", "appgame", "added", "", false)
+    require_file_change(output_object, "native compiler output impact", "appgame.mtdbg.json", "added", "", false)
+    let output_verify = run_cli(
+        out_pkg.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(output_verify))
+    let output_json = parse_json_capture(ref_of(output_verify), "native compiler output verify", 0)
+    defer: json.release_value(output_json)
+    require_clean_skip(require_object(output_json, "native compiler output verify"), "native compiler output verify")
+    fs.remove(out_bin.as_str()).expect("remove built app")
+    var sidecar = path_ops.join(out_pkg.as_str(), "appgame.mtdbg.json")
+    defer: sidecar.release()
+    match fs.remove(sidecar.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+
+    var sib_root_dir = path_ops.join(root, "native-sync-sibling")
+    defer: sib_root_dir.release()
+    var sib_root = string.String.from_str(sib_root_dir.as_str())
+    defer: sib_root.release()
+    var sib_app_dir = path_ops.join(sib_root.as_str(), "app")
+    defer: sib_app_dir.release()
+    var sib_app = string.String.from_str(sib_app_dir.as_str())
+    defer: sib_app.release()
+    write_csource_fixture(sib_app.as_str(), "sibling", "[\"-Isrc\", \"-I../include\"]")
+    write_repo_file(sib_root.as_str(), "include/sibling", "#define LEAF_VALUE 1\n")
+    init_smoke_git(sib_root.as_str())
+    var sib_markers_dir = path_ops.join(root, "native-sibling-markers")
+    defer: sib_markers_dir.release()
+    var sib_markers = string.String.from_str(sib_markers_dir.as_str())
+    defer: sib_markers.release()
+    var sib_child = barrier_cc_child(
+        sib_app.as_str(), self_bin, sib_markers.as_str(), array[str, 1]("--full").as_span()
+    )
+    var sib_ready = path_ops.join(sib_markers.as_str(), "ready")
+    defer: sib_ready.release()
+    if not wait_for_path(sib_ready.as_str(), 15000.0):
+        common_mod.die(1, "native sibling sync: verifier did not reach cc handshake")
+    write_repo_file(sib_root.as_str(), "include/sibling", "#define LEAF_VALUE 2\n")
+    var sib_release = path_ops.join(sib_markers.as_str(), "release")
+    defer: sib_release.release()
+    common_mod.write_text_required(sib_release.as_str(), "go\n")
+    let sib_capture = collect_child(ref_of(sib_child), 60000.0, "native sibling sync")
+    defer: common_mod.release_capture_result(ref_of(sib_capture))
+    require_stale_capture(ref_of(sib_capture), "native sibling sync")
+    run_git(sib_root.as_str(), array[str, 4]("checkout", "HEAD", "--", "include/sibling").as_span())
+    let sib_clean = run_cli(
+        sib_app.as_str(), self_bin,
+        array[str, 8]("verify", "--changed", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(sib_clean))
+    let sib_value = parse_json_capture(ref_of(sib_clean), "native sibling restored verify", 0)
+    defer: json.release_value(sib_value)
+    require_clean_skip(require_object(sib_value, "native sibling restored verify"), "native sibling restored verify")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -2571,5 +3209,9 @@ public function run(args: span[str]) -> int:
     exercise_export_and_raw_inputs(temp.as_str(), self_path.as_str())
     exercise_nested_dependency_parity(temp.as_str(), self_path.as_str())
     exercise_csource_leaf_staleness(temp.as_str(), self_path.as_str())
+    exercise_native_leaf_matrix(temp.as_str(), self_path.as_str())
+    exercise_native_sync_and_controls(temp.as_str(), self_path.as_str())
+    exercise_export_attribute_pinning(temp.as_str(), self_path.as_str())
+    exercise_verify_invocation_cwd(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0

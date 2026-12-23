@@ -534,6 +534,13 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     script.append("if [ \"$3\" = \"check-attr\" ]; then\n")
     script.append("  case \"$mode\" in\n")
     script.append("    fail_attr) echo injected-attr >&2; exit 45;;\n")
+    script.append("    empty_attr) exit 0;;\n")
+    script.append("    truncated_attr) printf 'package.toml\\0export-subst\\0unspecified\\0src/p.mt\\0export-subst'; exit 0;;\n")
+    script.append("    missing_attr) printf 'package.toml\\0export-subst\\0unspecified\\0'; exit 0;;\n")
+    script.append("    wrong_path_attr) printf 'package.toml\\0export-subst\\0unspecified\\0other.txt\\0export-subst\\0set\\0'; exit 0;;\n")
+    script.append("    wrong_attr_attr) printf 'package.toml\\0export-ignore\\0unspecified\\0src/p.mt\\0export-ignore\\0set\\0'; exit 0;;\n")
+    script.append("    duplicate_attr) printf 'package.toml\\0export-subst\\0unspecified\\0package.toml\\0export-subst\\0set\\0'; exit 0;;\n")
+    script.append("    old_git_attr) for arg in \"$@\"; do if [ \"$arg\" = \"--source\" ]; then echo \"error: unknown option 'source'\" >&2; exit 129; fi; done;;\n")
     script.append("  esac\n")
     script.append("fi\n")
     script.append("exec ")
@@ -566,13 +573,15 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
     new_path.append(original_path.as_str())
     let _ = env.set("PATH", new_path.as_str(), 1)
 
-    let modes = array[str, 10](
+    let modes = array[str, 16](
         "fail_diff", "fail_ls", "malformed_diff", "malformed_ls",
         "bad_status", "invalid_utf8_diff", "invalid_utf8_ls",
-        "fail_tree", "malformed_tree", "fail_attr",
+        "fail_tree", "malformed_tree", "fail_attr", "empty_attr",
+        "truncated_attr", "missing_attr", "wrong_path_attr",
+        "wrong_attr_attr", "duplicate_attr",
     )
     var index: ptr_uint = 0
-    while index < 10:
+    while index < 16:
         let _ = env.set("MT_TEST_GIT_MODE", modes[index], 1)
         match impact_git.prepare_base_checkout(ref_of(target), "HEAD"):
             Result.success as payload:
@@ -584,6 +593,10 @@ function test_git_discovery_failures_and_invalid_bytes() -> void:
                 expect(error.as_str().contains_substring("git discovery failed"))
                 error.release()
         index += 1
+    let _ = env.set("MT_TEST_GIT_MODE", "old_git_attr", 1)
+    var fallback = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("old git attribute fallback")
+    defer: fallback.release()
+    expect_eq(fallback.changed_files.len(), 1)
     let _ = env.set("MT_TEST_GIT_MODE", "none", 1)
     var good = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("clean git discovery")
     defer: good.release()
@@ -1428,3 +1441,386 @@ function test_query_symbol_declaration_facts_match_full_facts() -> void:
             expect(decl_json.as_str().is_valid_utf8())
             expect(decl_json.as_str().contains_substring("inventory.can_add") or decl_json.as_str().contains_substring("pickup.try_pickup"))
         qi += 1
+
+
+function analyze_target_revision(
+    target: ref[project_mod.Target],
+    revision: str,
+) -> impact_mod.ImpactReport:
+    var current_snapshot = snapshot_mod.open_snapshot(target)
+    defer: current_snapshot.release()
+    var current_facts = facts_mod.build_facts(ref_of(current_snapshot))
+    defer: current_facts.release()
+    var checkout = impact_git.prepare_base_checkout(target, revision).expect("target base checkout")
+    defer: checkout.release()
+    var base_operand = Option[str].some(value = checkout.base_root.as_str())
+    var base_target = project_mod.resolve_target(
+        base_operand, span[str](), resolver.Platform.linux, true, false, false,
+    ).expect("target base target")
+    defer: base_target.release()
+    var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
+    defer: base_snapshot.release()
+    expect(not base_snapshot.has_errors())
+    var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
+    defer: base_facts.release()
+    return impact_mod.analyze_revision_impact(
+        ref_of(checkout), ref_of(base_snapshot), ref_of(base_facts),
+        ref_of(current_snapshot), ref_of(current_facts),
+    )
+
+
+function report_has_file(
+    report: ref[impact_mod.ImpactReport],
+    path_rel: str,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < report.file_changes.len():
+        let item = report.file_changes.get(index) else:
+            break
+        if unsafe: read(item).path_rel.as_str().equal(path_rel):
+            return true
+        index += 1
+    return false
+
+
+function report_file_category(
+    report: ref[impact_mod.ImpactReport],
+    path_rel: str,
+    category: str,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < report.file_changes.len():
+        let item = report.file_changes.get(index) else:
+            break
+        let record = unsafe: read(item)
+        if record.path_rel.as_str().equal(path_rel):
+            var ci: ptr_uint = 0
+            while ci < record.categories.len():
+                let cat = record.categories.get(ci) else:
+                    break
+                if unsafe: read(cat).as_str().equal(category):
+                    return true
+                ci += 1
+        index += 1
+    return false
+
+
+function write_native_leaf_fixture(root: str, include_name: str) -> void:
+    write_in(
+        root, "package.toml",
+        "[package]\nname = \"csourceapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nsources = [\"src/shim.c\"]\ncompiler_flags = [\"-Isrc\"]\n",
+    )
+    write_in(root, "src/main.mt", "function main() -> int:\n    return 0\n")
+    write_in(
+        root, "src/shim.c",
+        "#include \"local.h\"\n\nint mt_shim(void) { return local_probe(); }\n",
+    )
+    write_in(
+        root, "src/local.h",
+        "#include \"" + include_name + "\"\n\nstatic inline int local_probe(void) { return LEAF_VALUE; }\n",
+    )
+    write_in(
+        root, "tests/unit_test.mt",
+        "@[test]\nfunction test_ok() -> void:\n    expect(true)\n",
+    )
+
+
+@[test]
+function test_native_inputs_cover_arbitrary_leaves_and_skip_artifacts() -> void:
+    var root = make_temp("mt-native-leaves-")
+    defer: remove_temp(ref_of(root))
+    write_native_leaf_fixture(root.as_str(), "nested/leaf.inc")
+    write_in(root.as_str(), "src/nested/leaf.h", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/nested/leaf.inc", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/out/generated.h", "#define GEN_VALUE 1\n")
+    write_in(root.as_str(), "README.md", "unrelated docs\n")
+    write_in(root.as_str(), "out/build-output", "compiler output\n")
+    write_in(root.as_str(), "src/app.mtdbg.json", "{}\n")
+    write_in(root.as_str(), "src/shim.o", "object\n")
+    write_in(root.as_str(), "src/app", "binary\n")
+    var app_path = path_ops.join(root.as_str(), "src/app")
+    defer: app_path.release()
+    fs.set_permissions(app_path.as_str(), 493).expect("executable output mode")
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(snapshot), "src/nested/leaf.h", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/nested/leaf.inc", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/nested/leaf", "native-source"))
+    expect(snapshot_category(ref_of(snapshot), "src/out/generated.h", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "README.md", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "out/build-output", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "src/app.mtdbg.json", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "src/shim.o", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "src/app", "native-source"))
+    expect(snapshot.is_fresh())
+
+    write_in(root.as_str(), "src/nested/leaf.inc", "#define LEAF_VALUE 2\n")
+    expect(not snapshot.is_fresh())
+    write_in(root.as_str(), "src/nested/leaf.inc", "#define LEAF_VALUE 1\n")
+    expect(snapshot.is_fresh())
+    write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 2\n")
+    expect(not snapshot.is_fresh())
+    write_in(root.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    write_in(root.as_str(), "src/out/generated.h", "#define GEN_VALUE 2\n")
+    expect(not snapshot.is_fresh())
+    var generated_path = path_ops.join(root.as_str(), "src/out/generated.h")
+    defer: generated_path.release()
+    fs.remove(generated_path.as_str()).expect("delete generated header")
+    expect(not snapshot.is_fresh())
+    write_in(root.as_str(), "src/out/generated.h", "#define GEN_VALUE 1\n")
+    expect(snapshot.is_fresh())
+
+    var pure_root = make_temp("mt-pure-inputs-")
+    defer: remove_temp(ref_of(pure_root))
+    write_in(
+        pure_root.as_str(), "package.toml",
+        "[package]\nname = \"purelib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(pure_root.as_str(), "src/purelib.mt", "public function value() -> int:\n    return 1\n")
+    write_in(pure_root.as_str(), "notes.inc", "not a build input\n")
+    var pure_target = target_for(pure_root.as_str())
+    defer: pure_target.release()
+    var pure_snapshot = snapshot_mod.open_snapshot(ref_of(pure_target))
+    defer: pure_snapshot.release()
+    expect(pure_snapshot.build_inputs.complete)
+    expect(not snapshot_category(ref_of(pure_snapshot), "notes.inc", "native-source"))
+
+
+@[test]
+function test_native_leaf_variants_revision_impact_and_controls() -> void:
+    var leaves = array[str, 3]("src/nested/leaf.h", "src/nested/leaf.inc", "src/nested/leaf")
+    var reasons = array[str, 3]("native-header-changed", "native-source-changed", "native-source-changed")
+    var index: ptr_uint = 0
+    while index < 3:
+        var repo = make_temp("mt-native-rev-")
+        defer: remove_temp(ref_of(repo))
+        let leaf = leaves[index]
+        var include_name = leaf.slice(4, leaf.len - 4)
+        write_native_leaf_fixture(repo.as_str(), include_name)
+        write_in(repo.as_str(), leaf, "#define LEAF_VALUE 1\n")
+        write_in(repo.as_str(), "README.md", "docs\n")
+        git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+        git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+        git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+        git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+        git_commit(repo.as_str(), "base")
+        write_in(repo.as_str(), leaf, "#error MT_REVIEW_LEAF_CHANGED\n#define LEAF_VALUE 2\n")
+        var report = analyze_repo_revision(repo.as_str())
+        defer: report.release()
+        expect(report.has_changes)
+        expect(report.fallback_required)
+        expect(not report.complete)
+        expect(report_has_file(ref_of(report), leaf))
+        expect(report_file_category(ref_of(report), leaf, "native-source"))
+        expect(list_has_value(ref_of(report.fallback_reasons), reasons[index] + ": " + (
+            if index == 0: "native C header changed" else: "native C source or linker input changed"
+        )))
+        let _ = git_out(repo.as_str(), array[str, 4]("checkout", "HEAD", "--", leaf).as_span())
+        write_in(repo.as_str(), "README.md", "docs changed\n")
+        var readme_report = analyze_repo_revision(repo.as_str())
+        defer: readme_report.release()
+        expect(not readme_report.has_changes)
+        expect(not readme_report.fallback_required)
+        expect(readme_report.complete)
+        expect(report_has_file(ref_of(readme_report), "README.md"))
+        expect(not report_file_category(ref_of(readme_report), "README.md", "source"))
+        index += 1
+
+
+@[test]
+function test_native_sibling_include_and_standard_headers() -> void:
+    var repo = make_temp("mt-native-sibling-")
+    defer: remove_temp(ref_of(repo))
+    var app_path = path_ops.join(repo.as_str(), "app")
+    defer: app_path.release()
+    write_in(
+        app_path.as_str(), "package.toml",
+        "[package]\nname = \"csourceapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nsources = [\"src/shim.c\"]\ncompiler_flags = [\"-Isrc\", \"-I../include\"]\n",
+    )
+    write_in(app_path.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n")
+    write_in(
+        app_path.as_str(), "src/shim.c",
+        "#include \"local.h\"\n\nint mt_shim(void) { return local_probe(); }\n",
+    )
+    write_in(
+        app_path.as_str(), "src/local.h",
+        "#include \"sibling\"\n\nstatic inline int local_probe(void) { return SIBLING_VALUE; }\n",
+    )
+    write_in(app_path.as_str(), "src/nested/leaf", "#define LEAF_VALUE 1\n")
+    write_in(
+        app_path.as_str(), "tests/unit_test.mt",
+        "@[test]\nfunction test_ok() -> void:\n    expect(true)\n",
+    )
+    write_in(repo.as_str(), "include/sibling", "#define SIBLING_VALUE 1\n")
+    write_in(repo.as_str(), "include/README.md", "include docs\n")
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+    var target = target_for(app_path.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(snapshot), "../include/sibling", "native-source"))
+    expect(not snapshot_category(ref_of(snapshot), "../include/README.md", "native-source"))
+    write_in(repo.as_str(), "include/sibling", "#define SIBLING_VALUE 2\n")
+    var report = analyze_target_revision(ref_of(target), "HEAD")
+    defer: report.release()
+    expect(report.has_changes)
+    expect(report.fallback_required)
+    expect(report_has_file(ref_of(report), "../include/sibling"))
+    expect(report_file_category(ref_of(report), "../include/sibling", "native-source"))
+
+    var std_repo = make_temp("mt-native-std-")
+    defer: remove_temp(ref_of(std_repo))
+    write_in(
+        std_repo.as_str(), "package.toml",
+        "[package]\nname = \"stdconsumer\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
+    )
+    write_in(
+        std_repo.as_str(), "src/main.mt",
+        "import std.fs as fs\nimport std.libc as libc\n\n\nfunction main() -> int:\n    return 0\n",
+    )
+    var std_target = target_for(std_repo.as_str())
+    defer: std_target.release()
+    var std_snapshot = snapshot_mod.open_snapshot(ref_of(std_target))
+    defer: std_snapshot.release()
+    expect(std_snapshot.build_inputs.complete, std_snapshot.build_inputs.error.as_str())
+    expect(not std_snapshot.has_errors())
+    var entry_index: ptr_uint = 0
+    while entry_index < std_snapshot.build_inputs.entries.len():
+        let entry_ptr = std_snapshot.build_inputs.entries.get(entry_index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        expect(not entry.path_rel.as_str().contains_substring("/std/c/"))
+        entry_index += 1
+
+
+function base_text(checkout: ref[impact_git.BaseCheckout], rel: str) -> string.String:
+    var path = path_ops.join(checkout.base_root.as_str(), rel)
+    defer: path.release()
+    return fs.read_text(path.as_str()).expect("read base file")
+
+
+@[test]
+function test_git_attributes_pinned_to_revision() -> void:
+    var repo = make_temp("mt-git-attrs-")
+    defer: remove_temp(ref_of(repo))
+    write_in(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"credits.txt\", \"sub.txt\", \"nested/override_on.txt\", \"nested/overridden.txt\"]\n",
+    )
+    write_in(repo.as_str(), "src/main.mt", "import score\n\n\nfunction main() -> int:\n    return score.score()\n")
+    write_in(repo.as_str(), "src/score.mt", "public function score() -> int:\n    return 1\n")
+    write_in(
+        repo.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    write_in(repo.as_str(), "credits.txt", "build $Format:%H$\n")
+    write_in(repo.as_str(), "sub.txt", "hello $Format:%H$\n")
+    write_in(repo.as_str(), "nested/override_on.txt", "on $Format:%H$\n")
+    write_in(repo.as_str(), "nested/overridden.txt", "off $Format:%H$\n")
+    let active_root_attrs = "credits.txt text eol=lf\ncredits.txt export-subst\nsub.txt export-subst\nnested/overridden.txt export-subst\n"
+    let active_nested_attrs = "override_on.txt export-subst\noverridden.txt -export-subst\n"
+    write_in(repo.as_str(), ".gitattributes", active_root_attrs)
+    write_in(repo.as_str(), "nested/.gitattributes", active_nested_attrs)
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+    var target = target_for(repo.as_str())
+    defer: target.release()
+
+    var checkout = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("attrs base")
+    defer: checkout.release()
+    var credits = base_text(ref_of(checkout), "credits.txt")
+    defer: credits.release()
+    expect_eq(credits.as_str(), "build $Format:%H$\n")
+    var sub = base_text(ref_of(checkout), "sub.txt")
+    defer: sub.release()
+    expect_eq(sub.as_str(), "hello $Format:%H$\n")
+    var override_on = base_text(ref_of(checkout), "nested/override_on.txt")
+    defer: override_on.release()
+    expect_eq(override_on.as_str(), "on $Format:%H$\n")
+    var overridden = base_text(ref_of(checkout), "nested/overridden.txt")
+    defer: overridden.release()
+    expect_eq(overridden.as_str(), "off $Format:%H$\n")
+
+    # Unstaged attribute changes must not change the pinned base bytes or
+    # fabricate content edits for files whose working bytes are untouched.
+    write_in(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt -export-subst\nsub.txt -export-subst\nnested/overridden.txt -export-subst\n",
+    )
+    write_in(
+        repo.as_str(), "nested/.gitattributes",
+        "override_on.txt -export-subst\noverridden.txt export-subst\n",
+    )
+    var unstaged_report = analyze_repo_revision(repo.as_str())
+    defer: unstaged_report.release()
+    expect(not report_has_file(ref_of(unstaged_report), "credits.txt"))
+    expect(not report_has_file(ref_of(unstaged_report), "sub.txt"))
+    expect(not report_has_file(ref_of(unstaged_report), "nested/override_on.txt"))
+    expect(not report_has_file(ref_of(unstaged_report), "nested/overridden.txt"))
+    expect(report_has_file(ref_of(unstaged_report), ".gitattributes"))
+    expect(not unstaged_report.has_changes)
+    expect(not unstaged_report.fallback_required)
+    expect(unstaged_report.complete)
+
+    git_ok(repo.as_str(), array[str, 3]("add", ".gitattributes", "nested/.gitattributes").as_span())
+    var staged_report = analyze_repo_revision(repo.as_str())
+    defer: staged_report.release()
+    expect(not report_has_file(ref_of(staged_report), "credits.txt"))
+    expect(not report_has_file(ref_of(staged_report), "sub.txt"))
+    expect(not report_has_file(ref_of(staged_report), "nested/override_on.txt"))
+    expect(report_has_file(ref_of(staged_report), ".gitattributes"))
+    expect(not staged_report.has_changes)
+    expect(not staged_report.fallback_required)
+    expect(staged_report.complete)
+
+    # Commit the reverse toggle: committed attributes are now inactive while
+    # the working attributes are active.  HEAD~1 still pins the active set.
+    write_in(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt -export-subst\nsub.txt -export-subst\nnested/overridden.txt -export-subst\n",
+    )
+    write_in(
+        repo.as_str(), "nested/.gitattributes",
+        "override_on.txt -export-subst\noverridden.txt export-subst\n",
+    )
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "inactive attrs")
+    var old_checkout = impact_git.prepare_base_checkout(ref_of(target), "HEAD~1").expect("older attrs base")
+    defer: old_checkout.release()
+    var old_credits = base_text(ref_of(old_checkout), "credits.txt")
+    defer: old_credits.release()
+    expect_eq(old_credits.as_str(), "build $Format:%H$\n")
+    var old_override = base_text(ref_of(old_checkout), "nested/override_on.txt")
+    defer: old_override.release()
+    expect_eq(old_override.as_str(), "on $Format:%H$\n")
+    var head_checkout = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("reverse base")
+    defer: head_checkout.release()
+    var head_credits = base_text(ref_of(head_checkout), "credits.txt")
+    defer: head_credits.release()
+    expect_eq(head_credits.as_str(), "build $Format:%H$\n")
+
+    write_in(
+        repo.as_str(), ".gitattributes",
+        "credits.txt text eol=lf\ncredits.txt export-subst\nsub.txt export-subst\nnested/overridden.txt export-subst\n",
+    )
+    write_in(repo.as_str(), "nested/.gitattributes", active_nested_attrs)
+    write_in(repo.as_str(), "credits.txt", "build $Format:%H$ edited\n")
+    var edited_report = analyze_repo_revision(repo.as_str())
+    defer: edited_report.release()
+    expect(edited_report.has_changes)
+    expect(edited_report.fallback_required)
+    expect(report_has_file(ref_of(edited_report), "credits.txt"))
+    expect(report_file_category(ref_of(edited_report), "credits.txt", "asset"))
+    expect(list_has_value(ref_of(edited_report.fallback_reasons), "asset-changed: asset input changed"))
