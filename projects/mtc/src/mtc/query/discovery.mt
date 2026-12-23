@@ -93,16 +93,246 @@ function write_budget_preamble(
     inspect_json.value_bool(output, truncated)
 
 
-function write_next_hint(
+## True when one original argument can be safely represented without exposing
+## an absolute host path or emitting control/invalid-UTF-8 bytes.  Option
+## spellings such as `--path=/abs` are rejected for the same reason.
+function retry_token_safe(token: str) -> bool:
+    if not token.is_valid_utf8():
+        return false
+    var index: ptr_uint = 0
+    while index < token.len:
+        let byte_value = token.byte_at(index)
+        if byte_value < 32 or byte_value == 127:
+            return false
+        index += 1
+    if path_ops.is_absolute(token):
+        return false
+    var eq: ptr_uint = 0
+    while eq < token.len:
+        if token.byte_at(eq) == 61:
+            let after = token.slice(eq + 1, token.len - (eq + 1))
+            if path_ops.is_absolute(after):
+                return false
+            break
+        eq += 1
+    return true
+
+
+function retry_args_safe(args: span[str]) -> bool:
+    if args.len == 0:
+        return false
+    var index: ptr_uint = 0
+    while index < args.len:
+        if not retry_token_safe(args[index]):
+            return false
+        index += 1
+    return true
+
+
+function retry_option_takes_value(token: str) -> bool:
+    return (
+        token == "-I" or token == "--include-path" or token == "--path"
+        or token == "--format" or token == "--platform" or token == "--select"
+    )
+
+
+function append_retry_budget_option(items: ref[vec.Vec[string.String]], budget: ptr_uint) -> void:
+    items.push(string.String.from_str("--max-bytes"))
+    var value = string.String.create()
+    fmt.append_ptr_uint(ref_of(value), budget)
+    items.push(value)
+
+
+## Build the complete retry argument vector from the original query arguments,
+## preserving operand, format, disambiguation, include roots, platform, lock
+## and positional-separator order.  Existing `--max-bytes` options before `--`
+## are replaced; otherwise the doubled budget is inserted before the separator
+## or appended.  Option values are skipped so a path value named
+## `--max-bytes` is never rewritten.
+function build_retry_argv(args: span[str], budget: ptr_uint) -> vec.Vec[string.String]:
+    var items = vec.Vec[string.String].create()
+    var index: ptr_uint = 0
+    var inserted = false
+    var after_separator = false
+    while index < args.len:
+        let token = args[index]
+        if not after_separator and token == "--":
+            if not inserted:
+                append_retry_budget_option(ref_of(items), budget)
+                inserted = true
+            items.push(string.String.from_str(token))
+            after_separator = true
+            index += 1
+            continue
+        if not after_separator and token == "--max-bytes":
+            if index + 1 < args.len:
+                append_retry_budget_option(ref_of(items), budget)
+                inserted = true
+                index += 2
+                continue
+        if not after_separator and token.starts_with("--max-bytes="):
+            var replaced = string.String.from_str("--max-bytes=")
+            fmt.append_ptr_uint(ref_of(replaced), budget)
+            items.push(replaced)
+            inserted = true
+            index += 1
+            continue
+        if not after_separator and retry_option_takes_value(token):
+            items.push(string.String.from_str(token))
+            index += 1
+            if index < args.len:
+                items.push(string.String.from_str(args[index]))
+                index += 1
+            continue
+        items.push(string.String.from_str(token))
+        index += 1
+    if not inserted:
+        append_retry_budget_option(ref_of(items), budget)
+    return items
+
+
+function release_retry_argv(items: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function ascii_shell_safe(byte_value: ubyte) -> bool:
+    return (
+        (byte_value >= 48 and byte_value <= 57)
+        or (byte_value >= 65 and byte_value <= 90)
+        or (byte_value >= 97 and byte_value <= 122)
+        or byte_value == 95 or byte_value == 64 or byte_value == 37
+        or byte_value == 43 or byte_value == 61 or byte_value == 58
+        or byte_value == 44 or byte_value == 46 or byte_value == 47
+        or byte_value == 45
+    )
+
+
+## POSIX single-quote one safe argument for the informational shell command.
+function append_shell_word(output: ref[string.String], token: str) -> void:
+    var quote = token.len == 0
+    if not quote:
+        var check: ptr_uint = 0
+        while check < token.len:
+            if not ascii_shell_safe(token.byte_at(check)):
+                quote = true
+                break
+            check += 1
+    if not quote:
+        output.append(token)
+        return
+    output.push_byte(39)
+    var index: ptr_uint = 0
+    while index < token.len:
+        let byte_value = token.byte_at(index)
+        if byte_value == 39:
+            output.append("'\\''")
+        else:
+            output.push_byte(byte_value)
+        index += 1
+    output.push_byte(39)
+
+
+function build_retry_command(items: ref[vec.Vec[string.String]]) -> string.String:
+    var command = string.String.create()
+    command.append("mtc")
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        command.push_byte(32)
+        append_shell_word(ref_of(command), unsafe: read(item).as_str())
+        index += 1
+    return command
+
+
+function write_retry_instruction(output: ref[string.String], budget: ptr_uint) -> void:
+    output.append(
+        "\"instruction\":\"reuse the original argument vector and replace --max-bytes with ",
+    )
+    fmt.append_ptr_uint(output, budget)
+    output.append(" (insert it before any -- separator if absent)\"")
+
+
+## Append budget `next` and structured `retry` fields.  `next` remains the
+## shell-quoted informational command for compatible clients; `retry` carries
+## the option replacement contract and a complete argv when every original
+## token is representable.  Unsafe tokens (absolute paths, controls, invalid
+## UTF-8) suppress `next` and `retry.argv` but keep the reuse instruction.
+public function write_budget_retry(
     output: ref[string.String],
+    retry_args: span[str],
     truncated: bool,
-    hint: str,
+    max_bytes: ptr_uint,
+    include_next: bool = true,
 ) -> void:
+    let next_budget = max_bytes * 2
+    let safe = retry_args_safe(retry_args)
     output.append(",\"next\":")
-    if truncated:
-        inspect_json.value_string(output, hint)
+    if not truncated or not safe or not include_next:
+        inspect_json.value_null(output)
+    else:
+        var argv = build_retry_argv(retry_args, next_budget)
+        defer: release_retry_argv(ref_of(argv))
+        var command = build_retry_command(ref_of(argv))
+        defer: command.release()
+        inspect_json.value_string(output, command.as_str())
+
+    output.append(",\"retry\":")
+    if not truncated:
+        inspect_json.value_null(output)
+        return
+    output.append("{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":")
+    inspect_json.value_uint(output, next_budget)
+    output.append(",\"argv\":")
+    if safe:
+        var argv = build_retry_argv(retry_args, next_budget)
+        defer: release_retry_argv(ref_of(argv))
+        output.push_byte(91)
+        var index: ptr_uint = 0
+        while index < argv.len():
+            if index > 0:
+                output.push_byte(44)
+            let item = argv.get(index) else:
+                break
+            inspect_json.value_string(output, unsafe: read(item).as_str())
+            index += 1
+        output.push_byte(93)
     else:
         inspect_json.value_null(output)
+        output.push_byte(44)
+        write_retry_instruction(output, next_budget)
+    output.push_byte(125)
+
+
+## Human-mode retry guidance appended after the omission/gap lines.
+public function append_budget_retry_human(
+    output: ref[string.String],
+    retry_args: span[str],
+    truncated: bool,
+    max_bytes: ptr_uint,
+) -> void:
+    if not truncated:
+        return
+    let next_budget = max_bytes * 2
+    output.push_byte(10)
+    output.append("retry: ")
+    if retry_args_safe(retry_args):
+        var argv = build_retry_argv(retry_args, next_budget)
+        defer: release_retry_argv(ref_of(argv))
+        var command = build_retry_command(ref_of(argv))
+        defer: command.release()
+        output.append(command.as_str())
+    else:
+        output.append("reuse the original argument vector and replace --max-bytes with ")
+        fmt.append_ptr_uint(output, next_budget)
+        output.append(" (insert it before any -- separator if absent)")
 
 
 function append_uint(output: ref[string.String], value: ptr_uint) -> void:
@@ -301,6 +531,8 @@ function render_relation_json(
     view: ref[RelationView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
+    include_next: bool,
 ) -> string.String:
     let total = view.edges.len()
     let returned = if limit < total: limit else: total
@@ -337,16 +569,9 @@ function render_relation_json(
     output.append(",\"omitted\":{\"edges\":")
     inspect_json.value_uint(output, omitted)
     output.push_byte(125)
-    var hint = string.String.create()
-    defer: hint.release()
-    if truncated:
-        hint.append("mtc query ")
-        hint.append(query_kind)
-        hint.append(" ")
-        hint.append(query)
-        hint.append(" --max-bytes ")
-        append_uint(ref_of(hint), max_bytes * 2)
-    write_next_hint(ref_of(output), truncated, hint.as_str())
+    write_budget_retry(
+        ref_of(output), retry_args, truncated, max_bytes, include_next,
+    )
     output.push_byte(125)
     inspect_json.key(
         ref_of(output), ref_of(first),
@@ -377,6 +602,7 @@ function render_relation_human(
     view: ref[RelationView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
 ) -> string.String:
     let total = view.edges.len()
     let returned = if limit < total: limit else: total
@@ -437,6 +663,7 @@ function render_relation_human(
         output.append(" edge(s) at --max-bytes ")
         append_uint(ref_of(output), max_bytes)
         output.append("; rerun with a larger budget")
+    append_budget_retry_human(ref_of(output), retry_args, omitted > 0, max_bytes)
     append_gap_lines_human(ref_of(output), view.gaps)
     return output
 
@@ -449,67 +676,77 @@ public function render_relation(
     facts: ref[symbols.FactSet],
     selected: ptr_uint,
     max_bytes: ptr_uint,
+    retry_args: span[str] = span[str](),
 ) -> Option[string.String]:
     var view = build_relation_view(ref_of(facts), selected, query_kind)
     defer: view.release()
-    var full = if json_mode:
-        render_relation_json(
-            ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-            ref_of(view), max_bytes, view.edges.len(),
-        )
-    else:
-        render_relation_human(
-            ref_of(facts), query_kind, query, selected, ref_of(view),
-            max_bytes, view.edges.len(),
-        )
-    if full.as_str().len + 1 <= max_bytes:
-        return Option[string.String].some(value = full)
-    full.release()
-    var base = if json_mode:
-        render_relation_json(
-            ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-            ref_of(view), max_bytes, 0,
-        )
-    else:
-        render_relation_human(
-            ref_of(facts), query_kind, query, selected, ref_of(view),
-            max_bytes, 0,
-        )
-    if base.as_str().len + 1 > max_bytes:
-        base.release()
-        return Option[string.String].none
-    base.release()
-    var low: ptr_uint = 0
-    var high = view.edges.len()
-    while high - low > 1:
-        let mid = low + (high - low) / 2
-        var probe = if json_mode:
+    var include_next = true
+    while true:
+        var full = if json_mode:
             render_relation_json(
                 ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-                ref_of(view), max_bytes, mid,
+                ref_of(view), max_bytes, view.edges.len(), retry_args,
+                include_next,
             )
         else:
             render_relation_human(
                 ref_of(facts), query_kind, query, selected, ref_of(view),
-                max_bytes, mid,
+                max_bytes, view.edges.len(), retry_args,
             )
-        let fits = probe.as_str().len + 1 <= max_bytes
-        probe.release()
-        if fits:
-            low = mid
+        if full.as_str().len + 1 <= max_bytes:
+            return Option[string.String].some(value = full)
+        full.release()
+        var base = if json_mode:
+            render_relation_json(
+                ref_of(snapshot), ref_of(facts), query_kind, query, selected,
+                ref_of(view), max_bytes, 0, retry_args, include_next,
+            )
         else:
-            high = mid
-    var result = if json_mode:
-        render_relation_json(
-            ref_of(snapshot), ref_of(facts), query_kind, query, selected,
-            ref_of(view), max_bytes, low,
-        )
-    else:
-        render_relation_human(
-            ref_of(facts), query_kind, query, selected, ref_of(view),
-            max_bytes, low,
-        )
-    return Option[string.String].some(value = result)
+            render_relation_human(
+                ref_of(facts), query_kind, query, selected, ref_of(view),
+                max_bytes, 0, retry_args,
+            )
+        if base.as_str().len + 1 <= max_bytes:
+            base.release()
+            var low: ptr_uint = 0
+            var high = view.edges.len()
+            while high - low > 1:
+                let mid = low + (high - low) / 2
+                var probe = if json_mode:
+                    render_relation_json(
+                        ref_of(snapshot), ref_of(facts), query_kind, query,
+                        selected, ref_of(view), max_bytes, mid, retry_args,
+                        include_next,
+                    )
+                else:
+                    render_relation_human(
+                        ref_of(facts), query_kind, query, selected, ref_of(view),
+                        max_bytes, mid, retry_args,
+                    )
+                let fits = probe.as_str().len + 1 <= max_bytes
+                probe.release()
+                if fits:
+                    low = mid
+                else:
+                    high = mid
+            var result = if json_mode:
+                render_relation_json(
+                    ref_of(snapshot), ref_of(facts), query_kind, query, selected,
+                    ref_of(view), max_bytes, low, retry_args, include_next,
+                )
+            else:
+                render_relation_human(
+                    ref_of(facts), query_kind, query, selected, ref_of(view),
+                    max_bytes, low, retry_args,
+                )
+            return Option[string.String].some(value = result)
+        base.release()
+        if not json_mode or not include_next:
+            return Option[string.String].none
+        # Retry metadata is the larger addition to a minimal envelope; keep
+        # the structured argv and values and drop only the duplicate shell
+        # command when both cannot fit the exact byte cap.
+        include_next = false
 
 # =============================================================================
 #  Implementations
@@ -701,6 +938,8 @@ function render_implementations_json(
     view: ref[ImplementationView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
+    include_next: bool,
 ) -> string.String:
     let total_implementors = view.implementors.len()
     let total_implementations = view.implementations.len()
@@ -745,14 +984,9 @@ function render_implementations_json(
     output.append(",\"unknown_dispatch\":")
     inspect_json.value_uint(output, omitted_dynamic)
     output.push_byte(125)
-    var hint = string.String.create()
-    defer: hint.release()
-    if truncated:
-        hint.append("mtc query implementations ")
-        hint.append(query)
-        hint.append(" --max-bytes ")
-        append_uint(ref_of(hint), max_bytes * 2)
-    write_next_hint(ref_of(output), truncated, hint.as_str())
+    write_budget_retry(
+        ref_of(output), retry_args, truncated, max_bytes, include_next,
+    )
     output.push_byte(125)
 
     inspect_json.key(ref_of(output), ref_of(first), "implementors")
@@ -839,6 +1073,7 @@ function render_implementations_human(
     view: ref[ImplementationView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
 ) -> string.String:
     let total_implementors = view.implementors.len()
     let total_implementations = view.implementations.len()
@@ -931,6 +1166,12 @@ function render_implementations_human(
         append_uint(ref_of(output), omitted_dynamic)
         output.append(" at --max-bytes ")
         append_uint(ref_of(output), max_bytes)
+        output.append("; rerun with a larger budget")
+    append_budget_retry_human(
+        ref_of(output), retry_args,
+        omitted_implementors > 0 or omitted_implementations > 0 or omitted_dynamic > 0,
+        max_bytes,
+    )
     append_gap_lines_human(ref_of(output), view.gaps)
     return output
 
@@ -942,6 +1183,7 @@ public function render_implementations(
     facts: ref[symbols.FactSet],
     selected: ptr_uint,
     max_bytes: ptr_uint,
+    retry_args: span[str] = span[str](),
 ) -> Option[string.String]:
     var view = build_implementation_view(ref_of(facts), selected)
     defer: view.release()
@@ -950,60 +1192,68 @@ public function render_implementations(
         max_items = view.implementations.len()
     if view.unknown_dispatch.len() > max_items:
         max_items = view.unknown_dispatch.len()
-    var full = if json_mode:
-        render_implementations_json(
-            ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-            max_bytes, max_items,
-        )
-    else:
-        render_implementations_human(
-            ref_of(facts), query, selected, ref_of(view), max_bytes, max_items,
-        )
-    if full.as_str().len + 1 <= max_bytes:
-        return Option[string.String].some(value = full)
-    full.release()
-    var base = if json_mode:
-        render_implementations_json(
-            ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-            max_bytes, 0,
-        )
-    else:
-        render_implementations_human(
-            ref_of(facts), query, selected, ref_of(view), max_bytes, 0,
-        )
-    if base.as_str().len + 1 > max_bytes:
-        base.release()
-        return Option[string.String].none
-    base.release()
-    var low: ptr_uint = 0
-    var high = max_items
-    while high - low > 1:
-        let mid = low + (high - low) / 2
-        var probe = if json_mode:
+    var include_next = true
+    while true:
+        var full = if json_mode:
             render_implementations_json(
                 ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-                max_bytes, mid,
+                max_bytes, max_items, retry_args, include_next,
             )
         else:
             render_implementations_human(
-                ref_of(facts), query, selected, ref_of(view), max_bytes, mid,
+                ref_of(facts), query, selected, ref_of(view), max_bytes, max_items,
+                retry_args,
             )
-        let fits = probe.as_str().len + 1 <= max_bytes
-        probe.release()
-        if fits:
-            low = mid
+        if full.as_str().len + 1 <= max_bytes:
+            return Option[string.String].some(value = full)
+        full.release()
+        var base = if json_mode:
+            render_implementations_json(
+                ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
+                max_bytes, 0, retry_args, include_next,
+            )
         else:
-            high = mid
-    var result = if json_mode:
-        render_implementations_json(
-            ref_of(snapshot), ref_of(facts), query, selected, ref_of(view),
-            max_bytes, low,
-        )
-    else:
-        render_implementations_human(
-            ref_of(facts), query, selected, ref_of(view), max_bytes, low,
-        )
-    return Option[string.String].some(value = result)
+            render_implementations_human(
+                ref_of(facts), query, selected, ref_of(view), max_bytes, 0,
+                retry_args,
+            )
+        if base.as_str().len + 1 <= max_bytes:
+            base.release()
+            var low: ptr_uint = 0
+            var high = max_items
+            while high - low > 1:
+                let mid = low + (high - low) / 2
+                var probe = if json_mode:
+                    render_implementations_json(
+                        ref_of(snapshot), ref_of(facts), query, selected,
+                        ref_of(view), max_bytes, mid, retry_args, include_next,
+                    )
+                else:
+                    render_implementations_human(
+                        ref_of(facts), query, selected, ref_of(view), max_bytes,
+                        mid, retry_args,
+                    )
+                let fits = probe.as_str().len + 1 <= max_bytes
+                probe.release()
+                if fits:
+                    low = mid
+                else:
+                    high = mid
+            var result = if json_mode:
+                render_implementations_json(
+                    ref_of(snapshot), ref_of(facts), query, selected,
+                    ref_of(view), max_bytes, low, retry_args, include_next,
+                )
+            else:
+                render_implementations_human(
+                    ref_of(facts), query, selected, ref_of(view), max_bytes, low,
+                    retry_args,
+                )
+            return Option[string.String].some(value = result)
+        base.release()
+        if not json_mode or not include_next:
+            return Option[string.String].none
+        include_next = false
 
 # =============================================================================
 #  Project discovery
@@ -1363,6 +1613,8 @@ function render_project_json(
     view: ref[ProjectView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
+    include_next: bool,
 ) -> string.String:
     let total_modules = snapshot.project_files.len()
     let total_dependencies = view.dependencies.len()
@@ -1420,12 +1672,9 @@ function render_project_json(
     output.append(",\"test_files\":")
     inspect_json.value_uint(ref_of(output), omitted_tests)
     output.push_byte(125)
-    var hint = string.String.create()
-    defer: hint.release()
-    if truncated:
-        hint.append("mtc query project --max-bytes ")
-        append_uint(ref_of(hint), max_bytes * 2)
-    write_next_hint(ref_of(output), truncated, hint.as_str())
+    write_budget_retry(
+        ref_of(output), retry_args, truncated, max_bytes, include_next,
+    )
     output.push_byte(125)
     inspect_json.key(ref_of(output), ref_of(first), "coverage_gaps")
     write_gaps_array(ref_of(output), view.gaps)
@@ -1438,6 +1687,7 @@ function render_project_human(
     view: ref[ProjectView],
     max_bytes: ptr_uint,
     limit: ptr_uint,
+    retry_args: span[str],
 ) -> string.String:
     let total_modules = snapshot.project_files.len()
     let total_dependencies = view.dependencies.len()
@@ -1582,6 +1832,13 @@ function render_project_human(
         append_uint(ref_of(output), omitted_tests)
         output.append(" at --max-bytes ")
         append_uint(ref_of(output), max_bytes)
+        output.append("; rerun with a larger budget")
+    append_budget_retry_human(
+        ref_of(output), retry_args,
+        omitted_modules > 0 or omitted_dependencies > 0
+        or omitted_roots > 0 or omitted_tests > 0,
+        max_bytes,
+    )
     append_gap_lines_human(ref_of(output), view.gaps)
     return output
 
@@ -1590,6 +1847,7 @@ public function render_project(
     json_mode: bool,
     snapshot: ref[snapshot_mod.Snapshot],
     max_bytes: ptr_uint,
+    retry_args: span[str] = span[str](),
 ) -> Option[string.String]:
     var view = build_project_view(ref_of(snapshot))
     defer: view.release()
@@ -1600,37 +1858,61 @@ public function render_project(
         max_items = view.source_roots.len()
     if view.test_indices.len() > max_items:
         max_items = view.test_indices.len()
-    var full = if json_mode:
-        render_project_json(ref_of(snapshot), ref_of(view), max_bytes, max_items)
-    else:
-        render_project_human(ref_of(snapshot), ref_of(view), max_bytes, max_items)
-    if full.as_str().len + 1 <= max_bytes:
-        return Option[string.String].some(value = full)
-    full.release()
-    var base = if json_mode:
-        render_project_json(ref_of(snapshot), ref_of(view), max_bytes, 0)
-    else:
-        render_project_human(ref_of(snapshot), ref_of(view), max_bytes, 0)
-    if base.as_str().len + 1 > max_bytes:
+    var include_next = true
+    while true:
+        var full = if json_mode:
+            render_project_json(
+                ref_of(snapshot), ref_of(view), max_bytes, max_items, retry_args,
+                include_next,
+            )
+        else:
+            render_project_human(
+                ref_of(snapshot), ref_of(view), max_bytes, max_items, retry_args,
+            )
+        if full.as_str().len + 1 <= max_bytes:
+            return Option[string.String].some(value = full)
+        full.release()
+        var base = if json_mode:
+            render_project_json(
+                ref_of(snapshot), ref_of(view), max_bytes, 0, retry_args,
+                include_next,
+            )
+        else:
+            render_project_human(
+                ref_of(snapshot), ref_of(view), max_bytes, 0, retry_args,
+            )
+        if base.as_str().len + 1 <= max_bytes:
+            base.release()
+            var low: ptr_uint = 0
+            var high = max_items
+            while high - low > 1:
+                let mid = low + (high - low) / 2
+                var probe = if json_mode:
+                    render_project_json(
+                        ref_of(snapshot), ref_of(view), max_bytes, mid,
+                        retry_args, include_next,
+                    )
+                else:
+                    render_project_human(
+                        ref_of(snapshot), ref_of(view), max_bytes, mid, retry_args,
+                    )
+                let fits = probe.as_str().len + 1 <= max_bytes
+                probe.release()
+                if fits:
+                    low = mid
+                else:
+                    high = mid
+            var result = if json_mode:
+                render_project_json(
+                    ref_of(snapshot), ref_of(view), max_bytes, low, retry_args,
+                    include_next,
+                )
+            else:
+                render_project_human(
+                    ref_of(snapshot), ref_of(view), max_bytes, low, retry_args,
+                )
+            return Option[string.String].some(value = result)
         base.release()
-        return Option[string.String].none
-    base.release()
-    var low: ptr_uint = 0
-    var high = max_items
-    while high - low > 1:
-        let mid = low + (high - low) / 2
-        var probe = if json_mode:
-            render_project_json(ref_of(snapshot), ref_of(view), max_bytes, mid)
-        else:
-            render_project_human(ref_of(snapshot), ref_of(view), max_bytes, mid)
-        let fits = probe.as_str().len + 1 <= max_bytes
-        probe.release()
-        if fits:
-            low = mid
-        else:
-            high = mid
-    var result = if json_mode:
-        render_project_json(ref_of(snapshot), ref_of(view), max_bytes, low)
-    else:
-        render_project_human(ref_of(snapshot), ref_of(view), max_bytes, low)
-    return Option[string.String].some(value = result)
+        if not json_mode or not include_next:
+            return Option[string.String].none
+        include_next = false

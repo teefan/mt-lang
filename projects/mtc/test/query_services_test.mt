@@ -1941,6 +1941,126 @@ function expect_discovery_text(
 
 
 @[test]
+function test_query_discovery_retry_metadata_and_safe_argv() -> void:
+    let basic_args = array[str, 8](
+        "query", "callers", "util.helper", "game", "-I", ".", "--format", "json"
+    ).as_span()
+    var output = string.String.create()
+    defer: output.release()
+    discovery_mod.write_budget_retry(ref_of(output), basic_args, true, 1536)
+    expect_eq(
+        output.as_str(),
+        ",\"next\":\"mtc query callers util.helper game -I . --format json --max-bytes 3072\",\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072,\"argv\":[\"query\",\"callers\",\"util.helper\",\"game\",\"-I\",\".\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]}",
+    )
+
+    ## Unicode and spaces are shell-quoted for the informational `next` while
+    ## the structured argv preserves the original token exactly.
+    let unicode_args = array[str, 6](
+        "query", "callers", "util.helper", "packages/game u😀", "--format", "json"
+    ).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), unicode_args, true, 1536)
+    expect(output.as_str().contains_substring(
+        "\"next\":\"mtc query callers util.helper 'packages/game u😀' --format json --max-bytes 3072\""
+    ))
+    expect(output.as_str().contains_substring(
+        "\"argv\":[\"query\",\"callers\",\"util.helper\",\"packages/game u😀\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]"
+    ))
+
+    ## Option values are copied verbatim rather than mistaken for --max-bytes
+    ## options; tokens after the positional separator are never rewritten.
+    let option_args = array[str, 16](
+        "query", "callers", "util.helper", "game", "--select", "2",
+        "-I", "--max-bytes", "--path", "--select", "--format", "json",
+        "--max-bytes", "1536", "--", "--max-bytes=9",
+    ).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), option_args, true, 1536)
+    expect(output.as_str().contains_substring(
+        "\"argv\":[\"query\",\"callers\",\"util.helper\",\"game\",\"--select\",\"2\",\"-I\",\"--max-bytes\",\"--path\",\"--select\",\"--format\",\"json\",\"--max-bytes\",\"3072\",\"--\",\"--max-bytes=9\"]"
+    ))
+    let separator_args = array[str, 8](
+        "query", "callers", "util.helper", "game", "-I", ".", "--", "--max-bytes=1536"
+    ).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), separator_args, true, 1536)
+    expect(output.as_str().contains_substring(
+        "\"argv\":[\"query\",\"callers\",\"util.helper\",\"game\",\"-I\",\".\",\"--max-bytes\",\"3072\",\"--\",\"--max-bytes=1536\"]"
+    ))
+    let equals_args = array[str, 4](
+        "query", "project", "--format=json", "--max-bytes=1536"
+    ).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), equals_args, true, 1536)
+    expect(output.as_str().contains_substring(
+        "\"argv\":[\"query\",\"project\",\"--format=json\",\"--max-bytes=3072\"]"
+    ))
+
+    ## Non-truncated responses carry explicit null retry fields; minimal
+    ## envelopes may drop only the duplicate shell `next` command.
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), basic_args, false, 1536)
+    expect_eq(output.as_str(), ",\"next\":null,\"retry\":null")
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), basic_args, true, 1536, false)
+    expect(output.as_str().contains_substring("\"next\":null"))
+    expect(output.as_str().contains_substring(
+        "\"argv\":[\"query\",\"callers\",\"util.helper\",\"game\",\"-I\",\".\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]"
+    ))
+
+    ## Unsafe original tokens never leak into `next` or `argv`; the reuse
+    ## instruction stays actionable instead.
+    let unsafe_expected = "\"next\":null,\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072,\"argv\":null,\"instruction\":\"reuse the original argument vector and replace --max-bytes with 3072 (insert it before any -- separator if absent)\""
+    let absolute_args = array[str, 3]("query", "project", "/tmp/private").as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), absolute_args, true, 1536)
+    expect(output.as_str().contains_substring(unsafe_expected))
+    expect(not output.as_str().contains_substring("/tmp/private"))
+    let absolute_option_args = array[str, 3](
+        "query", "project", "--path=/tmp/private"
+    ).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), absolute_option_args, true, 1536)
+    expect(output.as_str().contains_substring(unsafe_expected))
+    expect(not output.as_str().contains_substring("/tmp/private"))
+    let control_args = array[str, 3]("query", "project", "bad\npath").as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), control_args, true, 1536)
+    expect(output.as_str().contains_substring(unsafe_expected))
+    let invalid_bytes = array[ubyte, 1](255)
+    let invalid_text = unsafe: str(
+        data = ptr[char]<-ptr_of(invalid_bytes[0]), len = 1,
+    )
+    let invalid_args = array[str, 1](invalid_text).as_span()
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), invalid_args, true, 1536)
+    expect(output.as_str().contains_substring(unsafe_expected))
+    output.clear()
+    discovery_mod.write_budget_retry(ref_of(output), span[str](), true, 1536)
+    expect(output.as_str().contains_substring(unsafe_expected))
+
+    var human = string.String.create()
+    defer: human.release()
+    human.append("head")
+    discovery_mod.append_budget_retry_human(ref_of(human), basic_args, true, 1536)
+    expect_eq(
+        human.as_str(),
+        "head\nretry: mtc query callers util.helper game -I . --format json --max-bytes 3072",
+    )
+    human.clear()
+    human.append("head")
+    discovery_mod.append_budget_retry_human(ref_of(human), absolute_args, true, 1536)
+    expect_eq(
+        human.as_str(),
+        "head\nretry: reuse the original argument vector and replace --max-bytes with 3072 (insert it before any -- separator if absent)",
+    )
+    human.clear()
+    human.append("head")
+    discovery_mod.append_budget_retry_human(ref_of(human), basic_args, false, 1536)
+    expect_eq(human.as_str(), "head")
+
+
+@[test]
 function test_query_project_callers_callees_and_budget() -> void:
     var root = make_inventory_fixture("mt-query-discovery-")
     defer: remove_temp(ref_of(root))
@@ -1951,12 +2071,18 @@ function test_query_project_callers_callees_and_budget() -> void:
     expect(not snapshot.has_errors())
     var facts = facts_mod.build_facts(ref_of(snapshot))
     defer: facts.release()
+    let project_retry_args = array[str, 6](
+        "query", "project", "-I", ".", "--format", "json"
+    ).as_span()
 
-    var full_project = discovery_mod.render_project(true, ref_of(snapshot), 32768)
+    var full_project = discovery_mod.render_project(
+        true, ref_of(snapshot), 32768, project_retry_args,
+    )
     match full_project:
         Option.some as text:
             defer: text.value.release()
             expect(text.value.as_str().is_valid_utf8())
+            expect(text.value.as_str().contains_substring("\"next\":null,\"retry\":null"))
             expect(text.value.as_str().contains_substring("\"query\":\"project\""))
             expect(text.value.as_str().contains_substring("\"package\":\"inventory\""))
             expect(text.value.as_str().contains_substring("\"active_modules\""))
@@ -1968,18 +2094,26 @@ function test_query_project_callers_callees_and_budget() -> void:
         Option.none:
             expect(false, "full project metadata")
     expect_discovery_text(
-        discovery_mod.render_project(true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES),
+        discovery_mod.render_project(
+            true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES, project_retry_args,
+        ),
         "bounded project metadata", discovery_mod.MIN_QUERY_BYTES,
         "\"truncated\":true",
     )
     let bounded_project = discovery_mod.render_project(
-        true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES,
+        true, ref_of(snapshot), discovery_mod.MIN_QUERY_BYTES, project_retry_args,
     )
     match bounded_project:
         Option.some as text:
             defer: text.value.release()
             expect(not text.value.as_str().contains_substring(root.as_str()))
             expect(text.value.as_str().contains_substring("\"complete\":false"))
+            expect(text.value.as_str().contains_substring(
+                "\"next\":\"mtc query project -I . --format json --max-bytes 3072\""
+            ))
+            expect(text.value.as_str().contains_substring(
+                "\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072,\"argv\":[\"query\",\"project\",\"-I\",\".\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]}"
+            ))
         Option.none:
             expect(false, "bounded project")
     let human_project = discovery_mod.render_project(false, ref_of(snapshot), 32768)
@@ -2102,6 +2236,9 @@ function test_query_relationships_implementations_and_coverage() -> void:
     let helper_idx = helper.selected else:
         expect(false, "selected helper")
         return
+    let retry_callers_args = array[str, 5](
+        "query", "callers", "util.helper", "--format", "json"
+    ).as_span()
     var all_callers = discovery_mod.render_relation(
         "callers", "util.helper", true, ref_of(snapshot), ref_of(facts),
         helper_idx, 32768,
@@ -2119,22 +2256,38 @@ function test_query_relationships_implementations_and_coverage() -> void:
             expect(false, "all callers")
     var bounded_callers = discovery_mod.render_relation(
         "callers", "util.helper", true, ref_of(snapshot), ref_of(facts),
-        helper_idx, discovery_mod.MIN_QUERY_BYTES,
+        helper_idx, discovery_mod.MIN_QUERY_BYTES, retry_callers_args,
     )
     match bounded_callers:
         Option.some as text:
             defer: text.value.release()
             expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("\"matched\":26"))
             expect(text.value.as_str().contains_substring("\"truncated\":true"))
             expect(text.value.as_str().contains_substring("\"complete\":false"))
             expect(text.value.as_str().contains_substring("\"omitted\":{"))
+            expect(text.value.as_str().contains_substring(
+                "\"next\":\"mtc query callers util.helper --format json --max-bytes 3072\""
+            ))
+            expect(text.value.as_str().contains_substring(
+                "\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072,\"argv\":[\"query\",\"callers\",\"util.helper\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]}"
+            ))
         Option.none:
             expect(false, "bounded callers")
     let bounded_human = discovery_mod.render_relation(
         "callers", "util.helper", false, ref_of(snapshot), ref_of(facts),
-        helper_idx, discovery_mod.MIN_QUERY_BYTES,
+        helper_idx, discovery_mod.MIN_QUERY_BYTES, retry_callers_args,
     )
-    expect_discovery_text(bounded_human, "bounded human callers", discovery_mod.MIN_QUERY_BYTES, "omitted ")
+    match bounded_human:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("omitted "))
+            expect(text.value.as_str().contains_substring(
+                "retry: mtc query callers util.helper --format json --max-bytes 3072"
+            ))
+        Option.none:
+            expect(false, "bounded human callers")
 
     var generic_call = resolve_mod.resolve_symbol(
         ref_of(facts), "app.generic_call", Option[ptr_uint].none,
@@ -2230,6 +2383,9 @@ function test_query_relationships_implementations_and_coverage() -> void:
     let iface_idx = iface.selected else:
         expect(false, "selected interface")
         return
+    let retry_impl_args = array[str, 5](
+        "query", "implementations", "app.Greeter", "--format", "json"
+    ).as_span()
     let implementations = discovery_mod.render_implementations(
         "app.Greeter", true, ref_of(snapshot), ref_of(facts), iface_idx, 32768,
     )
@@ -2280,7 +2436,7 @@ function test_query_relationships_implementations_and_coverage() -> void:
             expect(false, "empty implementations")
     let bounded_impls = discovery_mod.render_implementations(
         "app.Greeter", true, ref_of(snapshot), ref_of(facts), iface_idx,
-        discovery_mod.MIN_QUERY_BYTES,
+        discovery_mod.MIN_QUERY_BYTES, retry_impl_args,
     )
     match bounded_impls:
         Option.some as text:
@@ -2289,11 +2445,27 @@ function test_query_relationships_implementations_and_coverage() -> void:
             expect(text.value.as_str().contains_substring("\"truncated\":true"))
             expect(text.value.as_str().contains_substring("\"complete\":false"))
             expect(text.value.as_str().contains_substring("\"omitted\":{"))
+            expect(text.value.as_str().contains_substring("\"implementors\":1"))
+            expect(text.value.as_str().contains_substring(
+                "\"retry\":{\"action\":\"replace\",\"option\":\"--max-bytes\",\"value\":3072,\"argv\":[\"query\",\"implementations\",\"app.Greeter\",\"--format\",\"json\",\"--max-bytes\",\"3072\"]}"
+            ))
         Option.none:
             expect(false, "bounded implementations")
     let human_impls = discovery_mod.render_implementations(
         "app.Greeter", false, ref_of(snapshot), ref_of(facts), iface_idx, 32768,
     )
     expect_discovery_text(human_impls, "human implementations", 32768, "implementations of app.Greeter")
+    let human_impls_retry = discovery_mod.render_implementations(
+        "app.Greeter", false, ref_of(snapshot), ref_of(facts), iface_idx,
+        discovery_mod.MIN_QUERY_BYTES, retry_impl_args,
+    )
+    match human_impls_retry:
+        Option.some as text:
+            defer: text.value.release()
+            expect(text.value.as_str().len + 1 <= discovery_mod.MIN_QUERY_BYTES)
+            expect(text.value.as_str().contains_substring("implementations of app.Greeter"))
+            expect(not text.value.as_str().contains_substring("retry:"))
+        Option.none:
+            expect(false, "human implementations retry args")
     expect(discovery_mod.symbol_supports_implementations("interface"))
     expect(not discovery_mod.symbol_supports_implementations("struct"))

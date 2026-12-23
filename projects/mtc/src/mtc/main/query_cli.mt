@@ -105,6 +105,83 @@ function emit_snapshot_failure(
     return 1
 
 
+## Concise diagnostic used when a resolution failure's full candidate list
+## would exceed the discovery budget.  The structured envelope carries exact
+## matched/returned/omitted counts; this text stays actionable and bounded.
+function bounded_target_failure_message(code: str, total_candidates: ptr_uint) -> string.String:
+    var message = string.String.create()
+    if code == "query/ambiguous-target":
+        message.append("ambiguous symbol (")
+        fmt.append_ptr_uint(ref_of(message), total_candidates)
+        message.append(" candidates); candidate list truncated by --max-bytes; pass a qualified name or --select INDEX (1..")
+        fmt.append_ptr_uint(ref_of(message), total_candidates)
+        message.append(") or increase --max-bytes")
+    else if code == "query/invalid-selection":
+        message.append("--select is outside the candidate list; pass a valid --select INDEX or a qualified name")
+    else if code == "query/target-not-found":
+        message.append("symbol not found; pass a qualified name")
+    else:
+        message.append("diagnostic truncated by --max-bytes")
+    return message
+
+
+function render_target_failure_json(
+    schema: str,
+    query: str,
+    code: str,
+    message: str,
+    candidates: vec.Vec[ptr_uint],
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+    limit: ptr_uint,
+    bounded: bool,
+    max_bytes: ptr_uint,
+    retry_args: span[str],
+) -> string.String:
+    var output = string.String.create()
+    output_mod.begin_document(ref_of(output), schema, false, false, snapshot)
+    output.push_byte(44)
+    var field_first = true
+    inspect_json.key_string(ref_of(output), ref_of(field_first), "query", query)
+    inspect_json.key(ref_of(output), ref_of(field_first), "candidates")
+    if bounded:
+        output_mod.write_candidates_prefix(ref_of(output), ref_of(facts), candidates, limit)
+        let total = candidates.len()
+        let returned = if limit < total: limit else: total
+        let omitted = total - returned
+        output.push_byte(44)
+        output.append("\"counts\":{\"matched\":")
+        inspect_json.value_uint(ref_of(output), total)
+        output.append(",\"returned\":")
+        inspect_json.value_uint(ref_of(output), returned)
+        output.append(",\"omitted\":")
+        inspect_json.value_uint(ref_of(output), omitted)
+        output.push_byte(125)
+        output.push_byte(44)
+        output.append("\"budget\":{\"max_bytes\":")
+        inspect_json.value_uint(ref_of(output), max_bytes)
+        output.append(",\"minimum_bytes\":")
+        inspect_json.value_uint(ref_of(output), discovery_mod.MIN_QUERY_BYTES)
+        output.append(",\"truncated\":")
+        inspect_json.value_bool(ref_of(output), omitted > 0)
+        output.append(",\"omitted\":{\"candidates\":")
+        inspect_json.value_uint(ref_of(output), omitted)
+        output.push_byte(125)
+        discovery_mod.write_budget_retry(
+            ref_of(output), retry_args, omitted > 0, max_bytes,
+        )
+        output.push_byte(125)
+    else:
+        output_mod.write_candidates_array(ref_of(output), ref_of(facts), candidates)
+    var diagnostics = vec.Vec[output_mod.Diagnostic].create()
+    defer: output_mod.release_diagnostics(ref_of(diagnostics))
+    diagnostics.push(output_mod.create_diagnostic(
+        "", 0, 0, 0, "error", code, message,
+    ))
+    output_mod.close_document(ref_of(output), diagnostics)
+    return output
+
+
 function emit_target_failure(
     schema: str,
     json_mode: bool,
@@ -114,25 +191,75 @@ function emit_target_failure(
     message: str,
     candidates: vec.Vec[ptr_uint],
     facts: ref[symbols.FactSet],
+    max_bytes: ptr_uint = 0,
+    retry_args: span[str] = span[str](),
 ) -> int:
-    var diagnostics = vec.Vec[output_mod.Diagnostic].create()
-    defer: output_mod.release_diagnostics(ref_of(diagnostics))
-    diagnostics.push(output_mod.create_diagnostic(
-        "", 0, 0, 0, "error", code, message,
-    ))
     if json_mode:
-        var output = string.String.create()
+        var output = render_target_failure_json(
+            schema, query, code, message, candidates, facts, snapshot,
+            candidates.len(), false, 0, retry_args,
+        )
+        if max_bytes > 0 and output.as_str().len + 1 > max_bytes:
+            output.release()
+            var bounded_message = bounded_target_failure_message(code, candidates.len())
+            defer: bounded_message.release()
+            var bounded = render_target_failure_json(
+                schema, query, code, bounded_message.as_str(), candidates, facts,
+                snapshot, 0, true, max_bytes, retry_args,
+            )
+            if bounded.as_str().len + 1 > max_bytes:
+                bounded.release()
+                output = render_target_failure_json(
+                    schema, query, code, message, candidates, facts, snapshot,
+                    candidates.len(), false, 0, retry_args,
+                )
+            else:
+                var low: ptr_uint = 0
+                var high = candidates.len() + 1
+                while high - low > 1:
+                    let mid = low + (high - low) / 2
+                    var probe = render_target_failure_json(
+                        schema, query, code, bounded_message.as_str(),
+                        candidates, facts, snapshot, mid, true, max_bytes,
+                        retry_args,
+                    )
+                    let fits = probe.as_str().len + 1 <= max_bytes
+                    probe.release()
+                    if fits:
+                        low = mid
+                    else:
+                        high = mid
+                bounded.release()
+                bounded = render_target_failure_json(
+                    schema, query, code, bounded_message.as_str(), candidates,
+                    facts, snapshot, low, true, max_bytes, retry_args,
+                )
+                if bounded.as_str().len + 1 <= max_bytes:
+                    output = bounded
+                else:
+                    bounded.release()
+                    output = render_target_failure_json(
+                        schema, query, code, message, candidates, facts,
+                        snapshot, candidates.len(), false, 0, retry_args,
+                    )
         defer: output.release()
-        output_mod.begin_document(ref_of(output), schema, false, false, snapshot)
-        output.push_byte(44)
-        var field_first = true
-        inspect_json.key_string(ref_of(output), ref_of(field_first), "query", query)
-        inspect_json.key(ref_of(output), ref_of(field_first), "candidates")
-        output_mod.write_candidates_array(ref_of(output), ref_of(facts), candidates)
-        output_mod.close_document(ref_of(output), diagnostics)
         output_mod.print_json_line(output.as_str())
         return 1
-    print_diagnostic_lines(diagnostics)
+    var line = string.String.create()
+    defer: line.release()
+    line.append("error[")
+    line.append(code)
+    line.append("]: ")
+    line.append(message)
+    if max_bytes > 0 and line.as_str().len + 1 > max_bytes:
+        var bounded_message = bounded_target_failure_message(code, candidates.len())
+        defer: bounded_message.release()
+        line.clear()
+        line.append("error[")
+        line.append(code)
+        line.append("]: ")
+        line.append(bounded_message.as_str())
+    main.eprint_line(line.as_str())
     return 1
 
 
@@ -536,6 +663,7 @@ function run_resolved_query(
     max_bytes: ptr_uint,
     facts: ref[symbols.FactSet],
     snapshot: ref[snapshot_mod.Snapshot],
+    retry_args: span[str],
 ) -> int:
     var result = resolve_mod.resolve_symbol(ref_of(facts), query, select)
     defer: result.release()
@@ -548,7 +676,7 @@ function run_resolved_query(
             if subcommand == "callers" or subcommand == "callees":
                 let rendered = discovery_mod.render_relation(
                     subcommand, query, json_mode, ref_of(snapshot), ref_of(facts),
-                    selected.value, max_bytes,
+                    selected.value, max_bytes, retry_args,
                 )
                 match rendered:
                     Option.some as text:
@@ -582,7 +710,7 @@ function run_resolved_query(
                     )
                 let rendered = discovery_mod.render_implementations(
                     query, json_mode, ref_of(snapshot), ref_of(facts),
-                    selected.value, max_bytes,
+                    selected.value, max_bytes, retry_args,
                 )
                 match rendered:
                     Option.some as text:
@@ -619,9 +747,10 @@ function run_resolved_query(
                 message.append(" (")
                 fmt.append_ptr_uint(ref_of(message), result.candidates.len())
                 message.append(" candidates); pass a qualified name or --select INDEX")
+            let error_budget = if is_discovery_command(subcommand): max_bytes else: 0
             return emit_target_failure(
                 QUERY_SCHEMA, json_mode, snapshot, query, code, message.as_str(),
-                result.candidates, facts,
+                result.candidates, facts, error_budget, retry_args,
             )
 
 
@@ -633,6 +762,7 @@ public function run_query_target(
     max_bytes_opt: Option[ptr_uint],
     target: ref[project_mod.Target],
     schema: str,
+    retry_args: span[str],
 ) -> int:
     let max_bytes = query_budget(max_bytes_opt)
     let bounded = is_discovery_command(subcommand)
@@ -652,7 +782,7 @@ public function run_query_target(
             return code
         if subcommand == "project":
             var rendered = discovery_mod.render_project(
-                json_mode, ref_of(snapshot), max_bytes,
+                json_mode, ref_of(snapshot), max_bytes, retry_args,
             )
             if not snapshot.is_fresh():
                 match rendered:
@@ -687,7 +817,7 @@ public function run_query_target(
             continue
         let code = run_resolved_query(
             subcommand, query, json_mode, select, max_bytes,
-            ref_of(facts), ref_of(snapshot),
+            ref_of(facts), ref_of(snapshot), retry_args,
         )
         facts.release()
         snapshot.release()
@@ -882,5 +1012,5 @@ public function query_command(args: span[str]) -> int:
             defer: target.release()
             return run_query_target(
                 subcommand, query, json_mode, select_opt, max_bytes_opt,
-                ref_of(target), QUERY_SCHEMA,
+                ref_of(target), QUERY_SCHEMA, args,
             )

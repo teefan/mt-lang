@@ -3,6 +3,7 @@
 ## lockfile and dependency-graph rules so every new command inspects the same
 ## program `mtc build`/`mtc check` would compile.
 
+import std.encoding as encoding
 import std.fs as fs
 import std.path as path_ops
 import std.string as string
@@ -206,15 +207,24 @@ function output_sanitize(text: str, root: str) -> string.String:
     root_slash.push_byte(47)
     var index: ptr_uint = 0
     while index < text.len:
-        if index + root_slash.len <= text.len and text.slice(index, root_slash.len).equal(root_slash.as_str()):
-            index += root_slash.len()
+        if text.starts_with_at(index, root_slash.as_str()):
+            index += root_slash.len
             continue
-        if index + root.len <= text.len and text.slice(index, root.len).equal(root):
+        if text.starts_with_at(index, root):
             result.push_byte(46)
             index += root.len
             continue
-        result.push_byte(text.byte_at(index))
-        index += 1
+        let first = text.byte_at(index)
+        let width = encoding.utf8_codepoint_length(first)
+        if width == 0 or index + width > text.len:
+            result.push_byte(first)
+            index += 1
+            continue
+        var offset: ptr_uint = 0
+        while offset < width:
+            result.push_byte(text.byte_at(index + offset))
+            offset += 1
+        index += width
     return result
 
 

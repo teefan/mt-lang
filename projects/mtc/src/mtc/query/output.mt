@@ -348,14 +348,16 @@ public function write_edge_object(
     output.push_byte(125)
 
 
-public function write_candidates_array(
+public function write_candidates_prefix(
     output: ref[string.String],
     facts: ref[symbols.FactSet],
     candidates: vec.Vec[ptr_uint],
+    limit: ptr_uint,
 ) -> void:
     output.push_byte(91)
+    let shown = if limit < candidates.len(): limit else: candidates.len()
     var index: ptr_uint = 0
-    while index < candidates.len():
+    while index < shown:
         if index > 0:
             output.push_byte(44)
         let item = candidates.get(index) else:
@@ -367,6 +369,14 @@ public function write_candidates_array(
         write_symbol_candidate(output, unsafe: read(sym_ptr))
         index += 1
     output.push_byte(93)
+
+
+public function write_candidates_array(
+    output: ref[string.String],
+    facts: ref[symbols.FactSet],
+    candidates: vec.Vec[ptr_uint],
+) -> void:
+    write_candidates_prefix(output, facts, candidates, candidates.len())
 
 
 ## Length of the longest valid UTF-8 prefix of `text` that fits in
