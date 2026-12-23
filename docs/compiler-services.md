@@ -477,13 +477,18 @@ contracts are preserved unchanged.
 Known boundaries: static interface/dynamic dispatch and indirect calls are
 reported as unresolved rather than guessed; attribute or manifest/native/asset
 changes force conservative full fallback; generic instantiations project to
-their generic declaration; C-source native input coverage is conservative over
-local package/include/dependency roots rather than preprocessor-accurate (so
-unrelated local file edits there may force full fallback, and an unsupported
-native macro/conditional include outside those roots is a limitation of the
-conservative model); compiler `std`/system headers are external toolchain
-inputs and not fingerprinted; verify does not install tools or fetch packages;
-and full verification records only the selected target/platform.
+their generic declaration; revision-mode base checkout still materializes the
+base tree into an isolated temporary directory through a temporary index (it
+does not read Git objects virtually); C-source native input coverage is a
+conservative heuristic over local package/include/dependency roots rather than
+preprocessor-accurate, including for files classified as generated artifacts by
+declared output/sidecar evidence (unknown outputs are conservatively covered as
+possible inputs; unrelated local file edits there may force full fallback, and
+an unsupported native macro/conditional include outside those roots is a
+limitation of the conservative model); compiler `std`/system headers are
+external toolchain inputs and not fingerprinted; verify does not install tools
+or fetch packages; and full verification records only the selected
+target/platform.
 
 ## 7. Troubleshooting
 

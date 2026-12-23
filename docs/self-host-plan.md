@@ -25,6 +25,59 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 379 — M3 maintainer review readiness (combined main check)
+
+**Branch/state:** `feat/ai-first-compiler-services`, followed by this review
+commit on top of `898a3496` (Session 378); no merge, push, release,
+version/seed change or M4 work is part of this branch.  Combined-tree review
+used a disposable linked worktree checked out at current `main` `9f8aeba5`
+and merged (no-commit) with `898a3496` plus this review commit: merge
+succeeded with **0 conflicts**, and the combined tree preserves `main`'s
+translated `docs/index.html` byte-for-byte.
+
+- **Combined gate evidence (2026-12-23):** command
+  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,
+  bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,
+  golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,
+  valgrind_lsp,soak,conformance --run` in the combined worktree.
+  `dev_build` rc0 (build + IR verify); `dev_tests` rc0 (31 files / 0 failed);
+  `refactor_guard` strict+ratchet rc0; `tools_check` rc0; `guard_tests` rc0
+  (15 / 0); `bootstrap --fast` rc0 with `stage2.c == stage3.c` fixed point;
+  `strict_c` `-Werror` rc0; `test_mt` 250 / 0; `golden_cli` 300 / 0 differ;
+  `format_lint` clean; `services_smoke` OK; `golden_diag`, `golden_lint` and
+  `golden_format` differ 0; `lsp_conformance` 40/40; `conformance` 87/87;
+  `docs_smoke` self=ok; `soak` 200 cycles passed.  The first run's `test_mt`
+  failed 4 files (`image_progress_test`, `image_test`, `stb_rect_pack_test`,
+  `stb_truetype_test`) only because a fresh worktree lacks the ignored
+  `third_party/` upstream source directories that the main checkout already
+  populates; after linking those same ignored sources (no tracked source
+  change), the rerun passed 250 / 0.  The unrelated examples, bindings, DAP,
+  wasm, Android and Neovim gates were not selected and remain skipped for
+  this service-focused review.
+- **Known visible failure:** `valgrind_lsp` remains rc1: 0 memory errors,
+  512,472 bytes definitely lost on this combined-tree run against the
+  unchanged 16 KiB leak budget (the same pre-existing LSP leak class recorded
+  as 512,568 bytes in Sessions 377 and 378).  LSP code is untouched and the
+  budget was not relaxed; this gate is **not** marked passed.
+- **Preserved M3 evidence and limits:** the two-module/two-runner selective
+  execution proof, executable/hidden native-input matrix, genuine callback
+  fallback, and Boba unresolved-edge breakdown (6 remaining
+  `callable-field` dynamic-dispatch edges) remain recorded in Session 378
+  and covered by `query_services_test.mt` / `services_smoke`.  Revision-mode
+  base checkout still materializes the base tree into an isolated temporary
+  directory via a temporary index; it is not virtual.  Native C input
+  coverage remains a conservative heuristic over local package/include/
+  dependency files, not a preprocessor; files classified as generated
+  artifacts use declaration/sidecar evidence, and unknown outputs are still
+  conservatively covered as possible inputs.
+- **Maintainer decision:** all code/contract/format/oracle gates needed for
+  M3 integration are green on the combined tree.  The only failing required
+  gate is the pre-existing `valgrind_lsp` leak budget; it needs either a
+  separate LSP leak-fix decision or a maintainer policy exception before
+  merge.  No further broad M3 redesign was made.  Merge/release/push remain
+  maintainer actions.
+
 ## Unreleased session 378 — M3.3.1 native-input, selective-execution and Boba edge stabilization
 
 **Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
