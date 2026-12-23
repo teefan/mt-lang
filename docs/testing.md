@@ -163,15 +163,23 @@ at three levels:
   regressions add root/nested Git `-z` path discovery (Vietnamese, whitespace,
   tabs, quotes, staged/unstaged, untracked, removals, quotePath, moved branch
   refs), injected failed/malformed/invalid-byte Git discovery (including
-  `ls-tree`/`check-attr`), declared `build.assets`/directory/binary/header/
-  shared-dependency freshness and incomplete-input coverage, UTF-8 split/fit/
-  two-stream/malformed-child boundaries, report capture beyond the display
-  cap, and structured TAP parser coverage (malformed, missing, duplicate,
-  skipped, mixed, fixture, >64 KiB).  M3.2 adds native export-ignore/
-  export-subst restoration, raw revision input reconciliation (CRLF, ignored
-  declared assets, README irrelevance, removal), direct changed-verification
-  decision matrix without Git, C-source header leaf freshness and query-symbol
-  declaration-vs-full JSON parity.
+  `read-tree`/`checkout-index`), declared `build.assets`/directory/binary/
+  header/shared-dependency freshness and incomplete-input coverage, UTF-8
+  split/fit/two-stream/malformed-child boundaries, report capture beyond the
+  display cap, and structured TAP parser coverage (malformed, missing,
+  duplicate, skipped, mixed, fixture, >64 KiB).  M3.2 adds native
+  export-ignore/export-subst restoration, raw revision input reconciliation
+  (CRLF, ignored declared assets, README irrelevance, removal), direct
+  changed-verification decision matrix without Git, C-source header leaf
+  freshness and query-symbol declaration-vs-full JSON parity.  M3.3 adds
+  conservative native-input coverage for arbitrary `.inc`/extensionless
+  leaves, nested `src/out` generated headers and sibling include roots, with
+  deletion/restore freshness, README/executable/artifact/output negative
+  controls and pure-Milk-Tea no-scan behavior; pinned revision attribute
+  coverage (base bytes, unstaged/staged nested overrides, reverse toggle,
+  older `--since`, real edit) with isolated temporary-index checkout and
+  fake-git read-tree/checkout-index failures; compiler `std`/system header
+  exclusion; and invocation-cwd test runner evidence.
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
   smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
@@ -189,7 +197,13 @@ at three levels:
   changed-verification fallback pass/fail/missing-input/zero-test/clean cases,
   clean/export/export-subst/CRLF/ignored build-input fixtures with packaged
   asset byte checks, nested sibling-dependency parity with full verification,
-  and synchronized C-source leaf-header staleness detection.
+  and synchronized C-source leaf-header staleness detection.  M3.3 smoke adds
+  separate-working-tree `.h`/`.inc`/extensionless impact/changed/full matrix,
+  value-only execution with real test counters, synchronized stale detection
+  for generated `src/out` and sibling include leaves, deletion/restore,
+  README/compiler-output/physical sidecar negative controls, pinned attribute
+  no-phantom checks across unstaged/staged/nested/reverse/older revisions and
+  real edits, std.libc system-header coverage and invocation-cwd test reads.
   It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
   through the `services` area.
 - `tools/golden/cli.json` records help/completion output changes alongside the

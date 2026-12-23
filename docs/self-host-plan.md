@@ -25,6 +25,190 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 377 — M3.3 native-input, pinned-attribute and Boba workflow review
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`e66bdde0` (Session 376); no merge, release, version/seed update or M4 work.
+Feature commits: `76f4e3df` (conservative native inputs and compiler-std
+header exclusion), `c5a3dd15` (pinned attribute checks and archive temp-file
+separation), `ac09dfc5` (verification test invocation cwd), `ee5961a0`
+(native/smoke regressions), `c2e867de` (isolated temporary-index base
+checkout replacing archive/raw-restore; supersedes the check-attr/cat-file
+path), `214f3e5b` (shared native-path/Git-argv helpers), `70a20ceb`
+(record the reviewed `impact-not-git` base-checkout failure wording in the
+CLI golden), plus this docs/refactor-baseline commit.  `main`'s Vietnamese
+`docs/index.html` was not modified.
+
+- **Native-input false success closed without a second preprocessor.**
+  `probe.py` showed Git sees `src/nested/leaf.{h,inc}` and extensionless
+  `src/nested/leaf` edits and `cc` changes pass -> fail.  Reviewed `e66bdde0`
+  (`.h` control already covered): `.inc`/extensionless `impact` returned
+  `complete:true`, no fallback/files; `verify --changed` exited 0 with
+  `ok:true, complete:true`, build/test skipped `no-changes`.  Candidate:
+  all three impact reports are incomplete with fallback
+  `native-header-changed`/`native-source-changed`, exact modified
+  `src/nested/leaf.*` category `native-source`; changed and full verify both
+  exit 1, build failed, test blocked (no false skip).  Value-only edit
+  (`LEAF_VALUE 1 -> 2`) runs build+test and returns rc0 with selection
+  `native-source-changed`, build required/passed and test
+  discovered/selected/reported/executed/passed 1/1/1/1/1.
+  When `build.sources` is declared, all local regular files under the package
+  and compiler-flag include roots (`.h`, `.inc`, extensionless, nested
+  `src/out/generated.h`, sibling `../include/sibling`) are fingerprinted as
+  raw SHA-256; package-root `README`, top-level output/cache trees, hidden
+  paths, executable binaries, `.o`/`.mtdbg.json`/`.idsig` artifacts and
+  already-classified source/asset/manifest/lockfile inputs stay excluded.
+  Pure-Milk-Tea packages with no `build.sources` skip the broad scan.
+  Synchronized verification changing only `src/out/generated.h` or
+  `../include/sibling` returns explicit `verify/stale-snapshot`; deleting
+  `src/out/generated.h` yields impact fallback/`deleted`, changed verify
+  build failure and restored copy clean skip; README edit and actual compiler
+  output (`appgame` + `.mtdbg.json`) remain irrelevant clean skips/no-scans.
+  Compiler-standard `std` headers and unresolved quoted headers from std raw
+  modules (e.g. `std.c.posix` `unistd.h`, `std/c/*_support.h`) are external
+  toolchain inputs, not unstable host-relative project paths; this also made
+  real Boba `build_inputs` complete.  Pure project raw modules with a missing
+  local header still fail incomplete coverage (existing decision test kept).
+- **Pinned Git revision attributes.**  Reviewed `e66bdde0` reproduced the
+  attribute bug: with committed `sub.txt export-subst` and working
+  `.gitattributes` changed (staged or unstaged), `impact` reported phantom
+  `sub.txt` modified asset and `asset-changed` fallback.  Final candidate
+  materializes base revisions through a temporary index
+  (`GIT_INDEX_FILE` + `git read-tree <commit>` + `git checkout-index -a -f`
+  into an empty `GIT_WORK_TREE`), so committed tree attributes drive line
+  endings/filters and staged/unstaged/nested working attributes never leak
+  into base bytes.  Native `test_git_attributes_pinned_to_revision` asserts
+  exact base bytes for `credits.txt`, `sub.txt`, nested `override_on.txt`
+  (nested active override) and `overridden.txt` (nested unset override),
+  unstaged and staged `.gitattributes`-only edits (no phantom credits/sub/
+  override entries; impact complete/selective, changed verify clean skip),
+  reverse active/inactive toggle, older `--since` `HEAD~1`, and a real
+  credits edit positive control (`asset-changed`, asset category).  The
+  earlier `check-attr --source`/temp-index fallback and validated
+  path/attribute/value parser were committed in `c5a3dd15` and then removed
+  in `c2e867de`; `read-tree`/`checkout-index` works on older Git releases
+  without `check-attr --source`.  Fake-git failures now inject `read-tree`
+  and `checkout-index` errors, plus existing diff/ls-files malformed/invalid
+  bytes coverage.
+- **Boba Engine end-to-end workflow (disposable copy only).**
+  Cloned `teefan/boba-engine` at reference main
+  `e0da4bc892a1aefd1f74c3b91eb7242e3b6f6994`; upstream repo left untouched.
+  Pre-normalization quick verification fails only pre-existing formatter
+  drift: runtime 22 files checked/20 need formatting (rc1), lantern 5/4
+  (rc1), check/lint clean.  Normalized only disposable copy with
+  `mtc format --write packages/runtime examples/lantern` (24/27 files) and
+  committed fixture baseline `a7fbee9` (`fixture: normalize disposable Boba
+  copy formatting`).  Workflow also exposed and fixed `verify` test child cwd
+  (now invocation cwd, matching direct `mtc test`, so monorepo tests resolve
+  repository-relative assets; package-local invocations retain package root).
+  Final release compiler workflow from disposable repo root (all commands
+  `tmp/mtc-m33-final-release`; walls/HWM/output bytes from fresh processes):
+
+  | Command/scenario | rc | wall s | HWM KiB | stdout B | Result |
+  |---|---:|---:|---:|---:|---|
+  | `verify --full packages/runtime` clean | 0 | 13.253 | 163,832 | 100,695 | all stages passed; test 42/42 reported+executed+passed |
+  | `verify --full examples/lantern` clean | 0 | 2.445 | 145,792 | 11,894 | format/check/lint/build passed; test 2/2/2 |
+  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.126 | 44,984 | 1,346 | resolved identity |
+  | `context lantern.rules.rules_version examples/lantern --max-bytes 8192 --format json` | 0 | 0.175 | 48,392 | 5,928 | bounded <=8192, `complete:false` due documented gaps |
+  | `impact --since HEAD examples/lantern --format json` clean | 0 | 0.346 | 85,184 | 1,405 | selective, complete, no files |
+  | `verify --changed --since HEAD examples/lantern --format json` clean | 0 | 0.364 | 85,284 | 11,431 | ok/complete; build+test skipped `no-changes` (2 discovered) |
+  | unrelated root `README.md` edit impact / changed | 0 / 0 | 0.351 / 0.366 | 85,108 / 85,464 | 1,405 / 11,431 | impact complete no files; changed clean skip `no-changes` |
+  | local behavior edit (`legal_action_ids` order) impact / changed | 0 / 0 | 0.369 / 2.661 | 85,436 / 145,748 | 3,035 / 11,934 | changed `lantern.rules.legal_action_ids` body; fallback `unresolved-call-edges`; affected `tests/rules_test.mt`; test 2/2/2 |
+  | shared runtime change (`packages/runtime/.../world.mt` `World.set_tick` clamp) lantern impact / changed | 0 / 0 | 0.382 / 2.804 | 85,132 / 147,544 | 3,089 / 11,934 | path `../../packages/runtime/src/boba/runtime/world.mt`; changed symbol body; fallback `unresolved-call-edges`; test 2/2/2 |
+  | same runtime change, runtime host `verify --changed` | 0 | 13.709 | 165,680 | 100,735 | runtime test 42/42/42; fallback `unresolved-call-edges` |
+  | deliberate regression (strike damage 10 -> 9) changed / full | 1 / 1 | 2.819 / 2.586 | 146,240 / 145,664 | 12,328 / 12,288 | build passed; test failed `tests-failed`; reported/executed 2/2, passed 1, failed 1 |
+  | restored tree changed / full | 0 / 0 | 0.371 / 2.512 | 85,600 / 145,640 | 11,431 / 11,894 | changed clean skip; full green test 2/2/2 |
+
+  Clean `test` stages report `discovered:2, selected:2, reported:2,
+  executed:2, passed:2, failed:0, skipped:0, timed_out:0`; failing runs
+  report 2 reported/executed, 1 passed, 1 failed and exit 1 in both modes.
+  Pre-existing Boba lint warnings (568 runtime / 57 lantern diagnostics) are
+  unchanged and non-blocking (lint stage passed); no Boba game source was
+  changed in the upstream repository.  Early-failure baseline measurement on
+  the unnormalized reference copy with final release: runtime quick rc1
+  format failed (20/22 need formatting), 1.186 s / 85,768 KiB / 117,656 B;
+  runtime changed rc1 format failed, 1.520 s / 129,896 KiB / 117,620 B;
+  lantern quick rc1 format failed (4/5 need formatting), 0.210 s / 50,468 KiB
+  / 17,515 B.  These are pre-existing upstream formatting diagnostics, not
+  candidate regressions; normalized fixture passes above.
+- **Bounded base materialization (isolated checkout).**  Replaced whole-tar
+  `git archive` + whole-buffer read + duplicate disk tar + `cat-file` raw
+  export-ignore/export-subst restore with `git read-tree`/`git
+  checkout-index` into a fresh temporary worktree/index.  Git streams blobs
+  once; temp peak is the checked-out tree only (about half the previous
+  tar+tree), no whole blob is buffered, pinned commit attributes/byte
+  fidelity and explicit discovery failures are preserved, and both index and
+  tree temp directories are removed on success/error/cancellation.  Three
+  fresh-process runs per size/profile on a fixture with a 1 MiB declared
+  binary asset (`assets/data.bin`) plus unrelated tracked root `bulk.bin`
+  (debug/release, prebound `ee5961a0` vs final `214f3e5b`; output 1190 B and
+  SHA-256 identical across all runs/binaries; leftover 0 B every run):
+
+  | bulk | build | prebound first/median s | final first/median s | prebound HWM KiB | final HWM KiB | prebound temp peak B | final temp peak B |
+  |---:|---|---:|---:|---:|---:|---:|---:|
+  | 0 | debug | 0.043 / 0.042 | 0.038 / 0.038 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
+  | 0 | release | 0.036 / 0.036 | 0.033 / 0.033 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
+  | 64 MiB | debug | 0.265 / 0.261 | 0.238 / 0.238 | 143,740 | 78,192 | 136,325,336 | 68,158,246 |
+  | 64 MiB | release | 0.258 / 0.258 | 0.231 / 0.230 | 143,776 | 78,252 | 136,325,336 | 68,158,246 |
+  | 256 MiB | debug | 0.932 / 0.964 | 0.788 / 0.787 | 547,812 | 285,632 | 538,980,568 | 269,484,838 |
+  | 256 MiB | release | 0.914 / 0.908 | 0.791 / 0.791 | 547,816 | 285,464 | 538,980,568 | 269,484,838 |
+
+  Error injection (fake git writes the real archive/tree then exits nonzero)
+  at 64/256 MiB: final release rc1, JSON `ok:false`/diagnostic
+  `impact/git-discovery-failed`, walls 0.206/0.751 s (prebound 0.221/0.761 s),
+  HWM 78,520/285,904 KiB (prebound 143,676/547,712 KiB), temp peak
+  68,158,246/269,484,838 B (prebound 68,167,680/269,486,080 B), leftover 0 B
+  both.  SIGINT cancellation during 256 MiB verify (after git materialization
+  marker, before cleanup): final release rc130, 2.765 s / 285,808 KiB / 2545 B
+  JSON (`ok:false`), temp peak 269,484,838 B (prebound 548,060 KiB,
+  538,980,568 B, 2.901 s), leftover 0 B both.  Evidence JSON/logs are under
+  `tmp/review-evidence-m33/` (task4 results, workflow, probe/valgrind logs).
+- **Verification gates (frozen tree, 2026-12-23):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
+  soak,conformance --run`: dev_build ok; dev_tests 31 files/0 failed (native
+  query file 23/23); refactor_guard strict+ratchet ok; tools_check ok;
+  guard_tests 15/0; bootstrap fixed point holds (`stage2.c == stage3.c`);
+  strict_c `-Werror` self-build ok; test_mt 250/0; golden_cli 300/300
+  differ=0 (one reviewed row updated to `base checkout failed for revision
+  HEAD`); format_lint 1038 files clean; services_smoke OK (19 CLI exercises);
+  golden_diag 415 files differ=0; golden_lint 528 files differ=0;
+  golden_format 737 files x3 modes differ=0; lsp_conformance 40/40; soak 200
+  cycles elapsed 14.2 s, final/peak RSS 75,300 KiB, slope 254.3 KB/cycle,
+  slope_ls 208.7 KB/cycle; conformance 87/87; docs_smoke `self=ok`.
+  `valgrind_lsp` remains **rc=1 pre-existing leak-budget failure**: final
+  gate binary `build/stage2/mtc` reports 512,568 definite bytes / 11,088
+  blocks and 0 memory errors against the unchanged 16 KiB budget (not
+  relaxed).  Under the identical stress drive, a fresh build of reviewed
+  `e66bdde0` reports 511,540 bytes / 11,086 blocks, and the manual final
+  debug build reports 512,552 / 11,087; all runs have identical in-use-at-
+  exit 2,539,135 bytes / 16,787 blocks and identical 719 leak-record stacks,
+  total definite+indirect 610,568 bytes.  Stack comparison shows the
+  difference is only parser/loader `Vec[ast.Decl]` capacity shifts in
+  `mtc_loader_interface_filter_decls` (`interface.mt:330/272` via
+  `module_loader.mt:2448`) moving 1,012–1,028 bytes between direct/indirect
+  accounting; no `query/` frame appears.  The gate value matches Session
+  376's recorded 512,568.  Unrelated examples/bindings/DAP/wasm/Android/
+  neovim gates were skipped by the selective area policy.
+- **Refactor baseline delta:** total code 200,680 -> 200,682 (+2), functions
+  >=200 lines 74 unchanged, files >=2000 code lines 21 unchanged, duplicated
+  lines 11,430 -> 11,474 (window 12), layers 160 edges unchanged, aliases
+  unchanged, test counts unchanged (projects 31 / test_mt 262).  Baseline
+  refreshed for reviewed structural additions; no guard limit was raised.
+- **Limitations/next:** C-source header coverage is conservative over local
+  package/include/dependency roots rather than preprocessor-accurate; edits to
+  unrelated local files there may force fallback, and macro/conditional
+  includes outside those roots remain unproven.  Compiler `std`/system headers
+  are external and not fingerprinted.  Boba's existing lint/format fixture
+  drift requires normalizing a disposable copy; its unresolved-call-edges
+  cause conservative full fallback on changed runs (tests still selected and
+  executed).  `valgrind_lsp` pre-existing 16 KiB leak-budget failure remains
+  (see gates); no daemon/persistent cache or M4 work.  The untracked review
+  archive `Milk-Tea-Compiler-Services-M3.3.zip` is not committed.
+
+
 ## Unreleased session 376 — M3.2 services correctness and optimization review
 
 **Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip

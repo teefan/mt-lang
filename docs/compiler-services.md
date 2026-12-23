@@ -58,15 +58,28 @@ child processes.
   directories and forced headers, every quoted local header reachable through
   the checked program, and local dependency manifests, lockfiles, `.mt` roots
   and headers outside the package subtree.  When `build.sources` declares
-  native C inputs, all local header files under the package and local
-  dependency roots are also covered conservatively because their include
-  closure belongs to the C compiler (the services do not implement a second C
-  preprocessor).  Files are fingerprinted as raw bytes with streaming SHA-256
-  (never decoded as UTF-8), so large binary assets are handled safely.  An
-  unreadable or unresolvable required input marks coverage incomplete rather
-  than being ignored.  The builder stages declared asset directories
-  recursively, so ignored files inside a declared asset directory are still
-  consumed and compared; ignored files outside declared inputs are excluded.
+  native C inputs, the services do not implement a second preprocessor or
+  rely on a filename-suffix allowlist: every local regular file under the
+  package root and compiler-flag include roots (including nested generated
+  headers such as `src/out/*.h`, `.inc` files and extensionless leaves) is
+  conservatively covered as a possible `#include` leaf, and local dependency
+  package roots are covered the same way.  Known unrelated controls are not
+  classified as native inputs: package-root `README`/`README.md`, hidden
+  paths, top-level `build`/`dist`/`out`/`tmp`/`target`/`node_modules` output
+  trees, common compiler artifact suffixes (`.o`, `.a`, `.so`, `.mtdbg.json`,
+  `.idsig`, ...), executable output files, and paths already covered by
+  source/manifest/lockfile/asset rules keep their existing category.  The
+  package's own `std`/compiler-standard library headers and unresolved quoted
+  system headers from standard-library raw modules are external toolchain
+  inputs, not project-relative build inputs (so base/current logical paths
+  stay stable and no host path leaks into results).  Ordinary pure-Milk-Tea
+  packages with no declared `build.sources` skip this broad scan and remain
+  cheap.  Files are fingerprinted as raw bytes with streaming SHA-256 (never
+  decoded as UTF-8), so large binary assets are handled safely.  An unreadable
+  or unresolvable required input marks coverage incomplete rather than being
+  ignored.  The builder stages declared asset directories recursively, so
+  ignored files inside a declared asset directory are still consumed and
+  compared; ignored files outside declared inputs are excluded.
 - If source, build input, dependency manifest/lockfile or local-header bytes
   change between snapshot load and output, the command detects staleness by
   rescanning files, directory membership and hashes, retries once for
@@ -244,34 +257,42 @@ discovered test files / project files when coverage cannot be proven.
 `mtc impact --since REV` compares a Git revision with the **working tree**
 (staged + unstaged + untracked non-ignored files).  The revision is resolved
 once with `rev-parse --verify REV^{commit}`; the same immutable commit is used
-for `git archive` and `git diff --name-status --no-renames -z`.  Both base and
+for base checkout and `git diff --name-status --no-renames -z`.  Both base and
 current snapshots go through the same package/platform/include resolution and
-build-input discovery; base sources are read without modifying the worktree or
-index by archiving the repository tree into a system temp directory (removed
-on every exit path), and old project code is never executed.  Renames are not
-inferred from names: `--no-renames` makes an old path a removal and a new path
-an addition.
+build-input discovery; base sources are materialized without modifying the
+real worktree or index by populating an isolated temporary index (`git
+read-tree <commit>` with `GIT_INDEX_FILE`) and running `git checkout-index -a
+-f` into an empty temporary worktree (`GIT_WORK_TREE`), then removed on every
+exit path.  Reading attributes only from the immutable commit/index matters
+when the working `.gitattributes` is staged or unstaged differently: pinned
+committed attributes drive line-ending conversion and filters, so the base
+never acquires phantom content edits from another revision's attributes.  No
+whole-repository tar is written or buffered and no `cat-file` raw-blob
+fallback is needed; Git streams tracked blobs directly into the destination
+tree once.  `export-ignore` files are materialized normally and `export-subst`
+content remains the raw committed marker (checkout does not substitute it),
+so clean export/subst repositories stay genuine clean results.  The temporary
+index commands (`read-tree`/`checkout-index`) are supported across older Git
+releases without requiring newer `check-attr --source` support; unsupported
+invocation errors remain explicit discovery failures.  Old project code is
+never executed.  Renames are not inferred from names: `--no-renames` makes an
+old path a removal and a new path an addition.
 
 Git output is consumed as NUL-delimited bytes, preserving whitespace, tabs,
 quotes and UTF-8 paths without `quotePath` escaping; malformed records,
 invalid UTF-8 path bytes, non-repository-relative paths, failed `diff`,
-`ls-files`, `archive`, `ls-tree`, `check-attr` or `cat-file` commands, and
-unrunnable Git all produce one nonzero JSON `impact/git-discovery-failed`
-diagnostic instead of an inferred empty change set.  Base archive policy:
-`git archive` supplies normal checkout line-ending conversion, omitted
-`export-ignore` tracked files and raw committed blobs for `export-subst`
-paths are restored from the immutable commit before base snapshots resolve
-(so a clean export/subst repository remains a genuine clean result; an
-eol-converted restored blob may conservatively report a difference).  Resolved
-base and current build inputs are then compared by stable logical path and raw
-SHA-256 fingerprint, covering additions, removals, CRLF-only edits Git's clean
-filter hides, and ignored files consumed by declared asset directories.  Git
-evidence is deduplicated and sorted with these input changes; both incomplete
-coverage and unresolved raw equality force conservative fallback or explicit
-failure, never an assumed equality.  Paths outside the package subtree (local
-dependency sources, manifests and shared headers) are emitted root-relative
-with `../` segments; unrelated repository files are excluded.  File-level
-changes carry categories:
+`ls-files`, `read-tree` or `checkout-index` commands, and unrunnable Git all
+produce one nonzero JSON `impact/git-discovery-failed` diagnostic instead of
+an inferred empty change set.  Resolved base and current build inputs are
+compared by stable logical path and raw SHA-256 fingerprint, covering
+additions, removals, CRLF-only edits Git's clean filter hides, and ignored
+files consumed by declared asset directories.  Git evidence is deduplicated
+and sorted with these input changes; both incomplete coverage and unresolved
+raw equality force conservative fallback or explicit failure, never an
+assumed equality.  Paths outside the package subtree (local dependency
+sources, manifests and shared headers) are emitted root-relative with `../`
+segments; unrelated repository files are excluded.  File-level changes carry
+categories:
 `source`, `manifest` (`package.toml`), `lockfile` (`package.lock`),
 `native-source` (declared native inputs, `.h/.hpp/.c/.cc/.cpp/...` and local
 headers), `asset` (manifest-declared `build.assets` entries including
@@ -366,7 +387,10 @@ fixture.  Stage statuses are `passed`, `failed`, `blocked`, `skipped`,
   changed scope has changes but no affected tests, test is skipped with
   `no-affected-tests` and `required:false`; if impact requested fallback, full
   scope is required.  Each file runs as an independent `mtc test <path>
-  --format tap` child.  The complete TAP report is parsed separately from the
+  --format tap` child from the verifier's invocation working directory (the
+  same cwd contract as running `mtc test` directly, so monorepo tests can
+  resolve repository-relative assets); package-local invocations keep the
+  package root as cwd.  The complete TAP report is parsed separately from the
   64 KiB display capture (up to a 4 MiB parse budget; larger reports fail
   explicitly with `test-report-too-large`, never inferred from a prefix), and
   validation requires a TAP version line, a valid plan, sequential unique
@@ -441,7 +465,12 @@ contracts are preserved unchanged.
 Known boundaries: static interface/dynamic dispatch and indirect calls are
 reported as unresolved rather than guessed; attribute or manifest/native/asset
 changes force conservative full fallback; generic instantiations project to
-their generic declaration; verify does not install tools or fetch packages;
+their generic declaration; C-source native input coverage is conservative over
+local package/include/dependency roots rather than preprocessor-accurate (so
+unrelated local file edits there may force full fallback, and an unsupported
+native macro/conditional include outside those roots is a limitation of the
+conservative model); compiler `std`/system headers are external toolchain
+inputs and not fingerprinted; verify does not install tools or fetch packages;
 and full verification records only the selected target/platform.
 
 ## 7. Troubleshooting
@@ -452,7 +481,15 @@ and full verification records only the selected target/platform.
 - **Budget error**: increase `--max-bytes` above the reported minimum (1536);
   check the `next` suggestion on truncated context.
 - **Stale snapshot**: let builds/editors finish and rerun; verification never
-  certifies results collected across a source edit.
+  certifies results collected across a source edit.  For declared C
+  `build.sources`, any local file under the package/include roots is covered
+  conservatively, so generated headers under source subtrees and sibling
+  include directories are included; compiler `std`/system headers are
+  external.
+- **Test working directory**: verification test children run from the cwd
+  where you invoked `mtc verify` (like `mtc test`); run from the repository
+  root for monorepo fixtures whose tests read repository-relative assets, or
+  from the package root for package-relative tests.
 - **Unresolved gap**: inspect the `coverage_gaps`/`diagnostics` and fallback
   reasons; dynamic dispatch, callable values, missing bodies and remote
   dependencies are intentionally not guessed.
