@@ -13,6 +13,7 @@ import mtc.ir as ir
 import mtc.parser.ast as ast
 import mtc.semantic.analyzer as analyzer
 import mtc.loader.interface as interface_mod
+import mtc.loader.path_resolver as resolver
 import mtc.loader.module_loader as loader
 
 import mtc.lowering.lowering as lowering
@@ -569,6 +570,72 @@ public function collect_quoted_header_names(program: loader.Program) -> vec.Vec[
                 di += 1
         ai += 1
     return result
+
+
+function path_is_under_root(root: str, path: str) -> bool:
+    match path_ops.relative_path(path, root):
+        Option.some as rel:
+            var value = rel.value
+            defer: value.release()
+            let text = value.as_str()
+            return text.len > 0 and not text.equal("..") and not text.starts_with("../")
+        Option.none:
+            return false
+
+
+## True when `header_name` is a quoted include directive of a raw compiler
+## standard-library module.  Such an unresolved header is an external
+## toolchain/system header, not an untracked project build input.
+public function quoted_header_from_std_module(
+    program: loader.Program,
+    header_name: str,
+) -> bool:
+    var roots = resolver.compiler_root_candidates()
+    defer:
+        var index: ptr_uint = 0
+        while index < roots.len():
+            let item = roots.get(index) else:
+                break
+            unsafe:
+                read(item).release()
+            index += 1
+        roots.release()
+    var ai: ptr_uint = 0
+    while ai < program.analyses.len():
+        let ap = program.analyses.get(ai) else:
+            break
+        let analysis = unsafe: read(ap)
+        ai += 1
+        if not lowering.is_raw_module(analysis.module_kind):
+            continue
+        var under_std = false
+        var ri: ptr_uint = 0
+        while ri < roots.len():
+            let root_ptr = roots.get(ri) else:
+                break
+            let root = unsafe: read(root_ptr).as_str()
+            ri += 1
+            var std_dir = path_ops.join(root, "std")
+            if path_is_under_root(std_dir.as_str(), analysis.source_path):
+                under_std = true
+            std_dir.release()
+            if under_std:
+                break
+        if not under_std:
+            continue
+        var di: ptr_uint = 0
+        while di < analysis.directives.len:
+            var directive: ast.Decl
+            unsafe:
+                directive = read(analysis.directives.data + di)
+            match directive:
+                ast.Decl.decl_include as inc:
+                    if inc.value.equal(header_name):
+                        return true
+                _:
+                    pass
+            di += 1
+    return false
 
 
 ## Content fingerprint of every quoted local header included by the program.

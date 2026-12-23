@@ -303,6 +303,30 @@ function collect_compiler_include_dirs(
             let next_value = unsafe: read(next_ptr).as_str()
             index += 1
             owned.push(path_join_if_relative(target.path_root.as_str(), next_value))
+        else if (
+            (flag.starts_with("-iquote") and flag.len > 7)
+            or (flag.starts_with("-isystem") and flag.len > 8)
+            or (flag.starts_with("-idirafter") and flag.len > 10)
+        ):
+            var cut: ptr_uint = 2
+            if flag.starts_with("-iquote"):
+                cut = 7
+            else if flag.starts_with("-isystem"):
+                cut = 8
+            else:
+                cut = 10
+            owned.push(path_join_if_relative(
+                target.path_root.as_str(), flag.slice(cut, flag.len - cut),
+            ))
+        else if (
+            (flag.equal("-iquote") or flag.equal("-isystem") or flag.equal("-idirafter"))
+            and index < target.build_compiler_flags.len()
+        ):
+            let next_ptr = target.build_compiler_flags.get(index) else:
+                break
+            let next_value = unsafe: read(next_ptr).as_str()
+            index += 1
+            owned.push(path_join_if_relative(target.path_root.as_str(), next_value))
         else if flag.equal("-include") and index < target.build_compiler_flags.len():
             let next_ptr = target.build_compiler_flags.get(index) else:
                 break
@@ -310,6 +334,9 @@ function collect_compiler_include_dirs(
             index += 1
             var include_path = path_join_if_relative(target.path_root.as_str(), next_value)
             add_declared_path(ref_of(set), target.path_root.as_str(), include_path.as_str(), "native-source")
+            var include_parent = path_ops.dirname(include_path.as_str())
+            if include_parent.len > 0:
+                owned.push(string.String.from_str(include_parent))
             include_path.release()
     var view_index: ptr_uint = 0
     while view_index < owned.len():
@@ -343,43 +370,92 @@ function nearest_package_manifest(start: str) -> Option[string.String]:
         current = next
 
 
-function is_native_header_path(path: str) -> bool:
+function is_generated_output_dir(component: str) -> bool:
     return (
-        path.ends_with(".h") or path.ends_with(".hpp")
-        or path.ends_with(".hh") or path.ends_with(".hxx")
+        component.equal("build") or component.equal("dist")
+        or component.equal("out") or component.equal("tmp")
+        or component.equal("target") or component.equal("node_modules")
     )
 
 
-function path_has_ignored_component(rel: str) -> bool:
+function is_native_artifact_suffix(path: str) -> bool:
+    return (
+        path.ends_with(".o") or path.ends_with(".obj")
+        or path.ends_with(".a") or path.ends_with(".lib")
+        or path.ends_with(".so") or path.ends_with(".dylib")
+        or path.ends_with(".dll") or path.ends_with(".exe")
+        or path.ends_with(".wasm") or path.ends_with(".class")
+        or path.ends_with(".pyc") or path.ends_with(".pdb")
+        or path.ends_with(".mtdbg.json") or path.ends_with(".idsig")
+    )
+
+
+function native_scan_ignored(rel_scan: str, rel_package: str) -> bool:
+    if rel_scan.equal("README.md") or rel_scan.equal("README"):
+        return true
+    if rel_scan.ends_with(".mt") or is_native_artifact_suffix(rel_scan):
+        return true
+    if (
+        rel_scan.equal("package.toml") or rel_scan.ends_with("/package.toml")
+        or rel_scan.equal("package.lock") or rel_scan.ends_with("/package.lock")
+    ):
+        return true
+    if rel_package.equal("README.md") or rel_package.equal("README"):
+        return true
     var start: ptr_uint = 0
     var index: ptr_uint = 0
-    while index <= rel.len:
-        if index == rel.len or rel.byte_at(index) == 47:
-            let component = rel.slice(start, index - start)
+    var depth: ptr_uint = 0
+    while index <= rel_scan.len:
+        if index == rel_scan.len or rel_scan.byte_at(index) == 47:
+            let component = rel_scan.slice(start, index - start)
             if component.len > 0 and component.byte_at(0) == 46:
                 return true
-            if (
-                component.equal("build") or component.equal("dist")
-                or component.equal("out") or component.equal("tmp")
-                or component.equal("target") or component.equal("node_modules")
-            ):
+            if depth == 0 and is_generated_output_dir(component):
                 return true
+            depth += 1
             start = index + 1
         index += 1
     return false
 
 
-function add_declared_native_headers(
+function path_is_covered(set: ref[BuildInputSet], path_rel: str) -> bool:
+    var index: ptr_uint = 0
+    while index < set.rules.len():
+        let item = set.rules.get(index) else:
+            break
+        if unsafe: read(item).path_rel.as_str().equal(path_rel):
+            return true
+        index += 1
+    index = 0
+    while index < set.directories.len():
+        let item = set.directories.get(index) else:
+            break
+        let dir_rel = unsafe: read(item).path_rel.as_str()
+        if dir_rel.equal("."):
+            return true
+        if path_rel.len > dir_rel.len and path_rel.byte_at(dir_rel.len) == 47:
+            if path_rel.starts_with(dir_rel):
+                return true
+        index += 1
+    return false
+
+
+function add_native_tree(
     set: ref[BuildInputSet],
     target: ref[project_mod.Target],
+    scan_root: str,
 ) -> void:
-    if target.build_sources.len() == 0:
+    if scan_root.len == 0 or not fs.is_directory(scan_root):
         return
-    match fs.list_files_recursive(target.path_root.as_str()):
+    match fs.list_files_recursive(scan_root):
         Result.failure as list_failure:
-            var message = string.String.from_str("cannot list native header inputs: ")
+            var root_rel = relative_to_target(target.path_root.as_str(), scan_root)
+            var message = string.String.from_str("cannot list native input root ")
+            message.append(root_rel.as_str())
+            message.append(": ")
             message.append(list_failure.error.message.as_str())
             list_failure.error.message.release()
+            root_rel.release()
             record_error(ref_of(set), message)
         Result.success as entries_payload:
             var listed = entries_payload.value
@@ -388,17 +464,45 @@ function add_declared_native_headers(
                 let path = listed.get(index) else:
                     break
                 index += 1
-                if not is_native_header_path(path):
-                    continue
-                var rel = relative_to_target(target.path_root.as_str(), path)
-                let ignored = path_has_ignored_component(rel.as_str())
-                rel.release()
-                if ignored:
-                    continue
-                add_file_absolute(
-                    ref_of(set), target.path_root.as_str(), path, "native-source",
+                var rel_package = relative_to_target(target.path_root.as_str(), path)
+                var rel_scan = relative_to_target(scan_root, path)
+                let skip = (
+                    native_scan_ignored(rel_scan.as_str(), rel_package.as_str())
+                    or path_is_covered(ref_of(set), rel_package.as_str())
                 )
+                if skip:
+                    rel_package.release()
+                    rel_scan.release()
+                    continue
+                var executable = false
+                match fs.metadata(path):
+                    Result.success as metadata_payload:
+                        executable = (metadata_payload.value.mode & 73) != 0
+                    Result.failure:
+                        pass
+                if not executable:
+                    add_file_absolute(
+                        ref_of(set), target.path_root.as_str(), path, "native-source",
+                    )
+                rel_package.release()
+                rel_scan.release()
             listed.release()
+
+
+function add_declared_native_inputs(
+    set: ref[BuildInputSet],
+    target: ref[project_mod.Target],
+    include_dirs: span[str],
+) -> void:
+    if target.build_sources.len() == 0:
+        return
+    if target.has_package:
+        add_native_tree(ref_of(set), ref_of(target), target.package_root.as_str())
+    var index: ptr_uint = 0
+    while index < include_dirs.len:
+        let dir = unsafe: read(include_dirs.data + index)
+        index += 1
+        add_native_tree(ref_of(set), ref_of(target), dir)
 
 
 function add_dependency_inputs(
@@ -422,6 +526,8 @@ function add_dependency_inputs(
                         ref_of(set), target.path_root.as_str(), manifest.as_str(), "manifest",
                     )
                     let manifest_dir = path_ops.dirname(manifest.as_str())
+                    if target.build_sources.len() > 0 and fs.is_directory(manifest_dir):
+                        add_native_tree(ref_of(set), ref_of(target), manifest_dir)
                     var lock_path = path_ops.join(manifest_dir, "package.lock")
                     if fs.is_file(lock_path.as_str()):
                         add_file_absolute(
@@ -440,13 +546,6 @@ function add_dependency_inputs(
                                         add_file_absolute(
                                             ref_of(set), target.path_root.as_str(), path, "source",
                                         )
-                                    else if (
-                                        target.build_sources.len() > 0
-                                        and is_native_header_path(path)
-                                    ):
-                                        add_file_absolute(
-                                            ref_of(set), target.path_root.as_str(), path, "native-source",
-                                        )
                                     fi += 1
                                 listed.release()
                             Result.failure as list_failure:
@@ -459,6 +558,31 @@ function add_dependency_inputs(
                 manifest.release()
             Option.none:
                 pass
+
+
+function path_under_root(root: str, candidate: str) -> bool:
+    match path_ops.relative_path(candidate, root):
+        Option.some as rel:
+            var value = rel.value
+            defer: value.release()
+            let text = value.as_str()
+            return text.len > 0 and not text.equal("..") and not text.starts_with("../")
+        Option.none:
+            return false
+
+
+function path_under_compiler_std(target: ref[project_mod.Target], path: str) -> bool:
+    var index: ptr_uint = 0
+    while index < target.roots.len():
+        let root_ptr = target.roots.get(index) else:
+            break
+        index += 1
+        var std_dir = path_ops.join(unsafe: read(root_ptr).as_str(), "std")
+        let matched = path_under_root(std_dir.as_str(), path)
+        std_dir.release()
+        if matched:
+            return true
+    return false
 
 
 function add_local_headers(
@@ -484,14 +608,16 @@ function add_local_headers(
                     var joined = path_ops.join(target.path_root.as_str(), found.as_str())
                     found.release()
                     found = joined
-                add_file_absolute(
-                    ref_of(set), target.path_root.as_str(), found.as_str(), "native-source",
-                )
+                if not path_under_compiler_std(target, found.as_str()):
+                    add_file_absolute(
+                        ref_of(set), target.path_root.as_str(), found.as_str(), "native-source",
+                    )
                 found.release()
             Option.none:
-                var message = string.String.from_str("local header not found: ")
-                message.append(header_name)
-                record_error(ref_of(set), message)
+                if not include_scan.quoted_header_from_std_module(program, header_name):
+                    var message = string.String.from_str("local header not found: ")
+                    message.append(header_name)
+                    record_error(ref_of(set), message)
 
 
 function add_seed_inputs(
@@ -583,7 +709,7 @@ public function resolve_build_inputs(
         release_owned_strings(ref_of(owned_include_dirs))
         include_dir_views.release()
     add_local_headers(ref_of(set), ref_of(target), program, include_dir_views.as_span())
-    add_declared_native_headers(ref_of(set), ref_of(target))
+    add_declared_native_inputs(ref_of(set), ref_of(target), include_dir_views.as_span())
     add_dependency_inputs(ref_of(set), ref_of(target))
     set.entries.sort_by(compare_entries)
     set.rules.sort_by(compare_rules)
