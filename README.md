@@ -7,12 +7,12 @@ It compiles to readable C and gives you direct control over data layout, allocat
 
 ### Run your first package on Linux x86-64
 
-Download the 0.45.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
+Download the 0.46.0 archive from [GitHub Releases](https://github.com/teefan/mt-lang/releases).
 In the download directory, choose an unused package name such as `hello`.
 
 ```sh
-tar xzf mtc-0.45.0-linux-x86_64.tar.gz
-./mtc-0.45.0-linux-x86_64/install.sh
+tar xzf mtc-0.46.0-linux-x86_64.tar.gz
+./mtc-0.46.0-linux-x86_64/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 mtc --version
 mtc new hello
@@ -1453,7 +1453,7 @@ mtc check --format json src/main.mt
 ```
 
 ```json
-{"schema":"mtc.check.v1","version":"0.45.0","ok":false,"files":1,
+{"schema":"mtc.check.v1","version":"0.46.0","ok":false,"files":1,
  "summary":{"errors":1,"warnings":0,"notes":0},
  "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
    "severity":"error","code":"sema/error","message":"unknown type floa"}]}

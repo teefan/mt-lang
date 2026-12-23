@@ -12,7 +12,7 @@ regression snapshots: re-record only for reviewed behavior changes.
 Single-file/split/shared-runtime equivalence and the bootstrap fixed point are
 internal consistency invariants.  The archived Ruby host is not a gate.
 
-**Start here:** read the *0.45.0 (released)*, *0.44.0 (released)*, *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
+**Start here:** read the *0.46.0 (released)*, *0.45.0 (released)*, *0.44.0 (released)*, *0.43.0 (released)*, *0.42.0 (released)*, *0.41.0 (released)*, *0.40.0 (released)*, *0.39.1 (released)*, *0.39.0 (released)*, *0.38.0 (released)*, *0.37.0 (released)*, *0.36.0 (released)*,
 *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
@@ -25,1312 +25,39 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## Unreleased session 383 — M4.2 review follow-up (retry guidance, safe format writes, width 72)
+## 0.46.0 (released) — AI-first compiler services, repair and discovery
 
-**Branch/state:** `feat/ai-first-query-m4.2`, stacked on `5204bd86` (M4.2
-discovery) / `f74e9b48` (M4.1 stabilization) / `c4ae6def` (M3).  No merge,
-push, release, version/seed change, rename or upstream Boba change was made;
-`main`'s translated `docs/index.html` and the untracked review archive were not
-committed.  Follow-up commits: `4bb0194c` (shared safe writer and safe
-formatter writes), `04d61d4a` (structured discovery retry metadata and bounded
-target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
-`5127f0dc` (services smoke coverage), `e2074e40` (discovery/formatter docs),
-`101255bf` (reviewed refactor baseline), plus this session record commit.
+Feature release adding compiler-backed services, conservative single-edit
+repair and read-only project/relationship discovery:
 
-- **Discovery retry guidance and bounded failures.**  `budget.retry` now carries
-  `{action:"replace", option:"--max-bytes", value:DOUBLED, argv:[...]}` plus the
-  informational POSIX-quoted `next` when the complete original query argument
-  vector can be represented safely.  `argv` preserves the subcommand, operand,
-  target (positional, `--path` or package path), `--format`, `--select`, `-I`
-  paths, platform, lock flags, positional `--` separator and option order, with
-  only the budget replaced or inserted before `--`; clients replay it with the
-  same executable from the original working directory without shell evaluation.
-  Absolute paths, controls and invalid UTF-8 suppress `next`/`argv` and emit
-  `retry.instruction` plus matching human guidance telling callers to reuse the
-  original argument vector and replace `--max-bytes`; absolute host paths are
-  never emitted.  Success responses remain within the exact byte cap including
-  LF with the longer hints (binary search over list limits).  For discovery
-  resolution failures whose full candidate list would exceed `--max-bytes`,
-  JSON failures (`query/ambiguous-target`, `query/invalid-selection`,
-  `query/target-not-found`) now stay bounded with `counts`
-  (`matched`/`returned`/`omitted`), `budget.omitted.candidates`, retry metadata
-  and an actionable diagnostic while preserving `ok:false`, `complete:false`,
-  the diagnostic code and exit 1; if the full envelope fits it is unchanged and
-  the legacy unbounded envelope remains the fallback when even the
-  zero-candidate bounded envelope cannot fit.  Human failures shorten overlong
-  diagnostics only.  Also fixed `output_sanitize` UTF-8 boundary advancement so
-  missing-lock diagnostics under Unicode/emoji package paths remain valid JSON
-  (for example `package lock not found: package.lock`, rc1).  `query_services_test`
-  adds retry/bounded tests and `services_smoke` replays safe arguments across
-  project/callers/callees/implementations (lock flags, platform, counts,
-  Unicode/space package names, monorepo root, `--path`, nested `..`, package-less
-  `-I`, `--` separator, `--select` ambiguity resolution, unsafe absolute tokens,
-  dynamic-call gap preservation and human retry output).
-- **Probe evidence (before → after).**  Adapted `discovery.py` to validate and
-  replay only structured `retry.argv` (never executing command text), asserting
-  exact cap, no host paths, query/symbol identity, full counts, increasing
-  coverage and final completeness.  Baseline: 1,536-byte project/callers/callees
-  hints were `mtc query project --max-bytes 3072` etc., dropping `game` and
-  `--format json` and failing on replay with `query/target-error`; ambiguous
-  `callers other` was a 3,674-byte error.  After: 22/22 probe rows pass, all
-  bounded successes/errors fit 1,536 bytes (project 1,526 B, callers 1,415 B,
-  callees 1,394 B, implementations 1,393 B, ambiguous error 1,484 B with counts
-  12 matched / 2 returned / 10 omitted), retries converge to full counts and
-  complete results for project/callers/callees while implementations retains
-  `query/dynamic-dispatch-unknown`; replay assertions kept full counts
-  unchanged (for example callers 26, callees 24, implementations 1/1/1) and
-  preserved semantic gaps; rerun output tree hash unchanged.
-- **Shared safe writer for formatter writes.**  Extracted
-  `projects/mtc/src/mtc/safe_write.mt` (safe-write policy and staged atomic
-  replacement with mode copy, pre/post-rename metadata+byte revalidation,
-  synchronized hook, cleanup; no lint rules) and switched `lint --fix`,
-  `repair --apply` and `format --write` single/batch paths to it; added
-  `safe_write` rank in the refactor guard.  Regular formatter output/mode/no-op
-  behavior is unchanged (`formatted PATH`, `already formatted PATH`), `--check`
-  stays read-only even on read-only files, and refusals print
-  `error: cannot write PATH: REASON` with nonzero status.  Deliberate
-  compatibility trade-off (documented in manual §12.5): symlinks/special files,
-  multiply linked files and targets with no write bits are refused before
-  modification instead of following links/overwriting; mixed batches continue,
-  report per-file refusals, print `formatted N of M file(s)` counting changed
-  files and exit 1 when any failed.  `safe_write_test` covers policy refusals,
-  mode/cleanup, hook content/metadata revalidation and parent-directory write
-  failure; smoke covers single/batch mixed failures, read-only check allowance,
-  read-only parent failure without temp leftovers and peer/topology preservation.
-  Probe `file-policy.py`: baseline symlink/hardlink rc0 changed both target and
-  peer; after both rc1 unchanged target/peer with actionable messages, ordinary
-  file still `formatted score.mt` rc0.
-- **Width-72 tidy fixed point.**  `tidy.mt` collects trailing commas scheduled
-  for insertion and counts their characters when deciding whether a line still
-  exceeds the configured width, so the next pass cannot re-wrap the just-wrapped
-  line.  It is convention-driven, not width-hardcoded and has no repeat loop.
-  `tidy_formatter_test` adds a `capsule_stack.mt`-derived width 70–74 and
-  default-width `F(F(x)) == F(x)` regression preserving comments, semantics and
-  parse validity; `--preserve` continuation exception remains separate and
-  unchanged.  Probe `width.py` on `examples/box3d/capsule_stack.mt`: baseline
-  width 72 produced `[1873, 1895, 1895, 1895]` (`same:[false,true,true]`), after
-  `[1895, 1895, 1895, 1895]`; all 15 probe widths 60–120 (including 71/72/73)
-  are stable, and CLI/config widths 70–74 match.
-- **Kit probes and corpus.**  `workflow.py` 7 rows, `span-runtime.py` 3 rows,
-  `repair-probe.py` 28 rows and `lint-probe.py` (526 sampled lint rows) are
-  byte-identical to baseline; `corpus.py` from a disposable parent containing
-  checkout `mt` produced 2,139 rows (713 paths × tidy/canonical/preserve), all
-  rc0/stable, 1,803 golden matches / 336 historical mismatches (matching
-  `corpus.csv` shared columns with 0 mismatches); `scan.py` matched 526/526
-  lint fixtures (`corpus.csv`'s 2,665 rows include those 526 lint rows;
-  `corpus.py` covers the three formatter modes).  No timeouts or crashes.
-- **Refactor baseline review.**  Refreshed `tools/refactor_baseline.json`:
-  total code `205990 → 206423` (+433; new `safe_write.mt` 177, `discovery.mt`
-  +240, `query_cli.mt` +123, `tidy.mt` +35, `format_cli.mt` +14, `output.mt` +8,
-  `project.mt` +10, small wiring, `fix_engine.mt` −176), duplicated lines
-  `11569 → 11471` (−98, windows 1759→1743), aliases add `safe_write`
-  (`safe_write_mod`, 249→250), dead-export baseline only remaps
-  `fix_engine.is_fixable` line 64→61, project test files 32→33; functions ≥200
-  and files ≥2000 unchanged (74/21), no guard limit/threshold changed.
-- **Gates (frozen tree, 2026-12-23):**
-  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools,compiler_core --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
-  returned rc0 for all hard gates: `dev_build`; `dev_tests` 33 files/0 failed;
-  `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0;
-  `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`;
-  `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` 1,046 files
-  format and lint clean; `services_smoke` OK; `golden_diag` 415 files
-  (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files
-  (206 skipped, 75 unrecorded) differ=0; `golden_format` 3 modes × 732 files
-  (228 skipped, 173 unrecorded) differ=0; `lsp_conformance` 40/40;
-  `conformance` 87/87; `soak` 200 cycles 13.8 s, final/peak 75,680 KiB, slope
-  255.0 KiB/cycle (slope_ls 218.7 KiB/cycle); `docs_smoke` self=ok.  Meter
-  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed):
-  0 memory errors, 512,544 bytes definitely lost against the unchanged 16 KiB
-  budget; LSP code untouched and threshold not relaxed.
-- **Combined `main` check:** detached disposable worktree at `main`
-  `9f8aeba5` merged `feat/ai-first-query-m4.2` (`101255bf`, carrying the
-  M3 → M4.1 → M4.2 stack) with **0 conflicts**; no merge commit created.
-  Ignored `third_party/` was linked from the checkout and `docs/index.html`
-  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
-  ran green on the merged tree (33/0 native, 250/0 `test/mt`, 300/300 CLI,
-  40/40 LSP conformance, 87/87 conformance, golden differs 0, format_lint
-  clean, smoke/soak OK, fixed point, strict C); `soak` 200 cycles 13.9 s,
-  final/peak 75,840 KiB, slope 256.7 KiB/cycle.  `valgrind_lsp` again stayed
-  the sole meter failure (rc1, 0 memory errors, 512,472 bytes definitely lost
-  against unchanged 16 KiB).
-- **Boba bounded retry demo (`BobaEngine` repo root, target
-  `examples/lantern`):** from `/home/teefan/Projects/MilkTea/BobaEngine`
-  (HEAD `e0da4bc`),
-  `mtc query project examples/lantern --format json --max-bytes 2048` returned
-  rc0 in 1,945 bytes, `ok:true`, `complete:false`, `truncated:true`, omitted
-  `{active_modules:4,dependencies:9,source_roots:1,test_files:0}`, counts
-  `{active_modules:5,dependencies:10,source_roots:2,test_files:1,
-  expect_error_files:0,build_inputs:14}`, with `next:"mtc query project
-  examples/lantern --format json --max-bytes 4096"` and
-  `retry:{action:"replace",option:"--max-bytes",value:4096,
-  argv:["query","project","examples/lantern","--format","json",
-  "--max-bytes","4096"]}`.  Replaying only `[build/stage2/mtc, *retry.argv]`
-  from the same repo root (no shell) returned rc0 in 2,914 bytes,
-  `complete:true`, `truncated:false`, `retry:null`, identical counts and all
-  omission counts zero (5 active modules, 10 dependencies, test file
-  `tests/rules_test.mt`).  Git status remained unchanged (only the pre-existing
-  untracked `boba-engine.md`); target and host paths were not emitted.
-- **Failures/skips:** `valgrind_lsp` remains the known pre-existing failing
-  meter (rc1, 0 memory errors, 512,544 bytes definitely lost against the
-  unchanged 16 KiB budget; LSP sources untouched, threshold not relaxed).  No
-  hard gate was skipped or loosened; the optional Python kit scripts are
-  review tools, not build dependencies.  M3, M4.1 and M4.2 remain independent
-  commits; recommended integration order remains M3
-  `feat/ai-first-compiler-services` → M4.1 stabilization
-  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`.  Out of scope
-  and untouched: LSP leak, persistent services, semantic rename, release/push.
+- **Query, context, impact and verify services:** `mtc query` (`symbol`,
+  `references`, `project`, `callers`, `callees`, `implementations`),
+  `mtc context`, `mtc impact` (symbol or `--since REV`) and `mtc verify`
+  (`--quick`, `--changed [--since REV]`, `--full`) run on one package snapshot
+  with deterministic `mtc.query.v1`/`mtc.context.v1`/`mtc.impact.v1`/
+  `mtc.verify.v1` JSON or human output, bounded UTF-8 byte budgets with honest
+  omissions and replayable structured retry `argv`, relative paths, staleness
+  detection, conservative build-input fingerprinting and explicit coverage
+  gaps.  `verify` runs read-only format/check/lint stages before opt-in
+  build/tests and never mixes child output with JSON.
+- **Compiler-verified repair and hardened lint/format:** `mtc repair`
+  previews and applies one selected `prefer-let` edit with analyzer binding
+  evidence, paired diagnostic removal, original/replacement byte spans,
+  bounded diffs, stale-plan validation and safe atomic replacement; `lint
+  --fix`, canonical/tidy formatting and `repair --apply` share the safe writer
+  that refuses symlinks/special files, multiply linked files and read-only
+  targets before modification; canonical formatter output validates
+  regenerated syntax and width-72 trailing-comma wrapping converges; nested
+  `.mt-lint.yml` lookup is normalized across paths.
+- **Project and relationship discovery:** `query project`, `callers`,
+  `callees` and `implementations` expose active modules/tests, source roots,
+  build inputs, call-site facts and proven interface implementations with
+  deterministic ordering, explicit dynamic/indirect/unresolved gaps, and
+  bounded JSON/human failure envelopes that keep exact counts and exit-status
+  semantics.
 
-
-## Unreleased session 382 — M4.2 read-only project and relationship discovery
-
-**Branch/state:** `feat/ai-first-query-m4.2`, stacked on the reviewed M4.1
-stabilization tip `f74e9b48` (itself on `feat/ai-first-repair-m4.1`; M4.1
-corrections `6eed445e`, `01b87f0d`).  No merge, push, release, version/seed
-change or upstream Boba change was made; `main`'s translated `docs/index.html`
-and the untracked review archive were not committed.  Feature commits:
-`6bc060e` (new `query/discovery.mt`, CLI grammar/dispatch and help/usage,
-recorded CLI help/completion oracle, reviewed refactor baseline),
-`bc075f0` (native discovery tests and services smoke), plus this
-contracts/evidence record.
-
-- **Read-only query grammar and contracts.**  Extended the existing query
-  service with `mtc query project [PATH_OR_PACKAGE]` and
-  `mtc query callers|callees|implementations NAME [PATH_OR_PACKAGE]` using the
-  shared target resolution, snapshot/freshness, disambiguation and
-  `--platform`/`--locked`/`--frozen`/`-I` rules.  `--max-bytes N` applies only
-  to the four discovery subcommands (minimum 1536, default 32768) and bounds
-  the exact UTF-8 response including escaping and the trailing LF; one list
-  limit K is shared by every list in a response, with honest per-category
-  `budget.omitted` counts and a `next` hint when truncated.  Successful
-  responses with gaps or truncation keep `ok:true` and exit 0 with
-  `complete:false`; symbol/target resolution failures, unsupported
-  implementations and budget refusals exit 1 with structured JSON diagnostics
-  (or human stderr diagnostics).  JSON `query` echoes the requested NAME for
-  symbol-based queries and `"project"` for project discovery.  All emitted
-  paths are relative to the resolved target root (dependency paths may use
-  `../`), list order is deterministic, and commands never execute project
-  code, fetch dependencies or write files/indices.  Help summary/usage/help
-  output and bash/zsh/fish completions were updated; `golden_cli` re-recorded
-  only the 33 help/usage/completion rows whose query summary/usage text
-  changed (300/300 differ=0; existing query symbol/references fixtures
-  unchanged).
-- **Project discovery (`query project`).**  Reads snapshot and project
-  metadata without materializing the full edge graph, reporting package kind,
-  entry/root module, platform/target, source roots, lockfile presence, active
-  modules (`kind` source/expect-error and `has_tests`), loaded non-project
-  dependency module identities/relative paths, declared build scope/inputs
-  completeness and test discovery (active project modules with `@[test]`
-  declarations plus expect-error fixtures; expect-error fixtures report
-  `has_tests:false` while remaining listed in `tests.files`).  Package-less
-  single-file targets keep the existing target rules (use `-I` when needed)
-  and report `query/file-target`; unresolved required build inputs report
-  `query/build-inputs-incomplete`.  Nested packages resolve from their own
-  nearest `package.toml` with paths relative to that package root.
-- **Direct callers and callees.**  `callers`/`callees` filter resolved
-  `call`/`method_call` fact edges per call site, preserving multiple sites,
-  imports/aliases, methods, generic specializations, recursion and genuine
-  unresolved/possible calls (`callee:null` where unresolved).  Each edge
-  carries caller/callee qualified identities, kind, certainty, reason, module
-  and relative origin path/range.  Gaps are explicit:
-  `query/not-callable-symbol`, `query/indirect-callers-possible`,
-  `query/no-body`, `query/unresolved-callees`, `query/possible-callees`.
-  Counts describe the full matched set, independent of the returned prefix.
-- **Implementations.**  `implementations` supports `interface` and
-  `interface_method` targets and maps proven `implementation` type-reference
-  edges plus the concrete method owned by the implementing type; unsupported
-  kinds are an explicit `query/implementations-unsupported` JSON/human failure
-  (exit 1), distinct from a supported interface with no implementors and no
-  dynamic uses (ok/complete empty success, exit 0).  `unknown_dispatch` lists
-  every `dyn[Interface]` type-reference site without inferring runtime
-  receiver types; gaps include `query/dynamic-dispatch-unknown`,
-  `query/external-interface-boundary`, `query/interface-declaration-missing`
-  and `query/unresolved-implementation`.
-- **Tests and docs.**  `projects/mtc/test/query_services_test.mt` adds two
-  native tests (26/26 passing): full/bounded/human project metadata,
-  active-module and test/expect-error scope, root-relative paths, callers and
-  callees (aliases, methods, generic specialization, recursion, unresolved
-  callable/dynamic calls, empty results, gaps), proven implementations,
-  no-results versus dynamic coverage, unsupported-kind refusal and UTF-8
-  bounded output.  `tools/mtc_tools/cmd_services_smoke.mt` adds end-to-end
-  fixture checks for nested/package-less targets, standalone file-target gap
-  with `-I`, expect-error `has_tests`, UTF-8 valid JSON, same-output relocation
-  and deterministic repeats, direct/indirect caller coverage, method/generic/
-  recursive/unresolved callee edges, proven/unknown implementation mappings,
-  no-results versus refusal, minimum-budget/truncation in JSON/human,
-  ambiguous/missing targets, unknown-subcommand and legacy `--max-bytes`
-  syntax rejection, and same-snapshot cross-checks against `query references`,
-  `context` and `impact`.  `docs/compiler-services.md` and `docs/testing.md`
-  document the syntax, versioned human/JSON contracts, examples, budget/exit
-  rules, gaps, boundaries, troubleshooting and test coverage.
-- **Boba dogfood (disposable fixture `a7fbee9`, upstream untouched).**
-  `query project examples/lantern --format json`: complete, 2902 B, 5 active
-  modules, 10 `boba.runtime.*` dependencies with
-  `../../packages/runtime/...` paths, 1 test file; `query project
-  packages/runtime --format json`: complete, 3771 B, 22 active modules, 8 test
-  files.  `query callers lantern.rules.legal_action_ids examples/lantern`:
-  complete, 4 proven call sites; `query callees` on the same symbol: complete,
-  5 proven edges including local `lantern.rules.plan_action`.
-  `query callees lantern.generated_adapter.register_adapter examples/lantern`:
-  complete, 4 proven edges including cross-package
-  `boba.runtime.schema.SchemaRegistry.find_component`.
-  `query callers boba.runtime.schema.SchemaRegistry.find_component
-  examples/lantern`: 18 proven call sites spanning `boba.runtime.scene/schema/
-  world` and `lantern.generated_adapter`, `complete:false` with
-  `query/indirect-callers-possible`.  `query callees
-  boba.runtime.world.World.invoke_node_hooks examples/lantern`: 17 matched
-  (11 proven, 6 unresolved), `complete:false` with `query/unresolved-callees`;
-  all six genuine `callable-field` gaps at
-  `../../packages/runtime/src/boba/runtime/world.mt` lines 983, 985, 987, 989,
-  991 and 993 are preserved with no forced selectivity.  The Boba fixture has
-  no interface declarations, so `query implementations
-  boba.runtime.world.World examples/lantern` reports the explicit
-  `query/implementations-unsupported` refusal (rc1, 803 B); proven/dynamic
-  implementation success and refusal envelopes are covered by native tests,
-  smoke and manual fixture samples.
-- **Release runtime comparison.**  Same release flags (`seed build projects/mtc
-  -I . --profile release --no-cache -o tmp/mtc-m42-release`, binary 10,061,448
-  B), fresh processes on Boba fixture, three runs per command; output bytes and
-  SHA-256 identical across runs (table shows median wall / max VmHWM / stdout
-  bytes):
-
-  | Command (Boba fixture root) | rc | wall s | HWM KiB | stdout B | Result |
-  |---|---:|---:|---:|---:|---|
-  | `query project examples/lantern --format json` | 0 | 0.120 | 43,568 | 2,902 | complete |
-  | `query project packages/runtime --format json` | 0 | 0.180 | 59,588 | 3,771 | complete |
-  | `query project packages/runtime --max-bytes 2048 --format json` | 0 | 0.180 | 59,652 | 1,959 | bounded, complete:false |
-  | `query callers lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,576 | 2,670 | complete, 4 proven |
-  | `query callees lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,600 | 2,865 | complete, 5 proven |
-  | `query callees lantern.generated_adapter.register_adapter examples/lantern --format json` | 0 | 0.160 | 48,692 | 2,816 | complete, 4 proven |
-  | `query callers boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,556 | 8,495 | complete:false, indirect gap |
-  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --format json` | 0 | 0.150 | 48,632 | 7,500 | complete:false, 11 proven + 6 unresolved |
-  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --max-bytes 2048 --format json` | 0 | 0.160 | 48,632 | 1,958 | bounded, 1 returned/16 omitted |
-  | `query implementations boba.runtime.world.World examples/lantern --format json` | 1 | 0.150 | 48,668 | 803 | unsupported refusal |
-  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.120 | 45,308 | 1,346 | existing service |
-  | `query symbol lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.120 | 45,276 | 1,463 | existing service |
-  | `query references lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,460 | 2,531 | existing service |
-  | `query references boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,616 | 8,117 | existing service, complete:false |
-  | `context lantern.rules.legal_action_ids examples/lantern --depth 2 --max-bytes 8192 --format json` | 0 | 0.230 | 49,132 | 5,210 | existing service, complete:false |
-  | `context boba.runtime.schema.SchemaRegistry.find_component examples/lantern --max-bytes 8192 --format json` | 0 | 0.290 | 50,676 | 5,911 | existing service, complete:false |
-  | `impact --since HEAD examples/lantern --format json` | 0 | 0.350 | 85,512 | 1,405 | existing service |
-  | `impact lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.170 | 48,788 | 3,286 | existing service, complete:false |
-
-  New discovery commands stay in the same release footprint as symbol/
-  references/context (roughly 0.12–0.18 s wall and 43–60 MiB VmHWM; the
-  bounded commands report omissions rather than exceeding their budgets).
-- **Golden and structural baseline.**  `golden_cli` 300/300 differ=0 after
-  reviewed re-record of 33 help/no-args/help-json/usage/completion rows
-  (query summary/usage text only).  Reviewed `tools/refactor_baseline.json`:
-  total code `204262 → 205990` (+1728; new
-  `projects/mtc/src/mtc/query/discovery.mt` 1504 code lines),
-  duplicated lines `11498 → 11569` (+71, window 12, windows 1750→1759),
-  functions ≥200 lines remains 74, files ≥2000 code lines remains 21,
-  aliases add `query.discovery` (248→249); no guard threshold or limit changed.
-- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh
-  --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
-  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
-  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed (new discovery tests included); `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` clean; `services_smoke` OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files (206 skipped, 74 unrecorded) differ=0; `golden_format` 3 modes × 732 files (228 skipped, 171 unrecorded) differ=0; `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 14.0 s, final/peak 74,780 KiB, slope 251.3 KiB/cycle; `docs_smoke` self=ok.  Meter `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0 memory errors, 509,448 bytes definitely lost (11,085 blocks) against the unchanged 16 KiB budget; LSP code untouched and threshold not relaxed.
-- **Combined `main` check:** - **Combined `main` check:** detached disposable worktree at `main` `9f8aeba5`
-  merged `feat/ai-first-query-m4.2` (`bc075f0`) with **0 conflicts** (no merge
-  commit created; pending `docs/compiler-services.md` and `docs/testing.md`
-  updates copied into the merged tree); `main`'s translated `docs/index.html`
-  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
-  ran green on the merged tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40
-  LSP conformance, 87/87 conformance, oracle differs 0, smoke/soak OK, fixed
-  point, strict C); `soak` 200 cycles 13.4 s, final/peak 74,044 KiB, slope
-  247.1 KiB/cycle.  `valgrind_lsp` again stayed the sole meter failure (0
-  errors, 512,520 bytes definitely lost in 11,086 blocks, 16 KiB unchanged).
-  Ignored `third_party/` sources were linked from the checkout for the merged
-  worktree run.
-- **Known limits/out of scope:** M4.2 remains read-only snapshot projection
-  (no persistent index/cache, semantic rename, multi-file writes, runtime
-  flow narrowing or new repair rules); dynamic/indirect calls and interface
-  dispatch are reported as unresolved/unknown rather than guessed; project
-  dependencies are loaded non-project modules rather than a resolved manifest
-  version graph; package-less single-file project discovery is a single active
-  module target, not a recursive subtree.  Known pre-existing exceptions remain
-  the `valgrind_lsp` 16 KiB leak-budget meter (0 memory errors; threshold
-  unchanged) and the documented non-default-width tidy wrap oscillation at
-  width 72 (`examples/box3d/capsule_stack.mt`).  M4.2 is ready for maintainer
-  review; merge/push/release remain maintainer actions (recommended merge
-  order: M3 `feat/ai-first-compiler-services` → M4.1 stabilization
-  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`).
-
-
-## Unreleased session 381 — M4.1 stabilization corrections (lint/format/CLI/repair)
-
-**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M4.1
-tip `dd850694` (itself on `feat/ai-first-compiler-services` `c4ae6def`).  No
-merge, push, release, version/seed change or upstream Boba change was made;
-`main`'s translated `docs/index.html` and the untracked review archive were not
-committed.  Feature commits: `6eed445e` (shared lint, canonical formatter,
-ancestor config, selector/write-failure and safe-writer corrections; keeps the
-old repair semantics compiling against the new token-edit API),
-`01b87f0` (binding-specific repair eligibility, plan scope/revalidation,
-bounded diff, command guards and file-policy hardening), plus this
-contracts/evidence record.
-
-- **Stage 1A — boolean fixes use parsed/analyzed spans.**  Added parser
-  source positions to boolean literals and binary operators across the AST
-  constructors; `redundant-bool-compare` now anchors its diagnostic to the
-  parsed operator token and offers a fix only when exact original
-  identifier/operator/literal slices, horizontal spacing, operator (`==`/`!=`),
-  occurrence and analyzed bool operand all prove the rewrite.  Literal-first
-  comparisons remain warning-only.  `fix_engine` no longer locates a line's
-  first `var`/comparison text, and the LSP edit path shares the proven range.
-  Coverage in `fix_engine_test`, `linter_test` and `services_smoke` includes
-  both flag values, strings/comments/escapes/interpolation/Unicode lookalikes,
-  nested calls, fields/side effects, CRLF, no final newline, suppression,
-  multiple operands and idempotence.
-- **Stage 1B — canonical formatter and bounded failure.**  Canonical output
-  retains singleton expression-list commas `(7,)`, preserves heredoc literal
-  content, keeps standalone terminators and places closing punctuation on a
-  legal following line; nested calls/heredoc and CRLF are covered.  Lexer
-  heredoc failure now returns `line_end` progress instead of `start` (removing
-  the repeated-allocation loop).  `format_canonical` rejects lex diagnostics
-  and validates regenerated lex/parse before returning or writing, leaving
-  original bytes intact on malformed input.  Tidy/safe remain stable on
-  protected strings/long calls at the default width.  The documented
-  `--preserve` continuation-newline exception is retained intentionally (not
-  byte parity) and pinned by the existing test and manual §12.5.
-- **Stage 2 — config, CLI status and shared writer.**  `.mt-lint.yml`
-  discovery now lexically normalizes the target to an absolute path, so
-  `sample.mt`, `./sample.mt`, absolute paths, parent-relative paths and
-  directory batches agree on nearest nested/ancestor configs across lint,
-  fix, repair, format, verify and editor paths.  Explicit `--select`/`--ignore`
-  (including equals forms) are validated against known rule codes before any
-  write; empty/whitespace/comma-only/unknown/mixed lists fail with stderr and
-  no file changes.  Lint reports actual write failures/refusals with nonzero
-  status and exact changed/refused/failed batch paths while preserving
-  permissions/bytes.  Both lint fix and repair use
-  `fix_engine.rewrite_file_safely[_hooked]`: sibling temp file, mode copy,
-  lstat regular-file policy, link-count/read-only checks, metadata/byte
-  revalidation immediately before atomic rename, post-rename disk hash, and
-  no restore over another writer's edit.  `Metadata.link_count` is exposed
-  through `std/c/fs_support.h`, `std/c/fs.mt` and `std/fs.mt` (0 = platform
-  could not establish it, declined).  The materialized CLI golden fixture root
-  carries a default `.mt-lint.yml` so normalized ancestor lookup cannot
-  inherit this repository's enclosing lint selection; `golden_cli` remains
-  300/300 with no oracle rows edited.
-- **Stage 3 — repair evidence, plans, diff and policy.**  Replacement of the
-  whole-source `.as_span()` substring check and name-only borrow scan with
-  analyzer binding IDs (`declaration_sites`/`identifier_sites`), AST walk
-  respecting shadowing and local alias closure.  Comments, strings,
-  same-suffix names and unrelated bindings no longer suppress or allow edits;
-  grouped/spaced `.as_span()`, mutable `span[T]`/implicit borrows, editable
-  receivers, alias views and FFI cases are covered.  The token fix is anchored
-  to the selected declaration and actual `var` token.  `plan_id` now binds a
-  semantic eligibility key in addition to schema/rule/path/target/original
-  SHA/range/expected/replacement/scope/ignore; apply re-resolves facts and
-  refuses config ignore/dependency type/mutability changes while unrelated
-  workspace edits with equivalent facts keep the plan valid.  Duplicate
-  `--select`/`--apply` options and contradictory combinations fail as syntax
-  errors before touching files; a valid `--select N` with zero candidates is
-  `repair/invalid-selection` (exit 1), while no-selector no candidates stays
-  `no-changes` (exit 0).  Bounded diff drops distant context first, recomputes
-  hunk headers, remains within 4096 bytes and emits clearly marked non-applicable
-  UTF-8-safe fragments with original byte coordinates when a changed line
-  itself is too long; range/expected/replacement stay exact.  Validation
-  error counts read per-module program diagnostics (`sema/error`) so
-  pre-existing semantic errors are counted and preserved.
-- **Review probes (before → after, final `build/stage2/mtc`):** lint probe
-  passes all 15 correctness/CLI expectations (only informational preserve
-  parity stays false by documented decision): bool run 0→0 (was 0→7), heredoc
-  second pass rc -6→0, singleton canonical result 1→7 and stable, read-only
-  write failure rc 0→1, unknown rule rc0 clean→rc1 diagnostic, empty selector
-  rc0 edit→rc1 unchanged, ancestor lint relative changed true→false and format
-  absolute/relative outputs now equal, tidy/canonical singleton stable.  Repair
-  probe: 28 observations; preview/repeat deterministic (final fixture plan
-  `1c07a1ab…`), range 65..68, apply changes only `var`→`let` and reports disk
-  SHA, no-op rc0, stale replay rc1, select-on-empty rc1 invalid-selection,
-  duplicate `bad`+valid `--apply` rc1 unchanged (was rc0 apply), readonly/
-  symlink/hardlink previews `repair/target-error` rc1 and apply refused
-  unchanged (were offered/applied/separated), comment and same-suffix
-  `.as_span()` comments now propose (were falsely suppressed), real mutation
-  stays no-changes, long context diff is 113 bytes with `@@ -3,2 +3,2 @@`
-  retaining both changed lines (was 1,096-byte diff omitting them).  All three
-  `.as_span()` spellings (`arr`, `arr `, `(arr)`) return `no-changes` and
-  execute 9 before/after.  Workflow acceptance: two identical read-only
-  previews, original SHA `282681fe…`, range 65..68, file mode 0640, apply SHA
-  `26191aa0…` matching disk bytes, second preview `no-changes` rc0, old-plan
-  replay refused rc1, then `verify --changed --since HEAD` and `verify --full`
-  each report 1 discovered/selected/reported/executed/passed test; preview
-  `tests_run:false` throughout.
-- **Corpus evidence.**  Fixed width 120: `scan.py` 526/526 outputs match the
-  stored lint oracle with rc0; `corpus.py` 713 inputs each in tidy, canonical
-  and preserve — all 713 rc0/stable in every mode (canonical 711/713 on
-  baseline → 713/713), safe equals tidy on 713/713, parse loss 0, all 601
-  matching-digest rows match stored goldens in every mode; preserve exact 705
-  (same documented exception set).  A separate hierarchical-config run with
-  temp tree configs 96 (root), 72 (`examples`), 84 (`test`), 64 (`conformance`)
-  and no explicit width: all 713 rc0; canonical/preserve 713/713 stable, safe
-  equality 713/713, parse loss 0, 418 tidy outputs differ from fixed 120
-  (config is active).  Tidy is 712/713 idempotent there: one pre-existing
-  arbitrary-width wrap oscillation at `examples/box3d/capsule_stack.mt` width
-  72 (`line 28` becomes 73 chars after comma normalization and is rewrapped
-  only on the next invocation); the same two-pass behavior reproduces with the
-  unchanged bootstrap seed, so it is recorded as an existing non-default-width
-  tidy limitation rather than widening this correction into a wrap redesign.
-- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh --areas
-  services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
-  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
-  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed
-  (new stabilization tests included); `refactor_guard --strict --ratchet`;
-  `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point
-  (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli`
-  300/300 differ=0; `format_lint` 1043 tracked `.mt` clean; `services_smoke`
-  OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded)
-  differ=0; `golden_lint` 524 files (206 skipped, 73 unrecorded) differ=0;
-  `golden_format` 3 modes × 732 files (228 skipped, 170 unrecorded) differ=0;
-  `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 13.2 s,
-  peak/final 75,240 KiB, slope 253.1 KiB/cycle; `docs_smoke` self=ok.  Meter
-  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0
-  memory errors, 512,472 bytes definitely lost against the unchanged 16 KiB
-  budget; LSP code untouched and threshold not relaxed.  No stored
-  diagnostics/lint/format/CLI oracle row was changed (`golden_cli` fixture data
-  only gained the isolating root config).
-- **Structural baseline:** total code `202752 → 204262` (+1510, including new
-  `query/repair_diff.mt` 356 and `query/repair_evidence.mt` 487 code lines;
-  `query/repair.mt` 1265→1225); files ≥2000 lines remains 21, functions ≥200
-  remains 74, duplicated lines `11474 → 11498` (+24, window 12), aliases
-  246→248, test projects 32 / test_mt 262 unchanged.  Baseline refreshed for
-  reviewed changes; no guard threshold or limit was changed.
-- **Combined `main` check:** detached disposable worktree at `main`
-  `9f8aeba5` merged `feat/ai-first-repair-m4.1` with **0 conflicts** (no merge
-  commit created); `main`'s translated `docs/index.html` remained byte-identical
-  (SHA-256 `4b7e50f2…`).  The same selected gate list ran green on the merged
-  tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40 LSP conformance, 87/87
-  conformance, oracle differs 0, smoke/soak OK, fixed point, strict C).
-  `valgrind_lsp` again stayed the sole meter failure (0 errors, 512,568 bytes
-  definitely lost, 16 KiB unchanged).  Ignored `third_party/` sources were
-  linked from the checkout for the merged worktree run.
-- **Readiness/limits:** source-corruption and unintended-write correctness
-  corrections pass their probes, native/CLI tests and gates; automatic repair
-  remains deliberately single-file, single-`prefer-let`, `tests_run:false`;
-  the safe writer declines read-only/hardlink/symlink targets and reports
-  post-rename concurrent change without restoring over it.  Known exceptions
-  are the pre-existing LSP leak-budget meter, the pre-existing non-default
-  tidy wrap oscillation recorded above, and conservative unresolved dynamic
-  call coverage.  M4.2 read-only project/relationship discovery can proceed on
-  a separate stacked branch; merge/push/release remain maintainer actions.
-
-
-## Unreleased session 380 — M4.1 compiler-verified single-edit repair (preview/apply)
-
-**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M3
-services tip `c4ae6def` (`feat/ai-first-compiler-services`; Session 379 and the
-combined-main M3 review record).  No integrated-main branch was available, so
-this branch remains stacked on the reviewed services tip; no merge, push,
-release, version/seed change or broader M4 work was performed, and `main`'s
-translated `docs/index.html` and the upstream Boba Engine checkout were not
-modified.  Feature commits: `33a00f13` (the `mtc repair` engine/CLI, exact
-token-level fix-engine producer, implicit-borrow compiler fact, help and
-recorded CLI help/completion oracle), `c86dec5d` (native repair tests and
-services smoke), `00aea18c` (contracts, testing guide, manual/README and
-reviewed refactor baseline), plus this session record.
-
-- **One end-to-end compiler-proven repair shipped.**  `mtc repair
-  [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID]`
-  defaults to a read-only preview of one local `prefer-let` edit.  Discovery
-  reuses the linter's `prefer-let` diagnostic, the fix engine's
-  `prefer_let_token_edit` exact `var` token range and snapshot compiler facts;
-  `fix_engine`'s existing whole-line `--fix` producers and `mtc lint --fix`
-  behavior are unchanged.  Preview JSON (`mtc.repair.v1`) carries rule,
-  explanation, applicability, target identity (binding name/module/line/
-  byte column/length), stable project-relative path, original-file SHA-256,
-  zero-based half-open UTF-8 original byte range (`start_byte`/`end_byte`),
-  expected/replacement (`var`→`let`), bounded unified diff (max 4096 UTF-8
-  bytes, three context lines, truncation flag), plan id bound to schema/rule/
-  explanation/path/module/target/original SHA/range/edit/snapshot scope/
-  effective config ignore list, and exact validation coverage
-  (`syntax`, `semantics`, `target_diagnostic_removed`, error counts,
-  `tests_run:false`; target-file lex/parse, semantic reanalysis and selected
-  prefer-let lint only; no project build/tests).  Validation reports exact
-  counts and coverage, while preview never writes files or runs project tests.
-  Multiple candidates (shadowing, two independent eligible bindings) fail
-  ambiguous with a deterministic candidate list and require `--select N`;
-  invalid selection is `repair/invalid-selection`.  No-change preview returns
-  `ok:true, status:"no-changes"` (exit 0) with null edit/plan fields, distinct
-  from stale-plan replay refusal.
-- **Conservative eligibility and exclusions.**  Explicit `ref_of`/`ptr_of`,
-  editable-method receiver and FFI mutation cases remain handled by the
-  existing linter analysis.  A new compiler fact records implicit mutable
-  borrows through `ref[T]` and mutable `span[T]` call arguments without
-  changing existing linter diagnostics; repair also conservatively declines
-  bindings with `.as_span()` view use.  Mutated bindings, reference aliases,
-  implicit ref-parameter mutation and span-view cases never propose `let`.
-  Repair never removes unused imports or applies other auto-fixable rules.
-  Candidate validation rejects syntax errors, new semantic error signatures
-  and candidates where the selected prefer-let diagnostic remains.
-- **Apply safety.**  `--apply PLAN_ID` re-resolves the target, opens fresh
-  facts, rediscovers the exact candidate, requires one unique matching plan
-  id, checks on-disk bytes against original SHA-256, target identity, range,
-  expected/replacement, rule/applicability and candidate overlap, reruns
-  validation before writing, writes candidate bytes to a sibling temporary
-  file, copies the original permission mode, rechecks concurrent disk bytes
-  immediately before atomic rename, and reports `new_sha256`/`applied:true`.
-  Refusals (`repair/stale-plan`, `repair/invalid-plan`, `repair/plan-mismatch`,
-  `repair/invalid-range`, `repair/expected-mismatch`, `repair/target-mismatch`,
-  `repair/unsupported-edit`, `repair/overlapping-edits`,
-  `repair/concurrent-edit`, `repair/validation-failed`,
-  `repair/write-failed`, and target/io/parse/unresolved codes) leave files
-  byte-identical.  Only the selected three-byte `var` token changes;
-  unrelated bytes, comments, pre-existing on-disk edits, permissions,
-  LF/CRLF and no-final-newline convention are preserved; editor buffers are
-  untouched.
-- **Acceptance evidence (supplied fixture in a real temporary package with a
-  passing test):** two identical read-only previews (zero source writes,
-  original SHA 282681fec1acab2cc243686c65d67f6158b720c6f37d0b1bd2988c84bdc722a3,
-  range 65..68, plan cf7d713de2cd60e1a191d06c4ade062253c0b3dfa974bfa6a77101543216e482);
-  applying only the selected token matched `expected.mt` and the independent
-  `mtc lint --select prefer-let --fix` copy byte-for-byte, preserved mode
-  0640 and produced new SHA 26191aa069782bee9c0f79b978fba29a450e4bf34cab53697bfeb4a6b3d46161;
-  second preview returned `no-changes` (exit 0) and replaying the old plan
-  returned `refused`/`repair/stale-plan` (exit 1) with bytes unchanged.
-  `mtc verify --full` and `mtc verify --changed --since HEAD` both completed
-  with one discovered/executed/passed test.  Native tests also cover
-  UTF-8/Vietnamese/emoji offsets, CRLF, no final newline, permissions,
-  pre-existing edits, mutation/reference/shadow/two-binding cases,
-  tampered/invalid/overlap/concurrent/write-failure refusals and validation
-  boundary refusals; smoke covers CLI JSON/human workflow, ambiguous `--select`
-  and CRLF dry-run/apply agreement.  No Python dependency in tests.
-- **Gates:** (frozen tree, 2026-12-23): `tools/gates.sh --areas
-  services,oracles,lsp,conformance,docs_cli,tools,linter,cli --only
-  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
-  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
-  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,
-  conformance --run` passed `dev_build` (build + IR verify), `dev_tests` (32
-  files / 0 failed, including native `repair_test` 8/8), `refactor_guard`
-  (`--strict --ratchet`), `tools_check`, `guard_tests` (15/0), `bootstrap
-  --fast` (fixed point `stage2.c == stage3.c`), `strict_c` (`-Werror`),
-  `test_mt` (250/0), `golden_cli` (300/300 differ=0), `format_lint` (1041
-  files clean), `services_smoke` OK, `golden_diag` (415 differ=0),
-  `golden_lint` (528 differ=0), `golden_format` (737 x 3 differ=0),
-  `lsp_conformance` (40/40), `conformance` (87/87), `docs_smoke` self=ok and
-  `soak` (200 cycles, 14.6 s, 75,300 KiB peak/final RSS, slope 253.4
-  KiB/cycle).  `valgrind_lsp` remains **rc1 known pre-existing leak-budget
-  failure**: 0 memory errors, 512,504 bytes definitely lost against the
-  unchanged 16 KiB limit; LSP code untouched and budget not relaxed (not
-  marked passed).  Unrelated examples, bindings, DAP, wasm, Android, Neovim
-  and strict-types gates were not selected and remain skipped.  A manual
-  long-line preview produced a bounded 4096-byte diff with
-  `diff_truncated:true`; `mtc repair --help` and human preview/apply output
-  were also exercised.
-- **Golden oracle inspection:** `tools/golden/cli.json` changed 34 existing
-  cases, all only in stdout/stderr help usage/command list/completion text for
-  the new `repair` command (`no-args`, help variants/help-json, option-error
-  usage blocks and bash/zsh/fish completions); no exit-code, lint, check,
-  query/context/impact/verify, diagnostic or formatting behavior changed.
-  `golden_cli` replays 300/300 with differ=0.
-- **Refactor baseline:** total source code `200732 -> 202752` (+2020: new
-  `query/repair.mt` 1265 code lines, `main/repair_cli.mt` 679, `cli_help`
-  +38, `fix_engine` +24, `analyzer` +11, `main` +3); functions ≥200 lines
-  remains 74 and files ≥2000 code lines remains 21; duplicated lines remains
-  11474 (same 12-line window); aliases add `main.repair_cli -> repair_cli` and
-  `query.repair -> repair_mod`; test projects 31 -> 32 for `repair_test.mt`.
-  No guard assertion/budget limit was weakened; baseline refreshed for the
-  reviewed new modules/test file and cli_help/analyzer/fix_engine additions.
-- **Limitations/next:** single file and single `prefer-let` token only; no
-  semantic rename, multi-file edits, agent/editor integration, daemon or model
-  provider; project build/tests are intentionally not run during repair
-  preview/apply validation; conservative borrow/span-view eligibility refuses
-  some otherwise valid prefer-let repairs; `mtc lint --fix` retains its old
-  broader multi-rule in-place behavior; `valgrind_lsp` 16 KiB leak-budget
-  failure remains pre-existing and visible.  Project description,
-  callers/callees and implementation-query slices remain for the next M4
-  slice.
-
-
-## Unreleased session 379 — M3 maintainer review readiness (combined main check)
-
-**Branch/state:** `feat/ai-first-compiler-services`, followed by this review
-commit on top of `898a3496` (Session 378); no merge, push, release,
-version/seed change or M4 work is part of this branch.  Combined-tree review
-used a disposable linked worktree checked out at current `main` `9f8aeba5`
-and merged (no-commit) with `898a3496` plus this review commit: merge
-succeeded with **0 conflicts**, and the combined tree preserves `main`'s
-translated `docs/index.html` byte-for-byte.
-
-- **Combined gate evidence (2026-12-23):** command
-  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools
-  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,
-  bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,
-  golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,
-  valgrind_lsp,soak,conformance --run` in the combined worktree.
-  `dev_build` rc0 (build + IR verify); `dev_tests` rc0 (31 files / 0 failed);
-  `refactor_guard` strict+ratchet rc0; `tools_check` rc0; `guard_tests` rc0
-  (15 / 0); `bootstrap --fast` rc0 with `stage2.c == stage3.c` fixed point;
-  `strict_c` `-Werror` rc0; `test_mt` 250 / 0; `golden_cli` 300 / 0 differ;
-  `format_lint` clean; `services_smoke` OK; `golden_diag`, `golden_lint` and
-  `golden_format` differ 0; `lsp_conformance` 40/40; `conformance` 87/87;
-  `docs_smoke` self=ok; `soak` 200 cycles passed.  The first run's `test_mt`
-  failed 4 files (`image_progress_test`, `image_test`, `stb_rect_pack_test`,
-  `stb_truetype_test`) only because a fresh worktree lacks the ignored
-  `third_party/` upstream source directories that the main checkout already
-  populates; after linking those same ignored sources (no tracked source
-  change), the rerun passed 250 / 0.  The unrelated examples, bindings, DAP,
-  wasm, Android and Neovim gates were not selected and remain skipped for
-  this service-focused review.
-- **Known visible failure:** `valgrind_lsp` remains rc1: 0 memory errors,
-  512,472 bytes definitely lost on this combined-tree run against the
-  unchanged 16 KiB leak budget (the same pre-existing LSP leak class recorded
-  as 512,568 bytes in Sessions 377 and 378).  LSP code is untouched and the
-  budget was not relaxed; this gate is **not** marked passed.
-- **Preserved M3 evidence and limits:** the two-module/two-runner selective
-  execution proof, executable/hidden native-input matrix, genuine callback
-  fallback, and Boba unresolved-edge breakdown (6 remaining
-  `callable-field` dynamic-dispatch edges) remain recorded in Session 378
-  and covered by `query_services_test.mt` / `services_smoke`.  Revision-mode
-  base checkout still materializes the base tree into an isolated temporary
-  directory via a temporary index; it is not virtual.  Native C input
-  coverage remains a conservative heuristic over local package/include/
-  dependency files, not a preprocessor; files classified as generated
-  artifacts use declaration/sidecar evidence, and unknown outputs are still
-  conservatively covered as possible inputs.
-- **Maintainer decision:** all code/contract/format/oracle gates needed for
-  M3 integration are green on the combined tree.  The only failing required
-  gate is the pre-existing `valgrind_lsp` leak budget; it needs either a
-  separate LSP leak-fix decision or a maintainer policy exception before
-  merge.  No further broad M3 redesign was made.  Merge/release/push remain
-  maintainer actions.
-
-## Unreleased session 378 — M3.3.1 native-input, selective-execution and Boba edge stabilization
-
-**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
-`0babd78b` (Session 377); no merge, release, version/seed update or M4 work.
-Feature commits: `fb01aa19` (cover possible native inputs without mode/hidden
-skips; actual output paths and compiler-sidecar evidence), `3e91b51c`
-(recognize builtin type constructors as non-dynamic calls), `fd538f04`
-(native-input, Boba-fallback and selective-execution regressions in native
-tests and `services_smoke`), plus this docs/refactor-baseline commit.
-`main`'s Vietnamese `docs/index.html` and the upstream Boba Engine checkout
-were not modified; the supplied M3.3.1 review archive is not committed.
-
-- **Native-input mode/hidden false greens closed with actual-output evidence.**
-  Review `probe.py` Git/cc results confirmed tracked `src/nested/leaf.inc` at
-  modes 100644 and 100755 and `src/.generated/leaf.inc` at 100644 are all
-  reported by `git diff` and each changes `cc` from pass to fail through
-  `local.h` without an explicit `-I`.  On reviewed `0babd78b`, the 100644
-  `.inc` control already reported incomplete/fallback `native-source-changed`
-  and failed build; the 100755 `.inc` and hidden `.generated` rows falsely
-  reported `impact` `complete:true`, `changed:false`, no files and changed
-  `verify` rc0 `ok:true, complete:true` with build/test skipped `no-changes`
-  (full `verify` still failed build).  Final candidate marks all three
-  impact reports incomplete with modified `native-source` and fallback
-  `native-source-changed`; both changed and full verify exit 1 with build
-  failed and test blocked (1 discovered/0 executed).
-  When `build.sources` is declared, every local regular file under the
-  package and include roots is still conservatively covered, regardless of
-  execute mode or hidden directory components (except `.git` internals).
-  Exclusions now require evidence rather than a mode bit: package-root
-  README, `.git` internals, top-level output/cache dirs, artifact suffixes,
-  exact manifest-declared `build.output` path (carried on `Target`), and
-  executable files with a matching compiler sidecar (`.mtdbg.json` or
-  `.idsig`) stay excluded.  A non-executable file with a same-named sidecar
-  is not excluded; executable files without declared output/sidecar evidence
-  are hashed as possible inputs.  Baseline full verification passes before
-  error injection for the expanded smoke matrix; value-only edits to the
-  extensionless leaf and hidden `.generated/leaf.inc` run build+test and pass
-  1/1/1 (selection `native-source-changed`); synchronized verification with a
-  cc barrier on `.generated/leaf.inc` returns `verify/stale-snapshot` rc1 and
-  restored clean skip.  Previous sibling/out-header sync, deletion/restore,
-  pinned-attribute, manifest/asset/dependency freshness and pure-Milk-Tea
-  no-scan tests remain green.  Controls verified: `src/declared-out` declared
-  output, built `appgame`+`.mtdbg.json` sidecar output, `out/build-output`,
-  README edits, `src/note.inc` nonexecutable with sidecar (still covered),
-  `.git/config` skipped and non-invalidating, and pure Milk Tea clean skips.
-- **Selective test execution independently demonstrated.**  A permanent
-  two-independent-module (`alpha`, `beta`) / two-runner (`tests/alpha_test.mt`,
-  `tests/beta_test.mt`) smoke fixture passes baseline full verification 2/2
-  executed and clean changed skip.  Changing only `beta`'s body to return 3
-  makes changed verify exit 1 with `fallback_required:false`, selective
-  `selected_test_files:1` of `full_test_files:2`, only `tests/beta_test.mt`
-  affected, build passed and test counters discovered 2/selected 1/reported
-  1/executed 1/passed 0/failed 1; full mode exits 1 executing both runners
-  (reported/executed 2, passed 1, failed 1).  Changing only `alpha` mirrors
-  the exact one-runner selection/failure; a passing `alpha` body change
-  (`1 + 0`) is selective rc0 with 1 executed pass (full 2/2 passed).  A
-  genuine ambiguous callback parameter call (`callback()` in
-  `invoke(callback: fn() -> int)`) emits unresolved `indirect-call`, forces
-  full fallback `unresolved-call-edges` selecting 2/2 runners and executes
-  both passing tests (rc0) without weakening correctness.  Existing direct
-  selection logic was sound; no production change was needed beyond the
-  new permanent CLI coverage (`exercise_selective_test_execution`).
-- **Boba unresolved call edges investigated without forcing selectivity.**
-  On the disposable Boba fixture (`a7fbee9` on reference `e0da4bc8`, 8024
-  edges in lantern+runtime), reviewed `0babd78b` had 24 unresolved call
-  edges:
-  - 18 `unknown-callee` from 17 builtin `array[...](...)` constructions and
-    1 builtin `str(data = ..., len = ...)` construction (missing static
-    resolution, not dynamic dispatch).  Largest files: runtime `world.mt` 6
-    (`2977:16`, `2983:18`, `3011:21`, `3036:20`, `3081:25`, `3146:33`),
-    `resource.mt` 4 (`312:16`, `1013:35`, `1261:16`, `1285:25`), `scene.mt`
-    3 (`229:16`, `340:16`, `413:16`), `json.mt` 2 (`36:20` str,
-    `1002:12` array), `transform.mt` 1 (`98:12`), lantern `rules.mt`
-    `207:22`, and `tests/rules_test.mt` `192:22`.
-  - 6 `callable-field` calls in `packages/runtime/src/boba/runtime/world.mt`
-    `World.invoke_node_hooks` at lines `983,985,987,989,991,993:35`
-    (`hooks.on_create` ... `hooks.on_update`).  `BehaviorHooks` stores
-    `BehaviorCallback = fn(world: ref[World], node: NodeHandle) -> void`
-    function-pointer fields populated dynamically, so this is genuine
-    dynamic dispatch kept unresolved.
-  Commit `3e91b51c` treats builtin type constructor names as non-call facts
-  in `is_builtin_call_like`; the fresh probe reports 6 unresolved calls (all
-  `callable-field`) and 0 `unknown-callee` (8006 total edges).  Native
-  `test_builtin_type_constructors_and_dynamic_calls` asserts zero unresolved
-  calls for `array`/`str` construction and preserves unresolved
-  `indirect-call` + `unresolved-call-edges` fallback for a function-parameter
-  call.  On the normalized disposable Boba workflow, clean and unrelated
-  README changed runs remain selective rc0 with no changes and test skipped
-  (0 of 2 discovered runners); all 4 change-bearing changed-verify probes still
-  correctly take full fallback due to remaining callable-field dispatch:
-  local lantern behavior, shared runtime edit observed from lantern, shared
-  runtime edit from `packages/runtime`, and the deliberate failing regression
-  (4/4 fallback frequency, reason `unresolved-call-edges`).  Full fallback
-  executes available runners: lantern 2/2 executed (failing case 1 failed/1
-  passed), runtime host 42/42 executed; full clean runtime 42/42 and lantern
-  2/2.  Boba was not forced selective; sound conservative fallback remains.
-- **Verification gates (frozen code tree, 2026-12-23):** `tools/gates.sh
-  --areas services,oracles,lsp,conformance,docs_cli,tools --only
-  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
-  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
-  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
-  soak,conformance --run`: dev_build ok (build + IR verify); dev_tests 31
-  files/0 failed (native query file 24/24); refactor_guard strict+ratchet ok;
-  tools_check ok; guard_tests 15/0; bootstrap --fast fixed point holds
-  (`stage2.c == stage3.c`); strict_c `-Werror` ok; test_mt 250/0; golden_cli
-  300/300 differ=0; golden_diag 415 files differ=0; golden_lint 528 files
-  differ=0; golden_format 737 files x3 modes differ=0; format_lint 1038 files
-  clean; services_smoke OK; lsp_conformance 40/40; conformance 87/87;
-  docs_smoke self=ok; soak 200 cycles elapsed 15.0s final/peak RSS 75,844 KiB
-  slope 256.6 KB/cycle (slope_ls 211.8 KB/cycle).  `valgrind_lsp` remains
-  **rc=1 known pre-existing leak-budget failure**: 0 memory errors, 512,568
-  bytes definitely lost against unchanged 16 KiB limit (same gate value as
-  Session 377; LSP code untouched, budget not relaxed).  Unrelated
-  examples/bindings/DAP/wasm/Android/neovim gates were skipped by selective
-  areas.
-- **Refactor baseline delta:** total code 200,682 -> 200,732 (+50: inputs
-  +24, project +24, refs +2); functions >=200 lines 74 unchanged; files
-  >=2,000 code lines 21 unchanged; duplicated lines/layers/aliases unchanged;
-  tests files unchanged (31 projects / 262 test_mt).  Baseline refreshed for
-  reviewed additions; no guard limit raised.
-- **Limitations/next:** all 6 remaining Boba unresolved calls are genuine
-  callable-field dynamic dispatch; Boba change-bearing verify intentionally
-  remains full fallback (sound, not a merge blocker).  Native C input coverage
-  remains conservative over local files roots rather than a preprocessor;
-  executable output recognition uses manifest `build.output` or executable +
-  compiler sidecar evidence (unknown outputs fall back visibly).  The known
-  `valgrind_lsp` leak budget still needs separate LSP cleanup.  No daemon,
-  persistent cache, checkout algorithm change or M4 work.
-
-## Unreleased session 377 — M3.3 native-input, pinned-attribute and Boba workflow review
-
-**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
-`e66bdde0` (Session 376); no merge, release, version/seed update or M4 work.
-Feature commits: `76f4e3df` (conservative native inputs and compiler-std
-header exclusion), `c5a3dd15` (pinned attribute checks and archive temp-file
-separation), `ac09dfc5` (verification test invocation cwd), `ee5961a0`
-(native/smoke regressions), `c2e867de` (isolated temporary-index base
-checkout replacing archive/raw-restore; supersedes the check-attr/cat-file
-path), `214f3e5b` (shared native-path/Git-argv helpers), `70a20ceb`
-(record the reviewed `impact-not-git` base-checkout failure wording in the
-CLI golden), plus this docs/refactor-baseline commit.  `main`'s Vietnamese
-`docs/index.html` was not modified.
-
-- **Native-input false success closed without a second preprocessor.**
-  `probe.py` showed Git sees `src/nested/leaf.{h,inc}` and extensionless
-  `src/nested/leaf` edits and `cc` changes pass -> fail.  Reviewed `e66bdde0`
-  (`.h` control already covered): `.inc`/extensionless `impact` returned
-  `complete:true`, no fallback/files; `verify --changed` exited 0 with
-  `ok:true, complete:true`, build/test skipped `no-changes`.  Candidate:
-  all three impact reports are incomplete with fallback
-  `native-header-changed`/`native-source-changed`, exact modified
-  `src/nested/leaf.*` category `native-source`; changed and full verify both
-  exit 1, build failed, test blocked (no false skip).  Value-only edit
-  (`LEAF_VALUE 1 -> 2`) runs build+test and returns rc0 with selection
-  `native-source-changed`, build required/passed and test
-  discovered/selected/reported/executed/passed 1/1/1/1/1.
-  When `build.sources` is declared, all local regular files under the package
-  and compiler-flag include roots (`.h`, `.inc`, extensionless, nested
-  `src/out/generated.h`, sibling `../include/sibling`) are fingerprinted as
-  raw SHA-256; package-root `README`, top-level output/cache trees, hidden
-  paths, executable binaries, `.o`/`.mtdbg.json`/`.idsig` artifacts and
-  already-classified source/asset/manifest/lockfile inputs stay excluded.
-  Pure-Milk-Tea packages with no `build.sources` skip the broad scan.
-  Synchronized verification changing only `src/out/generated.h` or
-  `../include/sibling` returns explicit `verify/stale-snapshot`; deleting
-  `src/out/generated.h` yields impact fallback/`deleted`, changed verify
-  build failure and restored copy clean skip; README edit and actual compiler
-  output (`appgame` + `.mtdbg.json`) remain irrelevant clean skips/no-scans.
-  Compiler-standard `std` headers and unresolved quoted headers from std raw
-  modules (e.g. `std.c.posix` `unistd.h`, `std/c/*_support.h`) are external
-  toolchain inputs, not unstable host-relative project paths; this also made
-  real Boba `build_inputs` complete.  Pure project raw modules with a missing
-  local header still fail incomplete coverage (existing decision test kept).
-- **Pinned Git revision attributes.**  Reviewed `e66bdde0` reproduced the
-  attribute bug: with committed `sub.txt export-subst` and working
-  `.gitattributes` changed (staged or unstaged), `impact` reported phantom
-  `sub.txt` modified asset and `asset-changed` fallback.  Final candidate
-  materializes base revisions through a temporary index
-  (`GIT_INDEX_FILE` + `git read-tree <commit>` + `git checkout-index -a -f`
-  into an empty `GIT_WORK_TREE`), so committed tree attributes drive line
-  endings/filters and staged/unstaged/nested working attributes never leak
-  into base bytes.  Native `test_git_attributes_pinned_to_revision` asserts
-  exact base bytes for `credits.txt`, `sub.txt`, nested `override_on.txt`
-  (nested active override) and `overridden.txt` (nested unset override),
-  unstaged and staged `.gitattributes`-only edits (no phantom credits/sub/
-  override entries; impact complete/selective, changed verify clean skip),
-  reverse active/inactive toggle, older `--since` `HEAD~1`, and a real
-  credits edit positive control (`asset-changed`, asset category).  The
-  earlier `check-attr --source`/temp-index fallback and validated
-  path/attribute/value parser were committed in `c5a3dd15` and then removed
-  in `c2e867de`; `read-tree`/`checkout-index` works on older Git releases
-  without `check-attr --source`.  Fake-git failures now inject `read-tree`
-  and `checkout-index` errors, plus existing diff/ls-files malformed/invalid
-  bytes coverage.
-- **Boba Engine end-to-end workflow (disposable copy only).**
-  Cloned `teefan/boba-engine` at reference main
-  `e0da4bc892a1aefd1f74c3b91eb7242e3b6f6994`; upstream repo left untouched.
-  Pre-normalization quick verification fails only pre-existing formatter
-  drift: runtime 22 files checked/20 need formatting (rc1), lantern 5/4
-  (rc1), check/lint clean.  Normalized only disposable copy with
-  `mtc format --write packages/runtime examples/lantern` (24/27 files) and
-  committed fixture baseline `a7fbee9` (`fixture: normalize disposable Boba
-  copy formatting`).  Workflow also exposed and fixed `verify` test child cwd
-  (now invocation cwd, matching direct `mtc test`, so monorepo tests resolve
-  repository-relative assets; package-local invocations retain package root).
-  Final release compiler workflow from disposable repo root (all commands
-  `tmp/mtc-m33-final-release`; walls/HWM/output bytes from fresh processes):
-
-  | Command/scenario | rc | wall s | HWM KiB | stdout B | Result |
-  |---|---:|---:|---:|---:|---|
-  | `verify --full packages/runtime` clean | 0 | 13.253 | 163,832 | 100,695 | all stages passed; test 42/42 reported+executed+passed |
-  | `verify --full examples/lantern` clean | 0 | 2.445 | 145,792 | 11,894 | format/check/lint/build passed; test 2/2/2 |
-  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.126 | 44,984 | 1,346 | resolved identity |
-  | `context lantern.rules.rules_version examples/lantern --max-bytes 8192 --format json` | 0 | 0.175 | 48,392 | 5,928 | bounded <=8192, `complete:false` due documented gaps |
-  | `impact --since HEAD examples/lantern --format json` clean | 0 | 0.346 | 85,184 | 1,405 | selective, complete, no files |
-  | `verify --changed --since HEAD examples/lantern --format json` clean | 0 | 0.364 | 85,284 | 11,431 | ok/complete; build+test skipped `no-changes` (2 discovered) |
-  | unrelated root `README.md` edit impact / changed | 0 / 0 | 0.351 / 0.366 | 85,108 / 85,464 | 1,405 / 11,431 | impact complete no files; changed clean skip `no-changes` |
-  | local behavior edit (`legal_action_ids` order) impact / changed | 0 / 0 | 0.369 / 2.661 | 85,436 / 145,748 | 3,035 / 11,934 | changed `lantern.rules.legal_action_ids` body; fallback `unresolved-call-edges`; affected `tests/rules_test.mt`; test 2/2/2 |
-  | shared runtime change (`packages/runtime/.../world.mt` `World.set_tick` clamp) lantern impact / changed | 0 / 0 | 0.382 / 2.804 | 85,132 / 147,544 | 3,089 / 11,934 | path `../../packages/runtime/src/boba/runtime/world.mt`; changed symbol body; fallback `unresolved-call-edges`; test 2/2/2 |
-  | same runtime change, runtime host `verify --changed` | 0 | 13.709 | 165,680 | 100,735 | runtime test 42/42/42; fallback `unresolved-call-edges` |
-  | deliberate regression (strike damage 10 -> 9) changed / full | 1 / 1 | 2.819 / 2.586 | 146,240 / 145,664 | 12,328 / 12,288 | build passed; test failed `tests-failed`; reported/executed 2/2, passed 1, failed 1 |
-  | restored tree changed / full | 0 / 0 | 0.371 / 2.512 | 85,600 / 145,640 | 11,431 / 11,894 | changed clean skip; full green test 2/2/2 |
-
-  Clean `test` stages report `discovered:2, selected:2, reported:2,
-  executed:2, passed:2, failed:0, skipped:0, timed_out:0`; failing runs
-  report 2 reported/executed, 1 passed, 1 failed and exit 1 in both modes.
-  Pre-existing Boba lint warnings (568 runtime / 57 lantern diagnostics) are
-  unchanged and non-blocking (lint stage passed); no Boba game source was
-  changed in the upstream repository.  Early-failure baseline measurement on
-  the unnormalized reference copy with final release: runtime quick rc1
-  format failed (20/22 need formatting), 1.186 s / 85,768 KiB / 117,656 B;
-  runtime changed rc1 format failed, 1.520 s / 129,896 KiB / 117,620 B;
-  lantern quick rc1 format failed (4/5 need formatting), 0.210 s / 50,468 KiB
-  / 17,515 B.  These are pre-existing upstream formatting diagnostics, not
-  candidate regressions; normalized fixture passes above.
-- **Bounded base materialization (isolated checkout).**  Replaced whole-tar
-  `git archive` + whole-buffer read + duplicate disk tar + `cat-file` raw
-  export-ignore/export-subst restore with `git read-tree`/`git
-  checkout-index` into a fresh temporary worktree/index.  Git streams blobs
-  once; temp peak is the checked-out tree only (about half the previous
-  tar+tree), no whole blob is buffered, pinned commit attributes/byte
-  fidelity and explicit discovery failures are preserved, and both index and
-  tree temp directories are removed on success/error/cancellation.  Three
-  fresh-process runs per size/profile on a fixture with a 1 MiB declared
-  binary asset (`assets/data.bin`) plus unrelated tracked root `bulk.bin`
-  (debug/release, prebound `ee5961a0` vs final `214f3e5b`; output 1190 B and
-  SHA-256 identical across all runs/binaries; leftover 0 B every run):
-
-  | bulk | build | prebound first/median s | final first/median s | prebound HWM KiB | final HWM KiB | prebound temp peak B | final temp peak B |
-  |---:|---|---:|---:|---:|---:|---:|---:|
-  | 0 | debug | 0.043 / 0.042 | 0.038 / 0.038 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
-  | 0 | release | 0.036 / 0.036 | 0.033 / 0.033 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
-  | 64 MiB | debug | 0.265 / 0.261 | 0.238 / 0.238 | 143,740 | 78,192 | 136,325,336 | 68,158,246 |
-  | 64 MiB | release | 0.258 / 0.258 | 0.231 / 0.230 | 143,776 | 78,252 | 136,325,336 | 68,158,246 |
-  | 256 MiB | debug | 0.932 / 0.964 | 0.788 / 0.787 | 547,812 | 285,632 | 538,980,568 | 269,484,838 |
-  | 256 MiB | release | 0.914 / 0.908 | 0.791 / 0.791 | 547,816 | 285,464 | 538,980,568 | 269,484,838 |
-
-  Error injection (fake git writes the real archive/tree then exits nonzero)
-  at 64/256 MiB: final release rc1, JSON `ok:false`/diagnostic
-  `impact/git-discovery-failed`, walls 0.206/0.751 s (prebound 0.221/0.761 s),
-  HWM 78,520/285,904 KiB (prebound 143,676/547,712 KiB), temp peak
-  68,158,246/269,484,838 B (prebound 68,167,680/269,486,080 B), leftover 0 B
-  both.  SIGINT cancellation during 256 MiB verify (after git materialization
-  marker, before cleanup): final release rc130, 2.765 s / 285,808 KiB / 2545 B
-  JSON (`ok:false`), temp peak 269,484,838 B (prebound 548,060 KiB,
-  538,980,568 B, 2.901 s), leftover 0 B both.  Evidence JSON/logs are under
-  `tmp/review-evidence-m33/` (task4 results, workflow, probe/valgrind logs).
-- **Verification gates (frozen tree, 2026-12-23):** `tools/gates.sh
-  --areas services,oracles,lsp,conformance,docs_cli,tools --only
-  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
-  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
-  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
-  soak,conformance --run`: dev_build ok; dev_tests 31 files/0 failed (native
-  query file 23/23); refactor_guard strict+ratchet ok; tools_check ok;
-  guard_tests 15/0; bootstrap fixed point holds (`stage2.c == stage3.c`);
-  strict_c `-Werror` self-build ok; test_mt 250/0; golden_cli 300/300
-  differ=0 (one reviewed row updated to `base checkout failed for revision
-  HEAD`); format_lint 1038 files clean; services_smoke OK (19 CLI exercises);
-  golden_diag 415 files differ=0; golden_lint 528 files differ=0;
-  golden_format 737 files x3 modes differ=0; lsp_conformance 40/40; soak 200
-  cycles elapsed 14.2 s, final/peak RSS 75,300 KiB, slope 254.3 KB/cycle,
-  slope_ls 208.7 KB/cycle; conformance 87/87; docs_smoke `self=ok`.
-  `valgrind_lsp` remains **rc=1 pre-existing leak-budget failure**: final
-  gate binary `build/stage2/mtc` reports 512,568 definite bytes / 11,088
-  blocks and 0 memory errors against the unchanged 16 KiB budget (not
-  relaxed).  Under the identical stress drive, a fresh build of reviewed
-  `e66bdde0` reports 511,540 bytes / 11,086 blocks, and the manual final
-  debug build reports 512,552 / 11,087; all runs have identical in-use-at-
-  exit 2,539,135 bytes / 16,787 blocks and identical 719 leak-record stacks,
-  total definite+indirect 610,568 bytes.  Stack comparison shows the
-  difference is only parser/loader `Vec[ast.Decl]` capacity shifts in
-  `mtc_loader_interface_filter_decls` (`interface.mt:330/272` via
-  `module_loader.mt:2448`) moving 1,012–1,028 bytes between direct/indirect
-  accounting; no `query/` frame appears.  The gate value matches Session
-  376's recorded 512,568.  Unrelated examples/bindings/DAP/wasm/Android/
-  neovim gates were skipped by the selective area policy.
-- **Refactor baseline delta:** total code 200,680 -> 200,682 (+2), functions
-  >=200 lines 74 unchanged, files >=2000 code lines 21 unchanged, duplicated
-  lines 11,430 -> 11,474 (window 12), layers 160 edges unchanged, aliases
-  unchanged, test counts unchanged (projects 31 / test_mt 262).  Baseline
-  refreshed for reviewed structural additions; no guard limit was raised.
-- **Limitations/next:** C-source header coverage is conservative over local
-  package/include/dependency roots rather than preprocessor-accurate; edits to
-  unrelated local files there may force fallback, and macro/conditional
-  includes outside those roots remain unproven.  Compiler `std`/system headers
-  are external and not fingerprinted.  Boba's existing lint/format fixture
-  drift requires normalizing a disposable copy; its unresolved-call-edges
-  cause conservative full fallback on changed runs (tests still selected and
-  executed).  `valgrind_lsp` pre-existing 16 KiB leak-budget failure remains
-  (see gates); no daemon/persistent cache or M4 work.  The untracked review
-  archive `Milk-Tea-Compiler-Services-M3.3.zip` is not committed.
-
-
-## Unreleased session 376 — M3.2 services correctness and optimization review
-
-**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
-`a22f401d` (Session 375); no merge, release, version/seed update or M4 work.
-Feature commits: `609abcf2` (base export policy), `8dee13f6` (resolved build
-input reconciliation), `67de0b40` (changed verification decision),
-`d1ebb464` (reuse current facts), `1192bf0d` (declaration-only query symbol),
-`cca2ca6f` (native/CLI regression coverage), `bbf3d408` (changed-fact stale
-ownership), plus this docs/baseline commit.
-
-- **Correct changed verification skip decision:** added one
-  `changed_verify_decision`/`changed_verify_decision_for` decision used for
-  changed-mode build/test execution, runner scope, stage requirements,
-  selection/status behavior and exit code.  Build/test are skipped only when
-  impact is complete, current input coverage is complete and no fallback is
-  required; required fallback now runs full build and full tests even when
-  Git-visible changes and impact `has_changes` are false.  Current incomplete
-  inputs fail `verify/build-input-unavailable`; required zero-test fallback
-  fails `no-tests-discovered`; failing tests fail the command; impact
-  `build-inputs-incomplete` reason stays in selection JSON.  Native direct
-  no-Git matrix test feeds incomplete-base/complete-current/fallback/one-test
-  plus clean/selective/missing-current cases; smoke covers pass, fail,
-  missing-current, zero-test fallback and genuine clean targets.
-- **Raw build-input revision reconciliation and export policy:**
-  `impact_git.mt` now restores tracked files omitted by `git archive`
-  `export-ignore` and raw committed blobs for `export-subst` paths from the
-  immutable commit before base resolution (`ls-tree`/`check-attr`/`cat-file`,
-  with failures kept as explicit Git discovery errors).  Line endings follow
-  archive/eol behavior; a clean export/export-subst fixture is a legitimate
-  no-change skip.  `impact.mt` compares resolved base/current `BuildInputSet`
-  entries by stable logical path and raw SHA-256, merges/deduplicates with Git
-  evidence and preserves README irrelevance.  This catches LF/CRLF-only edits
-  Git's clean filter hides and new ignored files under declared asset
-  directories (the native builder copies declared asset directories
-  recursively, so those bytes are consumed).  When `build.sources` are
-  declared, all local headers under package/local-dependency roots are covered
-  conservatively because the C compiler owns their include closure; a
-  declared C source -> local.h -> nested/leaf.h barrier test now returns
-  `verify/stale-snapshot` instead of falsely certifying success.
-- **Facts reuse:** changed verification builds the current fact set once,
-  releases base facts promptly after impact analysis, and owns the retained
-  set through stale/error/cancellation exits (lint-clean explicit release
-  paths).
-- **Declaration-only `query symbol`:** shared `build_declaration_facts`
-  keeps snapshot semantic checks, symbols, imports, docs and JSON fields identical
-  to full facts while skipping reference-edge population and global edge
-  sorting; references/context/impact keep full facts.  Native parity test
-  compares declaration/full rendered JSON for resolved, ambiguous-candidate,
-  missing and Unicode-bearing fixtures; smoke covers stable JSON, Unicode
-  docs and broken-source diagnostics.
-- **Benchmarks (final debug/release candidates built from the frozen tree
-  with identical `--no-cache` flags; 5 fresh processes each):**
-  - `projects/mtc` `query symbol mtc.formatter.tidy.format_source` debug:
-    first/median baseline `18.377/18.431 s`, 897,012 KiB median HWM -> candidate
-    `14.008/14.561 s` (-21.0%), 834,616 KiB (-62,396 KiB); release
-    `5.547/5.500 s`, 894,672 KiB -> `4.317/4.587 s` (-16.6%), 833,384 KiB.
-    Output 1506 bytes, identical SHA-256 and stable across runs.
-  - `projects/mtc` `context ... --max-bytes 8192` debug `21.209 -> 20.528 s`
-    (-3.2%, within load variance; HWM +416 KiB), release `5.573 -> 5.579 s`
-    (+0.1%, HWM -48 KiB); output 7830 bytes identical SHA-256 and stable;
-    8192-byte context contract preserved.
-  - Boba `packages/runtime` `verify --changed --since HEAD` debug
-    `5.633 -> 5.268 s` (-6.5%), release `1.552 -> 1.435 s` (-7.5%), identical
-    118,844-byte output and rc=1 (pre-existing format diagnostics unchanged).
-  - Boba `examples/lantern` `query symbol lantern.rules.rules_version` debug
-    `0.665 -> 0.412 s` (-38.1%, HWM 49,816 -> 46,656 KiB), release
-    `0.175 -> 0.134 s` (-23.6%, HWM 48,400 -> 45,100 KiB); output 1346 bytes
-    identical and stable.
-- **64 MiB tracked-asset archive measurement (separate from correctness):**
-  small `app` target inside a repo with an unrelated 64 MiB tracked
-  `bulk.bin`.  Three runs each (median wall / max HWM): debug baseline
-  `0.098 s / 78,916 KiB`, debug candidate `0.130 s / 79,044 KiB`; release
-  baseline `0.155 s / 77,632 KiB`, release candidate `0.110 s / 77,752 KiB`;
-  peak temp usage `134,232,251 B` (5 files, cleaned to 0; 64 MiB tar + 64 MiB
-  extracted tree).  Current `git archive` materializes the full tar in memory
-  and on disk; bounded alternative for next cycle: stream archive extraction
-  or use a temporary-index checkout to avoid the whole-tar buffer and halve
-  temp-disk peak.
-- **Verification (frozen tree):** `tools/bootstrap.sh --fast` fixed point
-  holds; dev tests 31 files/0 failed (native query file 19/19); `test_mt`
-  250/0; strict C self-build `-Werror` ok; golden CLI 300/300 differ=0;
-  golden diag 415/0, lint 528/0, format 737x3/0; format_lint 1038 files clean;
-  services_smoke OK (15 CLI exercises); docs_smoke OK; conformance 87/87;
-  refactor_guard strict+ratchet OK; guard tests 15/0; tools_check OK; LSP
-  conformance 40/40; LSP soak 200 cycles final/peak 71,344/73,440 KiB
-  (`slope=233.6KB/cycle`).  `valgrind_lsp` separately fails its 16 KiB gate
-  on pre-existing leaks: candidate 512,568 definite bytes/11,088 blocks,
-  reviewed `a22f401d` 511,540 bytes/11,086 blocks, 0 memory errors both; budget
-  not relaxed.  Gate selection was areas `services,oracles,lsp,conformance,
-  docs_cli,tools`; unrelated examples/bindings/DAP/wasm/Android gates not
-  rerun.
-- **Refactor baseline delta:** total code 200215 -> 200680 (+465), functions
-  >= 200 lines 73 -> 74, files >= 2000 code lines 19 -> 21, duplicated lines
-  11430 unchanged (window 12); no new layering aliases/edges.
-- **Limitations/next:** fresh-process full-project analysis remains
-  memory/latency heavy (query symbol improves ~21%/62 MiB debug); C-source
-  header coverage is conservative rather than a second preprocessor;
-  export-subst/restored raw blobs with eol conversion can conservatively
-  report a difference; whole-tar archive memory/disk measurement needs bounded
-  streaming next cycle; `valgrind_lsp` pre-existing leak budget failure
-  remains outside this branch; no daemon/cache or M4 work.
-
-## Unreleased session 375 — Pre-merge compiler-services review corrections
-
-**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
-`fccfa885` (base `15ae6eb5`, 0.45.0).  Corrective commits address the
-independent M3 pre-merge review findings; no merge, release, version/seed
-update or M4 work was performed.  `main` had one divergent commit
-`9f8aeba5` touching only the Vietnamese `docs/index.html` reference;
-`git merge-tree --write-tree HEAD main` is conflict-free, keeps main's
-`docs/index.html` blob (`75a4be76`), and the branch never modifies that file.
-
-- **Git discovery:** `impact_git.mt` resolves `REV^{commit}` once and uses that
-  immutable commit for both whole-repository `git archive` and `git diff
-  --name-status --no-renames -z`; `git ls-files --others --exclude-standard -z`
-  is also consumed as bytes.  Status/path fields and untracked records are
-  NUL-delimited and byte-preserving (whitespace, tabs, quotes, Vietnamese),
-  invalid UTF-8 or malformed/incomplete records and failed `diff`/`ls-files`
-  or `archive` return explicit `git discovery failed` failures (CLI code
-  `impact/git-discovery-failed`) instead of an empty change set.  Temp trees
-  and owned records are released on all exit paths; tests cover root/nested
-  packages, quotePath on/off, staged+unstaged, untracked, removals, moved refs
-  and injected failures through a controlled PATH wrapper.
-- **Build inputs and freshness:** new `query/inputs.mt` resolves one
-  `BuildInputSet` per snapshot target covering manifest/lockfile, active
-  sources, `build.sources`, declared `build.assets` files and recursively
-  expanded directories, `build.html_template`, `build.linker_script`,
-  compiler-flag `-I`/`-include` inputs, quoted local headers via
-  `include_scan.collect_quoted_header_names`, and local dependency manifests,
-  lockfiles, `.mt` roots and headers outside the package subtree.  Files are
-  fingerprinted as raw bytes with streaming SHA-256 (binary assets are never
-  decoded as UTF-8).  Snapshot freshness re-resolves and compares the same
-  coverage.  Impact classifies exact inputs, keeps a known unrelated
-  `README.md` record relevant=false without fallback/changes, and fails
-  conservative `build-inputs-incomplete` + `unclassified-build-input` when
-  coverage is unavailable; verify fails `verify/build-input-unavailable`
-  (`build-input-unavailable`) instead of claiming complete verification,
-  including changed runs that would otherwise report no changes.
-- **UTF-8 JSON envelope:** `output.mt` owns shared `utf8_prefix_length`,
-  `utf8_safe_prefix`, `append_utf8_prefix` and suffix-accounting
-  `truncate_utf8_with_ellipsis`; verify's 4096-byte stage output cap appends
-  whole scalars only and diagnostic clips include the three-dot suffix within
-  the cap.  Tests cover 2/3/4-byte characters at every split, exact fits, empty
-  input, header + two streams, repaired malformed child bytes and the CLI
-  limit (former 4096-byte trap fixed).
-- **Test evidence:** new `query/tap.mt` parses the complete bounded TAP report
-  separately from the 64 KiB display capture (4 MiB report budget; over-budget
-  fails explicitly `test-report-too-large`).  Verify reports separate
-  `reported` and `executed/passed/skipped/failed` counters, validates TAP
-  version/plan/sequential unique IDs/unique names/plan and exact expected row
-  coverage (ordinary `@[test]` names including optional `(expect_fatal)`, and
-  the one-row `<abs path> (compile-fail)` fixture contract), rejects required
-  all-skipped or zero-executed runs, keeps child nonzero/signal exit
-  authoritative, and exposes exact `test-report-*`, `all-tests-skipped` and
-  `no-executed-tests` reason codes.  Tests include malformed/missing/plan/
-  duplicate/all-skipped/mixed/fixture-only/>64 KiB and final-failure-after-
-  displayed-prefix cases.
-- **Cleanup/cancellation:** verify releases owned string elements + vectors
-  for `allowed_build` and `quick_runner_files` (isolated `verify --changed`
-  valgrind on the nonempty-selection fixture: 196,838 definite bytes/1,852
-  blocks/356 contexts -> 196,806/1,849/355, with the `clone_owned_strings`
-  context gone; remaining contexts are pre-existing parser/semantic leaks);
-  SIGINT installs a
-  signal-safe flag checked by the process runner, terminates only the active
-  child process group and descendants, reports a `cancelled` stage/reason,
-  cleans temp outputs under the run-scoped TMPDIR and exits 130, preserving
-  8192-byte context contract and the existing `<=` -> `<` inventory impact
-  demonstration.
-- **Docs/tests/baseline:** `docs/compiler-services.md` and `docs/testing.md`
-  document the corrected contracts; native `query_services_test.mt` now has 14
-  tests and `tools/mtc_tools/cmd_services_smoke.mt` adds asset/dependency/
-  UTF-8/TAP/Git-failure/stale-edit/SIGINT CLI exercises.  `tools/golden/cli.json`
-  re-records only the two verify rows for the added `tests.reported` field.
-  Refreshed reviewed refactor baseline: total code 198713 -> 200215,
-  functions >= 200 lines 73 unchanged, files >= 2000 code lines 19 unchanged,
-  duplicated lines 11392 -> 11430 (window 12), edge `query -> lowering` and
-  alias modules `query.inputs`/`query.tap`.
-- **Verification (frozen tree, 2026-12-23):** `tools/bootstrap.sh --fast`
-  fixed point holds (`build/stage2.c == build/stage3.c`); dev tests 31/0;
-  `test/mt` 250/0; `strict_c` compiler self-build under `-Werror` ok;
-  `golden_cli` 300/300 differ=0; `golden_diag` 415 files differ=0;
-  `golden_lint` 528 files differ=0; `golden_format` 737 files x3 modes
-  differ=0; `format_lint` 1038 files clean (including the two new tracked
-  modules); `services_smoke` okay; `docs_smoke` okay; `conformance` 87/87;
-  `refactor_guard --check --strict --ratchet` okay; `guard_tests` 15/0;
-  `tools_check` okay; `lsp_conformance` 40/40; `lsp_soak` 200 cycles
-  final/peak RSS 75292 KiB (`slope_ls=215.6KB/cycle`).  `valgrind_lsp` has 0
-  memory errors but fails its 16 KiB definite-leak budget (512,568 bytes,
-  11,088 blocks); the reviewed `fccfa885` binary reproduces 512,564 bytes/
-  11,087 blocks on the same drive, and no trace touches `query/` code.  The
-  first gate invocation inherited a 12 GiB `ulimit -v` wrapper that blocked
-  AddressSanitizer's shadow reservation in the `test-sanitize` CLI case; the
-  rerun without the virtual-memory cap passed all gates.  Selective scope:
-  areas services/oracles/lsp/conformance/docs_cli/tools; unrelated
-  examples/bindings/DAP/wasm/Android gates were not rerun.
-- **Performance/profile (fresh processes, debug candidate):**
-  `build/stage2/mtc query symbol mtc.formatter.tidy.format_source --format json
-  projects/mtc`: 15.17-15.32 s wall (median 15.23), 893,456-894,880 KiB peak
-  HWM (~872.5-873.9 MiB), 1506 bytes; reviewed `fccfa885` binary: 15.16-15.24 s,
-  892,440-893,580 KiB.  `context ... --max-bytes 8192 --format json`:
-  16.80-16.90 s (median 16.86), 894,240-895,740 KiB, 7829 bytes; reviewed
-  binary: 16.68-16.81 s, 892,988-894,440 KiB.  Corrective work adds no
-  material latency and about 1 MiB HWM.  Plain Massif (`--pages-as-heap` off)
-  peak live heap was 793,154,965 B + 138,107,091 B allocator overhead
-  (931.3 MB; ~888 MiB): snapshot semantic checking ~420.6 MB (53.0%),
-  parsing ~183.4 MB (23.1%), loader ~75.4 MB (9.5%), facts/edges ~68.3 MB
-  (8.6%), generic/collapsed std allocations ~45.3 MB (5.7%).  Build-input
-  resolution is below the 0.05% attribution threshold.  Largest single sites:
-  `query_symbols.Edge` vector ~54.5 MB, semantic `ImportedTypeMembers` ~49.6 MB,
-  resolved-expression-type map ~53.3 MB, type-method maps ~38.2 MB, symbols
-  ~11.3 MB, and ~35.5 MB retained by temporary `analyzer.method_key` strings.
-  Callgrind (150.44B Ir): snapshot open 68.37% (semantic-check program load
-  64.80%), facts build 27.82% (edge population 26.38%, global
-  `sort_fact_edges` 24.00%), freshness recheck 3.65%; top self sites are
-  `str_byte_at` 37.33%, `str_is_valid_utf8` 9.80%, `str_hash_static` 6.00%,
-  `str_equal` 4.88%, `str_order_static` 3.30%.  **Proposed next-cycle
-  optimization:** give `query symbol` a declaration-only fact path that skips
-  `refs.populate_fact_edges` and the global edge sort; the measured profile
-  attributes 27.82% of instructions and 68.3 MB peak heap (including the
-  54.5 MB edge vector and 24.00% edge sort) to that work, with no coverage
-  reduction for symbol lookup.
-- **Limitations/next:** no persistent daemon/cache; fresh-process full-project
-  analysis cost remains; generic instantiation projections and unresolved
-  dynamic dispatch gaps remain as in session 374; LSP/Python/daemon M4+ work
-  is deferred.  The untracked review archive
-  `Milk-Tea-Compiler-Services-M3-Review.zip` is intentionally not committed.
-
-## Unreleased session 374 — AI-first compiler services (M0–M3)
-
-**Branch/state:** `feat/ai-first-compiler-services` from local `main`
-(`15ae6eb5`, 0.45.0); commits `b3b186ec` (services implementation) and
-`3e4828a4` (contracts, tests, smoke gate, docs) plus the session-record commit.
-No merge, release, version bump, seed refresh or push was performed.
-
-- **M0 shared boundary:** `projects/mtc/src/mtc/query/snapshot.mt` is one
-  request-scoped read-only Snapshot over all active `.mt` files under the
-  package root (virtual import root; tests and sibling library modules included;
-  hidden/build/dist/out/tmp/target/node_modules, nested packages, generated
-  files and non-selected platform variants excluded).  `project.mt` reuses
-  `main.add_module_roots` / package resolution with a new read-only resolution
-  mode that never materializes remote dependencies; `loader/package_manifest.mt`
-  exposes `load_package_manifest_for`.  `symbols.mt`/`refs.mt`/`facts.mt`
-  extract declarations, source ranges via `inspect_source`, doc comments,
-  attributes and typed edges from the compiler AST/analyzer (no second
-  semantic analyzer).  Freshness rescans selected files, loaded dependency
-  modules, manifest and lockfile.
-- **M1 query/context:** `mtc query symbol|references` (`mtc.query.v1`),
-  deterministic candidate disambiguation/`--select`, typed edge kinds/
-  certainties/reasons, coverage gaps for unresolved/callable dispatch; `mtc
-  context` (`mtc.context.v1`) bounded bidirectional evidence with excerpt,
-  control flow, tests/chains, types, related nodes, gaps, omission metadata,
-  next-query hint, and hard `--max-bytes` success cap (minimum 1536, default
-  8192) across JSON, Markdown and human output.  Markdown uses dynamic fence/
-  code-span delimiters and quoted doc blocks.
-- **M2 impact:** `mtc impact SYMBOL` and `--since REV`
-  (`mtc.impact.v1`) predict/compare changes, reverse reach with cycle/depth/
-  node bounds, ordered file-level test plans/chains, ABI classification
-  (`proven`/`possible`/`none`) separate from layout evidence, and conservative
-  full fallback with stable reason codes.  Base revisions are extracted from
-  `git archive` into temp directories; no old code runs and no worktree/index
-  writes occur.  Remote dependency resolution is offline/read-only.
-- **M3 verify:** `mtc verify --quick|--changed [--since REV]|--full`
-  (`mtc.verify.v1`) with the five stages `format`, `check`, `lint`, `build`,
-  `test`; library static builds; application temp builds; file-level TAP test
-  runners discovered from all active project `.mt` files; distinct
-  passed/failed/blocked/skipped/timed-out statuses; required zero-test/skipped
-  failures; unsupported Android test blocking; separate UTF-8-repaired child
-  capture capped at 64 KiB/stream and 4 KiB stage output; process-group timeout
-  cleanup; strict/werror/lock/profile/platform forwarding; stale-snapshot
-  invalidation.  No-change changed verification skips build/test
-  (`required:false`, `reason:no-changes`).
-- **Tests/docs/tools:** `projects/mtc/test/query_services_test.mt` (native
-  facts/freshness/process-runner/failure-envelope tests),
-  `tools/mtc_tools/cmd_services_smoke.mt` (CLI help/completions, query/context/
-  budgets, impact/verify success/failure/repair, invalid base/missing symbol),
-  `tools/gates.sh` `services` area/`services_smoke` hard gate,
-  `tools/golden/cli.json` re-recorded (300 cases), `docs/compiler-services.md`,
-  README/docs updates, and a revised reviewed refactor baseline
-  (`tools/refactor_baseline.json`; query area rank 10; two unused helper exports
-  removed before refresh).
-- **Verification run (frozen tree):** `tools/bootstrap.sh` stage1/2/3 fixed
-  point holds (`build/stage2.c == build/stage3.c`), 31 self-host tests pass;
-  `tools/gates.sh --areas services --only dev_tests --run` 31/0;
-  `test_mt` 250/0; `golden_cli` 300/0; `golden_diag` 415 files differ=0;
-  `golden_lint` 528 files differ=0; `golden_format` 737 files differ=0;
-  `strict_c` okay; `conformance` 87/87; `format_lint` 1036 clean;
-  `refactor_guard --check --strict --ratchet` ok; `guard_tests` 15/0;
-  `tools_check` okay; `services_smoke` okay; `docs_smoke` okay; inspect smoke
-  okay.  `tmp/gates/*.log` hold the captured logs.
-- **Performance:** on the five-file fixture, five fresh-process warm runs
-  (cold identical) with `build/stage2/mtc`: query 7.4 ms median (range
-  7.3–7.5), 10.3 MiB RSS, 1197 bytes; context 9.9 ms (9.9–10.1), 10.4 MiB,
-  6869 bytes; inspect 3.6 ms (3.6–3.7), 10.0 MiB, 1524 bytes; pack 2.3 ms
-  (2.2–2.3), 7.8 MiB, 2319 bytes (host Intel i9-9900KF, Linux 6.18.68).
-  Real compiler package symbol query/references/context on
-  `projects/mtc` (`mtc.formatter.tidy.format_source`) took ~15.1 s query
-  (862 MiB), ~15.1 s references, ~16.0 s context (8013 bytes, 862 MiB),
-  reflecting full-package source loading in a fresh process (a future
-  resident/index cache is needed for sub-second large-project lookups).
-- **Acceptance notes:** A01 qualified/bare candidates, shadow/comment/string/
-  prefix filtering, methods; A02 relocated roots and jobs=1/4 byte-identical
-  query/context/markdown/verify; A03 CRLF/Vietnamese/emoji/backticks/fences
-  byte round-trip and valid Markdown; A04 budgets 1535 fail, 1536/2048/8192/
-  50000 pass with exact byte caps and omission metadata; A05 recursion/cycles,
-  generic call reason, dynamic/callback unresolved gaps, FFI missing-body
-  gap; A06 zero-test required failure/ignored trees/unrelated test exclusion;
-  A07 body/signature/field/enum/const/attribute mutation classification
-  (attribute full fallback); A08 staged+unstaged read-only, untracked,
-  deletion, rename, invalid base, no-Git symbol mode; A09 platform/manifest/
-  lock/header fallbacks, dependency change selective failure vs full, missing
-  source diagnostics, offline no-fetch error; A10 failing assertion, noisy
-  child JSON, timeout (status `timed-out`), abort/signal failure, compile
-  failure/blocked tests, zero-test suite, invalid test output caps; A11
-  source edits during verify return `verify/stale-snapshot` with scope;
-  A12 broken syntax/unresolved module/duplicate diagnostics with locations;
-  A13 local path dependency offline + unreachable git dependency fails
-  explicitly without fetching or mutating; A14 inspect/check/test/pack and
-  docs/inspect smoke + golden/regression gates pass.  Mutation sample:
-  11 A07/A09 mutations, 5 full fallbacks (attribute, platform, manifest,
-  lock, native header), 6 selective; all failing selective runs matched full.
-- **Limitations/next:** no persistent daemon/cache (fresh-process large-project
-  cost above); generic instantiations project to declarations; dynamic
-  interface/callback edges remain unresolved (intentional); `cancelled` stage
-  status is reserved (verify has timeout/signal handling but no SIGINT
-  cancellation hook); M4–M7 remain future cycles.
+See *Sessions 374–383* for implementation records and Session 384 for the
+release record.
 
 ## 0.45.0 (released) — Windows x86_64 cross-build target and bindings
 
@@ -14665,4 +13392,1353 @@ refusals.
   smokes passed.
 - **Repository flow:** release commit tagged `v0.45.0`; `main` and the tag
   pushed to `origin`; GitHub release `v0.45.0` published with the archive and
+  checksum sidecar; hosted CI triggered by the `main` push.
+
+### Session 374 — AI-first compiler services (M0–M3)
+
+**Branch/state:** `feat/ai-first-compiler-services` from local `main`
+(`15ae6eb5`, 0.45.0); commits `b3b186ec` (services implementation) and
+`3e4828a4` (contracts, tests, smoke gate, docs) plus the session-record commit.
+No merge, release, version bump, seed refresh or push was performed.
+
+- **M0 shared boundary:** `projects/mtc/src/mtc/query/snapshot.mt` is one
+  request-scoped read-only Snapshot over all active `.mt` files under the
+  package root (virtual import root; tests and sibling library modules included;
+  hidden/build/dist/out/tmp/target/node_modules, nested packages, generated
+  files and non-selected platform variants excluded).  `project.mt` reuses
+  `main.add_module_roots` / package resolution with a new read-only resolution
+  mode that never materializes remote dependencies; `loader/package_manifest.mt`
+  exposes `load_package_manifest_for`.  `symbols.mt`/`refs.mt`/`facts.mt`
+  extract declarations, source ranges via `inspect_source`, doc comments,
+  attributes and typed edges from the compiler AST/analyzer (no second
+  semantic analyzer).  Freshness rescans selected files, loaded dependency
+  modules, manifest and lockfile.
+- **M1 query/context:** `mtc query symbol|references` (`mtc.query.v1`),
+  deterministic candidate disambiguation/`--select`, typed edge kinds/
+  certainties/reasons, coverage gaps for unresolved/callable dispatch; `mtc
+  context` (`mtc.context.v1`) bounded bidirectional evidence with excerpt,
+  control flow, tests/chains, types, related nodes, gaps, omission metadata,
+  next-query hint, and hard `--max-bytes` success cap (minimum 1536, default
+  8192) across JSON, Markdown and human output.  Markdown uses dynamic fence/
+  code-span delimiters and quoted doc blocks.
+- **M2 impact:** `mtc impact SYMBOL` and `--since REV`
+  (`mtc.impact.v1`) predict/compare changes, reverse reach with cycle/depth/
+  node bounds, ordered file-level test plans/chains, ABI classification
+  (`proven`/`possible`/`none`) separate from layout evidence, and conservative
+  full fallback with stable reason codes.  Base revisions are extracted from
+  `git archive` into temp directories; no old code runs and no worktree/index
+  writes occur.  Remote dependency resolution is offline/read-only.
+- **M3 verify:** `mtc verify --quick|--changed [--since REV]|--full`
+  (`mtc.verify.v1`) with the five stages `format`, `check`, `lint`, `build`,
+  `test`; library static builds; application temp builds; file-level TAP test
+  runners discovered from all active project `.mt` files; distinct
+  passed/failed/blocked/skipped/timed-out statuses; required zero-test/skipped
+  failures; unsupported Android test blocking; separate UTF-8-repaired child
+  capture capped at 64 KiB/stream and 4 KiB stage output; process-group timeout
+  cleanup; strict/werror/lock/profile/platform forwarding; stale-snapshot
+  invalidation.  No-change changed verification skips build/test
+  (`required:false`, `reason:no-changes`).
+- **Tests/docs/tools:** `projects/mtc/test/query_services_test.mt` (native
+  facts/freshness/process-runner/failure-envelope tests),
+  `tools/mtc_tools/cmd_services_smoke.mt` (CLI help/completions, query/context/
+  budgets, impact/verify success/failure/repair, invalid base/missing symbol),
+  `tools/gates.sh` `services` area/`services_smoke` hard gate,
+  `tools/golden/cli.json` re-recorded (300 cases), `docs/compiler-services.md`,
+  README/docs updates, and a revised reviewed refactor baseline
+  (`tools/refactor_baseline.json`; query area rank 10; two unused helper exports
+  removed before refresh).
+- **Verification run (frozen tree):** `tools/bootstrap.sh` stage1/2/3 fixed
+  point holds (`build/stage2.c == build/stage3.c`), 31 self-host tests pass;
+  `tools/gates.sh --areas services --only dev_tests --run` 31/0;
+  `test_mt` 250/0; `golden_cli` 300/0; `golden_diag` 415 files differ=0;
+  `golden_lint` 528 files differ=0; `golden_format` 737 files differ=0;
+  `strict_c` okay; `conformance` 87/87; `format_lint` 1036 clean;
+  `refactor_guard --check --strict --ratchet` ok; `guard_tests` 15/0;
+  `tools_check` okay; `services_smoke` okay; `docs_smoke` okay; inspect smoke
+  okay.  `tmp/gates/*.log` hold the captured logs.
+- **Performance:** on the five-file fixture, five fresh-process warm runs
+  (cold identical) with `build/stage2/mtc`: query 7.4 ms median (range
+  7.3–7.5), 10.3 MiB RSS, 1197 bytes; context 9.9 ms (9.9–10.1), 10.4 MiB,
+  6869 bytes; inspect 3.6 ms (3.6–3.7), 10.0 MiB, 1524 bytes; pack 2.3 ms
+  (2.2–2.3), 7.8 MiB, 2319 bytes (host Intel i9-9900KF, Linux 6.18.68).
+  Real compiler package symbol query/references/context on
+  `projects/mtc` (`mtc.formatter.tidy.format_source`) took ~15.1 s query
+  (862 MiB), ~15.1 s references, ~16.0 s context (8013 bytes, 862 MiB),
+  reflecting full-package source loading in a fresh process (a future
+  resident/index cache is needed for sub-second large-project lookups).
+- **Acceptance notes:** A01 qualified/bare candidates, shadow/comment/string/
+  prefix filtering, methods; A02 relocated roots and jobs=1/4 byte-identical
+  query/context/markdown/verify; A03 CRLF/Vietnamese/emoji/backticks/fences
+  byte round-trip and valid Markdown; A04 budgets 1535 fail, 1536/2048/8192/
+  50000 pass with exact byte caps and omission metadata; A05 recursion/cycles,
+  generic call reason, dynamic/callback unresolved gaps, FFI missing-body
+  gap; A06 zero-test required failure/ignored trees/unrelated test exclusion;
+  A07 body/signature/field/enum/const/attribute mutation classification
+  (attribute full fallback); A08 staged+unstaged read-only, untracked,
+  deletion, rename, invalid base, no-Git symbol mode; A09 platform/manifest/
+  lock/header fallbacks, dependency change selective failure vs full, missing
+  source diagnostics, offline no-fetch error; A10 failing assertion, noisy
+  child JSON, timeout (status `timed-out`), abort/signal failure, compile
+  failure/blocked tests, zero-test suite, invalid test output caps; A11
+  source edits during verify return `verify/stale-snapshot` with scope;
+  A12 broken syntax/unresolved module/duplicate diagnostics with locations;
+  A13 local path dependency offline + unreachable git dependency fails
+  explicitly without fetching or mutating; A14 inspect/check/test/pack and
+  docs/inspect smoke + golden/regression gates pass.  Mutation sample:
+  11 A07/A09 mutations, 5 full fallbacks (attribute, platform, manifest,
+  lock, native header), 6 selective; all failing selective runs matched full.
+- **Limitations/next:** no persistent daemon/cache (fresh-process large-project
+  cost above); generic instantiations project to declarations; dynamic
+  interface/callback edges remain unresolved (intentional); `cancelled` stage
+  status is reserved (verify has timeout/signal handling but no SIGINT
+  cancellation hook); M4–M7 remain future cycles.
+
+
+### Session 375 — Pre-merge compiler-services review corrections
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`fccfa885` (base `15ae6eb5`, 0.45.0).  Corrective commits address the
+independent M3 pre-merge review findings; no merge, release, version/seed
+update or M4 work was performed.  `main` had one divergent commit
+`9f8aeba5` touching only the Vietnamese `docs/index.html` reference;
+`git merge-tree --write-tree HEAD main` is conflict-free, keeps main's
+`docs/index.html` blob (`75a4be76`), and the branch never modifies that file.
+
+- **Git discovery:** `impact_git.mt` resolves `REV^{commit}` once and uses that
+  immutable commit for both whole-repository `git archive` and `git diff
+  --name-status --no-renames -z`; `git ls-files --others --exclude-standard -z`
+  is also consumed as bytes.  Status/path fields and untracked records are
+  NUL-delimited and byte-preserving (whitespace, tabs, quotes, Vietnamese),
+  invalid UTF-8 or malformed/incomplete records and failed `diff`/`ls-files`
+  or `archive` return explicit `git discovery failed` failures (CLI code
+  `impact/git-discovery-failed`) instead of an empty change set.  Temp trees
+  and owned records are released on all exit paths; tests cover root/nested
+  packages, quotePath on/off, staged+unstaged, untracked, removals, moved refs
+  and injected failures through a controlled PATH wrapper.
+- **Build inputs and freshness:** new `query/inputs.mt` resolves one
+  `BuildInputSet` per snapshot target covering manifest/lockfile, active
+  sources, `build.sources`, declared `build.assets` files and recursively
+  expanded directories, `build.html_template`, `build.linker_script`,
+  compiler-flag `-I`/`-include` inputs, quoted local headers via
+  `include_scan.collect_quoted_header_names`, and local dependency manifests,
+  lockfiles, `.mt` roots and headers outside the package subtree.  Files are
+  fingerprinted as raw bytes with streaming SHA-256 (binary assets are never
+  decoded as UTF-8).  Snapshot freshness re-resolves and compares the same
+  coverage.  Impact classifies exact inputs, keeps a known unrelated
+  `README.md` record relevant=false without fallback/changes, and fails
+  conservative `build-inputs-incomplete` + `unclassified-build-input` when
+  coverage is unavailable; verify fails `verify/build-input-unavailable`
+  (`build-input-unavailable`) instead of claiming complete verification,
+  including changed runs that would otherwise report no changes.
+- **UTF-8 JSON envelope:** `output.mt` owns shared `utf8_prefix_length`,
+  `utf8_safe_prefix`, `append_utf8_prefix` and suffix-accounting
+  `truncate_utf8_with_ellipsis`; verify's 4096-byte stage output cap appends
+  whole scalars only and diagnostic clips include the three-dot suffix within
+  the cap.  Tests cover 2/3/4-byte characters at every split, exact fits, empty
+  input, header + two streams, repaired malformed child bytes and the CLI
+  limit (former 4096-byte trap fixed).
+- **Test evidence:** new `query/tap.mt` parses the complete bounded TAP report
+  separately from the 64 KiB display capture (4 MiB report budget; over-budget
+  fails explicitly `test-report-too-large`).  Verify reports separate
+  `reported` and `executed/passed/skipped/failed` counters, validates TAP
+  version/plan/sequential unique IDs/unique names/plan and exact expected row
+  coverage (ordinary `@[test]` names including optional `(expect_fatal)`, and
+  the one-row `<abs path> (compile-fail)` fixture contract), rejects required
+  all-skipped or zero-executed runs, keeps child nonzero/signal exit
+  authoritative, and exposes exact `test-report-*`, `all-tests-skipped` and
+  `no-executed-tests` reason codes.  Tests include malformed/missing/plan/
+  duplicate/all-skipped/mixed/fixture-only/>64 KiB and final-failure-after-
+  displayed-prefix cases.
+- **Cleanup/cancellation:** verify releases owned string elements + vectors
+  for `allowed_build` and `quick_runner_files` (isolated `verify --changed`
+  valgrind on the nonempty-selection fixture: 196,838 definite bytes/1,852
+  blocks/356 contexts -> 196,806/1,849/355, with the `clone_owned_strings`
+  context gone; remaining contexts are pre-existing parser/semantic leaks);
+  SIGINT installs a
+  signal-safe flag checked by the process runner, terminates only the active
+  child process group and descendants, reports a `cancelled` stage/reason,
+  cleans temp outputs under the run-scoped TMPDIR and exits 130, preserving
+  8192-byte context contract and the existing `<=` -> `<` inventory impact
+  demonstration.
+- **Docs/tests/baseline:** `docs/compiler-services.md` and `docs/testing.md`
+  document the corrected contracts; native `query_services_test.mt` now has 14
+  tests and `tools/mtc_tools/cmd_services_smoke.mt` adds asset/dependency/
+  UTF-8/TAP/Git-failure/stale-edit/SIGINT CLI exercises.  `tools/golden/cli.json`
+  re-records only the two verify rows for the added `tests.reported` field.
+  Refreshed reviewed refactor baseline: total code 198713 -> 200215,
+  functions >= 200 lines 73 unchanged, files >= 2000 code lines 19 unchanged,
+  duplicated lines 11392 -> 11430 (window 12), edge `query -> lowering` and
+  alias modules `query.inputs`/`query.tap`.
+- **Verification (frozen tree, 2026-12-23):** `tools/bootstrap.sh --fast`
+  fixed point holds (`build/stage2.c == build/stage3.c`); dev tests 31/0;
+  `test/mt` 250/0; `strict_c` compiler self-build under `-Werror` ok;
+  `golden_cli` 300/300 differ=0; `golden_diag` 415 files differ=0;
+  `golden_lint` 528 files differ=0; `golden_format` 737 files x3 modes
+  differ=0; `format_lint` 1038 files clean (including the two new tracked
+  modules); `services_smoke` okay; `docs_smoke` okay; `conformance` 87/87;
+  `refactor_guard --check --strict --ratchet` okay; `guard_tests` 15/0;
+  `tools_check` okay; `lsp_conformance` 40/40; `lsp_soak` 200 cycles
+  final/peak RSS 75292 KiB (`slope_ls=215.6KB/cycle`).  `valgrind_lsp` has 0
+  memory errors but fails its 16 KiB definite-leak budget (512,568 bytes,
+  11,088 blocks); the reviewed `fccfa885` binary reproduces 512,564 bytes/
+  11,087 blocks on the same drive, and no trace touches `query/` code.  The
+  first gate invocation inherited a 12 GiB `ulimit -v` wrapper that blocked
+  AddressSanitizer's shadow reservation in the `test-sanitize` CLI case; the
+  rerun without the virtual-memory cap passed all gates.  Selective scope:
+  areas services/oracles/lsp/conformance/docs_cli/tools; unrelated
+  examples/bindings/DAP/wasm/Android gates were not rerun.
+- **Performance/profile (fresh processes, debug candidate):**
+  `build/stage2/mtc query symbol mtc.formatter.tidy.format_source --format json
+  projects/mtc`: 15.17-15.32 s wall (median 15.23), 893,456-894,880 KiB peak
+  HWM (~872.5-873.9 MiB), 1506 bytes; reviewed `fccfa885` binary: 15.16-15.24 s,
+  892,440-893,580 KiB.  `context ... --max-bytes 8192 --format json`:
+  16.80-16.90 s (median 16.86), 894,240-895,740 KiB, 7829 bytes; reviewed
+  binary: 16.68-16.81 s, 892,988-894,440 KiB.  Corrective work adds no
+  material latency and about 1 MiB HWM.  Plain Massif (`--pages-as-heap` off)
+  peak live heap was 793,154,965 B + 138,107,091 B allocator overhead
+  (931.3 MB; ~888 MiB): snapshot semantic checking ~420.6 MB (53.0%),
+  parsing ~183.4 MB (23.1%), loader ~75.4 MB (9.5%), facts/edges ~68.3 MB
+  (8.6%), generic/collapsed std allocations ~45.3 MB (5.7%).  Build-input
+  resolution is below the 0.05% attribution threshold.  Largest single sites:
+  `query_symbols.Edge` vector ~54.5 MB, semantic `ImportedTypeMembers` ~49.6 MB,
+  resolved-expression-type map ~53.3 MB, type-method maps ~38.2 MB, symbols
+  ~11.3 MB, and ~35.5 MB retained by temporary `analyzer.method_key` strings.
+  Callgrind (150.44B Ir): snapshot open 68.37% (semantic-check program load
+  64.80%), facts build 27.82% (edge population 26.38%, global
+  `sort_fact_edges` 24.00%), freshness recheck 3.65%; top self sites are
+  `str_byte_at` 37.33%, `str_is_valid_utf8` 9.80%, `str_hash_static` 6.00%,
+  `str_equal` 4.88%, `str_order_static` 3.30%.  **Proposed next-cycle
+  optimization:** give `query symbol` a declaration-only fact path that skips
+  `refs.populate_fact_edges` and the global edge sort; the measured profile
+  attributes 27.82% of instructions and 68.3 MB peak heap (including the
+  54.5 MB edge vector and 24.00% edge sort) to that work, with no coverage
+  reduction for symbol lookup.
+- **Limitations/next:** no persistent daemon/cache; fresh-process full-project
+  analysis cost remains; generic instantiation projections and unresolved
+  dynamic dispatch gaps remain as in session 374; LSP/Python/daemon M4+ work
+  is deferred.  The untracked review archive
+  `Milk-Tea-Compiler-Services-M3-Review.zip` is intentionally not committed.
+
+
+### Session 376 — M3.2 services correctness and optimization review
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`a22f401d` (Session 375); no merge, release, version/seed update or M4 work.
+Feature commits: `609abcf2` (base export policy), `8dee13f6` (resolved build
+input reconciliation), `67de0b40` (changed verification decision),
+`d1ebb464` (reuse current facts), `1192bf0d` (declaration-only query symbol),
+`cca2ca6f` (native/CLI regression coverage), `bbf3d408` (changed-fact stale
+ownership), plus this docs/baseline commit.
+
+- **Correct changed verification skip decision:** added one
+  `changed_verify_decision`/`changed_verify_decision_for` decision used for
+  changed-mode build/test execution, runner scope, stage requirements,
+  selection/status behavior and exit code.  Build/test are skipped only when
+  impact is complete, current input coverage is complete and no fallback is
+  required; required fallback now runs full build and full tests even when
+  Git-visible changes and impact `has_changes` are false.  Current incomplete
+  inputs fail `verify/build-input-unavailable`; required zero-test fallback
+  fails `no-tests-discovered`; failing tests fail the command; impact
+  `build-inputs-incomplete` reason stays in selection JSON.  Native direct
+  no-Git matrix test feeds incomplete-base/complete-current/fallback/one-test
+  plus clean/selective/missing-current cases; smoke covers pass, fail,
+  missing-current, zero-test fallback and genuine clean targets.
+- **Raw build-input revision reconciliation and export policy:**
+  `impact_git.mt` now restores tracked files omitted by `git archive`
+  `export-ignore` and raw committed blobs for `export-subst` paths from the
+  immutable commit before base resolution (`ls-tree`/`check-attr`/`cat-file`,
+  with failures kept as explicit Git discovery errors).  Line endings follow
+  archive/eol behavior; a clean export/export-subst fixture is a legitimate
+  no-change skip.  `impact.mt` compares resolved base/current `BuildInputSet`
+  entries by stable logical path and raw SHA-256, merges/deduplicates with Git
+  evidence and preserves README irrelevance.  This catches LF/CRLF-only edits
+  Git's clean filter hides and new ignored files under declared asset
+  directories (the native builder copies declared asset directories
+  recursively, so those bytes are consumed).  When `build.sources` are
+  declared, all local headers under package/local-dependency roots are covered
+  conservatively because the C compiler owns their include closure; a
+  declared C source -> local.h -> nested/leaf.h barrier test now returns
+  `verify/stale-snapshot` instead of falsely certifying success.
+- **Facts reuse:** changed verification builds the current fact set once,
+  releases base facts promptly after impact analysis, and owns the retained
+  set through stale/error/cancellation exits (lint-clean explicit release
+  paths).
+- **Declaration-only `query symbol`:** shared `build_declaration_facts`
+  keeps snapshot semantic checks, symbols, imports, docs and JSON fields identical
+  to full facts while skipping reference-edge population and global edge
+  sorting; references/context/impact keep full facts.  Native parity test
+  compares declaration/full rendered JSON for resolved, ambiguous-candidate,
+  missing and Unicode-bearing fixtures; smoke covers stable JSON, Unicode
+  docs and broken-source diagnostics.
+- **Benchmarks (final debug/release candidates built from the frozen tree
+  with identical `--no-cache` flags; 5 fresh processes each):**
+  - `projects/mtc` `query symbol mtc.formatter.tidy.format_source` debug:
+    first/median baseline `18.377/18.431 s`, 897,012 KiB median HWM -> candidate
+    `14.008/14.561 s` (-21.0%), 834,616 KiB (-62,396 KiB); release
+    `5.547/5.500 s`, 894,672 KiB -> `4.317/4.587 s` (-16.6%), 833,384 KiB.
+    Output 1506 bytes, identical SHA-256 and stable across runs.
+  - `projects/mtc` `context ... --max-bytes 8192` debug `21.209 -> 20.528 s`
+    (-3.2%, within load variance; HWM +416 KiB), release `5.573 -> 5.579 s`
+    (+0.1%, HWM -48 KiB); output 7830 bytes identical SHA-256 and stable;
+    8192-byte context contract preserved.
+  - Boba `packages/runtime` `verify --changed --since HEAD` debug
+    `5.633 -> 5.268 s` (-6.5%), release `1.552 -> 1.435 s` (-7.5%), identical
+    118,844-byte output and rc=1 (pre-existing format diagnostics unchanged).
+  - Boba `examples/lantern` `query symbol lantern.rules.rules_version` debug
+    `0.665 -> 0.412 s` (-38.1%, HWM 49,816 -> 46,656 KiB), release
+    `0.175 -> 0.134 s` (-23.6%, HWM 48,400 -> 45,100 KiB); output 1346 bytes
+    identical and stable.
+- **64 MiB tracked-asset archive measurement (separate from correctness):**
+  small `app` target inside a repo with an unrelated 64 MiB tracked
+  `bulk.bin`.  Three runs each (median wall / max HWM): debug baseline
+  `0.098 s / 78,916 KiB`, debug candidate `0.130 s / 79,044 KiB`; release
+  baseline `0.155 s / 77,632 KiB`, release candidate `0.110 s / 77,752 KiB`;
+  peak temp usage `134,232,251 B` (5 files, cleaned to 0; 64 MiB tar + 64 MiB
+  extracted tree).  Current `git archive` materializes the full tar in memory
+  and on disk; bounded alternative for next cycle: stream archive extraction
+  or use a temporary-index checkout to avoid the whole-tar buffer and halve
+  temp-disk peak.
+- **Verification (frozen tree):** `tools/bootstrap.sh --fast` fixed point
+  holds; dev tests 31 files/0 failed (native query file 19/19); `test_mt`
+  250/0; strict C self-build `-Werror` ok; golden CLI 300/300 differ=0;
+  golden diag 415/0, lint 528/0, format 737x3/0; format_lint 1038 files clean;
+  services_smoke OK (15 CLI exercises); docs_smoke OK; conformance 87/87;
+  refactor_guard strict+ratchet OK; guard tests 15/0; tools_check OK; LSP
+  conformance 40/40; LSP soak 200 cycles final/peak 71,344/73,440 KiB
+  (`slope=233.6KB/cycle`).  `valgrind_lsp` separately fails its 16 KiB gate
+  on pre-existing leaks: candidate 512,568 definite bytes/11,088 blocks,
+  reviewed `a22f401d` 511,540 bytes/11,086 blocks, 0 memory errors both; budget
+  not relaxed.  Gate selection was areas `services,oracles,lsp,conformance,
+  docs_cli,tools`; unrelated examples/bindings/DAP/wasm/Android gates not
+  rerun.
+- **Refactor baseline delta:** total code 200215 -> 200680 (+465), functions
+  >= 200 lines 73 -> 74, files >= 2000 code lines 19 -> 21, duplicated lines
+  11430 unchanged (window 12); no new layering aliases/edges.
+- **Limitations/next:** fresh-process full-project analysis remains
+  memory/latency heavy (query symbol improves ~21%/62 MiB debug); C-source
+  header coverage is conservative rather than a second preprocessor;
+  export-subst/restored raw blobs with eol conversion can conservatively
+  report a difference; whole-tar archive memory/disk measurement needs bounded
+  streaming next cycle; `valgrind_lsp` pre-existing leak budget failure
+  remains outside this branch; no daemon/cache or M4 work.
+
+
+### Session 377 — M3.3 native-input, pinned-attribute and Boba workflow review
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`e66bdde0` (Session 376); no merge, release, version/seed update or M4 work.
+Feature commits: `76f4e3df` (conservative native inputs and compiler-std
+header exclusion), `c5a3dd15` (pinned attribute checks and archive temp-file
+separation), `ac09dfc5` (verification test invocation cwd), `ee5961a0`
+(native/smoke regressions), `c2e867de` (isolated temporary-index base
+checkout replacing archive/raw-restore; supersedes the check-attr/cat-file
+path), `214f3e5b` (shared native-path/Git-argv helpers), `70a20ceb`
+(record the reviewed `impact-not-git` base-checkout failure wording in the
+CLI golden), plus this docs/refactor-baseline commit.  `main`'s Vietnamese
+`docs/index.html` was not modified.
+
+- **Native-input false success closed without a second preprocessor.**
+  `probe.py` showed Git sees `src/nested/leaf.{h,inc}` and extensionless
+  `src/nested/leaf` edits and `cc` changes pass -> fail.  Reviewed `e66bdde0`
+  (`.h` control already covered): `.inc`/extensionless `impact` returned
+  `complete:true`, no fallback/files; `verify --changed` exited 0 with
+  `ok:true, complete:true`, build/test skipped `no-changes`.  Candidate:
+  all three impact reports are incomplete with fallback
+  `native-header-changed`/`native-source-changed`, exact modified
+  `src/nested/leaf.*` category `native-source`; changed and full verify both
+  exit 1, build failed, test blocked (no false skip).  Value-only edit
+  (`LEAF_VALUE 1 -> 2`) runs build+test and returns rc0 with selection
+  `native-source-changed`, build required/passed and test
+  discovered/selected/reported/executed/passed 1/1/1/1/1.
+  When `build.sources` is declared, all local regular files under the package
+  and compiler-flag include roots (`.h`, `.inc`, extensionless, nested
+  `src/out/generated.h`, sibling `../include/sibling`) are fingerprinted as
+  raw SHA-256; package-root `README`, top-level output/cache trees, hidden
+  paths, executable binaries, `.o`/`.mtdbg.json`/`.idsig` artifacts and
+  already-classified source/asset/manifest/lockfile inputs stay excluded.
+  Pure-Milk-Tea packages with no `build.sources` skip the broad scan.
+  Synchronized verification changing only `src/out/generated.h` or
+  `../include/sibling` returns explicit `verify/stale-snapshot`; deleting
+  `src/out/generated.h` yields impact fallback/`deleted`, changed verify
+  build failure and restored copy clean skip; README edit and actual compiler
+  output (`appgame` + `.mtdbg.json`) remain irrelevant clean skips/no-scans.
+  Compiler-standard `std` headers and unresolved quoted headers from std raw
+  modules (e.g. `std.c.posix` `unistd.h`, `std/c/*_support.h`) are external
+  toolchain inputs, not unstable host-relative project paths; this also made
+  real Boba `build_inputs` complete.  Pure project raw modules with a missing
+  local header still fail incomplete coverage (existing decision test kept).
+- **Pinned Git revision attributes.**  Reviewed `e66bdde0` reproduced the
+  attribute bug: with committed `sub.txt export-subst` and working
+  `.gitattributes` changed (staged or unstaged), `impact` reported phantom
+  `sub.txt` modified asset and `asset-changed` fallback.  Final candidate
+  materializes base revisions through a temporary index
+  (`GIT_INDEX_FILE` + `git read-tree <commit>` + `git checkout-index -a -f`
+  into an empty `GIT_WORK_TREE`), so committed tree attributes drive line
+  endings/filters and staged/unstaged/nested working attributes never leak
+  into base bytes.  Native `test_git_attributes_pinned_to_revision` asserts
+  exact base bytes for `credits.txt`, `sub.txt`, nested `override_on.txt`
+  (nested active override) and `overridden.txt` (nested unset override),
+  unstaged and staged `.gitattributes`-only edits (no phantom credits/sub/
+  override entries; impact complete/selective, changed verify clean skip),
+  reverse active/inactive toggle, older `--since` `HEAD~1`, and a real
+  credits edit positive control (`asset-changed`, asset category).  The
+  earlier `check-attr --source`/temp-index fallback and validated
+  path/attribute/value parser were committed in `c5a3dd15` and then removed
+  in `c2e867de`; `read-tree`/`checkout-index` works on older Git releases
+  without `check-attr --source`.  Fake-git failures now inject `read-tree`
+  and `checkout-index` errors, plus existing diff/ls-files malformed/invalid
+  bytes coverage.
+- **Boba Engine end-to-end workflow (disposable copy only).**
+  Cloned `teefan/boba-engine` at reference main
+  `e0da4bc892a1aefd1f74c3b91eb7242e3b6f6994`; upstream repo left untouched.
+  Pre-normalization quick verification fails only pre-existing formatter
+  drift: runtime 22 files checked/20 need formatting (rc1), lantern 5/4
+  (rc1), check/lint clean.  Normalized only disposable copy with
+  `mtc format --write packages/runtime examples/lantern` (24/27 files) and
+  committed fixture baseline `a7fbee9` (`fixture: normalize disposable Boba
+  copy formatting`).  Workflow also exposed and fixed `verify` test child cwd
+  (now invocation cwd, matching direct `mtc test`, so monorepo tests resolve
+  repository-relative assets; package-local invocations retain package root).
+  Final release compiler workflow from disposable repo root (all commands
+  `tmp/mtc-m33-final-release`; walls/HWM/output bytes from fresh processes):
+
+  | Command/scenario | rc | wall s | HWM KiB | stdout B | Result |
+  |---|---:|---:|---:|---:|---|
+  | `verify --full packages/runtime` clean | 0 | 13.253 | 163,832 | 100,695 | all stages passed; test 42/42 reported+executed+passed |
+  | `verify --full examples/lantern` clean | 0 | 2.445 | 145,792 | 11,894 | format/check/lint/build passed; test 2/2/2 |
+  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.126 | 44,984 | 1,346 | resolved identity |
+  | `context lantern.rules.rules_version examples/lantern --max-bytes 8192 --format json` | 0 | 0.175 | 48,392 | 5,928 | bounded <=8192, `complete:false` due documented gaps |
+  | `impact --since HEAD examples/lantern --format json` clean | 0 | 0.346 | 85,184 | 1,405 | selective, complete, no files |
+  | `verify --changed --since HEAD examples/lantern --format json` clean | 0 | 0.364 | 85,284 | 11,431 | ok/complete; build+test skipped `no-changes` (2 discovered) |
+  | unrelated root `README.md` edit impact / changed | 0 / 0 | 0.351 / 0.366 | 85,108 / 85,464 | 1,405 / 11,431 | impact complete no files; changed clean skip `no-changes` |
+  | local behavior edit (`legal_action_ids` order) impact / changed | 0 / 0 | 0.369 / 2.661 | 85,436 / 145,748 | 3,035 / 11,934 | changed `lantern.rules.legal_action_ids` body; fallback `unresolved-call-edges`; affected `tests/rules_test.mt`; test 2/2/2 |
+  | shared runtime change (`packages/runtime/.../world.mt` `World.set_tick` clamp) lantern impact / changed | 0 / 0 | 0.382 / 2.804 | 85,132 / 147,544 | 3,089 / 11,934 | path `../../packages/runtime/src/boba/runtime/world.mt`; changed symbol body; fallback `unresolved-call-edges`; test 2/2/2 |
+  | same runtime change, runtime host `verify --changed` | 0 | 13.709 | 165,680 | 100,735 | runtime test 42/42/42; fallback `unresolved-call-edges` |
+  | deliberate regression (strike damage 10 -> 9) changed / full | 1 / 1 | 2.819 / 2.586 | 146,240 / 145,664 | 12,328 / 12,288 | build passed; test failed `tests-failed`; reported/executed 2/2, passed 1, failed 1 |
+  | restored tree changed / full | 0 / 0 | 0.371 / 2.512 | 85,600 / 145,640 | 11,431 / 11,894 | changed clean skip; full green test 2/2/2 |
+
+  Clean `test` stages report `discovered:2, selected:2, reported:2,
+  executed:2, passed:2, failed:0, skipped:0, timed_out:0`; failing runs
+  report 2 reported/executed, 1 passed, 1 failed and exit 1 in both modes.
+  Pre-existing Boba lint warnings (568 runtime / 57 lantern diagnostics) are
+  unchanged and non-blocking (lint stage passed); no Boba game source was
+  changed in the upstream repository.  Early-failure baseline measurement on
+  the unnormalized reference copy with final release: runtime quick rc1
+  format failed (20/22 need formatting), 1.186 s / 85,768 KiB / 117,656 B;
+  runtime changed rc1 format failed, 1.520 s / 129,896 KiB / 117,620 B;
+  lantern quick rc1 format failed (4/5 need formatting), 0.210 s / 50,468 KiB
+  / 17,515 B.  These are pre-existing upstream formatting diagnostics, not
+  candidate regressions; normalized fixture passes above.
+- **Bounded base materialization (isolated checkout).**  Replaced whole-tar
+  `git archive` + whole-buffer read + duplicate disk tar + `cat-file` raw
+  export-ignore/export-subst restore with `git read-tree`/`git
+  checkout-index` into a fresh temporary worktree/index.  Git streams blobs
+  once; temp peak is the checked-out tree only (about half the previous
+  tar+tree), no whole blob is buffered, pinned commit attributes/byte
+  fidelity and explicit discovery failures are preserved, and both index and
+  tree temp directories are removed on success/error/cancellation.  Three
+  fresh-process runs per size/profile on a fixture with a 1 MiB declared
+  binary asset (`assets/data.bin`) plus unrelated tracked root `bulk.bin`
+  (debug/release, prebound `ee5961a0` vs final `214f3e5b`; output 1190 B and
+  SHA-256 identical across all runs/binaries; leftover 0 B every run):
+
+  | bulk | build | prebound first/median s | final first/median s | prebound HWM KiB | final HWM KiB | prebound temp peak B | final temp peak B |
+  |---:|---|---:|---:|---:|---:|---:|---:|
+  | 0 | debug | 0.043 / 0.042 | 0.038 / 0.038 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
+  | 0 | release | 0.036 / 0.036 | 0.033 / 0.033 | 24,564 | 24,564 | 2,113,752 | 1,049,310 |
+  | 64 MiB | debug | 0.265 / 0.261 | 0.238 / 0.238 | 143,740 | 78,192 | 136,325,336 | 68,158,246 |
+  | 64 MiB | release | 0.258 / 0.258 | 0.231 / 0.230 | 143,776 | 78,252 | 136,325,336 | 68,158,246 |
+  | 256 MiB | debug | 0.932 / 0.964 | 0.788 / 0.787 | 547,812 | 285,632 | 538,980,568 | 269,484,838 |
+  | 256 MiB | release | 0.914 / 0.908 | 0.791 / 0.791 | 547,816 | 285,464 | 538,980,568 | 269,484,838 |
+
+  Error injection (fake git writes the real archive/tree then exits nonzero)
+  at 64/256 MiB: final release rc1, JSON `ok:false`/diagnostic
+  `impact/git-discovery-failed`, walls 0.206/0.751 s (prebound 0.221/0.761 s),
+  HWM 78,520/285,904 KiB (prebound 143,676/547,712 KiB), temp peak
+  68,158,246/269,484,838 B (prebound 68,167,680/269,486,080 B), leftover 0 B
+  both.  SIGINT cancellation during 256 MiB verify (after git materialization
+  marker, before cleanup): final release rc130, 2.765 s / 285,808 KiB / 2545 B
+  JSON (`ok:false`), temp peak 269,484,838 B (prebound 548,060 KiB,
+  538,980,568 B, 2.901 s), leftover 0 B both.  Evidence JSON/logs are under
+  `tmp/review-evidence-m33/` (task4 results, workflow, probe/valgrind logs).
+- **Verification gates (frozen tree, 2026-12-23):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
+  soak,conformance --run`: dev_build ok; dev_tests 31 files/0 failed (native
+  query file 23/23); refactor_guard strict+ratchet ok; tools_check ok;
+  guard_tests 15/0; bootstrap fixed point holds (`stage2.c == stage3.c`);
+  strict_c `-Werror` self-build ok; test_mt 250/0; golden_cli 300/300
+  differ=0 (one reviewed row updated to `base checkout failed for revision
+  HEAD`); format_lint 1038 files clean; services_smoke OK (19 CLI exercises);
+  golden_diag 415 files differ=0; golden_lint 528 files differ=0;
+  golden_format 737 files x3 modes differ=0; lsp_conformance 40/40; soak 200
+  cycles elapsed 14.2 s, final/peak RSS 75,300 KiB, slope 254.3 KB/cycle,
+  slope_ls 208.7 KB/cycle; conformance 87/87; docs_smoke `self=ok`.
+  `valgrind_lsp` remains **rc=1 pre-existing leak-budget failure**: final
+  gate binary `build/stage2/mtc` reports 512,568 definite bytes / 11,088
+  blocks and 0 memory errors against the unchanged 16 KiB budget (not
+  relaxed).  Under the identical stress drive, a fresh build of reviewed
+  `e66bdde0` reports 511,540 bytes / 11,086 blocks, and the manual final
+  debug build reports 512,552 / 11,087; all runs have identical in-use-at-
+  exit 2,539,135 bytes / 16,787 blocks and identical 719 leak-record stacks,
+  total definite+indirect 610,568 bytes.  Stack comparison shows the
+  difference is only parser/loader `Vec[ast.Decl]` capacity shifts in
+  `mtc_loader_interface_filter_decls` (`interface.mt:330/272` via
+  `module_loader.mt:2448`) moving 1,012–1,028 bytes between direct/indirect
+  accounting; no `query/` frame appears.  The gate value matches Session
+  376's recorded 512,568.  Unrelated examples/bindings/DAP/wasm/Android/
+  neovim gates were skipped by the selective area policy.
+- **Refactor baseline delta:** total code 200,680 -> 200,682 (+2), functions
+  >=200 lines 74 unchanged, files >=2000 code lines 21 unchanged, duplicated
+  lines 11,430 -> 11,474 (window 12), layers 160 edges unchanged, aliases
+  unchanged, test counts unchanged (projects 31 / test_mt 262).  Baseline
+  refreshed for reviewed structural additions; no guard limit was raised.
+- **Limitations/next:** C-source header coverage is conservative over local
+  package/include/dependency roots rather than preprocessor-accurate; edits to
+  unrelated local files there may force fallback, and macro/conditional
+  includes outside those roots remain unproven.  Compiler `std`/system headers
+  are external and not fingerprinted.  Boba's existing lint/format fixture
+  drift requires normalizing a disposable copy; its unresolved-call-edges
+  cause conservative full fallback on changed runs (tests still selected and
+  executed).  `valgrind_lsp` pre-existing 16 KiB leak-budget failure remains
+  (see gates); no daemon/persistent cache or M4 work.  The untracked review
+  archive `Milk-Tea-Compiler-Services-M3.3.zip` is not committed.
+
+
+### Session 378 — M3.3.1 native-input, selective-execution and Boba edge stabilization
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`0babd78b` (Session 377); no merge, release, version/seed update or M4 work.
+Feature commits: `fb01aa19` (cover possible native inputs without mode/hidden
+skips; actual output paths and compiler-sidecar evidence), `3e91b51c`
+(recognize builtin type constructors as non-dynamic calls), `fd538f04`
+(native-input, Boba-fallback and selective-execution regressions in native
+tests and `services_smoke`), plus this docs/refactor-baseline commit.
+`main`'s Vietnamese `docs/index.html` and the upstream Boba Engine checkout
+were not modified; the supplied M3.3.1 review archive is not committed.
+
+- **Native-input mode/hidden false greens closed with actual-output evidence.**
+  Review `probe.py` Git/cc results confirmed tracked `src/nested/leaf.inc` at
+  modes 100644 and 100755 and `src/.generated/leaf.inc` at 100644 are all
+  reported by `git diff` and each changes `cc` from pass to fail through
+  `local.h` without an explicit `-I`.  On reviewed `0babd78b`, the 100644
+  `.inc` control already reported incomplete/fallback `native-source-changed`
+  and failed build; the 100755 `.inc` and hidden `.generated` rows falsely
+  reported `impact` `complete:true`, `changed:false`, no files and changed
+  `verify` rc0 `ok:true, complete:true` with build/test skipped `no-changes`
+  (full `verify` still failed build).  Final candidate marks all three
+  impact reports incomplete with modified `native-source` and fallback
+  `native-source-changed`; both changed and full verify exit 1 with build
+  failed and test blocked (1 discovered/0 executed).
+  When `build.sources` is declared, every local regular file under the
+  package and include roots is still conservatively covered, regardless of
+  execute mode or hidden directory components (except `.git` internals).
+  Exclusions now require evidence rather than a mode bit: package-root
+  README, `.git` internals, top-level output/cache dirs, artifact suffixes,
+  exact manifest-declared `build.output` path (carried on `Target`), and
+  executable files with a matching compiler sidecar (`.mtdbg.json` or
+  `.idsig`) stay excluded.  A non-executable file with a same-named sidecar
+  is not excluded; executable files without declared output/sidecar evidence
+  are hashed as possible inputs.  Baseline full verification passes before
+  error injection for the expanded smoke matrix; value-only edits to the
+  extensionless leaf and hidden `.generated/leaf.inc` run build+test and pass
+  1/1/1 (selection `native-source-changed`); synchronized verification with a
+  cc barrier on `.generated/leaf.inc` returns `verify/stale-snapshot` rc1 and
+  restored clean skip.  Previous sibling/out-header sync, deletion/restore,
+  pinned-attribute, manifest/asset/dependency freshness and pure-Milk-Tea
+  no-scan tests remain green.  Controls verified: `src/declared-out` declared
+  output, built `appgame`+`.mtdbg.json` sidecar output, `out/build-output`,
+  README edits, `src/note.inc` nonexecutable with sidecar (still covered),
+  `.git/config` skipped and non-invalidating, and pure Milk Tea clean skips.
+- **Selective test execution independently demonstrated.**  A permanent
+  two-independent-module (`alpha`, `beta`) / two-runner (`tests/alpha_test.mt`,
+  `tests/beta_test.mt`) smoke fixture passes baseline full verification 2/2
+  executed and clean changed skip.  Changing only `beta`'s body to return 3
+  makes changed verify exit 1 with `fallback_required:false`, selective
+  `selected_test_files:1` of `full_test_files:2`, only `tests/beta_test.mt`
+  affected, build passed and test counters discovered 2/selected 1/reported
+  1/executed 1/passed 0/failed 1; full mode exits 1 executing both runners
+  (reported/executed 2, passed 1, failed 1).  Changing only `alpha` mirrors
+  the exact one-runner selection/failure; a passing `alpha` body change
+  (`1 + 0`) is selective rc0 with 1 executed pass (full 2/2 passed).  A
+  genuine ambiguous callback parameter call (`callback()` in
+  `invoke(callback: fn() -> int)`) emits unresolved `indirect-call`, forces
+  full fallback `unresolved-call-edges` selecting 2/2 runners and executes
+  both passing tests (rc0) without weakening correctness.  Existing direct
+  selection logic was sound; no production change was needed beyond the
+  new permanent CLI coverage (`exercise_selective_test_execution`).
+- **Boba unresolved call edges investigated without forcing selectivity.**
+  On the disposable Boba fixture (`a7fbee9` on reference `e0da4bc8`, 8024
+  edges in lantern+runtime), reviewed `0babd78b` had 24 unresolved call
+  edges:
+  - 18 `unknown-callee` from 17 builtin `array[...](...)` constructions and
+    1 builtin `str(data = ..., len = ...)` construction (missing static
+    resolution, not dynamic dispatch).  Largest files: runtime `world.mt` 6
+    (`2977:16`, `2983:18`, `3011:21`, `3036:20`, `3081:25`, `3146:33`),
+    `resource.mt` 4 (`312:16`, `1013:35`, `1261:16`, `1285:25`), `scene.mt`
+    3 (`229:16`, `340:16`, `413:16`), `json.mt` 2 (`36:20` str,
+    `1002:12` array), `transform.mt` 1 (`98:12`), lantern `rules.mt`
+    `207:22`, and `tests/rules_test.mt` `192:22`.
+  - 6 `callable-field` calls in `packages/runtime/src/boba/runtime/world.mt`
+    `World.invoke_node_hooks` at lines `983,985,987,989,991,993:35`
+    (`hooks.on_create` ... `hooks.on_update`).  `BehaviorHooks` stores
+    `BehaviorCallback = fn(world: ref[World], node: NodeHandle) -> void`
+    function-pointer fields populated dynamically, so this is genuine
+    dynamic dispatch kept unresolved.
+  Commit `3e91b51c` treats builtin type constructor names as non-call facts
+  in `is_builtin_call_like`; the fresh probe reports 6 unresolved calls (all
+  `callable-field`) and 0 `unknown-callee` (8006 total edges).  Native
+  `test_builtin_type_constructors_and_dynamic_calls` asserts zero unresolved
+  calls for `array`/`str` construction and preserves unresolved
+  `indirect-call` + `unresolved-call-edges` fallback for a function-parameter
+  call.  On the normalized disposable Boba workflow, clean and unrelated
+  README changed runs remain selective rc0 with no changes and test skipped
+  (0 of 2 discovered runners); all 4 change-bearing changed-verify probes still
+  correctly take full fallback due to remaining callable-field dispatch:
+  local lantern behavior, shared runtime edit observed from lantern, shared
+  runtime edit from `packages/runtime`, and the deliberate failing regression
+  (4/4 fallback frequency, reason `unresolved-call-edges`).  Full fallback
+  executes available runners: lantern 2/2 executed (failing case 1 failed/1
+  passed), runtime host 42/42 executed; full clean runtime 42/42 and lantern
+  2/2.  Boba was not forced selective; sound conservative fallback remains.
+- **Verification gates (frozen code tree, 2026-12-23):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,
+  soak,conformance --run`: dev_build ok (build + IR verify); dev_tests 31
+  files/0 failed (native query file 24/24); refactor_guard strict+ratchet ok;
+  tools_check ok; guard_tests 15/0; bootstrap --fast fixed point holds
+  (`stage2.c == stage3.c`); strict_c `-Werror` ok; test_mt 250/0; golden_cli
+  300/300 differ=0; golden_diag 415 files differ=0; golden_lint 528 files
+  differ=0; golden_format 737 files x3 modes differ=0; format_lint 1038 files
+  clean; services_smoke OK; lsp_conformance 40/40; conformance 87/87;
+  docs_smoke self=ok; soak 200 cycles elapsed 15.0s final/peak RSS 75,844 KiB
+  slope 256.6 KB/cycle (slope_ls 211.8 KB/cycle).  `valgrind_lsp` remains
+  **rc=1 known pre-existing leak-budget failure**: 0 memory errors, 512,568
+  bytes definitely lost against unchanged 16 KiB limit (same gate value as
+  Session 377; LSP code untouched, budget not relaxed).  Unrelated
+  examples/bindings/DAP/wasm/Android/neovim gates were skipped by selective
+  areas.
+- **Refactor baseline delta:** total code 200,682 -> 200,732 (+50: inputs
+  +24, project +24, refs +2); functions >=200 lines 74 unchanged; files
+  >=2,000 code lines 21 unchanged; duplicated lines/layers/aliases unchanged;
+  tests files unchanged (31 projects / 262 test_mt).  Baseline refreshed for
+  reviewed additions; no guard limit raised.
+- **Limitations/next:** all 6 remaining Boba unresolved calls are genuine
+  callable-field dynamic dispatch; Boba change-bearing verify intentionally
+  remains full fallback (sound, not a merge blocker).  Native C input coverage
+  remains conservative over local files roots rather than a preprocessor;
+  executable output recognition uses manifest `build.output` or executable +
+  compiler sidecar evidence (unknown outputs fall back visibly).  The known
+  `valgrind_lsp` leak budget still needs separate LSP cleanup.  No daemon,
+  persistent cache, checkout algorithm change or M4 work.
+
+
+### Session 379 — M3 maintainer review readiness (combined main check)
+
+**Branch/state:** `feat/ai-first-compiler-services`, followed by this review
+commit on top of `898a3496` (Session 378); no merge, push, release,
+version/seed change or M4 work is part of this branch.  Combined-tree review
+used a disposable linked worktree checked out at current `main` `9f8aeba5`
+and merged (no-commit) with `898a3496` plus this review commit: merge
+succeeded with **0 conflicts**, and the combined tree preserves `main`'s
+translated `docs/index.html` byte-for-byte.
+
+- **Combined gate evidence (2026-12-23):** command
+  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,
+  bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,
+  golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,
+  valgrind_lsp,soak,conformance --run` in the combined worktree.
+  `dev_build` rc0 (build + IR verify); `dev_tests` rc0 (31 files / 0 failed);
+  `refactor_guard` strict+ratchet rc0; `tools_check` rc0; `guard_tests` rc0
+  (15 / 0); `bootstrap --fast` rc0 with `stage2.c == stage3.c` fixed point;
+  `strict_c` `-Werror` rc0; `test_mt` 250 / 0; `golden_cli` 300 / 0 differ;
+  `format_lint` clean; `services_smoke` OK; `golden_diag`, `golden_lint` and
+  `golden_format` differ 0; `lsp_conformance` 40/40; `conformance` 87/87;
+  `docs_smoke` self=ok; `soak` 200 cycles passed.  The first run's `test_mt`
+  failed 4 files (`image_progress_test`, `image_test`, `stb_rect_pack_test`,
+  `stb_truetype_test`) only because a fresh worktree lacks the ignored
+  `third_party/` upstream source directories that the main checkout already
+  populates; after linking those same ignored sources (no tracked source
+  change), the rerun passed 250 / 0.  The unrelated examples, bindings, DAP,
+  wasm, Android and Neovim gates were not selected and remain skipped for
+  this service-focused review.
+- **Known visible failure:** `valgrind_lsp` remains rc1: 0 memory errors,
+  512,472 bytes definitely lost on this combined-tree run against the
+  unchanged 16 KiB leak budget (the same pre-existing LSP leak class recorded
+  as 512,568 bytes in Sessions 377 and 378).  LSP code is untouched and the
+  budget was not relaxed; this gate is **not** marked passed.
+- **Preserved M3 evidence and limits:** the two-module/two-runner selective
+  execution proof, executable/hidden native-input matrix, genuine callback
+  fallback, and Boba unresolved-edge breakdown (6 remaining
+  `callable-field` dynamic-dispatch edges) remain recorded in Session 378
+  and covered by `query_services_test.mt` / `services_smoke`.  Revision-mode
+  base checkout still materializes the base tree into an isolated temporary
+  directory via a temporary index; it is not virtual.  Native C input
+  coverage remains a conservative heuristic over local package/include/
+  dependency files, not a preprocessor; files classified as generated
+  artifacts use declaration/sidecar evidence, and unknown outputs are still
+  conservatively covered as possible inputs.
+- **Maintainer decision:** all code/contract/format/oracle gates needed for
+  M3 integration are green on the combined tree.  The only failing required
+  gate is the pre-existing `valgrind_lsp` leak budget; it needs either a
+  separate LSP leak-fix decision or a maintainer policy exception before
+  merge.  No further broad M3 redesign was made.  Merge/release/push remain
+  maintainer actions.
+
+
+### Session 380 — M4.1 compiler-verified single-edit repair (preview/apply)
+
+**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M3
+services tip `c4ae6def` (`feat/ai-first-compiler-services`; Session 379 and the
+combined-main M3 review record).  No integrated-main branch was available, so
+this branch remains stacked on the reviewed services tip; no merge, push,
+release, version/seed change or broader M4 work was performed, and `main`'s
+translated `docs/index.html` and the upstream Boba Engine checkout were not
+modified.  Feature commits: `33a00f13` (the `mtc repair` engine/CLI, exact
+token-level fix-engine producer, implicit-borrow compiler fact, help and
+recorded CLI help/completion oracle), `c86dec5d` (native repair tests and
+services smoke), `00aea18c` (contracts, testing guide, manual/README and
+reviewed refactor baseline), plus this session record.
+
+- **One end-to-end compiler-proven repair shipped.**  `mtc repair
+  [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID]`
+  defaults to a read-only preview of one local `prefer-let` edit.  Discovery
+  reuses the linter's `prefer-let` diagnostic, the fix engine's
+  `prefer_let_token_edit` exact `var` token range and snapshot compiler facts;
+  `fix_engine`'s existing whole-line `--fix` producers and `mtc lint --fix`
+  behavior are unchanged.  Preview JSON (`mtc.repair.v1`) carries rule,
+  explanation, applicability, target identity (binding name/module/line/
+  byte column/length), stable project-relative path, original-file SHA-256,
+  zero-based half-open UTF-8 original byte range (`start_byte`/`end_byte`),
+  expected/replacement (`var`→`let`), bounded unified diff (max 4096 UTF-8
+  bytes, three context lines, truncation flag), plan id bound to schema/rule/
+  explanation/path/module/target/original SHA/range/edit/snapshot scope/
+  effective config ignore list, and exact validation coverage
+  (`syntax`, `semantics`, `target_diagnostic_removed`, error counts,
+  `tests_run:false`; target-file lex/parse, semantic reanalysis and selected
+  prefer-let lint only; no project build/tests).  Validation reports exact
+  counts and coverage, while preview never writes files or runs project tests.
+  Multiple candidates (shadowing, two independent eligible bindings) fail
+  ambiguous with a deterministic candidate list and require `--select N`;
+  invalid selection is `repair/invalid-selection`.  No-change preview returns
+  `ok:true, status:"no-changes"` (exit 0) with null edit/plan fields, distinct
+  from stale-plan replay refusal.
+- **Conservative eligibility and exclusions.**  Explicit `ref_of`/`ptr_of`,
+  editable-method receiver and FFI mutation cases remain handled by the
+  existing linter analysis.  A new compiler fact records implicit mutable
+  borrows through `ref[T]` and mutable `span[T]` call arguments without
+  changing existing linter diagnostics; repair also conservatively declines
+  bindings with `.as_span()` view use.  Mutated bindings, reference aliases,
+  implicit ref-parameter mutation and span-view cases never propose `let`.
+  Repair never removes unused imports or applies other auto-fixable rules.
+  Candidate validation rejects syntax errors, new semantic error signatures
+  and candidates where the selected prefer-let diagnostic remains.
+- **Apply safety.**  `--apply PLAN_ID` re-resolves the target, opens fresh
+  facts, rediscovers the exact candidate, requires one unique matching plan
+  id, checks on-disk bytes against original SHA-256, target identity, range,
+  expected/replacement, rule/applicability and candidate overlap, reruns
+  validation before writing, writes candidate bytes to a sibling temporary
+  file, copies the original permission mode, rechecks concurrent disk bytes
+  immediately before atomic rename, and reports `new_sha256`/`applied:true`.
+  Refusals (`repair/stale-plan`, `repair/invalid-plan`, `repair/plan-mismatch`,
+  `repair/invalid-range`, `repair/expected-mismatch`, `repair/target-mismatch`,
+  `repair/unsupported-edit`, `repair/overlapping-edits`,
+  `repair/concurrent-edit`, `repair/validation-failed`,
+  `repair/write-failed`, and target/io/parse/unresolved codes) leave files
+  byte-identical.  Only the selected three-byte `var` token changes;
+  unrelated bytes, comments, pre-existing on-disk edits, permissions,
+  LF/CRLF and no-final-newline convention are preserved; editor buffers are
+  untouched.
+- **Acceptance evidence (supplied fixture in a real temporary package with a
+  passing test):** two identical read-only previews (zero source writes,
+  original SHA 282681fec1acab2cc243686c65d67f6158b720c6f37d0b1bd2988c84bdc722a3,
+  range 65..68, plan cf7d713de2cd60e1a191d06c4ade062253c0b3dfa974bfa6a77101543216e482);
+  applying only the selected token matched `expected.mt` and the independent
+  `mtc lint --select prefer-let --fix` copy byte-for-byte, preserved mode
+  0640 and produced new SHA 26191aa069782bee9c0f79b978fba29a450e4bf34cab53697bfeb4a6b3d46161;
+  second preview returned `no-changes` (exit 0) and replaying the old plan
+  returned `refused`/`repair/stale-plan` (exit 1) with bytes unchanged.
+  `mtc verify --full` and `mtc verify --changed --since HEAD` both completed
+  with one discovered/executed/passed test.  Native tests also cover
+  UTF-8/Vietnamese/emoji offsets, CRLF, no final newline, permissions,
+  pre-existing edits, mutation/reference/shadow/two-binding cases,
+  tampered/invalid/overlap/concurrent/write-failure refusals and validation
+  boundary refusals; smoke covers CLI JSON/human workflow, ambiguous `--select`
+  and CRLF dry-run/apply agreement.  No Python dependency in tests.
+- **Gates:** (frozen tree, 2026-12-23): `tools/gates.sh --areas
+  services,oracles,lsp,conformance,docs_cli,tools,linter,cli --only
+  dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,
+  strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,
+  format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,
+  conformance --run` passed `dev_build` (build + IR verify), `dev_tests` (32
+  files / 0 failed, including native `repair_test` 8/8), `refactor_guard`
+  (`--strict --ratchet`), `tools_check`, `guard_tests` (15/0), `bootstrap
+  --fast` (fixed point `stage2.c == stage3.c`), `strict_c` (`-Werror`),
+  `test_mt` (250/0), `golden_cli` (300/300 differ=0), `format_lint` (1041
+  files clean), `services_smoke` OK, `golden_diag` (415 differ=0),
+  `golden_lint` (528 differ=0), `golden_format` (737 x 3 differ=0),
+  `lsp_conformance` (40/40), `conformance` (87/87), `docs_smoke` self=ok and
+  `soak` (200 cycles, 14.6 s, 75,300 KiB peak/final RSS, slope 253.4
+  KiB/cycle).  `valgrind_lsp` remains **rc1 known pre-existing leak-budget
+  failure**: 0 memory errors, 512,504 bytes definitely lost against the
+  unchanged 16 KiB limit; LSP code untouched and budget not relaxed (not
+  marked passed).  Unrelated examples, bindings, DAP, wasm, Android, Neovim
+  and strict-types gates were not selected and remain skipped.  A manual
+  long-line preview produced a bounded 4096-byte diff with
+  `diff_truncated:true`; `mtc repair --help` and human preview/apply output
+  were also exercised.
+- **Golden oracle inspection:** `tools/golden/cli.json` changed 34 existing
+  cases, all only in stdout/stderr help usage/command list/completion text for
+  the new `repair` command (`no-args`, help variants/help-json, option-error
+  usage blocks and bash/zsh/fish completions); no exit-code, lint, check,
+  query/context/impact/verify, diagnostic or formatting behavior changed.
+  `golden_cli` replays 300/300 with differ=0.
+- **Refactor baseline:** total source code `200732 -> 202752` (+2020: new
+  `query/repair.mt` 1265 code lines, `main/repair_cli.mt` 679, `cli_help`
+  +38, `fix_engine` +24, `analyzer` +11, `main` +3); functions ≥200 lines
+  remains 74 and files ≥2000 code lines remains 21; duplicated lines remains
+  11474 (same 12-line window); aliases add `main.repair_cli -> repair_cli` and
+  `query.repair -> repair_mod`; test projects 31 -> 32 for `repair_test.mt`.
+  No guard assertion/budget limit was weakened; baseline refreshed for the
+  reviewed new modules/test file and cli_help/analyzer/fix_engine additions.
+- **Limitations/next:** single file and single `prefer-let` token only; no
+  semantic rename, multi-file edits, agent/editor integration, daemon or model
+  provider; project build/tests are intentionally not run during repair
+  preview/apply validation; conservative borrow/span-view eligibility refuses
+  some otherwise valid prefer-let repairs; `mtc lint --fix` retains its old
+  broader multi-rule in-place behavior; `valgrind_lsp` 16 KiB leak-budget
+  failure remains pre-existing and visible.  Project description,
+  callers/callees and implementation-query slices remain for the next M4
+  slice.
+
+
+### Session 381 — M4.1 stabilization corrections (lint/format/CLI/repair)
+
+**Branch/state:** `feat/ai-first-repair-m4.1`, stacked on the reviewed M4.1
+tip `dd850694` (itself on `feat/ai-first-compiler-services` `c4ae6def`).  No
+merge, push, release, version/seed change or upstream Boba change was made;
+`main`'s translated `docs/index.html` and the untracked review archive were not
+committed.  Feature commits: `6eed445e` (shared lint, canonical formatter,
+ancestor config, selector/write-failure and safe-writer corrections; keeps the
+old repair semantics compiling against the new token-edit API),
+`01b87f0` (binding-specific repair eligibility, plan scope/revalidation,
+bounded diff, command guards and file-policy hardening), plus this
+contracts/evidence record.
+
+- **Stage 1A — boolean fixes use parsed/analyzed spans.**  Added parser
+  source positions to boolean literals and binary operators across the AST
+  constructors; `redundant-bool-compare` now anchors its diagnostic to the
+  parsed operator token and offers a fix only when exact original
+  identifier/operator/literal slices, horizontal spacing, operator (`==`/`!=`),
+  occurrence and analyzed bool operand all prove the rewrite.  Literal-first
+  comparisons remain warning-only.  `fix_engine` no longer locates a line's
+  first `var`/comparison text, and the LSP edit path shares the proven range.
+  Coverage in `fix_engine_test`, `linter_test` and `services_smoke` includes
+  both flag values, strings/comments/escapes/interpolation/Unicode lookalikes,
+  nested calls, fields/side effects, CRLF, no final newline, suppression,
+  multiple operands and idempotence.
+- **Stage 1B — canonical formatter and bounded failure.**  Canonical output
+  retains singleton expression-list commas `(7,)`, preserves heredoc literal
+  content, keeps standalone terminators and places closing punctuation on a
+  legal following line; nested calls/heredoc and CRLF are covered.  Lexer
+  heredoc failure now returns `line_end` progress instead of `start` (removing
+  the repeated-allocation loop).  `format_canonical` rejects lex diagnostics
+  and validates regenerated lex/parse before returning or writing, leaving
+  original bytes intact on malformed input.  Tidy/safe remain stable on
+  protected strings/long calls at the default width.  The documented
+  `--preserve` continuation-newline exception is retained intentionally (not
+  byte parity) and pinned by the existing test and manual §12.5.
+- **Stage 2 — config, CLI status and shared writer.**  `.mt-lint.yml`
+  discovery now lexically normalizes the target to an absolute path, so
+  `sample.mt`, `./sample.mt`, absolute paths, parent-relative paths and
+  directory batches agree on nearest nested/ancestor configs across lint,
+  fix, repair, format, verify and editor paths.  Explicit `--select`/`--ignore`
+  (including equals forms) are validated against known rule codes before any
+  write; empty/whitespace/comma-only/unknown/mixed lists fail with stderr and
+  no file changes.  Lint reports actual write failures/refusals with nonzero
+  status and exact changed/refused/failed batch paths while preserving
+  permissions/bytes.  Both lint fix and repair use
+  `fix_engine.rewrite_file_safely[_hooked]`: sibling temp file, mode copy,
+  lstat regular-file policy, link-count/read-only checks, metadata/byte
+  revalidation immediately before atomic rename, post-rename disk hash, and
+  no restore over another writer's edit.  `Metadata.link_count` is exposed
+  through `std/c/fs_support.h`, `std/c/fs.mt` and `std/fs.mt` (0 = platform
+  could not establish it, declined).  The materialized CLI golden fixture root
+  carries a default `.mt-lint.yml` so normalized ancestor lookup cannot
+  inherit this repository's enclosing lint selection; `golden_cli` remains
+  300/300 with no oracle rows edited.
+- **Stage 3 — repair evidence, plans, diff and policy.**  Replacement of the
+  whole-source `.as_span()` substring check and name-only borrow scan with
+  analyzer binding IDs (`declaration_sites`/`identifier_sites`), AST walk
+  respecting shadowing and local alias closure.  Comments, strings,
+  same-suffix names and unrelated bindings no longer suppress or allow edits;
+  grouped/spaced `.as_span()`, mutable `span[T]`/implicit borrows, editable
+  receivers, alias views and FFI cases are covered.  The token fix is anchored
+  to the selected declaration and actual `var` token.  `plan_id` now binds a
+  semantic eligibility key in addition to schema/rule/path/target/original
+  SHA/range/expected/replacement/scope/ignore; apply re-resolves facts and
+  refuses config ignore/dependency type/mutability changes while unrelated
+  workspace edits with equivalent facts keep the plan valid.  Duplicate
+  `--select`/`--apply` options and contradictory combinations fail as syntax
+  errors before touching files; a valid `--select N` with zero candidates is
+  `repair/invalid-selection` (exit 1), while no-selector no candidates stays
+  `no-changes` (exit 0).  Bounded diff drops distant context first, recomputes
+  hunk headers, remains within 4096 bytes and emits clearly marked non-applicable
+  UTF-8-safe fragments with original byte coordinates when a changed line
+  itself is too long; range/expected/replacement stay exact.  Validation
+  error counts read per-module program diagnostics (`sema/error`) so
+  pre-existing semantic errors are counted and preserved.
+- **Review probes (before → after, final `build/stage2/mtc`):** lint probe
+  passes all 15 correctness/CLI expectations (only informational preserve
+  parity stays false by documented decision): bool run 0→0 (was 0→7), heredoc
+  second pass rc -6→0, singleton canonical result 1→7 and stable, read-only
+  write failure rc 0→1, unknown rule rc0 clean→rc1 diagnostic, empty selector
+  rc0 edit→rc1 unchanged, ancestor lint relative changed true→false and format
+  absolute/relative outputs now equal, tidy/canonical singleton stable.  Repair
+  probe: 28 observations; preview/repeat deterministic (final fixture plan
+  `1c07a1ab…`), range 65..68, apply changes only `var`→`let` and reports disk
+  SHA, no-op rc0, stale replay rc1, select-on-empty rc1 invalid-selection,
+  duplicate `bad`+valid `--apply` rc1 unchanged (was rc0 apply), readonly/
+  symlink/hardlink previews `repair/target-error` rc1 and apply refused
+  unchanged (were offered/applied/separated), comment and same-suffix
+  `.as_span()` comments now propose (were falsely suppressed), real mutation
+  stays no-changes, long context diff is 113 bytes with `@@ -3,2 +3,2 @@`
+  retaining both changed lines (was 1,096-byte diff omitting them).  All three
+  `.as_span()` spellings (`arr`, `arr `, `(arr)`) return `no-changes` and
+  execute 9 before/after.  Workflow acceptance: two identical read-only
+  previews, original SHA `282681fe…`, range 65..68, file mode 0640, apply SHA
+  `26191aa0…` matching disk bytes, second preview `no-changes` rc0, old-plan
+  replay refused rc1, then `verify --changed --since HEAD` and `verify --full`
+  each report 1 discovered/selected/reported/executed/passed test; preview
+  `tests_run:false` throughout.
+- **Corpus evidence.**  Fixed width 120: `scan.py` 526/526 outputs match the
+  stored lint oracle with rc0; `corpus.py` 713 inputs each in tidy, canonical
+  and preserve — all 713 rc0/stable in every mode (canonical 711/713 on
+  baseline → 713/713), safe equals tidy on 713/713, parse loss 0, all 601
+  matching-digest rows match stored goldens in every mode; preserve exact 705
+  (same documented exception set).  A separate hierarchical-config run with
+  temp tree configs 96 (root), 72 (`examples`), 84 (`test`), 64 (`conformance`)
+  and no explicit width: all 713 rc0; canonical/preserve 713/713 stable, safe
+  equality 713/713, parse loss 0, 418 tidy outputs differ from fixed 120
+  (config is active).  Tidy is 712/713 idempotent there: one pre-existing
+  arbitrary-width wrap oscillation at `examples/box3d/capsule_stack.mt` width
+  72 (`line 28` becomes 73 chars after comma normalization and is rewrapped
+  only on the next invocation); the same two-pass behavior reproduces with the
+  unchanged bootstrap seed, so it is recorded as an existing non-default-width
+  tidy limitation rather than widening this correction into a wrap redesign.
+- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh --areas
+  services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed
+  (new stabilization tests included); `refactor_guard --strict --ratchet`;
+  `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point
+  (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli`
+  300/300 differ=0; `format_lint` 1043 tracked `.mt` clean; `services_smoke`
+  OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded)
+  differ=0; `golden_lint` 524 files (206 skipped, 73 unrecorded) differ=0;
+  `golden_format` 3 modes × 732 files (228 skipped, 170 unrecorded) differ=0;
+  `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 13.2 s,
+  peak/final 75,240 KiB, slope 253.1 KiB/cycle; `docs_smoke` self=ok.  Meter
+  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0
+  memory errors, 512,472 bytes definitely lost against the unchanged 16 KiB
+  budget; LSP code untouched and threshold not relaxed.  No stored
+  diagnostics/lint/format/CLI oracle row was changed (`golden_cli` fixture data
+  only gained the isolating root config).
+- **Structural baseline:** total code `202752 → 204262` (+1510, including new
+  `query/repair_diff.mt` 356 and `query/repair_evidence.mt` 487 code lines;
+  `query/repair.mt` 1265→1225); files ≥2000 lines remains 21, functions ≥200
+  remains 74, duplicated lines `11474 → 11498` (+24, window 12), aliases
+  246→248, test projects 32 / test_mt 262 unchanged.  Baseline refreshed for
+  reviewed changes; no guard threshold or limit was changed.
+- **Combined `main` check:** detached disposable worktree at `main`
+  `9f8aeba5` merged `feat/ai-first-repair-m4.1` with **0 conflicts** (no merge
+  commit created); `main`'s translated `docs/index.html` remained byte-identical
+  (SHA-256 `4b7e50f2…`).  The same selected gate list ran green on the merged
+  tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40 LSP conformance, 87/87
+  conformance, oracle differs 0, smoke/soak OK, fixed point, strict C).
+  `valgrind_lsp` again stayed the sole meter failure (0 errors, 512,568 bytes
+  definitely lost, 16 KiB unchanged).  Ignored `third_party/` sources were
+  linked from the checkout for the merged worktree run.
+- **Readiness/limits:** source-corruption and unintended-write correctness
+  corrections pass their probes, native/CLI tests and gates; automatic repair
+  remains deliberately single-file, single-`prefer-let`, `tests_run:false`;
+  the safe writer declines read-only/hardlink/symlink targets and reports
+  post-rename concurrent change without restoring over it.  Known exceptions
+  are the pre-existing LSP leak-budget meter, the pre-existing non-default
+  tidy wrap oscillation recorded above, and conservative unresolved dynamic
+  call coverage.  M4.2 read-only project/relationship discovery can proceed on
+  a separate stacked branch; merge/push/release remain maintainer actions.
+
+
+### Session 382 — M4.2 read-only project and relationship discovery
+
+**Branch/state:** `feat/ai-first-query-m4.2`, stacked on the reviewed M4.1
+stabilization tip `f74e9b48` (itself on `feat/ai-first-repair-m4.1`; M4.1
+corrections `6eed445e`, `01b87f0d`).  No merge, push, release, version/seed
+change or upstream Boba change was made; `main`'s translated `docs/index.html`
+and the untracked review archive were not committed.  Feature commits:
+`6bc060e` (new `query/discovery.mt`, CLI grammar/dispatch and help/usage,
+recorded CLI help/completion oracle, reviewed refactor baseline),
+`bc075f0` (native discovery tests and services smoke), plus this
+contracts/evidence record.
+
+- **Read-only query grammar and contracts.**  Extended the existing query
+  service with `mtc query project [PATH_OR_PACKAGE]` and
+  `mtc query callers|callees|implementations NAME [PATH_OR_PACKAGE]` using the
+  shared target resolution, snapshot/freshness, disambiguation and
+  `--platform`/`--locked`/`--frozen`/`-I` rules.  `--max-bytes N` applies only
+  to the four discovery subcommands (minimum 1536, default 32768) and bounds
+  the exact UTF-8 response including escaping and the trailing LF; one list
+  limit K is shared by every list in a response, with honest per-category
+  `budget.omitted` counts and a `next` hint when truncated.  Successful
+  responses with gaps or truncation keep `ok:true` and exit 0 with
+  `complete:false`; symbol/target resolution failures, unsupported
+  implementations and budget refusals exit 1 with structured JSON diagnostics
+  (or human stderr diagnostics).  JSON `query` echoes the requested NAME for
+  symbol-based queries and `"project"` for project discovery.  All emitted
+  paths are relative to the resolved target root (dependency paths may use
+  `../`), list order is deterministic, and commands never execute project
+  code, fetch dependencies or write files/indices.  Help summary/usage/help
+  output and bash/zsh/fish completions were updated; `golden_cli` re-recorded
+  only the 33 help/usage/completion rows whose query summary/usage text
+  changed (300/300 differ=0; existing query symbol/references fixtures
+  unchanged).
+- **Project discovery (`query project`).**  Reads snapshot and project
+  metadata without materializing the full edge graph, reporting package kind,
+  entry/root module, platform/target, source roots, lockfile presence, active
+  modules (`kind` source/expect-error and `has_tests`), loaded non-project
+  dependency module identities/relative paths, declared build scope/inputs
+  completeness and test discovery (active project modules with `@[test]`
+  declarations plus expect-error fixtures; expect-error fixtures report
+  `has_tests:false` while remaining listed in `tests.files`).  Package-less
+  single-file targets keep the existing target rules (use `-I` when needed)
+  and report `query/file-target`; unresolved required build inputs report
+  `query/build-inputs-incomplete`.  Nested packages resolve from their own
+  nearest `package.toml` with paths relative to that package root.
+- **Direct callers and callees.**  `callers`/`callees` filter resolved
+  `call`/`method_call` fact edges per call site, preserving multiple sites,
+  imports/aliases, methods, generic specializations, recursion and genuine
+  unresolved/possible calls (`callee:null` where unresolved).  Each edge
+  carries caller/callee qualified identities, kind, certainty, reason, module
+  and relative origin path/range.  Gaps are explicit:
+  `query/not-callable-symbol`, `query/indirect-callers-possible`,
+  `query/no-body`, `query/unresolved-callees`, `query/possible-callees`.
+  Counts describe the full matched set, independent of the returned prefix.
+- **Implementations.**  `implementations` supports `interface` and
+  `interface_method` targets and maps proven `implementation` type-reference
+  edges plus the concrete method owned by the implementing type; unsupported
+  kinds are an explicit `query/implementations-unsupported` JSON/human failure
+  (exit 1), distinct from a supported interface with no implementors and no
+  dynamic uses (ok/complete empty success, exit 0).  `unknown_dispatch` lists
+  every `dyn[Interface]` type-reference site without inferring runtime
+  receiver types; gaps include `query/dynamic-dispatch-unknown`,
+  `query/external-interface-boundary`, `query/interface-declaration-missing`
+  and `query/unresolved-implementation`.
+- **Tests and docs.**  `projects/mtc/test/query_services_test.mt` adds two
+  native tests (26/26 passing): full/bounded/human project metadata,
+  active-module and test/expect-error scope, root-relative paths, callers and
+  callees (aliases, methods, generic specialization, recursion, unresolved
+  callable/dynamic calls, empty results, gaps), proven implementations,
+  no-results versus dynamic coverage, unsupported-kind refusal and UTF-8
+  bounded output.  `tools/mtc_tools/cmd_services_smoke.mt` adds end-to-end
+  fixture checks for nested/package-less targets, standalone file-target gap
+  with `-I`, expect-error `has_tests`, UTF-8 valid JSON, same-output relocation
+  and deterministic repeats, direct/indirect caller coverage, method/generic/
+  recursive/unresolved callee edges, proven/unknown implementation mappings,
+  no-results versus refusal, minimum-budget/truncation in JSON/human,
+  ambiguous/missing targets, unknown-subcommand and legacy `--max-bytes`
+  syntax rejection, and same-snapshot cross-checks against `query references`,
+  `context` and `impact`.  `docs/compiler-services.md` and `docs/testing.md`
+  document the syntax, versioned human/JSON contracts, examples, budget/exit
+  rules, gaps, boundaries, troubleshooting and test coverage.
+- **Boba dogfood (disposable fixture `a7fbee9`, upstream untouched).**
+  `query project examples/lantern --format json`: complete, 2902 B, 5 active
+  modules, 10 `boba.runtime.*` dependencies with
+  `../../packages/runtime/...` paths, 1 test file; `query project
+  packages/runtime --format json`: complete, 3771 B, 22 active modules, 8 test
+  files.  `query callers lantern.rules.legal_action_ids examples/lantern`:
+  complete, 4 proven call sites; `query callees` on the same symbol: complete,
+  5 proven edges including local `lantern.rules.plan_action`.
+  `query callees lantern.generated_adapter.register_adapter examples/lantern`:
+  complete, 4 proven edges including cross-package
+  `boba.runtime.schema.SchemaRegistry.find_component`.
+  `query callers boba.runtime.schema.SchemaRegistry.find_component
+  examples/lantern`: 18 proven call sites spanning `boba.runtime.scene/schema/
+  world` and `lantern.generated_adapter`, `complete:false` with
+  `query/indirect-callers-possible`.  `query callees
+  boba.runtime.world.World.invoke_node_hooks examples/lantern`: 17 matched
+  (11 proven, 6 unresolved), `complete:false` with `query/unresolved-callees`;
+  all six genuine `callable-field` gaps at
+  `../../packages/runtime/src/boba/runtime/world.mt` lines 983, 985, 987, 989,
+  991 and 993 are preserved with no forced selectivity.  The Boba fixture has
+  no interface declarations, so `query implementations
+  boba.runtime.world.World examples/lantern` reports the explicit
+  `query/implementations-unsupported` refusal (rc1, 803 B); proven/dynamic
+  implementation success and refusal envelopes are covered by native tests,
+  smoke and manual fixture samples.
+- **Release runtime comparison.**  Same release flags (`seed build projects/mtc
+  -I . --profile release --no-cache -o tmp/mtc-m42-release`, binary 10,061,448
+  B), fresh processes on Boba fixture, three runs per command; output bytes and
+  SHA-256 identical across runs (table shows median wall / max VmHWM / stdout
+  bytes):
+
+  | Command (Boba fixture root) | rc | wall s | HWM KiB | stdout B | Result |
+  |---|---:|---:|---:|---:|---|
+  | `query project examples/lantern --format json` | 0 | 0.120 | 43,568 | 2,902 | complete |
+  | `query project packages/runtime --format json` | 0 | 0.180 | 59,588 | 3,771 | complete |
+  | `query project packages/runtime --max-bytes 2048 --format json` | 0 | 0.180 | 59,652 | 1,959 | bounded, complete:false |
+  | `query callers lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,576 | 2,670 | complete, 4 proven |
+  | `query callees lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,600 | 2,865 | complete, 5 proven |
+  | `query callees lantern.generated_adapter.register_adapter examples/lantern --format json` | 0 | 0.160 | 48,692 | 2,816 | complete, 4 proven |
+  | `query callers boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,556 | 8,495 | complete:false, indirect gap |
+  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --format json` | 0 | 0.150 | 48,632 | 7,500 | complete:false, 11 proven + 6 unresolved |
+  | `query callees boba.runtime.world.World.invoke_node_hooks examples/lantern --max-bytes 2048 --format json` | 0 | 0.160 | 48,632 | 1,958 | bounded, 1 returned/16 omitted |
+  | `query implementations boba.runtime.world.World examples/lantern --format json` | 1 | 0.150 | 48,668 | 803 | unsupported refusal |
+  | `query symbol lantern.rules.rules_version examples/lantern --format json` | 0 | 0.120 | 45,308 | 1,346 | existing service |
+  | `query symbol lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.120 | 45,276 | 1,463 | existing service |
+  | `query references lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.160 | 48,460 | 2,531 | existing service |
+  | `query references boba.runtime.schema.SchemaRegistry.find_component examples/lantern --format json` | 0 | 0.160 | 48,616 | 8,117 | existing service, complete:false |
+  | `context lantern.rules.legal_action_ids examples/lantern --depth 2 --max-bytes 8192 --format json` | 0 | 0.230 | 49,132 | 5,210 | existing service, complete:false |
+  | `context boba.runtime.schema.SchemaRegistry.find_component examples/lantern --max-bytes 8192 --format json` | 0 | 0.290 | 50,676 | 5,911 | existing service, complete:false |
+  | `impact --since HEAD examples/lantern --format json` | 0 | 0.350 | 85,512 | 1,405 | existing service |
+  | `impact lantern.rules.legal_action_ids examples/lantern --format json` | 0 | 0.170 | 48,788 | 3,286 | existing service, complete:false |
+
+  New discovery commands stay in the same release footprint as symbol/
+  references/context (roughly 0.12–0.18 s wall and 43–60 MiB VmHWM; the
+  bounded commands report omissions rather than exceeding their budgets).
+- **Golden and structural baseline.**  `golden_cli` 300/300 differ=0 after
+  reviewed re-record of 33 help/no-args/help-json/usage/completion rows
+  (query summary/usage text only).  Reviewed `tools/refactor_baseline.json`:
+  total code `204262 → 205990` (+1728; new
+  `projects/mtc/src/mtc/query/discovery.mt` 1504 code lines),
+  duplicated lines `11498 → 11569` (+71, window 12, windows 1750→1759),
+  functions ≥200 lines remains 74, files ≥2000 code lines remains 21,
+  aliases add `query.discovery` (248→249); no guard threshold or limit changed.
+- **Frozen-tree gates (2026-12-23, final branch tree):** `tools/gates.sh
+  --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools
+  --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 32 files/0 failed (new discovery tests included); `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0; `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`; `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` clean; `services_smoke` OK; `golden_diag` 415 files (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files (206 skipped, 74 unrecorded) differ=0; `golden_format` 3 modes × 732 files (228 skipped, 171 unrecorded) differ=0; `lsp_conformance` 40/40; `conformance` 87/87; `soak` 200 cycles 14.0 s, final/peak 74,780 KiB, slope 251.3 KiB/cycle; `docs_smoke` self=ok.  Meter `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed): 0 memory errors, 509,448 bytes definitely lost (11,085 blocks) against the unchanged 16 KiB budget; LSP code untouched and threshold not relaxed.
+- **Combined `main` check:** - **Combined `main` check:** detached disposable worktree at `main` `9f8aeba5`
+  merged `feat/ai-first-query-m4.2` (`bc075f0`) with **0 conflicts** (no merge
+  commit created; pending `docs/compiler-services.md` and `docs/testing.md`
+  updates copied into the merged tree); `main`'s translated `docs/index.html`
+  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
+  ran green on the merged tree (32/0 native, 250/0 test/mt, 300/300 CLI, 40/40
+  LSP conformance, 87/87 conformance, oracle differs 0, smoke/soak OK, fixed
+  point, strict C); `soak` 200 cycles 13.4 s, final/peak 74,044 KiB, slope
+  247.1 KiB/cycle.  `valgrind_lsp` again stayed the sole meter failure (0
+  errors, 512,520 bytes definitely lost in 11,086 blocks, 16 KiB unchanged).
+  Ignored `third_party/` sources were linked from the checkout for the merged
+  worktree run.
+- **Known limits/out of scope:** M4.2 remains read-only snapshot projection
+  (no persistent index/cache, semantic rename, multi-file writes, runtime
+  flow narrowing or new repair rules); dynamic/indirect calls and interface
+  dispatch are reported as unresolved/unknown rather than guessed; project
+  dependencies are loaded non-project modules rather than a resolved manifest
+  version graph; package-less single-file project discovery is a single active
+  module target, not a recursive subtree.  Known pre-existing exceptions remain
+  the `valgrind_lsp` 16 KiB leak-budget meter (0 memory errors; threshold
+  unchanged) and the documented non-default-width tidy wrap oscillation at
+  width 72 (`examples/box3d/capsule_stack.mt`).  M4.2 is ready for maintainer
+  review; merge/push/release remain maintainer actions (recommended merge
+  order: M3 `feat/ai-first-compiler-services` → M4.1 stabilization
+  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`).
+
+
+### Session 383 — M4.2 review follow-up (retry guidance, safe format writes, width 72)
+
+**Branch/state:** `feat/ai-first-query-m4.2`, stacked on `5204bd86` (M4.2
+discovery) / `f74e9b48` (M4.1 stabilization) / `c4ae6def` (M3).  No merge,
+push, release, version/seed change, rename or upstream Boba change was made;
+`main`'s translated `docs/index.html` and the untracked review archive were not
+committed.  Follow-up commits: `4bb0194c` (shared safe writer and safe
+formatter writes), `04d61d4a` (structured discovery retry metadata and bounded
+target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
+`5127f0dc` (services smoke coverage), `e2074e40` (discovery/formatter docs),
+`101255bf` (reviewed refactor baseline), plus this session record commit.
+
+- **Discovery retry guidance and bounded failures.**  `budget.retry` now carries
+  `{action:"replace", option:"--max-bytes", value:DOUBLED, argv:[...]}` plus the
+  informational POSIX-quoted `next` when the complete original query argument
+  vector can be represented safely.  `argv` preserves the subcommand, operand,
+  target (positional, `--path` or package path), `--format`, `--select`, `-I`
+  paths, platform, lock flags, positional `--` separator and option order, with
+  only the budget replaced or inserted before `--`; clients replay it with the
+  same executable from the original working directory without shell evaluation.
+  Absolute paths, controls and invalid UTF-8 suppress `next`/`argv` and emit
+  `retry.instruction` plus matching human guidance telling callers to reuse the
+  original argument vector and replace `--max-bytes`; absolute host paths are
+  never emitted.  Success responses remain within the exact byte cap including
+  LF with the longer hints (binary search over list limits).  For discovery
+  resolution failures whose full candidate list would exceed `--max-bytes`,
+  JSON failures (`query/ambiguous-target`, `query/invalid-selection`,
+  `query/target-not-found`) now stay bounded with `counts`
+  (`matched`/`returned`/`omitted`), `budget.omitted.candidates`, retry metadata
+  and an actionable diagnostic while preserving `ok:false`, `complete:false`,
+  the diagnostic code and exit 1; if the full envelope fits it is unchanged and
+  the legacy unbounded envelope remains the fallback when even the
+  zero-candidate bounded envelope cannot fit.  Human failures shorten overlong
+  diagnostics only.  Also fixed `output_sanitize` UTF-8 boundary advancement so
+  missing-lock diagnostics under Unicode/emoji package paths remain valid JSON
+  (for example `package lock not found: package.lock`, rc1).  `query_services_test`
+  adds retry/bounded tests and `services_smoke` replays safe arguments across
+  project/callers/callees/implementations (lock flags, platform, counts,
+  Unicode/space package names, monorepo root, `--path`, nested `..`, package-less
+  `-I`, `--` separator, `--select` ambiguity resolution, unsafe absolute tokens,
+  dynamic-call gap preservation and human retry output).
+- **Probe evidence (before → after).**  Adapted `discovery.py` to validate and
+  replay only structured `retry.argv` (never executing command text), asserting
+  exact cap, no host paths, query/symbol identity, full counts, increasing
+  coverage and final completeness.  Baseline: 1,536-byte project/callers/callees
+  hints were `mtc query project --max-bytes 3072` etc., dropping `game` and
+  `--format json` and failing on replay with `query/target-error`; ambiguous
+  `callers other` was a 3,674-byte error.  After: 22/22 probe rows pass, all
+  bounded successes/errors fit 1,536 bytes (project 1,526 B, callers 1,415 B,
+  callees 1,394 B, implementations 1,393 B, ambiguous error 1,484 B with counts
+  12 matched / 2 returned / 10 omitted), retries converge to full counts and
+  complete results for project/callers/callees while implementations retains
+  `query/dynamic-dispatch-unknown`; replay assertions kept full counts
+  unchanged (for example callers 26, callees 24, implementations 1/1/1) and
+  preserved semantic gaps; rerun output tree hash unchanged.
+- **Shared safe writer for formatter writes.**  Extracted
+  `projects/mtc/src/mtc/safe_write.mt` (safe-write policy and staged atomic
+  replacement with mode copy, pre/post-rename metadata+byte revalidation,
+  synchronized hook, cleanup; no lint rules) and switched `lint --fix`,
+  `repair --apply` and `format --write` single/batch paths to it; added
+  `safe_write` rank in the refactor guard.  Regular formatter output/mode/no-op
+  behavior is unchanged (`formatted PATH`, `already formatted PATH`), `--check`
+  stays read-only even on read-only files, and refusals print
+  `error: cannot write PATH: REASON` with nonzero status.  Deliberate
+  compatibility trade-off (documented in manual §12.5): symlinks/special files,
+  multiply linked files and targets with no write bits are refused before
+  modification instead of following links/overwriting; mixed batches continue,
+  report per-file refusals, print `formatted N of M file(s)` counting changed
+  files and exit 1 when any failed.  `safe_write_test` covers policy refusals,
+  mode/cleanup, hook content/metadata revalidation and parent-directory write
+  failure; smoke covers single/batch mixed failures, read-only check allowance,
+  read-only parent failure without temp leftovers and peer/topology preservation.
+  Probe `file-policy.py`: baseline symlink/hardlink rc0 changed both target and
+  peer; after both rc1 unchanged target/peer with actionable messages, ordinary
+  file still `formatted score.mt` rc0.
+- **Width-72 tidy fixed point.**  `tidy.mt` collects trailing commas scheduled
+  for insertion and counts their characters when deciding whether a line still
+  exceeds the configured width, so the next pass cannot re-wrap the just-wrapped
+  line.  It is convention-driven, not width-hardcoded and has no repeat loop.
+  `tidy_formatter_test` adds a `capsule_stack.mt`-derived width 70–74 and
+  default-width `F(F(x)) == F(x)` regression preserving comments, semantics and
+  parse validity; `--preserve` continuation exception remains separate and
+  unchanged.  Probe `width.py` on `examples/box3d/capsule_stack.mt`: baseline
+  width 72 produced `[1873, 1895, 1895, 1895]` (`same:[false,true,true]`), after
+  `[1895, 1895, 1895, 1895]`; all 15 probe widths 60–120 (including 71/72/73)
+  are stable, and CLI/config widths 70–74 match.
+- **Kit probes and corpus.**  `workflow.py` 7 rows, `span-runtime.py` 3 rows,
+  `repair-probe.py` 28 rows and `lint-probe.py` (526 sampled lint rows) are
+  byte-identical to baseline; `corpus.py` from a disposable parent containing
+  checkout `mt` produced 2,139 rows (713 paths × tidy/canonical/preserve), all
+  rc0/stable, 1,803 golden matches / 336 historical mismatches (matching
+  `corpus.csv` shared columns with 0 mismatches); `scan.py` matched 526/526
+  lint fixtures (`corpus.csv`'s 2,665 rows include those 526 lint rows;
+  `corpus.py` covers the three formatter modes).  No timeouts or crashes.
+- **Refactor baseline review.**  Refreshed `tools/refactor_baseline.json`:
+  total code `205990 → 206423` (+433; new `safe_write.mt` 177, `discovery.mt`
+  +240, `query_cli.mt` +123, `tidy.mt` +35, `format_cli.mt` +14, `output.mt` +8,
+  `project.mt` +10, small wiring, `fix_engine.mt` −176), duplicated lines
+  `11569 → 11471` (−98, windows 1759→1743), aliases add `safe_write`
+  (`safe_write_mod`, 249→250), dead-export baseline only remaps
+  `fix_engine.is_fixable` line 64→61, project test files 32→33; functions ≥200
+  and files ≥2000 unchanged (74/21), no guard limit/threshold changed.
+- **Gates (frozen tree, 2026-12-23):**
+  `tools/gates.sh --areas services,oracles,lsp,conformance,docs_cli,tools,linter,cli,formatter,parser,std,codegen,refactor_tools,compiler_core --only dev_build,dev_tests,refactor_guard,tools_check,guard_tests,bootstrap,strict_c,test_mt,golden_cli,golden_diag,golden_lint,golden_format,format_lint,services_smoke,docs_smoke,lsp_conformance,valgrind_lsp,soak,conformance --run`
+  returned rc0 for all hard gates: `dev_build`; `dev_tests` 33 files/0 failed;
+  `refactor_guard --strict --ratchet`; `tools_check`; `guard_tests` 15/0;
+  `bootstrap --fast` fixed point (`stage2.c == stage3.c`); `strict_c` `-Werror`;
+  `test_mt` 250/0; `golden_cli` 300/300 differ=0; `format_lint` 1,046 files
+  format and lint clean; `services_smoke` OK; `golden_diag` 415 files
+  (111 changed-input skipped, 29 unrecorded) differ=0; `golden_lint` 524 files
+  (206 skipped, 75 unrecorded) differ=0; `golden_format` 3 modes × 732 files
+  (228 skipped, 173 unrecorded) differ=0; `lsp_conformance` 40/40;
+  `conformance` 87/87; `soak` 200 cycles 13.8 s, final/peak 75,680 KiB, slope
+  255.0 KiB/cycle (slope_ls 218.7 KiB/cycle); `docs_smoke` self=ok.  Meter
+  `valgrind_lsp` remains **rc1 known pre-existing failure** (not passed):
+  0 memory errors, 512,544 bytes definitely lost against the unchanged 16 KiB
+  budget; LSP code untouched and threshold not relaxed.
+- **Combined `main` check:** detached disposable worktree at `main`
+  `9f8aeba5` merged `feat/ai-first-query-m4.2` (`101255bf`, carrying the
+  M3 → M4.1 → M4.2 stack) with **0 conflicts**; no merge commit created.
+  Ignored `third_party/` was linked from the checkout and `docs/index.html`
+  remained byte-identical (SHA-256 `4b7e50f2…`).  The same selected gate list
+  ran green on the merged tree (33/0 native, 250/0 `test/mt`, 300/300 CLI,
+  40/40 LSP conformance, 87/87 conformance, golden differs 0, format_lint
+  clean, smoke/soak OK, fixed point, strict C); `soak` 200 cycles 13.9 s,
+  final/peak 75,840 KiB, slope 256.7 KiB/cycle.  `valgrind_lsp` again stayed
+  the sole meter failure (rc1, 0 memory errors, 512,472 bytes definitely lost
+  against unchanged 16 KiB).
+- **Boba bounded retry demo (`BobaEngine` repo root, target
+  `examples/lantern`):** from `/home/teefan/Projects/MilkTea/BobaEngine`
+  (HEAD `e0da4bc`),
+  `mtc query project examples/lantern --format json --max-bytes 2048` returned
+  rc0 in 1,945 bytes, `ok:true`, `complete:false`, `truncated:true`, omitted
+  `{active_modules:4,dependencies:9,source_roots:1,test_files:0}`, counts
+  `{active_modules:5,dependencies:10,source_roots:2,test_files:1,
+  expect_error_files:0,build_inputs:14}`, with `next:"mtc query project
+  examples/lantern --format json --max-bytes 4096"` and
+  `retry:{action:"replace",option:"--max-bytes",value:4096,
+  argv:["query","project","examples/lantern","--format","json",
+  "--max-bytes","4096"]}`.  Replaying only `[build/stage2/mtc, *retry.argv]`
+  from the same repo root (no shell) returned rc0 in 2,914 bytes,
+  `complete:true`, `truncated:false`, `retry:null`, identical counts and all
+  omission counts zero (5 active modules, 10 dependencies, test file
+  `tests/rules_test.mt`).  Git status remained unchanged (only the pre-existing
+  untracked `boba-engine.md`); target and host paths were not emitted.
+- **Failures/skips:** `valgrind_lsp` remains the known pre-existing failing
+  meter (rc1, 0 memory errors, 512,544 bytes definitely lost against the
+  unchanged 16 KiB budget; LSP sources untouched, threshold not relaxed).  No
+  hard gate was skipped or loosened; the optional Python kit scripts are
+  review tools, not build dependencies.  M3, M4.1 and M4.2 remain independent
+  commits; recommended integration order remains M3
+  `feat/ai-first-compiler-services` → M4.1 stabilization
+  `feat/ai-first-repair-m4.1` → M4.2 `feat/ai-first-query-m4.2`.  Out of scope
+  and untouched: LSP leak, persistent services, semantic rename, release/push.
+
+### Session 384 — Release 0.46.0
+
+- **Merge/integration:** merged `feat/ai-first-query-m4.2` (the linear M3 →
+  M4.1 → M4.2 stack through `ae2d9e7b`) into `main` (`9f8aeba5`) with
+  `--no-ff` merge commit `be3bcc04` and zero conflicts; preserved
+  `docs/index.html` byte-identically (SHA-256
+  `4b7e50f2de014f73a334946882d5f037fd9b088aed7f39bf7e9d86d541190e28`).
+- **Version/release:** bumped `cli_help.VERSION` and the general help banner
+  plus active README/language-manual/LSP-plan/compiler-inspect/
+  compiler-services/docker version references and
+  `test/inspect/example.inspect.json` to 0.46.0; re-recorded the 28
+  version-bearing golden CLI rows (300/300 review: only version strings
+  changed).  Added the 0.46.0 release section to the ledger and
+  `docs/plan-status.md`, and refreshed `HANDOFF.md`.  `tools/release.sh
+  --version 0.46.0 --refresh-seed --install` built the release compiler,
+  produced archive `dist/mtc-0.46.0-linux-x86_64.tar.gz` (14,226,849 bytes,
+  sha256 `964591f6ee2e830b69b69c2e2835b6fc7620e6da5520141b0e9cfbfa4fcdaa06`),
+  passed release smoke, refreshed `vendor/bootstrap/linux-x86_64/mtc`
+  (10,084,264 bytes, sha256
+  `8f249ebcf366a229013b0a32caed6bd64e3d8d478a571d682a6b7b90edc91c16`) and
+  installed `mtc 0.46.0` locally.  A second `--skip-build` packaging produced
+  the same checksum; Ubuntu 24.04 and Arch container release smokes passed.
+- **Verification:** selected release gates on the frozen tree passed: dev
+  build, dev tests 33/0, strict C, bootstrap fixed point (`stage2.c ==
+  stage3.c`), `test/mt` 250/0, golden CLI 300/300, golden diag/lint/format
+  differ=0, format_lint 1046 clean, services_smoke OK, docs_smoke OK,
+  lsp_conformance 40/40, conformance 87/87, soak 200 cycles 14.7 s peak
+  74,540 KiB slope 250.2 KiB/cycle, refactor guard strict/ratchet and guard
+  tests 15/0, tools_check OK, strict-types 0, split_build full OK, and
+  inspect smoke OK.  Refreshed-seed rerun passed dev build/dev tests/strict
+  C/test_mt/golden_cli/services_smoke/docs_smoke.  `valgrind_lsp` remains the
+  sole known pre-existing failing meter (rc1, 0 memory errors, 512,544 bytes
+  definitely lost against the unchanged 16 KiB budget; LSP code untouched,
+  threshold not relaxed).
+- **Repository flow:** release commit tagged `v0.46.0`; `main` and the tag
+  pushed to `origin`; GitHub release `v0.46.0` published with the archive and
   checksum sidecar; hosted CI triggered by the `main` push.
