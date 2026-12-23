@@ -1,0 +1,604 @@
+## Native regression tests for the M5.1 semantic rename engine
+## (`mtc rename`, `mtc.rename.v1`): binding identity under shadowing, format
+## string interpolation, Unicode context, lexical block ends, capture in both
+## directions, collisions, target refusals, exact-plan apply, mode/CRLF/final
+## newline preservation, stale and replayed plans, concurrent edits, linked
+## targets and deterministic plan ids.
+## Run with: mtc test projects/mtc
+
+import std.fs as fs
+import std.path as path_ops
+import std.string as string
+import std.vec as vec
+
+import mtc.query.rename as rename_mod
+
+
+function make_temp(prefix: str) -> string.String:
+    var created = fs.create_temporary_directory_in_system_temp(prefix).expect("temp directory")
+    let resolved = fs.canonicalize(created.as_str()) else:
+        return created
+    created.release()
+    return resolved
+
+
+function remove_temp(root: ref[string.String]) -> void:
+    match fs.remove_tree(root.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    root.release()
+
+
+function write_in(root: str, rel: str, content: str) -> void:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    fs.create_directories(path_ops.dirname(path.as_str())).expect("fixture dirs")
+    fs.write_text(path.as_str(), content).expect("fixture write")
+
+
+function read_in(root: str, rel: str) -> string.String:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    return fs.read_text(path.as_str()).expect("fixture read")
+
+
+function make_package(prefix: str, source: str) -> string.String:
+    var root = make_temp(prefix)
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"scorelib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(root.as_str(), "src/score.mt", source)
+    return root
+
+
+function inspect_at(
+    root: str,
+    rel: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+) -> rename_mod.RenamePlan:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    return rename_mod.inspect_file(path.as_str(), rel, root, line, column, new_name)
+
+
+function apply_at(
+    root: str,
+    rel: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+    plan_id: str,
+) -> rename_mod.RenameApplyResult:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    return rename_mod.apply_plan(path.as_str(), rel, root, line, column, new_name, plan_id)
+
+
+## The first diagnostic code of a refused plan.
+function plan_code(plan: ref[rename_mod.RenamePlan]) -> string.String:
+    let item = plan.diagnostics.get(0) else:
+        return string.String.create()
+    return string.String.from_str(unsafe: read(item).code.as_str())
+
+
+## The first diagnostic code of a refused apply.
+function apply_code(result: ref[rename_mod.RenameApplyResult]) -> string.String:
+    let item = result.diagnostics.get(0) else:
+        return string.String.create()
+    return string.String.from_str(unsafe: read(item).code.as_str())
+
+
+## The renamed occurrence lines, in order.
+function edit_lines(plan: ref[rename_mod.RenamePlan]) -> vec.Vec[ptr_uint]:
+    var lines = vec.Vec[ptr_uint].create()
+    var index: ptr_uint = 0
+    while index < plan.edits.len():
+        let item = plan.edits.get(index) else:
+            break
+        lines.push(unsafe: read(item).line)
+        index += 1
+    return lines
+
+
+function lines_text(lines: vec.Vec[ptr_uint]) -> string.String:
+    var text = string.String.create()
+    var index: ptr_uint = 0
+    while index < lines.len():
+        let item = lines.get(index) else:
+            break
+        if index > 0:
+            text.push_byte(44)
+        text.append_format(f"#{unsafe: read(item)}")
+        index += 1
+    return text
+
+
+function expect_lines(actual: vec.Vec[ptr_uint], expected: str) -> void:
+    var text = lines_text(actual)
+    defer: text.release()
+    var message = string.String.create()
+    defer: message.release()
+    message.append("renamed occurrence lines: expected ")
+    message.append(expected)
+    message.append(" got ")
+    message.append(text.as_str())
+    expect(text.as_str().equal(expected), message.as_str())
+
+const SHADOW_SOURCE: str = "function f(flag: bool) -> int:\n    let x = 1\n    if flag:\n        let x = 2\n        return x\n    return x\n"
+
+
+@[test]
+function test_preview_shadowing_renames_only_one_binding() -> void:
+    var root = make_package("mt-rename-shadow-", SHADOW_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var outer = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: outer.release()
+    expect(outer.ok, "outer binding rename must succeed")
+    if not outer.ok:
+        return
+    var outer_lines = edit_lines(ref_of(outer))
+    defer: outer_lines.release()
+    expect_lines(outer_lines, "2,6")
+    expect(outer.target_line == 2 and outer.target_column == 9, "target identity is the outer declaration")
+    var inner = inspect_at(root.as_str(), "src/score.mt", 4, 13, "y")
+    defer: inner.release()
+    expect(inner.ok, "inner binding rename must succeed")
+    if not inner.ok:
+        return
+    var inner_lines = edit_lines(ref_of(inner))
+    defer: inner_lines.release()
+    expect_lines(inner_lines, "4,5")
+
+const WRITE_SOURCE: str = "function f() -> int:\n    var total = 1\n    total = total + 2\n    return total\n"
+
+
+@[test]
+function test_preview_includes_reads_and_writes() -> void:
+    var root = make_package("mt-rename-writes-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "mutable local rename must succeed")
+    if not plan.ok:
+        return
+    var lines = edit_lines(ref_of(plan))
+    defer: lines.release()
+    expect_lines(lines, "2,3,3,4")
+
+const FSTRING_SOURCE: str = "function h() -> str:\n    let score = 10\n    let text = f\"điểm = #{score} 🍵\"\n    return text\n"
+
+
+@[test]
+function test_preview_renames_format_string_interpolation() -> void:
+    var root = make_package("mt-rename-fstring-", FSTRING_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "total")
+    defer: plan.release()
+    expect(plan.ok, "fstring interpolation rename must succeed")
+    if not plan.ok:
+        return
+    var lines = edit_lines(ref_of(plan))
+    defer: lines.release()
+    expect_lines(lines, "2,3")
+    let plan_id = plan.plan_id.as_str()
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "total", plan_id)
+    defer: result.release()
+    expect(result.ok, "fstring rename apply must succeed")
+    var updated = read_in(root.as_str(), "src/score.mt")
+    defer: updated.release()
+    expect(
+        updated.as_str().equal(
+            "function h() -> str:\n    let total = 10\n    let text = f\"điểm = #{total} 🍵\"\n    return text\n",
+        ),
+        "the bytes after #{} keep their Vietnamese and emoji context",
+    )
+
+const MULTILINE_SOURCE: str = "function f(flag: bool) -> int:\n    if flag:\n        let y = 1\n        let sum = (\n            y\n            + 1\n        )\n    let y = 2\n    return y\n"
+
+
+@[test]
+function test_preview_uses_lexical_block_end_for_multiline_statements() -> void:
+    var root = make_package("mt-rename-multiline-", MULTILINE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 3, 13, "inner")
+    defer: plan.release()
+    expect(plan.ok, "inner rename must succeed")
+    if not plan.ok:
+        return
+    var lines = edit_lines(ref_of(plan))
+    defer: lines.release()
+    expect_lines(lines, "3,5")
+
+const CAPTURE_IN_SOURCE: str = "function f(flag: bool) -> int:\n    let x = 1\n    if flag:\n        let seen = bonus\n        let bonus = 2\n        seen = seen + bonus\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_inward_capture() -> void:
+    var root = make_package("mt-rename-capture-in-", CAPTURE_IN_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "bonus")
+    defer: plan.release()
+    expect(not plan.ok, "renaming over an earlier use of the new name must be refused")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/capture"), "refusal is a capture")
+
+const CAPTURE_OUT_SOURCE: str = "function f(flag: bool) -> int:\n    let x = 1\n    if flag:\n        let bonus = 2\n        print(bonus)\n        print(x)\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_outward_capture() -> void:
+    var root = make_package("mt-rename-capture-out-", CAPTURE_OUT_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "bonus")
+    defer: plan.release()
+    expect(not plan.ok, "renaming a use into an inner binding must be refused")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/capture"), "refusal is a capture")
+
+const SHADOW_OK_SOURCE: str = "function f(flag: bool) -> int:\n    let x = 1\n    if flag:\n        let bonus = 2\n        let seen = bonus\n    return x\n"
+
+
+@[test]
+function test_preview_allows_shadowing_that_captures_nothing() -> void:
+    var root = make_package("mt-rename-shadow-ok-", SHADOW_OK_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "bonus")
+    defer: plan.release()
+    expect(plan.ok, "a fully shadowed new name with no renamed use inside its scope is safe")
+
+const COLLISION_SOURCE: str = "function f(bonus: int) -> int:\n    let x = 1\n    return bonus + x\n"
+
+
+@[test]
+function test_preview_refuses_collision_with_binding_in_scope() -> void:
+    var root = make_package("mt-rename-collision-", COLLISION_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "bonus")
+    defer: plan.release()
+    expect(not plan.ok, "renaming onto an in-scope binding must be refused")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/collision"), "refusal is a collision")
+
+const FOR_SHADOW_SOURCE: str = "function f(parts: span[int]) -> int:\n    let x = 1\n    for x in parts:\n        let seen = x\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_unprovable_loop_shadow() -> void:
+    var root = make_package("mt-rename-for-", FOR_SHADOW_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(not plan.ok, "a loop binding shares the name and cannot be proven line by line")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
+
+
+function check_invalid_name(root: str, name: str) -> void:
+    var plan = inspect_at(root, "src/score.mt", 2, 9, name)
+    defer: plan.release()
+    var message = string.String.create()
+    defer: message.release()
+    message.append("reserved or malformed name must be refused: ")
+    message.append(name)
+    expect(not plan.ok, message.as_str())
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/invalid-name"), "refusal is an invalid name")
+
+
+@[test]
+function test_preview_refuses_invalid_names_and_non_local_targets() -> void:
+    var root = make_package("mt-rename-targets-", COLLISION_SOURCE)
+    defer: remove_temp(ref_of(root))
+    check_invalid_name(root.as_str(), "let")
+    check_invalid_name(root.as_str(), "_")
+    check_invalid_name(root.as_str(), "this")
+    check_invalid_name(root.as_str(), "a b")
+    check_invalid_name(root.as_str(), "1x")
+    var parameter = inspect_at(root.as_str(), "src/score.mt", 1, 12, "renamed")
+    defer: parameter.release()
+    expect(not parameter.ok, "parameters are outside M5.1")
+    var function_plan = inspect_at(root.as_str(), "src/score.mt", 1, 10, "renamed")
+    defer: function_plan.release()
+    expect(not function_plan.ok, "module-level declarations are outside M5.1")
+    var same = inspect_at(root.as_str(), "src/score.mt", 2, 9, "x")
+    defer: same.release()
+    expect(not same.ok, "the same name is refused")
+    var same_code = plan_code(ref_of(same))
+    defer: same_code.release()
+    expect(same_code.as_str().equal("rename/same-name"), "refusal is a same-name")
+
+const MEMBER_SOURCE: str = "struct Point:\n    x: int\n\nfunction f(p: Point, x: int) -> int:\n    print(p.x, x = x)\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_member_and_label_targets() -> void:
+    var root = make_package("mt-rename-member-", MEMBER_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var member = inspect_at(root.as_str(), "src/score.mt", 5, 12, "y")
+    defer: member.release()
+    expect(not member.ok, "a field name is not a local")
+    var member_code = plan_code(ref_of(member))
+    defer: member_code.release()
+    expect(member_code.as_str().equal("rename/unsupported-target"), "member refusal is unsupported-target")
+    var label = inspect_at(root.as_str(), "src/score.mt", 5, 17, "y")
+    defer: label.release()
+    expect(not label.ok, "a named-argument label is not a variable reference")
+
+const LABEL_SOURCE: str = "function g(x: int) -> int:\n    return x\n\nfunction f(value: int) -> int:\n    let x = 1\n    return g(x = value) + x\n"
+
+
+@[test]
+function test_preview_skips_labels_and_fields_but_renames_real_uses() -> void:
+    var root = make_package("mt-rename-label-", LABEL_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 5, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "the local itself is renameable")
+    if not plan.ok:
+        return
+    var lines = edit_lines(ref_of(plan))
+    defer: lines.release()
+    expect_lines(lines, "5,6")
+    let plan_id = plan.plan_id.as_str()
+    var result = apply_at(root.as_str(), "src/score.mt", 5, 9, "y", plan_id)
+    defer: result.release()
+    expect(result.ok, "apply must succeed")
+    var updated = read_in(root.as_str(), "src/score.mt")
+    defer: updated.release()
+    expect(
+        updated.as_str().contains_substring("return g(x = value) + y\n"),
+        "the named-argument label keeps its name",
+    )
+
+const CRLF_SOURCE: str = "function f() -> int:\r\n    let value = 1\r\n    return value\r\n"
+
+
+@[test]
+function test_apply_preserves_mode_crlf_and_final_newline() -> void:
+    var root = make_package("mt-rename-crlf-", CRLF_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    fs.set_permissions(path.as_str(), 416).expect("chmod 0640")
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "total")
+    defer: plan.release()
+    expect(plan.ok, "CRLF preview must succeed")
+    if not plan.ok:
+        return
+    var plan_id = string.String.from_str(plan.plan_id.as_str())
+    defer: plan_id.release()
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "total", plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "CRLF apply must succeed")
+    var updated = read_in(root.as_str(), "src/score.mt")
+    defer: updated.release()
+    expect(
+        updated.as_str().equal("function f() -> int:\r\n    let total = 1\r\n    return total\r\n"),
+        "CRLF line endings and the final newline are preserved",
+    )
+    let metadata = fs.metadata(path.as_str()).expect("metadata after apply")
+    expect_eq(int<-metadata.mode, 416)
+
+const NO_FINAL_NEWLINE: str = "function f() -> int:\n    let value = 1\n    return value"
+
+
+@[test]
+function test_apply_preserves_missing_final_newline() -> void:
+    var root = make_package("mt-rename-nonewline-", NO_FINAL_NEWLINE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "total")
+    defer: plan.release()
+    expect(plan.ok, "preview without a final newline must succeed")
+    if not plan.ok:
+        return
+    var result = apply_at(
+        root.as_str(), "src/score.mt", 2, 9, "total", plan.plan_id.as_str(),
+    )
+    defer: result.release()
+    expect(result.ok, "apply must succeed")
+    var updated = read_in(root.as_str(), "src/score.mt")
+    defer: updated.release()
+    expect(
+        updated.as_str().equal("function f() -> int:\n    let total = 1\n    return total"),
+        "the missing final newline is not added",
+    )
+
+
+@[test]
+function test_apply_refuses_replayed_and_stale_plans() -> void:
+    var root = make_package("mt-rename-plans-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "preview must succeed")
+    if not plan.ok:
+        return
+    var plan_id = string.String.from_str(plan.plan_id.as_str())
+    defer: plan_id.release()
+    var malformed = apply_at(root.as_str(), "src/score.mt", 2, 9, "sum", "not-a-plan")
+    defer: malformed.release()
+    expect(not malformed.ok, "a malformed plan id is refused")
+    var malformed_code = apply_code(ref_of(malformed))
+    defer: malformed_code.release()
+    expect(malformed_code.as_str().equal("rename/invalid-plan"), "refusal is an invalid plan")
+    var applied = apply_at(root.as_str(), "src/score.mt", 2, 9, "sum", plan_id.as_str())
+    defer: applied.release()
+    expect(applied.ok, "the exact plan applies")
+    var replayed = apply_at(root.as_str(), "src/score.mt", 2, 9, "sum", plan_id.as_str())
+    defer: replayed.release()
+    expect(not replayed.ok, "a replayed plan is refused")
+    var replayed_code = apply_code(ref_of(replayed))
+    defer: replayed_code.release()
+    expect(replayed_code.as_str().equal("rename/same-name"), "the replay lands on the new name")
+
+    var fresh = inspect_at(root.as_str(), "src/score.mt", 2, 9, "count")
+    defer: fresh.release()
+    expect(fresh.ok, "second preview must succeed")
+    if not fresh.ok:
+        return
+    var fresh_id = string.String.from_str(fresh.plan_id.as_str())
+    defer: fresh_id.release()
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    var current = fs.read_text(path.as_str()).expect("read before stale edit")
+    var edited = string.String.create()
+    defer: edited.release()
+    edited.append(current.as_str())
+    edited.append("\n# a later edit\n")
+    current.release()
+    fs.write_text(path.as_str(), edited.as_str()).expect("external edit")
+    var stale = apply_at(root.as_str(), "src/score.mt", 2, 9, "count", fresh_id.as_str())
+    defer: stale.release()
+    expect(not stale.ok, "a stale plan is refused")
+    var stale_code = apply_code(ref_of(stale))
+    defer: stale_code.release()
+    expect(stale_code.as_str().equal("rename/stale-plan"), "refusal is a stale plan")
+
+
+@[test]
+function test_apply_refuses_a_concurrent_edit_in_the_write_hook() -> void:
+    var root = make_package("mt-rename-concurrent-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "preview must succeed")
+    if not plan.ok:
+        return
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    let hook_path = path.as_str()
+    let hook_text = "function f() -> int:\n    var total = 99\n    return total\n"
+    let edit_hook = proc() -> void:
+        match fs.write_text(hook_path, hook_text):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+    var result = rename_mod.apply_plan_with_hook(
+        path.as_str(), "src/score.mt", root.as_str(), 2, 9, "sum",
+        plan.plan_id.as_str(), edit_hook,
+    )
+    defer: result.release()
+    expect(not result.ok, "a concurrent writer during the hook is refused")
+    var code = apply_code(ref_of(result))
+    defer: code.release()
+    expect(code.as_str().equal("rename/concurrent-edit"), "refusal is a concurrent edit")
+    var current = read_in(root.as_str(), "src/score.mt")
+    defer: current.release()
+    expect(current.as_str().equal(hook_text), "the other writer's bytes are preserved")
+
+
+@[test]
+function test_apply_refuses_a_hard_linked_target() -> void:
+    var root = make_package("mt-rename-linked-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    var linked = path_ops.join(root.as_str(), "src/score-link.mt")
+    defer: linked.release()
+    fs.hardlink(path.as_str(), linked.as_str()).expect("hard link")
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "preview of a multiply linked file still succeeds")
+    if not plan.ok:
+        return
+    var result = apply_at(
+        root.as_str(), "src/score.mt", 2, 9, "sum", plan.plan_id.as_str(),
+    )
+    defer: result.release()
+    expect(not result.ok, "a multiply linked target is refused")
+    var code = apply_code(ref_of(result))
+    defer: code.release()
+    expect(code.as_str().equal("rename/write-failed"), "refusal is a write failure")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(WRITE_SOURCE), "the original bytes are untouched")
+
+
+@[test]
+function test_plan_id_is_deterministic_and_content_bound() -> void:
+    var root = make_package("mt-rename-planid-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var first = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: first.release()
+    var second = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: second.release()
+    expect(first.ok and second.ok, "both previews succeed")
+    if not first.ok or not second.ok:
+        return
+    expect(
+        first.plan_id.as_str().equal(second.plan_id.as_str()),
+        "the same bytes and options give the same plan id",
+    )
+    var other_name = inspect_at(root.as_str(), "src/score.mt", 2, 9, "count")
+    defer: other_name.release()
+    expect(other_name.ok, "the other-name preview succeeds")
+    if not other_name.ok:
+        return
+    expect(
+        not first.plan_id.as_str().equal(other_name.plan_id.as_str()),
+        "a different new name gives a different plan id",
+    )
+
+
+@[test]
+function test_preview_is_read_only() -> void:
+    var root = make_package("mt-rename-readonly-", SHADOW_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "preview succeeds")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(SHADOW_SOURCE), "preview never writes")
+
+const GUARDED_SOURCE: str = "function f(opt: Option[int], x: int) -> int:\n    let x = opt else:\n        return x\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_guarded_let_else() -> void:
+    var root = make_package("mt-rename-guarded-", GUARDED_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "renamed")
+    defer: plan.release()
+    expect(not plan.ok, "a guarded binding is refused: the else body shares its line range")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
+
+const INLINE_IF_SOURCE: str = "function f(c: bool) -> int:\n    let x = if c: 1 else: 2\n    return x\n"
+
+
+@[test]
+function test_preview_allows_inline_if_initializer_without_extra_occurrence() -> void:
+    var root = make_package("mt-rename-inline-if-", INLINE_IF_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "choice")
+    defer: plan.release()
+    expect(plan.ok, "an inline if/else initializer that never names the binding is safe")
+
+const INLINE_IF_SELF_SOURCE: str = "function f(c: bool, x: int) -> int:\n    let x = if c: x else: 0\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_initializer_that_names_the_binding() -> void:
+    var root = make_package("mt-rename-inline-self-", INLINE_IF_SELF_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "renamed")
+    defer: plan.release()
+    expect(not plan.ok, "an initializer occurrence is indistinguishable from the binding")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
