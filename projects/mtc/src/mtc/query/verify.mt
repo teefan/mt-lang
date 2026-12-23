@@ -1138,6 +1138,7 @@ function run_one_test_runner(
     self_bin: str,
     rel: str,
     temp_marker: str,
+    test_cwd: str,
 ) -> str:
     var abs_path = string.String.create()
     defer: abs_path.release()
@@ -1197,7 +1198,7 @@ function run_one_test_runner(
     if cap_sec > 1800:
         cap_sec = 1800
     var capture = capture_owned_command_report(
-        ref_of(parts), target.path_root.as_str(), double<-cap_sec * 1000.0,
+        ref_of(parts), test_cwd, double<-cap_sec * 1000.0,
         options.mem_mb, TEST_REPORT_LIMIT,
     )
     defer: capture.release()
@@ -1309,6 +1310,7 @@ function run_test_stage(
     required: bool,
     full_scope: bool,
     temp_marker: str,
+    test_cwd: str,
 ) -> VerifyStage:
     var stage = make_stage("test", target.target_label.as_str(), required)
     let discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
@@ -1361,7 +1363,7 @@ function run_test_stage(
             break
         let outcome = run_one_test_runner(
             ref_of(stage), ref_of(snapshot), ref_of(facts), ref_of(target),
-            ref_of(options), self_bin.as_str(), rel, temp_marker,
+            ref_of(options), self_bin.as_str(), rel, temp_marker, test_cwd,
         )
         if outcome == "blocked":
             blocked = true
@@ -1851,6 +1853,15 @@ public function run_verify(
                     remove_error.release()
         temp_root.release()
         previous_tmpdir.release()
+    var test_cwd = string.String.create()
+    defer: test_cwd.release()
+    match fs.current_directory():
+        Result.success as cwd_payload:
+            test_cwd.release()
+            test_cwd = cwd_payload.value
+        Result.failure:
+            test_cwd.append(target.path_root.as_str())
+
     var snapshot_opt: Option[snapshot_mod.Snapshot] = Option[snapshot_mod.Snapshot].none
     var attempts: ptr_uint = 0
     while attempts < 2:
@@ -2067,7 +2078,7 @@ public function run_verify(
             full_runner_files(ref_of(snapshot), ref_of(facts), ref_of(runner_files))
             var test_stage = run_test_stage(
                 ref_of(snapshot), ref_of(facts), ref_of(target), ref_of(options),
-                runner_files, true, true, temp_marker.as_str(),
+                runner_files, true, true, temp_marker.as_str(), test_cwd.as_str(),
             )
             report.stages.push(test_stage)
     else:
@@ -2125,6 +2136,7 @@ public function run_verify(
                 var test_stage = run_test_stage(
                     ref_of(snapshot), ref_of(facts), ref_of(target), ref_of(options),
                     runner_files, test_required, decision.full_scope, temp_marker.as_str(),
+                    test_cwd.as_str(),
                 )
                 report.stages.push(test_stage)
     if not snapshot.is_fresh():
