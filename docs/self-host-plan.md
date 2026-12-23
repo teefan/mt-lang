@@ -25,6 +25,131 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## Unreleased session 375 — Pre-merge compiler-services review corrections
+
+**Branch/state:** `feat/ai-first-compiler-services`, building on reviewed tip
+`fccfa885` (base `15ae6eb5`, 0.45.0).  Corrective commits address the
+independent M3 pre-merge review findings; no merge, release, version/seed
+update or M4 work was performed.  `main` had one divergent commit
+`9f8aeba5` touching only the Vietnamese `docs/index.html` reference;
+`git merge-tree --write-tree HEAD main` is conflict-free, keeps main's
+`docs/index.html` blob (`75a4be76`), and the branch never modifies that file.
+
+- **Git discovery:** `impact_git.mt` resolves `REV^{commit}` once and uses that
+  immutable commit for both whole-repository `git archive` and `git diff
+  --name-status --no-renames -z`; `git ls-files --others --exclude-standard -z`
+  is also consumed as bytes.  Status/path fields and untracked records are
+  NUL-delimited and byte-preserving (whitespace, tabs, quotes, Vietnamese),
+  invalid UTF-8 or malformed/incomplete records and failed `diff`/`ls-files`
+  or `archive` return explicit `git discovery failed` failures (CLI code
+  `impact/git-discovery-failed`) instead of an empty change set.  Temp trees
+  and owned records are released on all exit paths; tests cover root/nested
+  packages, quotePath on/off, staged+unstaged, untracked, removals, moved refs
+  and injected failures through a controlled PATH wrapper.
+- **Build inputs and freshness:** new `query/inputs.mt` resolves one
+  `BuildInputSet` per snapshot target covering manifest/lockfile, active
+  sources, `build.sources`, declared `build.assets` files and recursively
+  expanded directories, `build.html_template`, `build.linker_script`,
+  compiler-flag `-I`/`-include` inputs, quoted local headers via
+  `include_scan.collect_quoted_header_names`, and local dependency manifests,
+  lockfiles, `.mt` roots and headers outside the package subtree.  Files are
+  fingerprinted as raw bytes with streaming SHA-256 (binary assets are never
+  decoded as UTF-8).  Snapshot freshness re-resolves and compares the same
+  coverage.  Impact classifies exact inputs, keeps a known unrelated
+  `README.md` record relevant=false without fallback/changes, and fails
+  conservative `build-inputs-incomplete` + `unclassified-build-input` when
+  coverage is unavailable; verify fails `verify/build-input-unavailable`
+  (`build-input-unavailable`) instead of claiming complete verification,
+  including changed runs that would otherwise report no changes.
+- **UTF-8 JSON envelope:** `output.mt` owns shared `utf8_prefix_length`,
+  `utf8_safe_prefix`, `append_utf8_prefix` and suffix-accounting
+  `truncate_utf8_with_ellipsis`; verify's 4096-byte stage output cap appends
+  whole scalars only and diagnostic clips include the three-dot suffix within
+  the cap.  Tests cover 2/3/4-byte characters at every split, exact fits, empty
+  input, header + two streams, repaired malformed child bytes and the CLI
+  limit (former 4096-byte trap fixed).
+- **Test evidence:** new `query/tap.mt` parses the complete bounded TAP report
+  separately from the 64 KiB display capture (4 MiB report budget; over-budget
+  fails explicitly `test-report-too-large`).  Verify reports separate
+  `reported` and `executed/passed/skipped/failed` counters, validates TAP
+  version/plan/sequential unique IDs/unique names/plan and exact expected row
+  coverage (ordinary `@[test]` names including optional `(expect_fatal)`, and
+  the one-row `<abs path> (compile-fail)` fixture contract), rejects required
+  all-skipped or zero-executed runs, keeps child nonzero/signal exit
+  authoritative, and exposes exact `test-report-*`, `all-tests-skipped` and
+  `no-executed-tests` reason codes.  Tests include malformed/missing/plan/
+  duplicate/all-skipped/mixed/fixture-only/>64 KiB and final-failure-after-
+  displayed-prefix cases.
+- **Cleanup/cancellation:** verify releases owned string elements + vectors
+  for `allowed_build` and `quick_runner_files` (isolated `verify --changed`
+  valgrind on the nonempty-selection fixture: 196,838 definite bytes/1,852
+  blocks/356 contexts -> 196,806/1,849/355, with the `clone_owned_strings`
+  context gone; remaining contexts are pre-existing parser/semantic leaks);
+  SIGINT installs a
+  signal-safe flag checked by the process runner, terminates only the active
+  child process group and descendants, reports a `cancelled` stage/reason,
+  cleans temp outputs under the run-scoped TMPDIR and exits 130, preserving
+  8192-byte context contract and the existing `<=` -> `<` inventory impact
+  demonstration.
+- **Docs/tests/baseline:** `docs/compiler-services.md` and `docs/testing.md`
+  document the corrected contracts; native `query_services_test.mt` now has 14
+  tests and `tools/mtc_tools/cmd_services_smoke.mt` adds asset/dependency/
+  UTF-8/TAP/Git-failure/stale-edit/SIGINT CLI exercises.  `tools/golden/cli.json`
+  re-records only the two verify rows for the added `tests.reported` field.
+  Refreshed reviewed refactor baseline: total code 198713 -> 200215,
+  functions >= 200 lines 73 unchanged, files >= 2000 code lines 19 unchanged,
+  duplicated lines 11392 -> 11430 (window 12), edge `query -> lowering` and
+  alias modules `query.inputs`/`query.tap`.
+- **Verification (frozen tree, 2026-12-23):** `tools/bootstrap.sh --fast`
+  fixed point holds (`build/stage2.c == build/stage3.c`); dev tests 31/0;
+  `test/mt` 250/0; `strict_c` compiler self-build under `-Werror` ok;
+  `golden_cli` 300/300 differ=0; `golden_diag` 415 files differ=0;
+  `golden_lint` 528 files differ=0; `golden_format` 737 files x3 modes
+  differ=0; `format_lint` 1038 files clean (including the two new tracked
+  modules); `services_smoke` okay; `docs_smoke` okay; `conformance` 87/87;
+  `refactor_guard --check --strict --ratchet` okay; `guard_tests` 15/0;
+  `tools_check` okay; `lsp_conformance` 40/40; `lsp_soak` 200 cycles
+  final/peak RSS 75292 KiB (`slope_ls=215.6KB/cycle`).  `valgrind_lsp` has 0
+  memory errors but fails its 16 KiB definite-leak budget (512,568 bytes,
+  11,088 blocks); the reviewed `fccfa885` binary reproduces 512,564 bytes/
+  11,087 blocks on the same drive, and no trace touches `query/` code.  The
+  first gate invocation inherited a 12 GiB `ulimit -v` wrapper that blocked
+  AddressSanitizer's shadow reservation in the `test-sanitize` CLI case; the
+  rerun without the virtual-memory cap passed all gates.  Selective scope:
+  areas services/oracles/lsp/conformance/docs_cli/tools; unrelated
+  examples/bindings/DAP/wasm/Android gates were not rerun.
+- **Performance/profile (fresh processes, debug candidate):**
+  `build/stage2/mtc query symbol mtc.formatter.tidy.format_source --format json
+  projects/mtc`: 15.17-15.32 s wall (median 15.23), 893,456-894,880 KiB peak
+  HWM (~872.5-873.9 MiB), 1506 bytes; reviewed `fccfa885` binary: 15.16-15.24 s,
+  892,440-893,580 KiB.  `context ... --max-bytes 8192 --format json`:
+  16.80-16.90 s (median 16.86), 894,240-895,740 KiB, 7829 bytes; reviewed
+  binary: 16.68-16.81 s, 892,988-894,440 KiB.  Corrective work adds no
+  material latency and about 1 MiB HWM.  Plain Massif (`--pages-as-heap` off)
+  peak live heap was 793,154,965 B + 138,107,091 B allocator overhead
+  (931.3 MB; ~888 MiB): snapshot semantic checking ~420.6 MB (53.0%),
+  parsing ~183.4 MB (23.1%), loader ~75.4 MB (9.5%), facts/edges ~68.3 MB
+  (8.6%), generic/collapsed std allocations ~45.3 MB (5.7%).  Build-input
+  resolution is below the 0.05% attribution threshold.  Largest single sites:
+  `query_symbols.Edge` vector ~54.5 MB, semantic `ImportedTypeMembers` ~49.6 MB,
+  resolved-expression-type map ~53.3 MB, type-method maps ~38.2 MB, symbols
+  ~11.3 MB, and ~35.5 MB retained by temporary `analyzer.method_key` strings.
+  Callgrind (150.44B Ir): snapshot open 68.37% (semantic-check program load
+  64.80%), facts build 27.82% (edge population 26.38%, global
+  `sort_fact_edges` 24.00%), freshness recheck 3.65%; top self sites are
+  `str_byte_at` 37.33%, `str_is_valid_utf8` 9.80%, `str_hash_static` 6.00%,
+  `str_equal` 4.88%, `str_order_static` 3.30%.  **Proposed next-cycle
+  optimization:** give `query symbol` a declaration-only fact path that skips
+  `refs.populate_fact_edges` and the global edge sort; the measured profile
+  attributes 27.82% of instructions and 68.3 MB peak heap (including the
+  54.5 MB edge vector and 24.00% edge sort) to that work, with no coverage
+  reduction for symbol lookup.
+- **Limitations/next:** no persistent daemon/cache; fresh-process full-project
+  analysis cost remains; generic instantiation projections and unresolved
+  dynamic dispatch gaps remain as in session 374; LSP/Python/daemon M4+ work
+  is deferred.  The untracked review archive
+  `Milk-Tea-Compiler-Services-M3-Review.zip` is intentionally not committed.
+
 ## Unreleased session 374 — AI-first compiler services (M0–M3)
 
 **Branch/state:** `feat/ai-first-compiler-services` from local `main`

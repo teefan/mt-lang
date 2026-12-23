@@ -2,20 +2,25 @@
 # boundary, fact extraction, freshness, crash-only guards and process capture.
 # Run with: mtc test projects/mtc
 
+import std.env as env
 import std.fs as fs
 import std.path as path_ops
+import std.process as process_mod
 import std.string as string
 import std.vec as vec
 
 import mtc.loader.path_resolver as resolver
 import mtc.query.facts as facts_mod
 import mtc.query.impact as impact_mod
+import mtc.query.impact_git as impact_git
+import mtc.query.inputs as inputs_mod
 import mtc.query.output as output_mod
 import mtc.query.process_runner as runner_mod
 import mtc.query.project as project_mod
 import mtc.query.resolve as resolve_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.query.symbols as symbols
+import mtc.query.tap as tap_mod
 
 
 function make_temp(prefix: str) -> string.String:
@@ -245,3 +250,805 @@ function test_output_failure_documents_are_well_formed() -> void:
     expect(text.starts_with("{\"schema\":\"mtc.query.v1\""))
     expect(text.contains_substring("\"diagnostics\":[{\"path\":\"\""))
     expect(text.ends_with("}]}"))
+
+
+function release_test_strings(items: ref[vec.Vec[string.String]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function capture_owned_command(cwd: str, command: ref[vec.Vec[string.String]]) -> process_mod.CaptureResult:
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var index: ptr_uint = 0
+    while index < command.len():
+        let item = command.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    return process_mod.capture_in(views.as_span(), cwd).expect("spawn helper command")
+
+
+function git_capture(cwd: str, args: span[str]) -> process_mod.CaptureResult:
+    var command = vec.Vec[string.String].create()
+    defer: release_test_strings(ref_of(command))
+    command.push(string.String.from_str("git"))
+    command.push(string.String.from_str("-C"))
+    command.push(string.String.from_str(cwd))
+    var index: ptr_uint = 0
+    while index < args.len:
+        command.push(string.String.from_str(unsafe: read(args.data + index)))
+        index += 1
+    return capture_owned_command(cwd, ref_of(command))
+
+
+function git_ok(cwd: str, args: span[str]) -> void:
+    var capture = git_capture(cwd, args)
+    defer: capture.stderr.release()
+    defer: capture.stdout.release()
+    if not capture.status.success():
+        expect(false, capture.stderr.as_str())
+
+
+function git_out(cwd: str, args: span[str]) -> string.String:
+    var capture = git_capture(cwd, args)
+    capture.stderr.release()
+    if not capture.status.success():
+        capture.stdout.release()
+        expect(false, "git helper failed")
+        return string.String.create()
+    return capture.stdout
+
+
+function git_commit(cwd: str, message: str) -> void:
+    git_ok(cwd, array[str, 4]("commit", "-qm", message, "--allow-empty").as_span())
+
+
+function target_for(root: str) -> project_mod.Target:
+    return project_mod.resolve_target(
+        Option[str].some(value = root), span[str](), resolver.Platform.linux, true, false, false,
+    ).expect("resolve target fixture")
+
+
+function write_bytes_file(root: str, rel: str, value: ubyte, count: ptr_uint) -> void:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    fs.create_directories(path_ops.dirname(path.as_str())).expect("binary fixture dirs")
+    var data = vec.Vec[ubyte].create()
+    defer: data.release()
+    var index: ptr_uint = 0
+    while index < count:
+        data.push(value)
+        index += 1
+    fs.write_bytes(path.as_str(), data.as_span()).expect("binary fixture write")
+
+
+function snapshot_category(root: ref[snapshot_mod.Snapshot], path_rel: str, category: str) -> bool:
+    var categories = vec.Vec[string.String].create()
+    defer: release_test_strings(ref_of(categories))
+    let _ = inputs_mod.classify_path(ref_of(root.build_inputs), path_rel, ref_of(categories))
+    var index: ptr_uint = 0
+    while index < categories.len():
+        let item = categories.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(category):
+            return true
+        index += 1
+    return false
+
+
+function check_git_path_report(
+    repo: str,
+    package_root: str,
+    expected_commit: str,
+) -> void:
+    var target = target_for(package_root)
+    defer: target.release()
+    var current_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: current_snapshot.release()
+    var current_facts = facts_mod.build_facts(ref_of(current_snapshot))
+    defer: current_facts.release()
+    var base_checkout = impact_git.prepare_base_checkout(ref_of(target), "base").expect("base checkout")
+    defer: base_checkout.release()
+    expect_eq(base_checkout.revision.as_str(), "base")
+    expect_eq(base_checkout.resolved_commit.as_str(), expected_commit)
+    var base_operand = Option[str].some(value = base_checkout.base_root.as_str())
+    var base_target = project_mod.resolve_target(
+        base_operand, span[str](), resolver.Platform.linux, true, false, false,
+    ).expect("base target")
+    defer: base_target.release()
+    var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
+    defer: base_snapshot.release()
+    expect(not base_snapshot.has_errors())
+    var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
+    defer: base_facts.release()
+    var report = impact_mod.analyze_revision_impact(
+        ref_of(base_checkout), ref_of(base_snapshot), ref_of(base_facts),
+        ref_of(current_snapshot), ref_of(current_facts),
+    )
+    defer: report.release()
+    expect_eq(report.base_revision.as_str(), "base")
+    expect_eq(report.base_commit.as_str(), expected_commit)
+    expect_eq(report.file_changes.len(), 7)
+    let paths = array[str, 7](
+        "assets/cờ.txt", "assets/space name.txt", "assets/removed.txt",
+        "assets/đỏ.txt", "assets/tab new\tname.txt", "assets/staged added.txt",
+        "assets/quote\"name.txt",
+    )
+    let statuses = array[str, 7](
+        "modified", "modified", "deleted", "added", "added", "added", "modified",
+    )
+    var pi: ptr_uint = 0
+    while pi < 7:
+        var found = false
+        var fi: ptr_uint = 0
+        while fi < report.file_changes.len():
+            let item = report.file_changes.get(fi) else:
+                break
+            let record = unsafe: read(item)
+            if record.path_rel.as_str().equal(paths[pi]):
+                expect_eq(record.status, statuses[pi])
+                var has_asset = false
+                var ci: ptr_uint = 0
+                while ci < record.categories.len():
+                    let cat = record.categories.get(ci) else:
+                        break
+                    if unsafe: read(cat).as_str().equal("asset"):
+                        has_asset = true
+                    ci += 1
+                expect(has_asset, "changed asset is classified as asset")
+                expect(record.relevant, "asset change is relevant")
+                found = true
+                break
+            fi += 1
+        expect(found, paths[pi])
+        pi += 1
+    expect(report.fallback_required)
+    expect_eq(report.abi_impact, "none")
+    var rendered = impact_mod.render_impact_json(ref_of(report), ref_of(current_snapshot))
+    defer: rendered.release()
+    expect(rendered.as_str().contains_substring("\"revision\":\"base\""))
+    expect(rendered.as_str().contains_substring(expected_commit))
+    expect(not rendered.as_str().contains_substring(repo))
+
+
+function exercise_git_path_scenario(nested: bool) -> void:
+    var repo = make_temp("mt-git-repo-")
+    defer: remove_temp(ref_of(repo))
+    var package_root = string.String.from_str(repo.as_str())
+    defer: package_root.release()
+    if nested:
+        var joined = path_ops.join(repo.as_str(), "game")
+        package_root.release()
+        package_root = joined
+        fs.create_directories(package_root.as_str()).expect("nested package dir")
+    write_in(
+        package_root.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n\n[build]\nassets = [\"assets\"]\n",
+    )
+    write_in(
+        package_root.as_str(), "src/score.mt",
+        "public function score() -> int:\n    return 1\n",
+    )
+    write_in(
+        package_root.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    let tracked = array[str, 7](
+        "assets/cờ.txt", "assets/space name.txt", "assets/tab\tname.txt",
+        "assets/removed.txt", "assets/quote\"name.txt", "assets/giữ chỗ.txt",
+        "assets/other.bin",
+    )
+    var ti: ptr_uint = 0
+    while ti < 7:
+        write_in(package_root.as_str(), tracked[ti], "before\n")
+        ti += 1
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+    git_ok(repo.as_str(), array[str, 3]("branch", "base", "HEAD").as_span())
+    var commit_text = git_out(repo.as_str(), array[str, 2]("rev-parse", "base^{commit}").as_span())
+    defer: commit_text.release()
+    let expected_commit = commit_text.as_str().trim_ascii_whitespace()
+    write_in(package_root.as_str(), "assets/cờ.txt", "after\n")
+    write_in(package_root.as_str(), "assets/space name.txt", "after\n")
+    write_in(package_root.as_str(), "assets/quote\"name.txt", "after\n")
+    var removed_path = path_ops.join(package_root.as_str(), "assets/removed.txt")
+    defer: removed_path.release()
+    fs.remove(removed_path.as_str()).expect("remove tracked asset")
+    write_in(package_root.as_str(), "assets/đỏ.txt", "new\n")
+    write_in(package_root.as_str(), "assets/tab new\tname.txt", "new\n")
+    write_in(package_root.as_str(), "assets/staged added.txt", "new\n")
+    git_ok(
+        package_root.as_str(),
+        array[str, 3]("add", "assets/cờ.txt", "assets/staged added.txt").as_span(),
+    )
+    var quote_index = 0
+    while quote_index < 2:
+        let quote_value = if quote_index == 0: "true" else: "false"
+        var config_args = array[str, 3]("config", "core.quotePath", quote_value)
+        git_ok(repo.as_str(), config_args.as_span())
+        check_git_path_report(repo.as_str(), package_root.as_str(), expected_commit)
+        quote_index += 1
+
+
+@[test]
+function test_git_discovery_paths_root_and_nested() -> void:
+    exercise_git_path_scenario(false)
+    exercise_git_path_scenario(true)
+
+
+@[test]
+function test_git_discovery_failures_and_invalid_bytes() -> void:
+    var repo = make_temp("mt-git-fail-")
+    defer: remove_temp(ref_of(repo))
+    write_in(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 1\n")
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "base")
+    write_in(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 2\n")
+
+    var fake_dir = make_temp("mt-fake-git-")
+    defer: remove_temp(ref_of(fake_dir))
+    var script = string.String.from_str("#!/bin/sh\n")
+    defer: script.release()
+    let real_git = if fs.is_file("/usr/bin/git"): "/usr/bin/git" else: "/bin/git"
+    script.append("mode=\"$MT_TEST_GIT_MODE\"\n")
+    script.append("if [ \"$3\" = \"diff\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_diff) echo injected-diff >&2; exit 42;;\n")
+    script.append("    malformed_diff) printf 'M\\0assets/x'; exit 0;;\n")
+    script.append("    bad_status) printf 'Z\\0assets/x\\0'; exit 0;;\n")
+    script.append("    invalid_utf8_diff) printf 'M\\0assets/bad\\377\\0'; exit 0;;\n")
+    script.append("  esac\n")
+    script.append("fi\n")
+    script.append("if [ \"$3\" = \"ls-files\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_ls) echo injected-ls >&2; exit 43;;\n")
+    script.append("    malformed_ls) printf 'assets/x'; exit 0;;\n")
+    script.append("    invalid_utf8_ls) printf 'assets/\\377\\0'; exit 0;;\n")
+    script.append("  esac\n")
+    script.append("fi\n")
+    script.append("exec ")
+    script.append(real_git)
+    script.append(" \"$@\"\n")
+    var script_path = path_ops.join(fake_dir.as_str(), "git")
+    defer: script_path.release()
+    fs.write_text(script_path.as_str(), script.as_str()).expect("fake git script")
+    fs.set_permissions(script_path.as_str(), 493).expect("fake git mode")
+
+    var original_path = string.String.create()
+    defer: original_path.release()
+    match env.get("PATH"):
+        Option.some as current:
+            original_path.append(current.value)
+        Option.none:
+            pass
+    defer:
+        if original_path.as_str().len > 0:
+            let _ = env.set("PATH", original_path.as_str(), 1)
+        let _ = env.remove("MT_TEST_GIT_MODE")
+
+    var target = target_for(repo.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    var new_path = string.String.from_str(fake_dir.as_str())
+    defer: new_path.release()
+    new_path.push_byte(58)
+    new_path.append(original_path.as_str())
+    let _ = env.set("PATH", new_path.as_str(), 1)
+
+    let modes = array[str, 7](
+        "fail_diff", "fail_ls", "malformed_diff", "malformed_ls",
+        "bad_status", "invalid_utf8_diff", "invalid_utf8_ls",
+    )
+    var index: ptr_uint = 0
+    while index < 7:
+        let _ = env.set("MT_TEST_GIT_MODE", modes[index], 1)
+        match impact_git.prepare_base_checkout(ref_of(target), "HEAD"):
+            Result.success as payload:
+                var checkout = payload.value
+                checkout.release()
+                expect(false, "git discovery failure must not return success")
+            Result.failure as failure:
+                var error = failure.error
+                expect(error.as_str().contains_substring("git discovery failed"))
+                error.release()
+        index += 1
+    let _ = env.set("MT_TEST_GIT_MODE", "none", 1)
+    var good = impact_git.prepare_base_checkout(ref_of(target), "HEAD").expect("clean git discovery")
+    defer: good.release()
+    expect_eq(good.changed_files.len(), 1)
+    let changed_ptr = good.changed_files.get(0) else:
+        expect(false, "missing changed file")
+        return
+    expect_eq(unsafe: read(changed_ptr).path_rel.as_str(), "src/p.mt")
+
+
+@[test]
+function test_build_inputs_assets_binary_irrelevant_and_unreadable() -> void:
+    var root = make_temp("mt-inputs-assets-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"assets\", \"credits.txt\", \"data/game.db\"]\n",
+    )
+    write_in(root.as_str(), "src/main.mt", "import score\n\n\nfunction main() -> int:\n    return score.score()\n")
+    write_in(root.as_str(), "src/score.mt", "public function score() -> int:\n    return 1\n")
+    write_in(
+        root.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    write_in(root.as_str(), "assets/logo.txt", "alpha\n")
+    write_in(root.as_str(), "credits.txt", "credits\n")
+    write_in(root.as_str(), "data/game.db", "db\n")
+    write_in(root.as_str(), "README.md", "unrelated docs\n")
+    var target = target_for(root.as_str())
+    defer: target.release()
+
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(snapshot), "assets/logo.txt", "asset"))
+    expect(snapshot_category(ref_of(snapshot), "credits.txt", "asset"))
+    expect(snapshot_category(ref_of(snapshot), "data/game.db", "asset"))
+    expect(snapshot_category(ref_of(snapshot), "src/score.mt", "source"))
+    expect(not snapshot_category(ref_of(snapshot), "README.md", "asset"))
+    expect(not snapshot_category(ref_of(snapshot), "README.md", "source"))
+    expect(snapshot.is_fresh())
+
+    write_bytes_file(root.as_str(), "assets/big.bin", 255, 131072)
+    var binary_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: binary_snapshot.release()
+    expect(binary_snapshot.build_inputs.complete, binary_snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(binary_snapshot), "assets/big.bin", "asset"))
+    expect(binary_snapshot.is_fresh())
+    write_bytes_file(root.as_str(), "assets/big.bin", 0, 131072)
+    expect(not binary_snapshot.is_fresh())
+    write_in(root.as_str(), "assets/logo.txt", "beta\n")
+    expect(not binary_snapshot.is_fresh())
+    write_in(root.as_str(), "credits.txt", "credits 2\n")
+    expect(not binary_snapshot.is_fresh())
+    write_in(root.as_str(), "data/game.db", "db 2\n")
+    expect(not binary_snapshot.is_fresh())
+    write_in(root.as_str(), "assets/added.bin", "new\n")
+    expect(not binary_snapshot.is_fresh())
+
+    var fresh_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: fresh_snapshot.release()
+    expect(fresh_snapshot.build_inputs.complete)
+    expect(fresh_snapshot.is_fresh())
+    var asset_dir = path_ops.join(root.as_str(), "assets")
+    defer: asset_dir.release()
+    fs.set_permissions(asset_dir.as_str(), 0).expect("chmod asset dir")
+    defer: fs.set_permissions(asset_dir.as_str(), 493).expect("restore asset dir")
+    var blocked_snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: blocked_snapshot.release()
+    expect(not blocked_snapshot.build_inputs.complete)
+    expect(blocked_snapshot.build_inputs.error.as_str().len > 0)
+
+
+@[test]
+function test_build_inputs_headers_and_shared_dependency_freshness() -> void:
+    var repo = make_temp("mt-inputs-deps-")
+    defer: remove_temp(ref_of(repo))
+    var app = path_ops.join(repo.as_str(), "app")
+    defer: app.release()
+    var shared = path_ops.join(repo.as_str(), "shared")
+    defer: shared.release()
+    write_in(
+        app.as_str(), "package.toml",
+        "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/demo/app/main.mt\"\n\n[dependencies]\n\"demo.lib\" = { path = \"../shared\" }\n",
+    )
+    write_in(
+        app.as_str(), "src/demo/app/main.mt",
+        "import demo.lib.math\nimport demo.lib.raw\n\n\nfunction main() -> int:\n    return math.answer()\n",
+    )
+    write_in(
+        app.as_str(), "tests/answer_test.mt",
+        "import demo.lib.math\n\n\n@[test]\nfunction test_answer() -> void:\n    expect_eq(math.answer(), 1)\n",
+    )
+    write_in(
+        shared.as_str(), "package.toml",
+        "[package]\nname = \"demo.lib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        shared.as_str(), "src/demo/lib/math.mt",
+        "public function answer() -> int:\n    return 1\n",
+    )
+    write_in(
+        shared.as_str(), "src/demo/lib/raw.mt",
+        "external\n\ninclude \"shared.h\"\n\nexternal function shared_probe() -> int\n",
+    )
+    write_in(
+        shared.as_str(), "src/demo/lib/shared.h",
+        "static inline int mt_shared_probe(void) { return 1; }\n",
+    )
+    var target = target_for(app.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+    expect(snapshot_category(ref_of(snapshot), "../shared/package.toml", "manifest"))
+    expect(snapshot_category(ref_of(snapshot), "../shared/src/demo/lib/math.mt", "source"))
+    expect(snapshot_category(ref_of(snapshot), "../shared/src/demo/lib/shared.h", "native-source"))
+    expect(snapshot.is_fresh())
+
+    write_in(
+        shared.as_str(), "src/demo/lib/math.mt",
+        "public function answer() -> int:\n    return 1 + 0\n",
+    )
+    expect(not snapshot.is_fresh())
+    var after_math = snapshot_mod.open_snapshot(ref_of(target))
+    defer: after_math.release()
+    expect(after_math.is_fresh())
+    write_in(
+        shared.as_str(), "package.toml",
+        "[package]\nname = \"demo.lib\"\nversion = \"0.1.1\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    expect(not after_math.is_fresh())
+    var after_manifest = snapshot_mod.open_snapshot(ref_of(target))
+    defer: after_manifest.release()
+    expect(after_manifest.is_fresh())
+    write_in(
+        shared.as_str(), "src/demo/lib/shared.h",
+        "static inline int mt_shared_probe(void) { return 2; }\n",
+    )
+    expect(not after_manifest.is_fresh())
+    var after_header = snapshot_mod.open_snapshot(ref_of(target))
+    defer: after_header.release()
+    expect(after_header.is_fresh())
+    write_in(
+        shared.as_str(), "src/demo/lib/extra.mt",
+        "public function extra() -> int:\n    return 1\n",
+    )
+    expect(not after_header.is_fresh())
+
+
+@[test]
+function test_utf8_prefix_helper_boundaries_and_exact_fit() -> void:
+    var chars = array[str, 3]("é", "ờ", "😀")
+    var ci: ptr_uint = 0
+    while ci < 3:
+        let ch = chars[ci]
+        var split: ptr_uint = 0
+        while split <= ch.len:
+            let prefix = output_mod.utf8_safe_prefix(ch, split)
+            expect(prefix.is_valid_utf8())
+            expect(prefix.len <= split)
+            expect(prefix.len == 0 or prefix.len == ch.len)
+            split += 1
+        var buffer = string.String.create()
+        defer: buffer.release()
+        expect(not output_mod.append_utf8_prefix(ref_of(buffer), "", ch.len))
+        expect_eq(buffer.len(), 0)
+        var cut: ptr_uint = 0
+        while cut < ch.len:
+            var clipped = string.String.create()
+            defer: clipped.release()
+            expect(output_mod.append_utf8_prefix(ref_of(clipped), ch, cut))
+            expect_eq(clipped.len(), 0)
+            expect(clipped.as_str().is_valid_utf8())
+            cut += 1
+        var exact = string.String.with_capacity(ch.len)
+        defer: exact.release()
+        expect(not output_mod.append_utf8_prefix(ref_of(exact), ch, ch.len))
+        expect_eq(exact.len(), ch.len)
+        expect_eq(exact.as_str(), ch)
+        expect(output_mod.append_utf8_prefix(ref_of(exact), "x", ch.len))
+        expect_eq(exact.as_str(), ch)
+        ci += 1
+
+    var ascii_4095 = string.String.with_capacity(4095)
+    defer: ascii_4095.release()
+    var index: ptr_uint = 0
+    while index < 4095:
+        ascii_4095.push_byte(97)
+        index += 1
+    var stage = string.String.create()
+    defer: stage.release()
+    expect(not output_mod.append_utf8_prefix(ref_of(stage), ascii_4095.as_str(), 4096))
+    expect(output_mod.append_utf8_prefix(ref_of(stage), "ờ", 4096))
+    expect_eq(stage.len(), 4095)
+    expect(stage.as_str().is_valid_utf8())
+    var fitted = string.String.create()
+    defer: fitted.release()
+    var ascii_4094 = string.String.with_capacity(4094)
+    defer: ascii_4094.release()
+    index = 0
+    while index < 4094:
+        ascii_4094.push_byte(98)
+        index += 1
+    expect(not output_mod.append_utf8_prefix(ref_of(fitted), ascii_4094.as_str(), 4096))
+    expect(not output_mod.append_utf8_prefix(ref_of(fitted), "é", 4096))
+    expect_eq(fitted.len(), 4096)
+    expect(fitted.as_str().ends_with("é"))
+    expect(fitted.as_str().is_valid_utf8())
+
+
+@[test]
+function test_process_runner_report_capture_beyond_display_cap() -> void:
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("/bin/sh")
+    command.push("-c")
+    command.push("head -c 70000 /dev/zero | tr '\\000' 'x'")
+    var capture = runner_mod.run_capture_limited_report(command, "/tmp", 5000.0, 256, 100000)
+    defer: capture.release()
+    expect(capture.started)
+    expect(capture.truncated)
+    expect(capture.stdout.len() <= runner_mod.CHILD_CAPTURE_LIMIT)
+    expect(not capture.report_truncated)
+    expect_eq(capture.report_stdout.len(), 70000)
+    expect_eq(capture.stdout_bytes, 70000)
+
+    var small = runner_mod.run_capture_limited_report(command, "/tmp", 5000.0, 256, 1000)
+    defer: small.release()
+    expect(small.report_truncated)
+    expect(small.report_stdout.len() <= 1000)
+    expect(small.report_stdout.as_str().is_valid_utf8())
+
+    var malformed = vec.Vec[str].create()
+    defer: malformed.release()
+    malformed.push("/bin/sh")
+    malformed.push("-c")
+    malformed.push("printf '\\377\\376ok\\n'")
+    var repaired = runner_mod.run_capture_limited_report(malformed, "/tmp", 5000.0, 256, 1000)
+    defer: repaired.release()
+    expect(not repaired.report_truncated)
+    expect(repaired.report_stdout.as_str().is_valid_utf8())
+    expect(repaired.report_stdout.as_str().contains_substring("ok"))
+
+
+function tap_has_error(text: str, expected_code: str) -> void:
+    var report = tap_mod.parse_tap(text)
+    defer: report.release()
+    expect(not report.valid, expected_code)
+    expect_eq(report.error_code, expected_code)
+
+
+@[test]
+function test_tap_parser_coverage_counters_and_large_report() -> void:
+    var report = tap_mod.parse_tap(
+        "TAP version 13\n1..3\nok 1 - one\nok 2 - skipped one # SKIP reason\nnot ok 3 - failed one\n  ---\n  message: boom\n  ...\n",
+    )
+    defer: report.release()
+    expect(report.valid)
+    expect_eq(report.reported, 3)
+    expect_eq(report.executed, 2)
+    expect_eq(report.passed, 1)
+    expect_eq(report.skipped, 1)
+    expect_eq(report.failed, 1)
+
+    var expected = vec.Vec[string.String].create()
+    defer: release_test_strings(ref_of(expected))
+    expected.push(string.String.from_str("one"))
+    expected.push(string.String.from_str("skipped one"))
+    expected.push(string.String.from_str("failed one"))
+    var check = tap_mod.check_tap_coverage(ref_of(report), ref_of(expected))
+    defer: check.release()
+    expect(check.ok)
+    expect(not check.ok or check.code.len == 0)
+
+    var skipped_only = tap_mod.parse_tap("TAP version 13\n1..1\nok 1 - one # SKIP no platform\n")
+    defer: skipped_only.release()
+    expect(skipped_only.valid)
+    var skip_expected = vec.Vec[string.String].create()
+    defer: release_test_strings(ref_of(skip_expected))
+    skip_expected.push(string.String.from_str("one"))
+    var skip_check = tap_mod.check_tap_coverage(ref_of(skipped_only), ref_of(skip_expected))
+    defer: skip_check.release()
+    expect(not skip_check.ok)
+    expect_eq(skip_check.code, "all-tests-skipped")
+    expect_eq(skipped_only.reported, 1)
+    expect_eq(skipped_only.skipped, 1)
+    expect_eq(skipped_only.executed, 0)
+
+    var death = tap_mod.parse_tap("TAP version 13\n1..1\nok 1 - test_death (expect_fatal)\n")
+    defer: death.release()
+    expect(death.valid)
+    var death_expected = vec.Vec[string.String].create()
+    defer: release_test_strings(ref_of(death_expected))
+    death_expected.push(string.String.from_str("test_death"))
+    var death_check = tap_mod.check_tap_coverage(ref_of(death), ref_of(death_expected))
+    defer: death_check.release()
+    expect(death_check.ok)
+
+    var large_builder = string.String.from_str("TAP version 13\n1..2\nnot ok 1 - test_first\n  ---\n  message: ")
+    defer: large_builder.release()
+    var pad: ptr_uint = 0
+    while pad < 70000:
+        large_builder.push_byte(120)
+        pad += 1
+    large_builder.append("\n  ...\nnot ok 2 - test_second\n  ---\n  message: final boom\n  ...\n")
+    var large = tap_mod.parse_tap(large_builder.as_str())
+    defer: large.release()
+    expect(large.valid)
+    expect_eq(large.reported, 2)
+    expect_eq(large.failed, 2)
+    let second_ptr = large.rows.get(1) else:
+        expect(false, "missing second TAP row")
+        return
+    let second_row = unsafe: read(second_ptr)
+    expect_eq(second_row.name.as_str(), "test_second")
+    expect_eq(second_row.detail.as_str(), "final boom")
+
+
+@[test]
+function test_tap_parser_rejects_malformed_missing_and_duplicates() -> void:
+    tap_has_error("1..1\nok 1 - a\n", "test-report-missing-version")
+    tap_has_error("TAP version 13\nok 1 - a\n", "test-report-missing-plan")
+    tap_has_error("TAP version 13\nTAP version 13\n1..1\nok 1 - a\n", "test-report-duplicate-version")
+    tap_has_error("TAP version 13\n1..1\n1..1\nok 1 - a\n", "test-report-duplicate-plan")
+    tap_has_error("TAP version 13\n1..x\nok 1 - a\n", "test-report-invalid-plan")
+    tap_has_error("TAP version 13\n1..2\nok 1 - a\n", "test-report-incomplete")
+    tap_has_error("TAP version 13\n1..1\nok 1 - a\nok 1 - b\n", "test-report-duplicate-id")
+    tap_has_error("TAP version 13\n1..1\nok 2 - a\n", "test-report-duplicate-id")
+    tap_has_error("TAP version 13\n1..2\nok 1 - a\nok 2 - a\n", "test-report-duplicate-name")
+    tap_has_error("TAP version 13\n1..1\nok x - a\n", "test-report-malformed")
+    tap_has_error("TAP version 13\n1..1\ngarbage\n", "test-report-malformed")
+    tap_has_error("TAP version 13\n1..1\n  message: early\nok 1 - a\n", "test-report-malformed")
+    tap_has_error("TAP version 13\n1..1\nnot ok 1 - a # SKIP nope\n", "test-report-malformed")
+    tap_has_error("TAP version 99\n1..1\nok 1 - a\n", "test-report-invalid-version")
+
+
+@[test]
+function test_git_discovery_resolves_branch_once_to_immutable_commit() -> void:
+    var repo = make_temp("mt-git-moved-ref-")
+    defer: remove_temp(ref_of(repo))
+    write_in(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 1\n")
+    git_ok(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.email", "fixture@example.invalid").as_span())
+    git_ok(repo.as_str(), array[str, 3]("config", "user.name", "Fixture").as_span())
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "old")
+    git_ok(repo.as_str(), array[str, 3]("branch", "moving", "HEAD").as_span())
+    var old_commit_text = git_out(repo.as_str(), array[str, 2]("rev-parse", "moving^{commit}").as_span())
+    defer: old_commit_text.release()
+    let old_commit = old_commit_text.as_str().trim_ascii_whitespace()
+    write_in(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 2\n")
+    git_ok(repo.as_str(), array[str, 2]("add", "-A").as_span())
+    git_commit(repo.as_str(), "new")
+
+    var fake_dir = make_temp("mt-fake-move-")
+    defer: remove_temp(ref_of(fake_dir))
+    let real_git = if fs.is_file("/usr/bin/git"): "/usr/bin/git" else: "/bin/git"
+    var script = string.String.from_str("#!/bin/sh\n")
+    defer: script.release()
+    script.append("if [ \"$3\" = \"rev-parse\" ] && [ \"$4\" = \"--verify\" ]; then\n")
+    script.append("  out=$('")
+    script.append(real_git)
+    script.append("' \"$@\")\n")
+    script.append("  status=$?\n")
+    script.append("  if [ $status -eq 0 ]; then\n")
+    script.append("    '")
+    script.append(real_git)
+    script.append("' -C \"$2\" branch -f moving HEAD >/dev/null 2>&1\n")
+    script.append("  fi\n")
+    script.append("  printf '%s\\n' \"$out\"\n")
+    script.append("  exit $status\n")
+    script.append("fi\nexec ")
+    script.append(real_git)
+    script.append(" \"$@\"\n")
+    var script_path = path_ops.join(fake_dir.as_str(), "git")
+    defer: script_path.release()
+    fs.write_text(script_path.as_str(), script.as_str()).expect("fake moved-ref git")
+    fs.set_permissions(script_path.as_str(), 493).expect("fake git executable")
+    var original_path = string.String.create()
+    defer: original_path.release()
+    match env.get("PATH"):
+        Option.some as current:
+            original_path.append(current.value)
+        Option.none:
+            pass
+    defer:
+        if original_path.as_str().len > 0:
+            let _ = env.set("PATH", original_path.as_str(), 1)
+    var new_path = string.String.from_str(fake_dir.as_str())
+    defer: new_path.release()
+    new_path.push_byte(58)
+    new_path.append(original_path.as_str())
+    let _ = env.set("PATH", new_path.as_str(), 1)
+
+    var target = target_for(repo.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    var checkout = impact_git.prepare_base_checkout(ref_of(target), "moving").expect("base checkout")
+    defer: checkout.release()
+    expect_eq(checkout.revision.as_str(), "moving")
+    expect_eq(checkout.resolved_commit.as_str(), old_commit)
+    var base_operand = Option[str].some(value = checkout.base_root.as_str())
+    var base_target = project_mod.resolve_target(
+        base_operand, span[str](), resolver.Platform.linux, true, false, false,
+    ).expect("base target")
+    defer: base_target.release()
+    var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
+    defer: base_snapshot.release()
+    expect(not base_snapshot.has_errors())
+    let base_module = base_snapshot.find_module("p") else:
+        expect(false, "base module missing")
+        return
+    expect(unsafe: read(base_module).source.contains_substring("return 1"))
+    var base_facts = facts_mod.build_facts(ref_of(base_snapshot))
+    defer: base_facts.release()
+    var report = impact_mod.analyze_revision_impact(
+        ref_of(checkout), ref_of(base_snapshot), ref_of(base_facts),
+        ref_of(snapshot), ref_of(facts),
+    )
+    defer: report.release()
+    expect_eq(report.base_commit.as_str(), old_commit)
+    expect_eq(report.file_changes.len(), 1)
+    let changed = report.file_changes.get(0) else:
+        expect(false, "missing base-vs-worktree change")
+        return
+    expect_eq(unsafe: read(changed).path_rel.as_str(), "src/p.mt")
+    expect_eq(unsafe: read(changed).status, "modified")
+
+
+@[test]
+function test_utf8_stage_append_headers_streams_and_repaired_child_bytes() -> void:
+    var script = string.String.from_str("printf '\\377\\376'; i=0; while [ $i -lt 2500 ]; do printf 'ờ'; i=$((i+1)); done; echo; i=0; while [ $i -lt 2500 ]; do printf 'ờ' >&2; i=$((i+1)); done; echo >&2")
+    defer: script.release()
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("/bin/sh")
+    command.push("-c")
+    command.push(script.as_str())
+    var capture = runner_mod.run_capture_limited_report(command, "/tmp", 10000.0, 512, 100000)
+    defer: capture.release()
+    expect(capture.started)
+    expect(capture.stdout.as_str().is_valid_utf8())
+    expect(capture.stderr.as_str().is_valid_utf8())
+    expect(capture.stdout.len() > 4096)
+    expect(capture.stderr.len() > 4096)
+
+    var stage = string.String.create()
+    defer: stage.release()
+    expect(not output_mod.append_utf8_prefix(ref_of(stage), "# test tests/t_test.mt\n", 4096))
+    var truncated_stdout = output_mod.append_utf8_prefix(ref_of(stage), capture.stdout.as_str(), 4096)
+    expect(truncated_stdout or capture.stdout.len() <= 4096)
+    let original_len = stage.len()
+    expect(output_mod.append_utf8_prefix(ref_of(stage), capture.stderr.as_str(), 4096))
+    expect_eq(stage.len(), original_len)
+    expect(stage.len() <= 4096)
+    expect(stage.as_str().is_valid_utf8())
+
+    var exact = string.String.with_capacity(4096)
+    defer: exact.release()
+    var ascii = string.String.with_capacity(4094)
+    defer: ascii.release()
+    var index: ptr_uint = 0
+    while index < 4094:
+        ascii.push_byte(99)
+        index += 1
+    expect(not output_mod.append_utf8_prefix(ref_of(exact), ascii.as_str(), 4096))
+    expect(output_mod.append_utf8_prefix(ref_of(exact), "ờ", 4096))
+    expect_eq(exact.len(), 4094)
+    expect(not output_mod.append_utf8_prefix(ref_of(exact), "é", 4096))
+    expect_eq(exact.len(), 4096)
+    expect(exact.as_str().ends_with("é"))
+    expect(exact.as_str().is_valid_utf8())
+    expect(output_mod.append_utf8_prefix(ref_of(exact), "ờ", 4096))
+    expect_eq(exact.len(), 4096)

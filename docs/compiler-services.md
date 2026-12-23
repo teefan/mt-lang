@@ -51,11 +51,21 @@ child processes.
   sibling library modules outside the build entry graph) without writing to
   the project tree.  `expect-error` fixtures are excluded from analysis and
   executed as compile-fail tests by `verify`.
-- If source, dependency, manifest or lockfile bytes change between snapshot
-  load and output, the command detects staleness by rescanning selected files
-  and hashes, retries once for query/context/impact, or returns an explicit
-  `*/stale-snapshot` failure (verify never certifies a newer tree with older
-  test results).
+- The snapshot also resolves the selected target's **build inputs**: the
+  manifest and lockfile, active project sources, all `build.sources` entries,
+  `build.assets` files and recursively expanded directory membership,
+  `build.html_template`, `build.linker_script`, compiler-flag include
+  directories and forced headers, every quoted local header reachable through
+  the checked program, and local dependency manifests, lockfiles, `.mt` roots
+  and headers outside the package subtree.  Files are fingerprinted as raw
+  bytes with streaming SHA-256 (never decoded as UTF-8), so large binary
+  assets are handled safely.  An unreadable or unresolvable required input
+  marks coverage incomplete rather than being ignored.
+- If source, build input, dependency manifest/lockfile or local-header bytes
+  change between snapshot load and output, the command detects staleness by
+  rescanning files, directory membership and hashes, retries once for
+  query/context/impact, or returns an explicit `*/stale-snapshot` failure
+  (verify never certifies a newer tree with older test results).
 
 ### Common document fields
 
@@ -221,18 +231,31 @@ discovered test files / project files when coverage cannot be proven.
 ### Revision mode
 
 `mtc impact --since REV` compares a Git revision with the **working tree**
-(staged + unstaged + untracked non-ignored files).  Base sources are read
-without modifying the worktree or index by archiving the base tree into a
-system temp directory (removed after use); old project code is never executed.
-The base and current snapshots both go through the same package/platform/
-include resolution.  Renames are not inferred from names: Git diff uses
-`--no-renames`, so an old path is a removal and a new path an addition.
-Changed symbols are compared by qualified identity, declaration hash,
-signature, visibility, attributes and path; old edges are used for removals
-and new edges for additions.  File-level changes carry categories:
+(staged + unstaged + untracked non-ignored files).  The revision is resolved
+once with `rev-parse --verify REV^{commit}`; the same immutable commit is used
+for `git archive` and `git diff --name-status --no-renames -z`.  Both base and
+current snapshots go through the same package/platform/include resolution and
+build-input discovery; base sources are read without modifying the worktree or
+index by archiving the repository tree into a system temp directory (removed
+on every exit path), and old project code is never executed.  Renames are not
+inferred from names: `--no-renames` makes an old path a removal and a new path
+an addition.
+
+Git output is consumed as NUL-delimited bytes, preserving whitespace, tabs,
+quotes and UTF-8 paths without `quotePath` escaping; malformed records,
+invalid UTF-8 path bytes, non-repository-relative paths, failed `diff`,
+`ls-files` or `archive` commands, and unrunnable Git all produce one nonzero
+JSON `impact/git-discovery-failed` diagnostic instead of an inferred empty
+change set.  Paths outside the package subtree (local dependency sources,
+manifests and shared headers) are emitted root-relative with `../` segments;
+unrelated repository files are excluded.  File-level changes carry categories:
 `source`, `manifest` (`package.toml`), `lockfile` (`package.lock`),
-`native-source` (`.h/.hpp/.c/.cpp/...`), `asset`, `platform`
-(`.linux.mt`, ...), `test-fixture`.
+`native-source` (declared native inputs, `.h/.hpp/.c/.cc/.cpp/...` and local
+headers), `asset` (manifest-declared `build.assets` entries including
+arbitrary extensions and directory members), `platform` (`.linux.mt`, ...),
+`test-fixture`.  A known unrelated file such as a package-root `README.md`
+remains in `file_changes` with empty categories but is not relevant, does not
+affect `change.changed`, and does not trigger fallback or build/test work.
 
 The report contains `mode`, `base` (`revision`, resolved `commit`),
 `change` (summary categories), `changes` (symbol records with `status`,
@@ -244,9 +267,16 @@ ordered file runners, selected/full counts), `selection` (`mode` `selective` or
 
 Fallback reasons are stable: `manifest-changed`, `lockfile-changed`,
 `native-header-changed`, `native-source-changed`, `asset-changed`,
-`platform-file-changed`, `unclassified-source-change`, `callable-value`,
+`platform-file-changed`, `unclassified-source-change`,
+`build-inputs-incomplete`, `unclassified-build-input`, `callable-value`,
 `unresolved-call-edges`, `external-missing-body`,
-`external-interface-changed`, `attribute-changed`, `traversal-limit`.  A full
+`external-interface-changed`, `attribute-changed`, `traversal-limit`.  When
+exact build-input coverage cannot be established (unreadable asset, missing
+local header, unlistable directory, or unreadable manifest/lock), the report
+adds `build-inputs-incomplete` and conservatively marks any unclassified
+changed path with `unclassified-build-input`, forcing full fallback and
+`complete:false`; `verify` fails its build stage with
+`verify/build-input-unavailable` rather than claiming completion.  A full
 fallback clears selective affected symbols/tests and selects every discovered
 runner file and project file, while preserving the reason chain.  Public
 changes always note in `scope_note` that external consumers outside this
@@ -282,12 +312,15 @@ Options: `--since REV` (changed only; default `HEAD`), `--format human|json`,
 The report always has five stages in order: `format`, `check`, `lint`, `build`
 and `test`.  Each stage carries `name`, `status`, `required`, `target`,
 `selected_inputs` (root-relative), `summary`, `reason_codes`, `reasons`,
-`diagnostics`, `output_truncated`, capped `output` (4096 bytes), and for
-`test`: `tests` counts (`discovered`, `selected`, `executed`, `passed`,
-`failed`, `skipped`, `timed_out`).  Stage statuses are `passed`, `failed`,
-`blocked`, `skipped` or `timed-out` (`cancelled` is reserved for a future
-signal-cancellation hook; no current mode emits it).  Required skipped stages
-make `ok:false` and `complete:false`.
+`diagnostics`, `output_truncated` and `output` capped at 4096 UTF-8 bytes; the
+`test` stage also carries `tests` counts (`discovered`, `selected`,
+`reported`, `executed`, `passed`, `failed`, `skipped`, `timed_out`).
+`reported` counts every TAP result row (including skipped rows), `executed` is
+`passed + failed` (not skipped), `passed` excludes skipped rows, and
+`discovered`/`selected` count `@[test]` cases plus one case per compile-fail
+fixture.  Stage statuses are `passed`, `failed`, `blocked`, `skipped`,
+`timed-out` or `cancelled`.  Required skipped stages make `ok:false` and
+`complete:false`.
 
 - **format** checks every active non-fixture project file against the tidy
   formatter; **check** reports analyzer diagnostics (respecting `-Werror`);
@@ -300,6 +333,9 @@ make `ok:false` and `complete:false`.
   processes run under the compiler's own subprocess runner with wall timeout,
   `prlimit --as`, captured/sanitized bounded stdout/stderr, process-group
   cleanup on timeout and no inherited stdout stream.
+- **build** fails with `build-input-unavailable` (never `complete:true`) when
+  any required build input could not be read or resolved; changed mode with
+  no detected changes still applies this check instead of skipping silently.
 - **test** discovers every active `.mt` project file with `@[test]`
   declarations plus `# expect-error:` fixtures.  Full runs every discovered
   test file.  Changed uses the impact `runner_files`; if there are no changes,
@@ -307,15 +343,27 @@ make `ok:false` and `complete:false`.
   changed scope has changes but no affected tests, test is skipped with
   `no-affected-tests` and `required:false`; if impact requested fallback, full
   scope is required.  Each file runs as an independent `mtc test <path>
-  --format tap` child; TAP is parsed independently from stdout, with plan,
-  test count, failure/skip/timeout validation.  Zero tests in full/changed
-  required scope yields a required `skipped` test stage and failure, never
-  evidence of testing.  Android (unsupported by `mtc test`) with required
-  tests is `blocked`.  Missing tools/`--cc`, signals, invalid/incomplete TAP,
-  assertion failures, crashes and timeouts cannot yield success.  Child
-  output is repaired to valid UTF-8, capped at 64 KiB per stream (then the
-  stage output is capped at 4 KiB), and truncation is reported in
-  `output_truncated`; diagnostic messages are clipped on UTF-8 boundaries.
+  --format tap` child.  The complete TAP report is parsed separately from the
+  64 KiB display capture (up to a 4 MiB parse budget; larger reports fail
+  explicitly with `test-report-too-large`, never inferred from a prefix), and
+  validation requires a TAP version line, a valid plan, sequential unique
+  IDs, unique names, exact plan/row/expected-name coverage, and at least one
+  executed non-skipped test when required.  Ordinary files expect one row per
+  `@[test]` function (with ` (expect_fatal)` for death tests); `# expect-error:`
+  fixtures use their own contract of exactly one row named `<absolute path>
+  (compile-fail)` with plan 1 and passing evidence.  All-skipped required
+  runs fail with `all-tests-skipped`; malformed, missing, duplicate, oversized
+  or mismatched reports expose exact `test-report-*` / `all-tests-skipped` /
+  `no-executed-tests` reason codes and `verify/<code>` diagnostics.  Zero
+  tests in full/changed required scope yields a required `skipped` test stage
+  and failure, never evidence of testing.  Android (unsupported by `mtc test`)
+  with required tests is `blocked`.  Missing tools/`--cc`, signals, nonzero
+  child exit status, invalid/incomplete TAP, assertion failures, crashes and
+  timeouts cannot yield success.  Child output is repaired to valid UTF-8,
+  capped at 64 KiB per stream for display, and the stage output is capped at
+  4 KiB with a shared UTF-8-safe prefix helper (never splitting a scalar);
+  truncation is reported in `output_truncated`; diagnostic messages are
+  clipped on UTF-8 boundaries with their ellipsis included in the byte cap.
 - **quick** runs only the three read-only stages; build/test are skipped
   `required:false` (`not-requested-quick`).  `requested_scope`/`actual_scope`
   document the limited coverage; a pass is not a full verification.
@@ -327,13 +375,22 @@ make `ok:false` and `complete:false`.
 - **full** runs all stages and every discovered test file for the selected
   target.  It covers the declared project scope and discovered tests, not
   undeclared targets, external consumers or unsupported platforms.
-- If source changes during verification, the command returns an explicit
+- If source, build input, asset, local header or dependency-manifest bytes
+  change during verification, the command returns an explicit
   `verify/stale-snapshot` failure with the current scope and exit 1.
+- SIGINT installs a cancellation handler: the active child process group and
+  its descendants are terminated, the stage becomes `cancelled` with reason
+  `cancelled` (and a `verify/cancelled` diagnostic when the child is active),
+  owned temporary outputs (including child temp trees under the verifier's
+  TMPDIR scope) are removed, unrelated processes are never signalled, JSON is
+  still emitted when feasible, and the command exits `130` to preserve the
+  interrupt outcome.
 
 Failures that occur before resolution (missing project, invalid base,
 unsupported package) emit a minimal snapshot-less failure envelope with
-`target-error`/`base-error`/`not-a-git-repository` codes; program failures
-carry canonical diagnostics with relative paths and locations.
+`target-error`/`base-error`/`not-a-git-repository`/`git-discovery-failed`
+codes; program failures carry canonical diagnostics with relative paths and
+locations.
 
 ---
 

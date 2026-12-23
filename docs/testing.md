@@ -159,15 +159,28 @@ at three levels:
   native contract tests for shared snapshot facts, UTF-8/byte ranges, candidate
   disambiguation, comment/string/shadow filtering, symbol impact selection,
   snapshot freshness across edits/additions, process-runner UTF-8 repair,
-  truncation/timeout cleanup, and failure-envelope well-formedness.
+  truncation/timeout cleanup, and failure-envelope well-formedness.  Review
+  regressions add root/nested Git `-z` path discovery (Vietnamese, whitespace,
+  tabs, quotes, staged/unstaged, untracked, removals, quotePath, moved branch
+  refs), injected failed/malformed/invalid-byte Git discovery, declared
+  `build.assets`/directory/binary/header/shared-dependency freshness and
+  incomplete-input coverage, UTF-8 split/fit/two-stream/malformed-child
+  boundaries, report capture beyond the display cap, and structured TAP parser
+  coverage (malformed, missing, duplicate, skipped, mixed, fixture, >64 KiB).
 - `tools/mtc-tools services_smoke --self build/stage2/mtc`: end-to-end CLI
-  smoke over a disposable Git package fixture.  It checks help/completions,
+  smoke over disposable Git package fixtures.  It checks help/completions,
   candidate lookup and `--select`, references/context JSON/Markdown and
   `--max-bytes` (minimum−1 failure, minimum success, 2048, 8192), impact
   symbol/revision selection, failing and repaired `verify` runs, no-change
   behavior, invalid-base/missing-symbol failure JSON, invalid-option stderr
-  behavior, and existing `inspect`/`check` regression behavior.  It is wired as
-  the hard `services_smoke` gate in `tools/gates.sh` and runs through the
-  `services` area.
+  behavior, and existing `inspect`/`check` regression behavior.  Review
+  coverage adds real application `build.assets` cases (modified, added and
+  removed files), README irrelevance vs incomplete/unclassifiable input,
+  shared local dependency manifest/source/header inputs, UTF-8-safe CLI output
+  truncation, TAP fixture-only/mixed/large/final-failure accounting, Git
+  discovery failure JSON, synchronized asset/header stale-edit detection,
+  and SIGINT cancellation with process-group/descendant/temp-output cleanup.
+  It is wired as the hard `services_smoke` gate in `tools/gates.sh` and runs
+  through the `services` area.
 - `tools/golden/cli.json` records help/completion output changes alongside the
   existing CLI oracle.

@@ -4,6 +4,7 @@
 ##
 ##   mtc-tools services_smoke [--self PATH] [--verbose]
 
+import std.env as env
 import std.fs as fs
 import std.json as json
 import std.path as path_ops
@@ -11,6 +12,7 @@ import std.process as process_mod
 import std.stdio as io
 import std.str
 import std.string as string
+import std.time as time
 import std.vec as vec
 import common as common_mod
 import smoke_http_support as smoke_http
@@ -31,6 +33,237 @@ function run_cli(root: str, self_bin: str, arguments: span[str]) -> process_mod.
     let result = common_mod.run_capture_strings(ref_of(command), root, 120, true)
     common_mod.release_arg_strings(ref_of(command))
     return result
+
+
+function monotonic_ms() -> double:
+    var ts = zero[time.TimeSpec]
+    if time.monotonic(ref_of(ts)) != 0:
+        return 0.0
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
+
+
+function build_cli_command(self_bin: str, arguments: span[str]) -> vec.Vec[string.String]:
+    var command = vec.Vec[string.String].create()
+    common_mod.push_arg(ref_of(command), self_bin)
+    var index: ptr_uint = 0
+    while index < arguments.len:
+        common_mod.push_arg(ref_of(command), unsafe: read(arguments.data + index))
+        index += 1
+    return command
+
+
+function spawn_cli_env(
+    root: str,
+    self_bin: str,
+    arguments: span[str],
+    extra_env: span[process_mod.EnvironmentEntry],
+) -> process_mod.ChildProcess:
+    var command = build_cli_command(self_bin, arguments)
+    var views = vec.Vec[str].create()
+    var index: ptr_uint = 0
+    while index < command.len():
+        let item = command.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    let spawned = process_mod.spawn_inheriting_env(
+        views.as_span(), Option[str].some(value = root), extra_env,
+    )
+    views.release()
+    common_mod.release_arg_strings(ref_of(command))
+    match spawned:
+        Result.success as payload:
+            return payload.value
+        Result.failure as failure:
+            var error = failure.error
+            var message = string.String.from_str("spawn failed: ")
+            message.append(error.message.as_str())
+            error.message.release()
+            common_mod.die(1, message.as_str())
+            return zero[process_mod.ChildProcess]
+
+
+function collect_child(
+    child: ref[process_mod.ChildProcess],
+    timeout_ms: double,
+    label: str,
+) -> process_mod.CaptureResult:
+    var stdout_buf = string.String.create()
+    var stderr_buf = string.String.create()
+    var stdout_open = true
+    var stderr_open = true
+    var deadline = monotonic_ms() + timeout_ms
+    var finished = false
+    var exit_code: long = -1
+    var term_signal: int = 0
+    while not finished:
+        if monotonic_ms() >= deadline:
+            let _ = child.kill(9)
+            let _ = child.wait()
+            child.release()
+            common_mod.die(1, common_mod.build_message(array[str, 3](label, ": timed out", "")).as_str())
+        var did_read = false
+        if stdout_open:
+            did_read = true
+            match child.read_stdout(5):
+                Result.success as payload:
+                    var data = payload.value
+                    if data.data.len > 0:
+                        stdout_buf.append(data.data.as_str())
+                    let closed = data.closed
+                    data.release()
+                    if closed:
+                        stdout_open = false
+                        let _ = child.close_stdout()
+                Result.failure:
+                    stdout_open = false
+        if stderr_open:
+            did_read = true
+            match child.read_stderr(5):
+                Result.success as payload:
+                    var data = payload.value
+                    if data.data.len > 0:
+                        stderr_buf.append(data.data.as_str())
+                    let closed = data.closed
+                    data.release()
+                    if closed:
+                        stderr_open = false
+                        let _ = child.close_stderr()
+                Result.failure:
+                    stderr_open = false
+        if not stdout_open and not stderr_open:
+            match child.try_wait():
+                Result.success as status_option:
+                    match status_option.value:
+                        Option.some as status:
+                            exit_code = status.value.exit_code
+                            term_signal = status.value.term_signal
+                            finished = true
+                        Option.none:
+                            time.sleep(time.milliseconds(2))
+                Result.failure as wait_failure:
+                    var wait_error = wait_failure.error
+                    wait_error.release()
+                    time.sleep(time.milliseconds(2))
+        else if not did_read:
+            time.sleep(time.milliseconds(2))
+    child.release()
+    return process_mod.CaptureResult(
+        stdout = stdout_buf,
+        stderr = stderr_buf,
+        status = process_mod.ExitStatus(exit_code = exit_code, term_signal = term_signal),
+    )
+
+
+function wait_for_path(path: str, timeout_ms: double) -> bool:
+    var deadline = monotonic_ms() + timeout_ms
+    while monotonic_ms() < deadline:
+        if fs.exists(path):
+            return true
+        time.sleep(time.milliseconds(5))
+    return fs.exists(path)
+
+
+function read_pid_file(path: str) -> string.String:
+    var raw = common_mod.read_text_required(path)
+    defer: raw.release()
+    return string.String.from_str(raw.as_str().trim_ascii_whitespace())
+
+
+function process_is_alive(pid_text: str) -> bool:
+    var script = string.String.from_str("kill -0 ")
+    defer: script.release()
+    script.append(pid_text)
+    var command = vec.Vec[string.String].create()
+    common_mod.push_arg(ref_of(command), "/bin/sh")
+    common_mod.push_arg(ref_of(command), "-c")
+    common_mod.push_arg(ref_of(command), script.as_str())
+    var views = vec.Vec[str].create()
+    var index: ptr_uint = 0
+    while index < command.len():
+        let item = command.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    let result = process_mod.capture_in(views.as_span(), "/tmp")
+    views.release()
+    common_mod.release_arg_strings(ref_of(command))
+    match result:
+        Result.success as payload:
+            var capture = payload.value
+            let alive = capture.status.success()
+            capture.release()
+            return alive
+        Result.failure as failure:
+            var error = failure.error
+            error.message.release()
+            return false
+
+
+function object_int(object: ptr[json.Object], key_name: str, label: str) -> int:
+    return object_number_int(object, key_name, label)
+
+
+function array_len(array: ptr[json.Array]) -> ptr_uint:
+    return unsafe: read(array).len()
+
+
+function array_string(array: ptr[json.Array], index: ptr_uint) -> string.String:
+    match common_mod.json_array_string(array, index):
+        Option.some as value:
+            return string.String.from_str(value.value)
+        Option.none:
+            return string.String.create()
+
+
+function stage_by_name(object: ptr[json.Object], wanted: str, label: str) -> ptr[json.Object]:
+    let stages = object_array(object, "stages", label)
+    var index: ptr_uint = 0
+    while index < array_len(stages):
+        let stage = common_mod.json_array_object(stages, index) else:
+            index += 1
+            continue
+        match common_mod.json_string_field(stage, "name"):
+            Option.some as name:
+                if name.value.equal(wanted):
+                    return stage
+            Option.none:
+                pass
+        index += 1
+    common_mod.die(1, common_mod.build_message(array[str, 4](label, ": missing stage ", wanted, "")).as_str())
+    return zero[ptr[json.Object]]
+
+
+function require_json_array_has_string(
+    array: ptr[json.Array],
+    wanted: str,
+    label: str,
+) -> void:
+    if not array_has_string(array, wanted):
+        common_mod.die(
+            1,
+            common_mod.build_message(array[str, 4](label, ": missing value ", wanted, "")).as_str(),
+        )
+
+
+function remove_repo_file(repo: str, rel: str) -> void:
+    var path = path_ops.join(repo, rel)
+    defer: path.release()
+    match fs.remove(path.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+
+
+function wait_process_dead(pid_text: str, timeout_ms: double) -> bool:
+    var deadline = monotonic_ms() + timeout_ms
+    while monotonic_ms() < deadline:
+        if not process_is_alive(pid_text):
+            return true
+        time.sleep(time.milliseconds(10))
+    return not process_is_alive(pid_text)
 
 
 function require_rc(capture: ref[process_mod.CaptureResult], label: str, expected: int) -> void:
@@ -563,6 +796,958 @@ function exercise_impact_verify(root: str, self_bin: str, repo: str) -> void:
     require_rc(ref_of(check), "check regression", 0)
 
 
+function reset_repo(repo: str) -> void:
+    run_git(repo, array[str, 3]("checkout", "--", ".").as_span())
+
+
+function require_test_counters(
+    test_stage: ptr[json.Object],
+    label: str,
+    expected_reported: int,
+    expected_executed: int,
+    expected_passed: int,
+) -> void:
+    let counters = object_object(test_stage, "tests", label)
+    if (
+        object_int(counters, "reported", label) != expected_reported
+        or object_int(counters, "executed", label) != expected_executed
+        or object_int(counters, "passed", label) != expected_passed
+    ):
+        common_mod.die(1, common_mod.build_message(array[str, 3](label, ": test counters mismatch", ""))
+            .as_str())
+
+
+function check_asset_case(
+    root: str,
+    self_bin: str,
+    repo: str,
+    rel: str,
+    action: str,
+    content: str,
+    expected_status: str,
+    expected_executed: int,
+) -> void:
+    if action == "write" or action == "add":
+        write_repo_file(repo, rel, content)
+    else if action == "remove":
+        remove_repo_file(repo, rel)
+    let impact_capture = run_cli(
+        repo, self_bin,
+        array[str, 7]("impact", "--since", "HEAD", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impact_capture))
+    let impact_value = parse_json_capture(ref_of(impact_capture), "asset impact", 0)
+    defer: json.release_value(impact_value)
+    let impact_object = require_object(impact_value, "asset impact")
+    let changes = object_array(impact_object, "file_changes", "asset impact")
+    if array_len(changes) != 1:
+        common_mod.die(1, "asset impact: expected exactly one file change")
+    let change = common_mod.json_array_object(changes, 0) else:
+        common_mod.die(1, "asset impact: missing file change")
+        return
+    let change_copy = change
+    var change_path = object_string(change_copy, "path", "asset impact")
+    defer: change_path.release()
+    var change_status = object_string(change_copy, "status", "asset impact")
+    defer: change_status.release()
+    if not change_path.as_str().equal(rel) or not change_status.as_str().equal(expected_status):
+        common_mod.die(1, "asset impact: path or status mismatch")
+    let cats = object_array(change_copy, "categories", "asset impact")
+    if array_len(cats) != 1:
+        common_mod.die(1, "asset impact: expected exactly one category")
+    var cat = array_string(cats, 0)
+    defer: cat.release()
+    if not cat.as_str().equal("asset"):
+        common_mod.die(1, "asset impact: expected asset category")
+    let selection = object_object(impact_object, "selection", "asset impact")
+    if not object_bool(selection, "fallback_required", "asset impact"):
+        common_mod.die(1, "asset impact: expected full fallback")
+    let reasons = object_array(selection, "reason_codes", "asset impact")
+    require_json_array_has_string(reasons, "asset-changed", "asset impact")
+    var mode = object_string(selection, "mode", "asset impact")
+    defer: mode.release()
+    if not mode.as_str().equal("full"):
+        common_mod.die(1, "asset impact: expected full selection mode")
+
+    let changed_capture = run_cli(
+        repo, self_bin,
+        array[str, 8](
+            "verify", "--changed", "--since", "HEAD", "--format", "json", "--", "."
+        ).as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(changed_capture))
+    let changed_value = parse_json_capture(ref_of(changed_capture), "asset changed verify", 0)
+    defer: json.release_value(changed_value)
+    let changed_object = require_object(changed_value, "asset changed verify")
+    if (
+        not object_bool(changed_object, "ok", "asset changed verify")
+        or not object_bool(changed_object, "complete", "asset changed verify")
+    ):
+        common_mod.die(1, "asset changed verify: expected complete success")
+    let changed_selection = object_object(changed_object, "selection", "asset changed verify")
+    if not object_bool(changed_selection, "fallback_required", "asset changed verify"):
+        common_mod.die(1, "asset changed verify: expected full fallback")
+    let test_stage = stage_by_name(changed_object, "test", "asset changed verify")
+    var test_status = object_string(test_stage, "status", "asset changed verify")
+    defer: test_status.release()
+    if not test_status.as_str().equal("passed"):
+        common_mod.die(1, "asset changed verify: test stage did not pass")
+    require_test_counters(test_stage, "asset changed verify", expected_executed, expected_executed, expected_executed)
+
+    let full_capture = run_cli(
+        repo, self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(full_capture))
+    let full_value = parse_json_capture(ref_of(full_capture), "asset independent full", 0)
+    defer: json.release_value(full_value)
+    let full_object = require_object(full_value, "asset independent full")
+    if (
+        not object_bool(full_object, "ok", "asset independent full")
+        or not object_bool(full_object, "complete", "asset independent full")
+    ):
+        common_mod.die(1, "asset independent full: expected complete success")
+    let full_stage = stage_by_name(full_object, "test", "asset independent full")
+    require_test_counters(full_stage, "asset independent full", expected_executed, expected_executed, expected_executed)
+
+    if action == "add":
+        remove_repo_file(repo, rel)
+    reset_repo(repo)
+
+
+function exercise_asset_inputs(root: str, self_bin: str) -> void:
+    var repo_path = path_ops.join(root, "assetapp")
+    defer: repo_path.release()
+    var repo = string.String.from_str(repo_path.as_str())
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"game\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"assets\", \"credits.txt\", \"data/game.db\"]\n",
+    )
+    write_repo_file(
+        repo.as_str(), "src/main.mt",
+        "import score\n\n\nfunction main() -> int:\n    return score.score()\n",
+    )
+    write_repo_file(repo.as_str(), "src/score.mt", "public function score() -> int:\n    return 1\n")
+    write_repo_file(
+        repo.as_str(), "tests/score_test.mt",
+        "import score\n\n\n@[test]\nfunction test_score() -> void:\n    expect_eq(score.score(), 1)\n",
+    )
+    write_repo_file(repo.as_str(), "assets/logo.txt", "alpha\n")
+    write_repo_file(repo.as_str(), "credits.txt", "credits\n")
+    write_repo_file(repo.as_str(), "data/game.db", "db\n")
+    write_repo_file(repo.as_str(), "README.md", "unrelated docs\n")
+    run_git(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(repo.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(repo.as_str())
+
+    let baseline_capture = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(baseline_capture))
+    let baseline_value = parse_json_capture(ref_of(baseline_capture), "asset baseline full", 0)
+    defer: json.release_value(baseline_value)
+    let baseline_object = require_object(baseline_value, "asset baseline full")
+    let baseline_stage = stage_by_name(baseline_object, "test", "asset baseline full")
+    let baseline_tests = object_object(baseline_stage, "tests", "asset baseline full")
+    let baseline_executed = object_int(baseline_tests, "executed", "asset baseline full")
+    if baseline_executed != 1:
+        common_mod.die(1, "asset baseline full: expected one executed test")
+
+    check_asset_case(
+        root, self_bin, repo.as_str(), "assets/logo.txt", "write", "alpha changed\n",
+        "modified", 1,
+    )
+    check_asset_case(
+        root, self_bin, repo.as_str(), "assets/new_asset.dat", "add", "new asset\n",
+        "added", 1,
+    )
+    check_asset_case(
+        root, self_bin, repo.as_str(), "assets/logo.txt", "remove", "", "deleted", 1,
+    )
+    check_asset_case(
+        root, self_bin, repo.as_str(), "credits.txt", "write", "credits changed\n",
+        "modified", 1,
+    )
+    check_asset_case(
+        root, self_bin, repo.as_str(), "data/game.db", "write", "db changed\n",
+        "modified", 1,
+    )
+
+    write_repo_file(repo.as_str(), "README.md", "docs changed\n")
+    let readme_impact = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readme_impact))
+    let readme_value = parse_json_capture(ref_of(readme_impact), "readme impact", 0)
+    defer: json.release_value(readme_value)
+    let readme_object = require_object(readme_value, "readme impact")
+    let readme_selection = object_object(readme_object, "selection", "readme impact")
+    if object_bool(readme_selection, "fallback_required", "readme impact"):
+        common_mod.die(1, "readme impact: known-irrelevant README must not force fallback")
+    let readme_change = object_object(readme_object, "change", "readme impact")
+    if object_bool(readme_change, "changed", "readme impact"):
+        common_mod.die(1, "readme impact: README must not count as a relevant change")
+    let readme_changes = object_array(readme_object, "file_changes", "readme impact")
+    if array_len(readme_changes) != 1:
+        common_mod.die(1, "readme impact: expected README file change record")
+    let readme_verify = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 7]("verify", "--changed", "--since", "HEAD", "--format", "json", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(readme_verify))
+    let readme_verify_value = parse_json_capture(ref_of(readme_verify), "readme verify", 0)
+    defer: json.release_value(readme_verify_value)
+    let readme_verify_object = require_object(readme_verify_value, "readme verify")
+    let readme_build_stage = stage_by_name(readme_verify_object, "build", "readme verify")
+    var readme_build_status = object_string(readme_build_stage, "status", "readme verify")
+    defer: readme_build_status.release()
+    if not readme_build_status.as_str().equal("skipped"):
+        common_mod.die(1, "readme verify: expected skipped build")
+    let readme_build_reasons = object_array(readme_build_stage, "reason_codes", "readme verify")
+    require_json_array_has_string(readme_build_reasons, "no-changes", "readme verify")
+    reset_repo(repo.as_str())
+
+    write_repo_file(repo.as_str(), "README.md", "docs changed again\n")
+    var credits_path = path_ops.join(repo.as_str(), "credits.txt")
+    defer: credits_path.release()
+    fs.set_permissions(credits_path.as_str(), 0).expect("chmod credits unreadable")
+    defer: fs.set_permissions(credits_path.as_str(), 420).expect("restore credits")
+    let incomplete_impact = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(incomplete_impact))
+    let incomplete_value = parse_json_capture(ref_of(incomplete_impact), "incomplete impact", 0)
+    defer: json.release_value(incomplete_value)
+    let incomplete_object = require_object(incomplete_value, "incomplete impact")
+    let incomplete_selection = object_object(incomplete_object, "selection", "incomplete impact")
+    if not object_bool(incomplete_selection, "fallback_required", "incomplete impact"):
+        common_mod.die(1, "incomplete impact: expected conservative fallback")
+    let incomplete_reasons = object_array(incomplete_selection, "reason_codes", "incomplete impact")
+    require_json_array_has_string(incomplete_reasons, "build-inputs-incomplete", "incomplete impact")
+    require_json_array_has_string(incomplete_reasons, "unclassified-build-input", "incomplete impact")
+    let incomplete_verify = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("verify", "--full", "--format", "json", "--", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(incomplete_verify))
+    let incomplete_verify_value = parse_json_capture(ref_of(incomplete_verify), "incomplete verify", 1)
+    defer: json.release_value(incomplete_verify_value)
+    let incomplete_verify_object = require_object(incomplete_verify_value, "incomplete verify")
+    if object_bool(incomplete_verify_object, "complete", "incomplete verify"):
+        common_mod.die(1, "incomplete verify: must not claim complete verification")
+    let incomplete_build = stage_by_name(incomplete_verify_object, "build", "incomplete verify")
+    var incomplete_build_status = object_string(incomplete_build, "status", "incomplete verify")
+    defer: incomplete_build_status.release()
+    if not incomplete_build_status.as_str().equal("failed"):
+        common_mod.die(1, "incomplete verify: expected failed build stage")
+    let incomplete_build_reasons = object_array(incomplete_build, "reason_codes", "incomplete verify")
+    require_json_array_has_string(incomplete_build_reasons, "build-input-unavailable", "incomplete verify")
+    fs.set_permissions(credits_path.as_str(), 420).expect("restore credits early")
+    reset_repo(repo.as_str())
+
+
+function exercise_shared_dependency_inputs(root: str, self_bin: str) -> void:
+    var repo_path = path_ops.join(root, "sharedrepo")
+    defer: repo_path.release()
+    var repo = string.String.from_str(repo_path.as_str())
+    defer: repo.release()
+    var app_path = path_ops.join(repo.as_str(), "app")
+    defer: app_path.release()
+    var shared_path = path_ops.join(repo.as_str(), "shared")
+    defer: shared_path.release()
+    write_repo_file(
+        repo.as_str(), "app/package.toml",
+        "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/demo/app/main.mt\"\ncompiler_flags = [\"-I../shared/src/demo/lib\"]\n\n[dependencies]\n\"demo.lib\" = { path = \"../shared\" }\n",
+    )
+    write_repo_file(
+        repo.as_str(), "app/src/demo/app/main.mt",
+        "import demo.lib.math\nimport demo.lib.raw\n\n\nfunction main() -> int:\n    return math.answer()\n",
+    )
+    write_repo_file(
+        repo.as_str(), "app/tests/answer_test.mt",
+        "import demo.lib.math\n\n\n@[test]\nfunction test_answer() -> void:\n    expect_eq(math.answer(), 1)\n",
+    )
+    write_repo_file(
+        repo.as_str(), "shared/package.toml",
+        "[package]\nname = \"demo.lib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(
+        repo.as_str(), "shared/src/demo/lib/math.mt",
+        "public function answer() -> int:\n    return 1\n",
+    )
+    write_repo_file(
+        repo.as_str(), "shared/src/demo/lib/raw.mt",
+        "external\n\ninclude \"shared.h\"\n\n\nexternal function mt_shared_probe() -> int\n",
+    )
+    write_repo_file(
+        repo.as_str(), "shared/src/demo/lib/shared.h",
+        "static inline int mt_shared_probe(void) { return 1; }\n",
+    )
+    run_git(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(repo.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(repo.as_str())
+
+    let baseline_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(baseline_capture))
+    let baseline_value = parse_json_capture(ref_of(baseline_capture), "shared baseline", 0)
+    defer: json.release_value(baseline_value)
+    let baseline_object = require_object(baseline_value, "shared baseline")
+    let baseline_test = stage_by_name(baseline_object, "test", "shared baseline")
+    require_test_counters(baseline_test, "shared baseline", 1, 1, 1)
+
+    write_repo_file(
+        repo.as_str(), "shared/src/demo/lib/math.mt",
+        "public function answer() -> int:\n    return 1 + 0\n",
+    )
+    let math_impact_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(math_impact_capture))
+    let math_impact_value = parse_json_capture(ref_of(math_impact_capture), "shared math impact", 0)
+    defer: json.release_value(math_impact_value)
+    let math_impact_object = require_object(math_impact_value, "shared math impact")
+    let math_changes = object_array(math_impact_object, "file_changes", "shared math impact")
+    if array_len(math_changes) != 1:
+        common_mod.die(1, "shared math impact: expected one file change")
+    let math_change = common_mod.json_array_object(math_changes, 0) else:
+        common_mod.die(1, "shared math impact: missing file change")
+        return
+    var math_path = object_string(math_change, "path", "shared math impact")
+    defer: math_path.release()
+    if not math_path.as_str().equal("../shared/src/demo/lib/math.mt"):
+        common_mod.die(1, "shared math impact: wrong dependency path")
+    let math_cats = object_array(math_change, "categories", "shared math impact")
+    require_json_array_has_string(math_cats, "source", "shared math impact")
+    let math_verify_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("verify", "--changed", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(math_verify_capture))
+    let math_verify_value = parse_json_capture(ref_of(math_verify_capture), "shared math verify", 0)
+    defer: json.release_value(math_verify_value)
+    let math_verify_object = require_object(math_verify_value, "shared math verify")
+    let math_test = stage_by_name(math_verify_object, "test", "shared math verify")
+    require_test_counters(math_test, "shared math verify", 1, 1, 1)
+    reset_repo(repo.as_str())
+
+    write_repo_file(
+        repo.as_str(), "shared/package.toml",
+        "[package]\nname = \"demo.lib\"\nversion = \"0.1.1\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    let manifest_impact_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(manifest_impact_capture))
+    let manifest_impact_value = parse_json_capture(ref_of(manifest_impact_capture), "shared manifest impact", 0)
+    defer: json.release_value(manifest_impact_value)
+    let manifest_impact_object = require_object(manifest_impact_value, "shared manifest impact")
+    let manifest_changes = object_array(manifest_impact_object, "file_changes", "shared manifest impact")
+    if array_len(manifest_changes) != 1:
+        common_mod.die(1, "shared manifest impact: expected one file change")
+    let manifest_change = common_mod.json_array_object(manifest_changes, 0) else:
+        common_mod.die(1, "shared manifest impact: missing file change")
+        return
+    var manifest_path = object_string(manifest_change, "path", "shared manifest impact")
+    defer: manifest_path.release()
+    if not manifest_path.as_str().equal("../shared/package.toml"):
+        common_mod.die(1, "shared manifest impact: wrong dependency path")
+    let manifest_cats = object_array(manifest_change, "categories", "shared manifest impact")
+    require_json_array_has_string(manifest_cats, "manifest", "shared manifest impact")
+    let manifest_selection = object_object(manifest_impact_object, "selection", "shared manifest impact")
+    if not object_bool(manifest_selection, "fallback_required", "shared manifest impact"):
+        common_mod.die(1, "shared manifest impact: expected fallback")
+    let manifest_reasons = object_array(manifest_selection, "reason_codes", "shared manifest impact")
+    require_json_array_has_string(manifest_reasons, "manifest-changed", "shared manifest impact")
+    let manifest_verify_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("verify", "--changed", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(manifest_verify_capture))
+    let manifest_verify_value = parse_json_capture(ref_of(manifest_verify_capture), "shared manifest verify", 0)
+    defer: json.release_value(manifest_verify_value)
+    let manifest_test = stage_by_name(
+        require_object(manifest_verify_value, "shared manifest verify"), "test", "shared manifest verify",
+    )
+    require_test_counters(manifest_test, "shared manifest verify", 1, 1, 1)
+    reset_repo(repo.as_str())
+
+    write_repo_file(
+        repo.as_str(), "shared/src/demo/lib/shared.h",
+        "static inline int mt_shared_probe(void) { return 2; }\n",
+    )
+    let header_impact_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(header_impact_capture))
+    let header_impact_value = parse_json_capture(ref_of(header_impact_capture), "shared header impact", 0)
+    defer: json.release_value(header_impact_value)
+    let header_impact_object = require_object(header_impact_value, "shared header impact")
+    let header_changes = object_array(header_impact_object, "file_changes", "shared header impact")
+    if array_len(header_changes) != 1:
+        common_mod.die(1, "shared header impact: expected one file change")
+    let header_change = common_mod.json_array_object(header_changes, 0) else:
+        common_mod.die(1, "shared header impact: missing file change")
+        return
+    var header_path = object_string(header_change, "path", "shared header impact")
+    defer: header_path.release()
+    if not header_path.as_str().equal("../shared/src/demo/lib/shared.h"):
+        common_mod.die(1, "shared header impact: wrong dependency path")
+    let header_cats = object_array(header_change, "categories", "shared header impact")
+    require_json_array_has_string(header_cats, "native-source", "shared header impact")
+    let header_selection = object_object(header_impact_object, "selection", "shared header impact")
+    if not object_bool(header_selection, "fallback_required", "shared header impact"):
+        common_mod.die(1, "shared header impact: expected fallback")
+    let header_reasons = object_array(header_selection, "reason_codes", "shared header impact")
+    require_json_array_has_string(header_reasons, "native-header-changed", "shared header impact")
+    let header_verify_capture = run_cli(
+        app_path.as_str(), self_bin,
+        array[str, 6]("verify", "--changed", "--since", "HEAD", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(header_verify_capture))
+    let header_verify_value = parse_json_capture(ref_of(header_verify_capture), "shared header verify", 0)
+    defer: json.release_value(header_verify_value)
+    let header_test = stage_by_name(
+        require_object(header_verify_value, "shared header verify"), "test", "shared header verify",
+    )
+    require_test_counters(header_test, "shared header verify", 1, 1, 1)
+    reset_repo(repo.as_str())
+
+
+function exercise_utf8_cli_output_cap(root: str, self_bin: str) -> void:
+    var pkg_path = path_ops.join(root, "utf8pkg")
+    defer: pkg_path.release()
+    var pkg = string.String.from_str(pkg_path.as_str())
+    defer: pkg.release()
+    write_repo_file(
+        pkg.as_str(), "package.toml",
+        "[package]\nname = \"fix3b\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(pkg.as_str(), "src/lib.mt", "public function f() -> int:\n    return 1\n")
+    write_repo_file(
+        pkg.as_str(), "tests/t_test.mt",
+        "import std.string as string\n\n\n@[test]\nfunction test_bad() -> void:\n    var buf = string.String.create()\n    defer: buf.release()\n    var index: ptr_uint = 0\n    while index < 4096:\n        buf.append(\"ờ\")\n        index += 1\n    expect(false, buf.as_str())\n",
+    )
+    let capture = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(capture))
+    let value = parse_json_capture(ref_of(capture), "utf8 verify", 1)
+    defer: json.release_value(value)
+    let object = require_object(value, "utf8 verify")
+    if object_bool(object, "ok", "utf8 verify"):
+        common_mod.die(1, "utf8 verify: expected failure")
+    let test_stage = stage_by_name(object, "test", "utf8 verify")
+    let output_truncated = object_bool(test_stage, "output_truncated", "utf8 verify")
+    if not output_truncated:
+        common_mod.die(1, "utf8 verify: expected truncated stage output")
+    var output = object_string(test_stage, "output", "utf8 verify")
+    defer: output.release()
+    if output.len() == 0 or output.len() > 4096:
+        common_mod.die(1, "utf8 verify: stage output exceeded the 4096-byte cap")
+    let diagnostics = object_array(test_stage, "diagnostics", "utf8 verify")
+    if array_len(diagnostics) == 0:
+        common_mod.die(1, "utf8 verify: expected failure diagnostics")
+    var test_status = object_string(test_stage, "status", "utf8 verify")
+    defer: test_status.release()
+    if not test_status.as_str().equal("failed"):
+        common_mod.die(1, "utf8 verify: expected failed test stage")
+
+
+function diagnostics_have_text(stage: ptr[json.Object], needle: str, label: str) -> bool:
+    let diagnostics = object_array(stage, "diagnostics", label)
+    var index: ptr_uint = 0
+    while index < array_len(diagnostics):
+        let diag = common_mod.json_array_object(diagnostics, index) else:
+            index += 1
+            continue
+        match common_mod.json_string_field(diag, "message"):
+            Option.some as message:
+                if message.value.contains_substring(needle):
+                    return true
+            Option.none:
+                pass
+        index += 1
+    return false
+
+
+function check_stage_zero_failures(object: ptr[json.Object], label: str) -> void:
+    let stage = stage_by_name(object, "test", label)
+    let counters = object_object(stage, "tests", label)
+    if (
+        object_int(counters, "failed", label) != 0
+        or object_int(counters, "skipped", label) != 0
+        or object_int(counters, "timed_out", label) != 0
+    ):
+        common_mod.die(
+            1, common_mod.build_message(array[str, 3](label, ": expected no failed/skipped tests", "")).as_str()
+        )
+
+
+function exercise_tap_cli_cases(root: str, self_bin: str) -> void:
+    var fixture_pkg_path = path_ops.join(root, "tapfix")
+    defer: fixture_pkg_path.release()
+    var fixture_pkg = string.String.from_str(fixture_pkg_path.as_str())
+    defer: fixture_pkg.release()
+    write_repo_file(
+        fixture_pkg.as_str(), "package.toml",
+        "[package]\nname = \"tapfix\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(fixture_pkg.as_str(), "src/lib.mt", "public function f() -> int:\n    return 1\n")
+    write_repo_file(
+        fixture_pkg.as_str(), "tests/fixture_test.mt",
+        "# expect-error: unknown name\npublic function nope() -> int:\n    return missing_name + 1\n",
+    )
+    let fixture_capture = run_cli(
+        fixture_pkg.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(fixture_capture))
+    let fixture_value = parse_json_capture(ref_of(fixture_capture), "fixture-only verify", 0)
+    defer: json.release_value(fixture_value)
+    let fixture_object = require_object(fixture_value, "fixture-only verify")
+    if (
+        not object_bool(fixture_object, "ok", "fixture-only verify")
+        or not object_bool(fixture_object, "complete", "fixture-only verify")
+    ):
+        common_mod.die(1, "fixture-only verify: expected complete success")
+    let fixture_stage = stage_by_name(fixture_object, "test", "fixture-only verify")
+    let fixture_tests = object_object(fixture_stage, "tests", "fixture-only verify")
+    if (
+        object_int(fixture_tests, "discovered", "fixture-only verify") != 1
+        or object_int(fixture_tests, "selected", "fixture-only verify") != 1
+    ):
+        common_mod.die(1, "fixture-only verify: fixture not counted as case")
+    require_test_counters(fixture_stage, "fixture-only verify", 1, 1, 1)
+    check_stage_zero_failures(fixture_object, "fixture-only verify")
+
+    var mixed_pkg_path = path_ops.join(root, "tapmix")
+    defer: mixed_pkg_path.release()
+    var mixed_pkg = string.String.from_str(mixed_pkg_path.as_str())
+    defer: mixed_pkg.release()
+    write_repo_file(
+        mixed_pkg.as_str(), "package.toml",
+        "[package]\nname = \"tapmix\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(mixed_pkg.as_str(), "src/lib.mt", "public function f() -> int:\n    return 1\n")
+    write_repo_file(
+        mixed_pkg.as_str(), "tests/unit_test.mt",
+        "import lib\n\n\n@[test]\nfunction test_unit() -> void:\n    expect_eq(lib.f(), 1)\n",
+    )
+    write_repo_file(
+        mixed_pkg.as_str(), "tests/fixture_test.mt",
+        "# expect-error: unknown name\npublic function nope() -> int:\n    return missing_name + 1\n",
+    )
+    let mixed_capture = run_cli(
+        mixed_pkg.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(mixed_capture))
+    let mixed_value = parse_json_capture(ref_of(mixed_capture), "mixed verify", 0)
+    defer: json.release_value(mixed_value)
+    let mixed_object = require_object(mixed_value, "mixed verify")
+    if (
+        not object_bool(mixed_object, "ok", "mixed verify")
+        or not object_bool(mixed_object, "complete", "mixed verify")
+    ):
+        common_mod.die(1, "mixed verify: expected complete success")
+    let mixed_stage = stage_by_name(mixed_object, "test", "mixed verify")
+    let mixed_tests = object_object(mixed_stage, "tests", "mixed verify")
+    if (
+        object_int(mixed_tests, "discovered", "mixed verify") != 2
+        or object_int(mixed_tests, "selected", "mixed verify") != 2
+    ):
+        common_mod.die(1, "mixed verify: mixed cases not counted")
+    require_test_counters(mixed_stage, "mixed verify", 2, 2, 2)
+    check_stage_zero_failures(mixed_object, "mixed verify")
+
+    var large_pkg_path = path_ops.join(root, "taplarge")
+    defer: large_pkg_path.release()
+    var large_pkg = string.String.from_str(large_pkg_path.as_str())
+    defer: large_pkg.release()
+    write_repo_file(
+        large_pkg.as_str(), "package.toml",
+        "[package]\nname = \"taplarge\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(large_pkg.as_str(), "src/lib.mt", "public function f() -> int:\n    return 1\n")
+    write_repo_file(
+        large_pkg.as_str(), "tests/two_test.mt",
+        "import std.string as string\n\n\n@[test]\nfunction test_first() -> void:\n    var buf = string.String.create()\n    defer: buf.release()\n    var index: ptr_uint = 0\n    while index < 70000:\n        buf.push_byte(120)\n        index += 1\n    expect(false, buf.as_str())\n\n\n@[test]\nfunction test_second() -> void:\n    expect(false, \"final boom\")\n",
+    )
+    let large_capture = run_cli(
+        large_pkg.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(large_capture))
+    let large_value = parse_json_capture(ref_of(large_capture), "large tap verify", 1)
+    defer: json.release_value(large_value)
+    let large_object = require_object(large_value, "large tap verify")
+    let large_stage = stage_by_name(large_object, "test", "large tap verify")
+    let large_tests = object_object(large_stage, "tests", "large tap verify")
+    if (
+        object_int(large_tests, "reported", "large tap verify") != 2
+        or object_int(large_tests, "executed", "large tap verify") != 2
+        or object_int(large_tests, "failed", "large tap verify") != 2
+        or object_int(large_tests, "passed", "large tap verify") != 0
+    ):
+        common_mod.die(1, "large tap verify: incorrect final counters")
+    if not object_bool(large_stage, "output_truncated", "large tap verify"):
+        common_mod.die(1, "large tap verify: expected truncated display output")
+    var large_output = object_string(large_stage, "output", "large tap verify")
+    defer: large_output.release()
+    if large_output.len() > 4096:
+        common_mod.die(1, "large tap verify: display output exceeded 4096 bytes")
+    if large_output.as_str().contains_substring("test_second"):
+        common_mod.die(1, "large tap verify: final failure unexpectedly inside displayed prefix")
+    if (
+        not diagnostics_have_text(large_stage, "test_second", "large tap verify")
+        or not diagnostics_have_text(large_stage, "final boom", "large tap verify")
+    ):
+        common_mod.die(1, "large tap verify: final failure after displayed prefix was lost")
+
+    var fail_pkg_path = path_ops.join(root, "tapfail")
+    defer: fail_pkg_path.release()
+    var fail_pkg = string.String.from_str(fail_pkg_path.as_str())
+    defer: fail_pkg.release()
+    write_repo_file(
+        fail_pkg.as_str(), "package.toml",
+        "[package]\nname = \"tapfail\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(fail_pkg.as_str(), "src/lib.mt", "public function f() -> int:\n    return 1\n")
+    write_repo_file(
+        fail_pkg.as_str(), "tests/fixture_test.mt",
+        "# expect-error: does-not-match\npublic function nope() -> int:\n    return missing_name + 1\n",
+    )
+    let fail_capture = run_cli(
+        fail_pkg.as_str(), self_bin,
+        array[str, 5]("verify", "--full", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(fail_capture))
+    let fail_value = parse_json_capture(ref_of(fail_capture), "fixture failure verify", 1)
+    defer: json.release_value(fail_value)
+    let fail_object = require_object(fail_value, "fixture failure verify")
+    let fail_stage = stage_by_name(fail_object, "test", "fixture failure verify")
+    let fail_tests = object_object(fail_stage, "tests", "fixture failure verify")
+    if (
+        object_int(fail_tests, "reported", "fixture failure verify") != 1
+        or object_int(fail_tests, "executed", "fixture failure verify") != 1
+        or object_int(fail_tests, "failed", "fixture failure verify") != 1
+        or object_int(fail_tests, "passed", "fixture failure verify") != 0
+    ):
+        common_mod.die(1, "fixture failure verify: incorrect counters")
+    if not diagnostics_have_text(fail_stage, "compile-fail", "fixture failure verify"):
+        common_mod.die(1, "fixture failure verify: missing fixture diagnostic")
+
+
+function exercise_git_failure_cli(root: str, self_bin: str) -> void:
+    var repo_path = path_ops.join(root, "gitfail")
+    defer: repo_path.release()
+    var repo = string.String.from_str(repo_path.as_str())
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"gitfail\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_repo_file(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 1\n")
+    run_git(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(repo.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(repo.as_str())
+    write_repo_file(repo.as_str(), "src/p.mt", "public function f() -> int:\n    return 2\n")
+    var fake_dir_path = path_ops.join(root, "gitfail-bin")
+    defer: fake_dir_path.release()
+    var fake_dir = string.String.from_str(fake_dir_path.as_str())
+    defer: fake_dir.release()
+    fs.create_directories(fake_dir.as_str()).expect("fake git dir")
+    let real_git = if fs.is_file("/usr/bin/git"): "/usr/bin/git" else: "/bin/git"
+    var script = string.String.from_str("#!/bin/sh\nmode=\"$MT_TEST_GIT_MODE\"\n")
+    defer: script.release()
+    script.append("if [ \"$3\" = \"diff\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_diff) echo injected-diff >&2; exit 42;;\n")
+    script.append("    malformed_diff) printf 'M\\0assets/x'; exit 0;;\n")
+    script.append("  esac\nfi\n")
+    script.append("if [ \"$3\" = \"ls-files\" ]; then\n")
+    script.append("  case \"$mode\" in\n")
+    script.append("    fail_ls) echo injected-ls >&2; exit 43;;\n")
+    script.append("    malformed_ls) printf 'assets/x'; exit 0;;\n")
+    script.append("  esac\nfi\nexec ")
+    script.append(real_git)
+    script.append(" \"$@\"\n")
+    var script_path = path_ops.join(fake_dir.as_str(), "git")
+    defer: script_path.release()
+    common_mod.write_text_required(script_path.as_str(), script.as_str())
+    fs.set_permissions(script_path.as_str(), 493).expect("fake git executable")
+    var original_path = string.String.from_str("")
+    defer: original_path.release()
+    match env.get("PATH"):
+        Option.some as current:
+            original_path.append(current.value)
+        Option.none:
+            pass
+    var new_path = string.String.from_str(fake_dir.as_str())
+    defer: new_path.release()
+    new_path.push_byte(58)
+    new_path.append(original_path.as_str())
+    let modes = array[str, 4]("fail_diff", "malformed_diff", "fail_ls", "malformed_ls")
+    var index: ptr_uint = 0
+    while index < 4:
+        var env_entries = array[process_mod.EnvironmentEntry, 2](
+            process_mod.EnvironmentEntry(name = "PATH", value = new_path.as_str()),
+            process_mod.EnvironmentEntry(name = "MT_TEST_GIT_MODE", value = modes[index]),
+        )
+        var actual_args = array[str, 5]("impact", "--since", "HEAD", "--format", "json")
+        var child = spawn_cli_env(repo.as_str(), self_bin, actual_args.as_span(), env_entries.as_span())
+        let capture = collect_child(ref_of(child), 20000.0, "git failure")
+        defer: common_mod.release_capture_result(ref_of(capture))
+        let value = parse_json_capture(ref_of(capture), "git failure", 1)
+        defer: json.release_value(value)
+        let object = require_object(value, "git failure")
+        if object_bool(object, "ok", "git failure"):
+            common_mod.die(1, "git failure: expected ok false")
+        let diagnostics = object_array(object, "diagnostics", "git failure")
+        if not array_has_string_field(diagnostics, "code", "impact/git-discovery-failed"):
+            common_mod.die(1, "git failure: missing git discovery diagnostic code")
+        index += 1
+
+
+function exercise_stale_edit_detection(root: str, self_bin: str) -> void:
+    var pkg_path = path_ops.join(root, "staleapp")
+    defer: pkg_path.release()
+    var pkg = string.String.from_str(pkg_path.as_str())
+    defer: pkg.release()
+    var markers_path = path_ops.join(root, "stale-markers")
+    defer: markers_path.release()
+    var markers = string.String.from_str(markers_path.as_str())
+    defer: markers.release()
+    fs.create_directories(markers.as_str()).expect("stale marker dir")
+    write_repo_file(
+        pkg.as_str(), "package.toml",
+        "[package]\nname = \"staleapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"assets\"]\ncompiler_flags = [\"-Isrc\"]\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "src/main.mt",
+        "import raw\n\n\nfunction main() -> int:\n    return raw.mt_local_probe()\n",
+    )
+    write_repo_file(
+        pkg.as_str(), "src/raw.mt",
+        "external\n\ninclude \"local.h\"\n\n\nexternal function mt_local_probe() -> int\n",
+    )
+    write_repo_file(pkg.as_str(), "src/local.h", "static inline int mt_local_probe(void) { return 1; }\n")
+    write_repo_file(pkg.as_str(), "assets/logo.txt", "alpha\n")
+    write_repo_file(
+        pkg.as_str(), "tests/unit_test.mt",
+        "@[test]\nfunction test_unit() -> void:\n    expect(true)\n",
+    )
+    run_git(pkg.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(pkg.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(pkg.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(pkg.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(pkg.as_str())
+    let real_cc = if fs.is_file("/usr/bin/cc"): "/usr/bin/cc" else: "/usr/bin/gcc"
+    var script = string.String.from_str("#!/bin/sh\ntouch '")
+    defer: script.release()
+    script.append(markers.as_str())
+    script.append("/ready'\nwhile [ ! -f '")
+    script.append(markers.as_str())
+    script.append("/release' ]; do sleep 0.02; done\nexec ")
+    script.append(real_cc)
+    script.append(" \"$@\"\n")
+    var script_path = path_ops.join(markers.as_str(), "stale_cc.sh")
+    defer: script_path.release()
+    common_mod.write_text_required(script_path.as_str(), script.as_str())
+    fs.set_permissions(script_path.as_str(), 493).expect("stale cc executable")
+    var ready_path = path_ops.join(markers.as_str(), "ready")
+    defer: ready_path.release()
+    var release_path = path_ops.join(markers.as_str(), "release")
+    defer: release_path.release()
+
+    var run_index = 0
+    while run_index < 2:
+        remove_repo_file(markers.as_str(), "ready")
+        remove_repo_file(markers.as_str(), "release")
+        var actual_args = array[str, 7](
+            "verify", "--full", "--format", "json", "--cc", script_path.as_str(), "."
+        )
+        var child = spawn_cli_env(
+            pkg.as_str(), self_bin, actual_args.as_span(), span[process_mod.EnvironmentEntry](),
+        )
+        if not wait_for_path(ready_path.as_str(), 15000.0):
+            common_mod.die(1, "stale edit: verifier did not reach build handshake")
+        if run_index == 0:
+            write_repo_file(pkg.as_str(), "assets/logo.txt", "beta\n")
+        else:
+            write_repo_file(pkg.as_str(), "src/local.h", "static inline int mt_local_probe(void) { return 2; }\n")
+        common_mod.write_text_required(release_path.as_str(), "go\n")
+        let capture = collect_child(ref_of(child), 60000.0, "stale edit verify")
+        defer: common_mod.release_capture_result(ref_of(capture))
+        let value = parse_json_capture(ref_of(capture), "stale edit verify", 1)
+        defer: json.release_value(value)
+        let object = require_object(value, "stale edit verify")
+        if (
+            object_bool(object, "ok", "stale edit verify")
+            or object_bool(object, "complete", "stale edit verify")
+        ):
+            common_mod.die(1, "stale edit verify: verification certified a stale tree")
+        let diagnostics = object_array(object, "diagnostics", "stale edit verify")
+        if not array_has_string_field(diagnostics, "code", "verify/stale-snapshot"):
+            common_mod.die(1, "stale edit verify: missing verify/stale-snapshot diagnostic")
+        reset_repo(pkg.as_str())
+        run_index += 1
+
+
+function exercise_interrupt_cancellation(root: str, self_bin: str) -> void:
+    var pkg_path = path_ops.join(root, "intapp")
+    defer: pkg_path.release()
+    var pkg = string.String.from_str(pkg_path.as_str())
+    defer: pkg.release()
+    var markers_path = path_ops.join(root, "int-markers")
+    defer: markers_path.release()
+    var markers = string.String.from_str(markers_path.as_str())
+    defer: markers.release()
+    var scope_path = path_ops.join(root, "int-scope")
+    defer: scope_path.release()
+    var scope = string.String.from_str(scope_path.as_str())
+    defer: scope.release()
+    fs.create_directories(markers.as_str()).expect("interrupt marker dir")
+    fs.create_directories(scope.as_str()).expect("interrupt temp scope")
+    write_repo_file(
+        pkg.as_str(), "package.toml",
+        "[package]\nname = \"intapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
+    )
+    write_repo_file(pkg.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n")
+    write_repo_file(
+        pkg.as_str(), "tests/unit_test.mt",
+        "@[test]\nfunction test_unit() -> void:\n    expect(true)\n",
+    )
+    run_git(pkg.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(pkg.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(pkg.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(pkg.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(pkg.as_str())
+    var script = string.String.from_str("#!/bin/sh\necho $$ > '")
+    defer: script.release()
+    script.append(markers.as_str())
+    script.append("/cc.pid'\nsleep 30 &\necho $! > '")
+    script.append(markers.as_str())
+    script.append("/desc.pid'\ntouch '")
+    script.append(markers.as_str())
+    script.append("/ready'\nwait\n")
+    var script_path = path_ops.join(markers.as_str(), "cc_int.sh")
+    defer: script_path.release()
+    common_mod.write_text_required(script_path.as_str(), script.as_str())
+    fs.set_permissions(script_path.as_str(), 493).expect("interrupt cc executable")
+    var ready_path = path_ops.join(markers.as_str(), "ready")
+    defer: ready_path.release()
+    var cc_pid_path = path_ops.join(markers.as_str(), "cc.pid")
+    defer: cc_pid_path.release()
+    var desc_pid_path = path_ops.join(markers.as_str(), "desc.pid")
+    defer: desc_pid_path.release()
+
+    var env_entries = array[process_mod.EnvironmentEntry, 1](
+        process_mod.EnvironmentEntry(name = "TMPDIR", value = scope.as_str()),
+    )
+    var actual_args = array[str, 7](
+        "verify", "--full", "--format", "json", "--cc", script_path.as_str(), "."
+    )
+    let unrelated_result = process_mod.spawn_in(array[str, 2]("/bin/sleep", "30").as_span(), root)
+    var unrelated = unrelated_result.expect("spawn unrelated process")
+    defer:
+        match unrelated.kill(9):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+        let _ = unrelated.wait()
+        unrelated.release()
+    var child = spawn_cli_env(pkg.as_str(), self_bin, actual_args.as_span(), env_entries.as_span())
+    if not wait_for_path(ready_path.as_str(), 15000.0):
+        common_mod.die(1, "interrupt: verifier did not reach active child handshake")
+    var cc_pid = read_pid_file(cc_pid_path.as_str())
+    defer: cc_pid.release()
+    var desc_pid = read_pid_file(desc_pid_path.as_str())
+    defer: desc_pid.release()
+    match child.kill(2):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            common_mod.die(1, "interrupt: failed to send SIGINT")
+    let capture = collect_child(ref_of(child), 20000.0, "interrupt verify")
+    defer: common_mod.release_capture_result(ref_of(capture))
+    let value = parse_json_capture(ref_of(capture), "interrupt verify", 130)
+    defer: json.release_value(value)
+    let object = require_object(value, "interrupt verify")
+    if (
+        object_bool(object, "ok", "interrupt verify")
+        or object_bool(object, "complete", "interrupt verify")
+    ):
+        common_mod.die(1, "interrupt verify: cancelled verification was reported successful")
+    let stages = object_array(object, "stages", "interrupt verify")
+    var found_cancelled = false
+    var stage_index: ptr_uint = 0
+    while stage_index < array_len(stages):
+        let stage = common_mod.json_array_object(stages, stage_index) else:
+            stage_index += 1
+            continue
+        match common_mod.json_string_field(stage, "status"):
+            Option.some as status:
+                if status.value.equal("cancelled"):
+                    found_cancelled = true
+                    let reasons = object_array(stage, "reason_codes", "interrupt verify")
+                    require_json_array_has_string(reasons, "cancelled", "interrupt verify")
+            Option.none:
+                pass
+        stage_index += 1
+    if not found_cancelled:
+        common_mod.die(1, "interrupt verify: no cancelled stage was reported")
+    if not wait_process_dead(cc_pid.as_str(), 3000.0):
+        common_mod.die(1, "interrupt verify: active child survived cancellation")
+    if not wait_process_dead(desc_pid.as_str(), 3000.0):
+        common_mod.die(1, "interrupt verify: descendant survived cancellation")
+    var unrelated_alive = false
+    match unrelated.try_wait():
+        Result.success as option:
+            match option.value:
+                Option.some:
+                    unrelated_alive = false
+                Option.none:
+                    unrelated_alive = true
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    if not unrelated_alive:
+        common_mod.die(1, "interrupt verify: unrelated process was signalled")
+    match fs.list_entries(scope.as_str()):
+        Result.success as entries_payload:
+            var entries = entries_payload.value
+            let leftover_count = entries.len()
+            entries.release()
+            if leftover_count != 0:
+                common_mod.die(1, "interrupt verify: temporary outputs were not cleaned")
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            common_mod.die(1, "interrupt verify: cannot inspect temporary scope")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -601,5 +1786,12 @@ public function run(args: span[str]) -> int:
     exercise_help(root.as_str(), self_path.as_str())
     exercise_query_and_context(root.as_str(), self_path.as_str(), fixture.repo.as_str())
     exercise_impact_verify(root.as_str(), self_path.as_str(), fixture.repo.as_str())
+    exercise_asset_inputs(temp.as_str(), self_path.as_str())
+    exercise_shared_dependency_inputs(temp.as_str(), self_path.as_str())
+    exercise_utf8_cli_output_cap(temp.as_str(), self_path.as_str())
+    exercise_tap_cli_cases(temp.as_str(), self_path.as_str())
+    exercise_git_failure_cli(temp.as_str(), self_path.as_str())
+    exercise_stale_edit_detection(temp.as_str(), self_path.as_str())
+    exercise_interrupt_cancellation(temp.as_str(), self_path.as_str())
     io.print_line("services smoke OK")
     return 0
