@@ -2038,3 +2038,47 @@ function test_temp_string_escape_flags_global_initializer() -> void:
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
     expect_eq(int<-count_code(ref_of(warns), "temp-string-escape"), 1)
+
+# =============================================================================
+#  redundant-bool-compare exact violation ranges and suppression controls
+# =============================================================================
+
+
+@[test]
+function test_redundant_bool_compare_exact_ranges_and_suppression() -> void:
+    let source = "function demo(flag: bool, other: bool) -> bool:\n    return flag == true and other == false\n"
+    var warns = lint_text_with_analysis(source)
+    defer: warns.release()
+    var seen = 0
+    var columns = array[ptr_uint, 2](0, 0)
+    var i: ptr_uint = 0
+    while i < warns.len():
+        let wp = warns.get(i) else:
+            break
+        unsafe:
+            let w = read(wp)
+            if w.code.equal("redundant-bool-compare"):
+                expect_eq(int<-w.line, 2)
+                expect_eq(int<-w.length, 2)
+                if seen < 2:
+                    columns[seen] = w.column
+                seen += 1
+        i += 1
+    expect_eq(int<-seen, 2)
+    expect_eq(int<-columns[0], 17)
+    expect_eq(int<-columns[1], 35)
+
+    let suppressed = "function demo(flag: bool) -> bool:\n    return flag == true  # lint: ignore(redundant-bool-compare)\n"
+    var suppressed_warns = lint_text_with_analysis(suppressed)
+    defer: suppressed_warns.release()
+    expect_eq(int<-count_code(ref_of(suppressed_warns), "redundant-bool-compare"), 0)
+
+    let all_suppressed = "function demo(flag: bool) -> bool:\n    # lint: ignore\n    return flag == true\n"
+    var all_warns = lint_text_with_analysis(all_suppressed)
+    defer: all_warns.release()
+    expect_eq(int<-count_code(ref_of(all_warns), "redundant-bool-compare"), 0)
+
+    let other_suppressed = "function demo(flag: bool) -> bool:\n    return flag == true  # lint: ignore(unused-local)\n"
+    var other_warns = lint_text_with_analysis(other_suppressed)
+    defer: other_warns.release()
+    expect_eq(int<-count_code(ref_of(other_warns), "redundant-bool-compare"), 1)

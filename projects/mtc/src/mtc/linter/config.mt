@@ -40,10 +40,73 @@ extending LintConfig:
         release_values(ref_of(this.ignore))
 
 
+## Lexically normalize a path to an absolute path (without resolving symlinks)
+## so relative spellings such as `sample.mt`, `./sample.mt`, `../dir/sample.mt`
+## and absolute paths discover the same ancestor config.
+function config_absolute_path(path: str) -> string.String:
+    var cwd = string.String.from_str("/")
+    match fs.current_directory():
+        Result.success as payload:
+            cwd.release()
+            cwd = payload.value
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+    defer: cwd.release()
+    var combined = if path_ops.is_absolute(path):
+        string.String.from_str(path)
+    else:
+        path_ops.join(cwd.as_str(), path)
+    defer: combined.release()
+    var normalized = path_ops.normalize_separators(combined.as_str())
+    defer: normalized.release()
+    let text = normalized.as_str()
+    let absolute = path_ops.is_absolute(text)
+
+    var segments = vec.Vec[str].create()
+    defer: segments.release()
+    var i: ptr_uint = 0
+    while i < text.len:
+        while i < text.len and text.byte_at(i) == 47:
+            i += 1
+        if i >= text.len:
+            break
+        let start = i
+        while i < text.len and text.byte_at(i) != 47:
+            i += 1
+        let segment = text.slice(start, i - start)
+        if segment.equal("."):
+            continue
+        if segment.equal(".."):
+            if segments.len() > 0:
+                let _popped = segments.pop()
+            continue
+        segments.push(segment)
+
+    var result = string.String.create()
+    if absolute:
+        result.push_byte(47)
+    var si: ptr_uint = 0
+    while si < segments.len():
+        if si > 0:
+            result.push_byte(47)
+        let sp = segments.get(si) else:
+            break
+        result.append(unsafe: read(sp))
+        si += 1
+    if result.len() == 0:
+        result.push_byte(46)
+    return result
+
+
 ## Load the nearest `.mt-lint.yml` above `path` (file or directory).
 ## Returns an empty config when no file is found or it cannot be read.
 public function load_for_path(path: str) -> LintConfig:
-    var dir = string.String.from_str(if fs.is_directory(path): path else: path_ops.dirname(path))
+    var abs_path = config_absolute_path(path)
+    defer: abs_path.release()
+    var dir = string.String.from_str(
+        if fs.is_directory(abs_path.as_str()): abs_path.as_str() else: path_ops.dirname(abs_path.as_str()),
+    )
     defer: dir.release()
 
     var depth: ptr_uint = 0

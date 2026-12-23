@@ -2105,6 +2105,70 @@ struct LintFlags:
     frozen_flag: bool
 
 
+function lint_rule_code_known(code: str) -> bool:
+    var codes = linter_mod.known_rule_codes()
+    defer: codes.release()
+    var i: ptr_uint = 0
+    while i < codes.len():
+        let cp = codes.get(i) else:
+            break
+        if unsafe: read(cp).equal(code):
+            return true
+        i += 1
+    return false
+
+
+## Validate and collect one explicit `--select`/`--ignore` value before any
+## file is opened or written.  Empty, whitespace-only, comma-only, misspelled
+## and mixed valid/unknown lists are refused with a useful stderr diagnostic.
+function collect_validated_filter_codes(
+    list: str,
+    flag: str,
+    output: ref[vec.Vec[str]],
+) -> bool:
+    let trimmed = list.trim_ascii_whitespace()
+    if trimmed.len == 0:
+        var empty_msg = string.String.create()
+        defer: empty_msg.release()
+        empty_msg.append("lint: ")
+        empty_msg.append(flag)
+        empty_msg.append(" requires at least one rule code")
+        eprint_line(empty_msg.as_str())
+        return false
+    var start: ptr_uint = 0
+    var i: ptr_uint = 0
+    var count: ptr_uint = 0
+    while i <= trimmed.len:
+        if i == trimmed.len or trimmed.byte_at(i) == 44:
+            let item = trimmed.slice(start, i - start).trim_ascii_whitespace()
+            if item.len == 0:
+                var comma_msg = string.String.create()
+                defer: comma_msg.release()
+                comma_msg.append("lint: ")
+                comma_msg.append(flag)
+                comma_msg.append(" contains an empty rule code")
+                eprint_line(comma_msg.as_str())
+                return false
+            if not lint_rule_code_known(item):
+                var unknown_msg = string.String.create()
+                defer: unknown_msg.release()
+                unknown_msg.append("lint: ")
+                unknown_msg.append(flag)
+                unknown_msg.append(": unknown rule code '")
+                unknown_msg.append(item)
+                unknown_msg.append("'")
+                eprint_line(unknown_msg.as_str())
+                return false
+            output.push(item)
+            count += 1
+            start = i + 1
+        i += 1
+    if count == 0:
+        eprint_line("lint: rule filter contains no rule codes")
+        return false
+    return true
+
+
 ## Parse `lint` arguments, splitting `-I` pairs first and appending paths,
 ## select/ignore codes, roots, and the stripped argv to the caller's vectors.
 ## Returns none after printing a usage/diagnostic error.
@@ -2163,7 +2227,17 @@ function parse_lint_options(
             let value_ptr = read(stripped).get(i) else:
                 eprint_line("--select requires a comma-separated list of rule codes")
                 return Option[LintFlags].none
-            collect_filter_codes(unsafe: read(value_ptr), select_set)
+            if not collect_validated_filter_codes(
+                unsafe: read(value_ptr), "--select", select_set,
+            ):
+                return Option[LintFlags].none
+            i += 1
+            continue
+        if arg.starts_with("--select="):
+            if not collect_validated_filter_codes(
+                arg.slice(9, arg.len - 9), "--select", select_set,
+            ):
+                return Option[LintFlags].none
             i += 1
             continue
         if arg == "--ignore":
@@ -2174,7 +2248,17 @@ function parse_lint_options(
             let value_ptr = read(stripped).get(i) else:
                 eprint_line("--ignore requires a comma-separated list of rule codes")
                 return Option[LintFlags].none
-            collect_filter_codes(unsafe: read(value_ptr), ignore_set)
+            if not collect_validated_filter_codes(
+                unsafe: read(value_ptr), "--ignore", ignore_set,
+            ):
+                return Option[LintFlags].none
+            i += 1
+            continue
+        if arg.starts_with("--ignore="):
+            if not collect_validated_filter_codes(
+                arg.slice(9, arg.len - 9), "--ignore", ignore_set,
+            ):
+                return Option[LintFlags].none
             i += 1
             continue
         if arg == "--":
@@ -2242,11 +2326,15 @@ function collect_lint_source_files(
     return true
 
 
-## One file's lint outcome: its warning count (zero in fix mode) and whether it
-## printed warnings.
+## One file's lint outcome: warning count (zero in fix mode), whether warnings
+## were printed, and the distinct fix outcomes (applied, refused by validation,
+## or failed safe write).
 struct LintFileResult:
     warnings: ptr_uint
     had_warnings: bool
+    fix_edited: bool
+    fix_refused: bool
+    write_failed: bool
 
 
 ## What one region-scoped lint pass measured and reported.
@@ -2254,6 +2342,9 @@ struct LintScan:
     warnings: ptr_uint
     fix_mode: bool
     elapsed_ms: double
+    fix_edited: bool
+    fix_refused: bool
+    write_failed: bool
 
 
 ## Lint (or fix) one source file inside a heap region of its own.  The caller
@@ -2305,19 +2396,40 @@ function lint_file_scoped(
 
     if lint_flags.fix_mode:
         let fix_started_ms = format_cli.monotonic_ms()
-        var fixed = fix_engine.fix_source(src, fp, options)
-        defer: fixed.release()
+        var report = fix_engine.fix_source_report(src, fp, options)
+        defer: report.source.release()
         let elapsed = format_cli.monotonic_ms() - fix_started_ms
-        if not fixed.as_str().equal(src):
-            match fs.write_text(fp, fixed.as_str()):
-                Result.success:
+        if report.changed:
+            match fix_engine.rewrite_file_safely(fp, src, report.source.as_str()):
+                Option.none:
                     if not cli_quiet:
                         stdio.print_format(c"fixed %.*s\n", int<-fp.len, fp.data)
-                Result.failure as write_err:
-                    var wem = write_err.error
+                    return LintScan(
+                        warnings = 0, fix_mode = true, elapsed_ms = elapsed,
+                        fix_edited = true, fix_refused = report.refused,
+                        write_failed = false,
+                    )
+                Option.some as error_opt:
+                    var wem = error_opt.value
                     defer: wem.release()
-                    stdio.print_format(c"error: cannot write %.*s\n", int<-fp.len, fp.data)
-        return LintScan(warnings = 0, fix_mode = true, elapsed_ms = elapsed)
+                    stdio.print_format(
+                        c"error: cannot write %.*s: %.*s\n",
+                        int<-fp.len, fp.data, int<-wem.len, wem.data,
+                    )
+                    return LintScan(
+                        warnings = 0, fix_mode = true, elapsed_ms = elapsed,
+                        fix_edited = false, fix_refused = report.refused,
+                        write_failed = true,
+                    )
+        if report.refused:
+            stdio.print_format(
+                c"error: refused unsafe fix for %.*s\n", int<-fp.len, fp.data,
+            )
+        return LintScan(
+            warnings = 0, fix_mode = true, elapsed_ms = elapsed,
+            fix_edited = false, fix_refused = report.refused,
+            write_failed = false,
+        )
 
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: diags.release()
@@ -2360,7 +2472,10 @@ function lint_file_scoped(
                     int<-w.message.len, w.message.data,
                 )
         wi += 1
-    return LintScan(warnings = warning_count, fix_mode = false, elapsed_ms = lint_scan_total_ms)
+    return LintScan(
+        warnings = warning_count, fix_mode = false, elapsed_ms = lint_scan_total_ms,
+        fix_edited = false, fix_refused = false, write_failed = false,
+    )
 
 
 ## Lint (or fix) one source file.  Returns none after printing a read/resolution
@@ -2389,7 +2504,10 @@ function lint_one_file(
             # `--ignore-generated` skips files emitted by the compiler
             # (first line starts with the generated-file header).
             if lint_flags.ignore_generated and src.as_str().starts_with("# generated by mtc"):
-                return Option[LintFileResult].some(value = LintFileResult(warnings = 0, had_warnings = false))
+                return Option[LintFileResult].some(value = LintFileResult(
+                    warnings = 0, had_warnings = false, fix_edited = false,
+                    fix_refused = false, write_failed = false,
+                ))
 
             var lint_roots = vec.Vec[str].create()
             defer: lint_roots.release()
@@ -2450,10 +2568,16 @@ function lint_one_file(
             if lint_flags.timings:
                 push_lint_timing(timing_entries, fp, file_profile, scanned.elapsed_ms, scanned.fix_mode)
             if scanned.fix_mode:
-                return Option[LintFileResult].some(value = LintFileResult(warnings = 0, had_warnings = false))
+                return Option[LintFileResult].some(value = LintFileResult(
+                    warnings = 0, had_warnings = false,
+                    fix_edited = scanned.fix_edited,
+                    fix_refused = scanned.fix_refused,
+                    write_failed = scanned.write_failed,
+                ))
             return Option[LintFileResult].some(value = LintFileResult(
                 warnings = scanned.warnings,
                 had_warnings = scanned.warnings > 0,
+                fix_edited = false, fix_refused = false, write_failed = false,
             ))
         Result.failure as read_err:
             var em = read_err.error
@@ -2466,6 +2590,20 @@ function lint_one_file(
             missing.append(fp)
             eprint_line(missing.as_str())
             return Option[LintFileResult].none
+
+
+function append_path_list(output: ref[string.String], paths: ref[vec.Vec[str]]) -> void:
+    if paths.len() == 0:
+        output.append("none")
+        return
+    var i: ptr_uint = 0
+    while i < paths.len():
+        if i > 0:
+            output.append(", ")
+        let pp = paths.get(i) else:
+            break
+        output.append(unsafe: read(pp))
+        i += 1
 
 
 function lint_command(args: span[str]) -> int:
@@ -2535,6 +2673,12 @@ function lint_command(args: span[str]) -> int:
 
     var total_warnings: ptr_uint = 0
     var files_with_warnings: ptr_uint = 0
+    var fix_changed_paths = vec.Vec[str].create()
+    defer: fix_changed_paths.release()
+    var fix_refused_paths = vec.Vec[str].create()
+    defer: fix_refused_paths.release()
+    var write_failed_paths = vec.Vec[str].create()
+    defer: write_failed_paths.release()
 
     # The `--timings` profiles, one per linted file, printed after the scan.
     var timing_entries = vec.Vec[LintTimingEntry].create()
@@ -2554,12 +2698,30 @@ function lint_command(args: span[str]) -> int:
         if result.had_warnings:
             files_with_warnings += 1
         total_warnings += result.warnings
+        if lint_flags.fix_mode:
+            if result.fix_edited:
+                fix_changed_paths.push(fp)
+            if result.fix_refused:
+                fix_refused_paths.push(fp)
+            if result.write_failed:
+                write_failed_paths.push(fp)
         fi += 1
 
     if lint_flags.fix_mode:
         if lint_flags.timings:
             print_lint_rule_profiles(ref_of(timing_entries))
             print_lint_file_profiles(ref_of(timing_entries))
+        if write_failed_paths.len() > 0 or fix_refused_paths.len() > 0:
+            var summary = string.String.create()
+            defer: summary.release()
+            summary.append("lint fix partial failure: changed ")
+            append_path_list(ref_of(summary), ref_of(fix_changed_paths))
+            summary.append("; refused ")
+            append_path_list(ref_of(summary), ref_of(fix_refused_paths))
+            summary.append("; failed ")
+            append_path_list(ref_of(summary), ref_of(write_failed_paths))
+            eprint_line(summary.as_str())
+            return 1
         return 0
 
     if total_warnings == 0:
@@ -2595,19 +2757,6 @@ function lint_command(args: span[str]) -> int:
         int<-files_text.len, files_text.data,
     )
     return 1
-
-
-function collect_filter_codes(list: str, output: ref[vec.Vec[str]]) -> void:
-    var start: ptr_uint = 0
-    var i: ptr_uint = 0
-    while i < list.len:
-        if list.byte_at(i) == ',':
-            if i > start:
-                output.push(list.slice(start, i - start))
-            start = i + 1
-        i += 1
-    if i > start:
-        output.push(list.slice(start, i - start))
 
 
 ## Parse a `--platform NAME` / `--profile NAME` argument value into a

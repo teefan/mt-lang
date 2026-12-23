@@ -1220,11 +1220,138 @@ function check_self_comparison(
     )
 
 
+struct BoolCompareRepair:
+    line: ptr_uint
+    start_char: ptr_uint
+    end_char: ptr_uint
+    replacement: str
+
+
+function is_bool_compare_word_byte(ch: ubyte) -> bool:
+    return (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or ch == 95 or (ch >= 48 and ch <= 57)
+
+
+function bool_compare_only_spaces(text: str, start: ptr_uint, stop: ptr_uint) -> bool:
+    if start > stop or stop > text.len:
+        return false
+    var i = start
+    while i < stop:
+        let b = text.byte_at(i)
+        if b != 32 and b != 9:
+            return false
+        i += 1
+    return true
+
+
+## Proven token-level rewrite for expression-first `ident == true|false` and
+## `ident != true|false`: every token is located by its parsed AST position,
+## the exact original slice must match the identifier/operator/literal with
+## only horizontal whitespace between them, and the analyzed operand type must
+## be bool.  Anything unproven returns none (the diagnostic remains).
+function redundant_bool_compare_repair(
+    operator: str,
+    left: ptr[ast.Expr],
+    right: ptr[ast.Expr],
+    op_line: ptr_uint,
+    op_col: ptr_uint,
+) -> Option[BoolCompareRepair]:
+    if op_line == 0 or op_col == 0:
+        return Option[BoolCompareRepair].none
+    var ident_name: str = ""
+    var ident_line: ptr_uint = 0
+    var ident_col: ptr_uint = 0
+    unsafe:
+        match read(left):
+            ast.Expr.expr_identifier as id:
+                ident_name = id.name
+                ident_line = id.line
+                ident_col = id.column
+            _:
+                return Option[BoolCompareRepair].none
+    var literal_line: ptr_uint = 0
+    var literal_col: ptr_uint = 0
+    var literal_value = false
+    unsafe:
+        match read(right):
+            ast.Expr.expr_bool_literal as lit:
+                literal_line = lit.line
+                literal_col = lit.column
+                literal_value = lit.value
+            _:
+                return Option[BoolCompareRepair].none
+    if ident_line != op_line or literal_line != op_line:
+        return Option[BoolCompareRepair].none
+    if ident_col == 0 or literal_col == 0 or ident_name.len == 0:
+        return Option[BoolCompareRepair].none
+    let line = source_code_line(op_line) else:
+        return Option[BoolCompareRepair].none
+    let ident_start = ident_col - 1
+    if ident_start > line.len or ident_name.len > line.len - ident_start:
+        return Option[BoolCompareRepair].none
+    let ident_end = ident_start + ident_name.len
+    let op_start = op_col - 1
+    if op_start > line.len or 2 > line.len - op_start:
+        return Option[BoolCompareRepair].none
+    let op_end = op_start + 2
+    let lit_word = if literal_value: "true" else: "false"
+    let lit_start = literal_col - 1
+    if lit_start > line.len or lit_word.len > line.len - lit_start:
+        return Option[BoolCompareRepair].none
+    let lit_end = lit_start + lit_word.len
+    if ident_end > op_start or op_end > lit_start:
+        return Option[BoolCompareRepair].none
+    if not line.slice(ident_start, ident_name.len).equal(ident_name):
+        return Option[BoolCompareRepair].none
+    if not line.slice(op_start, 2).equal(operator):
+        return Option[BoolCompareRepair].none
+    if not line.slice(lit_start, lit_word.len).equal(lit_word):
+        return Option[BoolCompareRepair].none
+    if not bool_compare_only_spaces(line, ident_end, op_start):
+        return Option[BoolCompareRepair].none
+    if not bool_compare_only_spaces(line, op_end, lit_start):
+        return Option[BoolCompareRepair].none
+    if ident_start > 0 and is_bool_compare_word_byte(line.byte_at(ident_start - 1)):
+        return Option[BoolCompareRepair].none
+    if lit_end < line.len and is_bool_compare_word_byte(line.byte_at(lit_end)):
+        return Option[BoolCompareRepair].none
+
+    # The analyzed operand type must prove bool; without the fact no edit is
+    # authorized.
+    let ap = lint_analysis else:
+        return Option[BoolCompareRepair].none
+    let ty_ptr = unsafe: read(ap).resolved_expr_types.get(
+        reinterpret[ptr_uint](left),
+    ) else:
+        return Option[BoolCompareRepair].none
+    if not types.is_bool_type(unsafe: read(ty_ptr)):
+        return Option[BoolCompareRepair].none
+
+    var keep = literal_value
+    if operator == "!=":
+        keep = not literal_value
+    var replacement: str = ""
+    if keep:
+        replacement = ident_name
+    else:
+        var text_buf = string.String.create()
+        text_buf.append("not ")
+        text_buf.append(ident_name)
+        replacement = text_buf.as_str()
+    return Option[BoolCompareRepair].some(value = BoolCompareRepair(
+        line = op_line,
+        start_char = ident_start,
+        end_char = lit_end,
+        replacement = replacement,
+    ))
+
+
 ## `x == true` / `x != false` and friends — comparison against a boolean literal.
 function check_redundant_bool_compare(
     operator: str,
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
+    op_line: ptr_uint,
+    op_col: ptr_uint,
     path: str,
     warnings: ref[vec.Vec[Warning]],
 ) -> void:
@@ -1247,8 +1374,62 @@ function check_redundant_bool_compare(
     var buf = string.String.create()
     buf.append("boolean comparison against literal is redundant; ")
     buf.append(suggestion)
-    let line = if left_bool.is_some(): expression_line(right) else: expression_line(left)
-    push_warning(warnings, path, line, "redundant-bool-compare", buf.as_str(), "hint")
+
+    # Prefer the parsed operator token as the diagnostic span when its exact
+    # source slice is proven; otherwise fall back to the non-literal operand.
+    var diag_line = op_line
+    var diag_col = op_col
+    var diag_len = if op_line > 0 and op_col > 0: operator.len else: 0
+    var token_span_ok = false
+    if op_line > 0 and op_col > 0:
+        match source_code_line(op_line):
+            Option.some as line_opt:
+                let text = line_opt.value
+                let start = op_col - 1
+                if (
+                    start <= text.len
+                    and operator.len <= text.len - start
+                    and text.slice(start, operator.len).equal(operator)
+                ):
+                    token_span_ok = true
+            Option.none:
+                pass
+    if not token_span_ok:
+        let line = if left_bool.is_some(): expression_line(right) else: expression_line(left)
+        diag_line = line
+        diag_col = if left_bool.is_some(): expression_column(right) else: expression_column(left)
+        diag_len = 0
+
+    var repair = Option[BoolCompareRepair].none
+    if right_bool.is_some():
+        repair = redundant_bool_compare_repair(
+            operator, left, right, op_line, op_col,
+        )
+    var repair_line: ptr_uint = 0
+    var repair_column: ptr_uint = 0
+    var repair_length: ptr_uint = 0
+    var repair_text: str = ""
+    match repair:
+        Option.some as r:
+            repair_line = r.value.line
+            repair_column = r.value.start_char + 1
+            repair_length = r.value.end_char - r.value.start_char
+            repair_text = r.value.replacement
+        Option.none:
+            pass
+    warnings.push(Warning(
+        path = path,
+        line = diag_line,
+        column = diag_col,
+        length = diag_len,
+        code = "redundant-bool-compare",
+        message = buf.as_str(),
+        severity = "hint",
+        repair_line = repair_line,
+        repair_column = repair_column,
+        repair_length = repair_length,
+        repair_text = repair_text,
+    ))
 
 
 ## A pure expression statement with no side effects has a useless result.
@@ -2476,7 +2657,7 @@ function visit_expr(expr: ptr[ast.Expr], path: str, warnings: ref[vec.Vec[Warnin
                 visit_expr(b.left, path, warnings)
                 visit_expr(b.right, path, warnings)
                 check_self_comparison(b.operator, b.left, b.right, path, warnings)
-                check_redundant_bool_compare(b.operator, b.left, b.right, path, warnings)
+                check_redundant_bool_compare(b.operator, b.left, b.right, b.line, b.column, path, warnings)
                 lint_redundant_cast_binary(b.operator, b.left, b.right, path, warnings)
             ast.Expr.expr_unary_op as u:
                 visit_expr(u.operand, path, warnings)

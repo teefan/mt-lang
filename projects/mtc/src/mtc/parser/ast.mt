@@ -276,14 +276,14 @@ public variant Expr:
     expr_float_literal(lexeme: str, value: double)
     expr_string_literal(lexeme: str, value: str, is_cstring: bool)
     expr_char_literal(lexeme: str, value: ubyte, line: ptr_uint, column: ptr_uint)
-    expr_bool_literal(value: bool)
+    expr_bool_literal(value: bool, line: ptr_uint, column: ptr_uint)
     expr_null_literal(target_type: ptr[TypeRef]?, line: ptr_uint, column: ptr_uint)
 
     # Format string
     expr_format_string(parts: span[FormatStringPart])
 
     # Operators
-    expr_binary_op(operator: str, left: ptr[Expr], right: ptr[Expr])
+    expr_binary_op(operator: str, left: ptr[Expr], right: ptr[Expr], line: ptr_uint, column: ptr_uint)
     expr_unary_op(operator: str, operand: ptr[Expr])
 
     # Access

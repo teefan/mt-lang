@@ -768,7 +768,9 @@ function make_plan_candidate(
     if has_span_view_use(source, name):
         return Option[RepairPlan].none
 
-    let token_edit_opt = fix_engine.prefer_let_token_edit(source, warning.line)
+    let token_edit_opt = fix_engine.prefer_let_token_edit(
+        source, warning.line, warning.column, name,
+    )
     match token_edit_opt:
         Option.none:
             return Option[RepairPlan].none

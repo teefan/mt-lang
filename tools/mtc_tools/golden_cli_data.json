@@ -1,6 +1,10 @@
 {
   "fixtures": [
     {
+      "path": ".mt-lint.yml",
+      "content": "# Isolate golden CLI fixtures from the enclosing repository lint config.\n# Absent select/ignore lists keep the compiler's default rule set.\nmax_line_length: 120\n"
+    },
+    {
       "path": "pkg/package.toml",
       "content": "[package]\nname = \"pkg\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\nassets = [\"assets\"]\n"
     },

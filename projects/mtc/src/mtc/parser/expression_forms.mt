@@ -197,9 +197,9 @@ public function is_desugar(
 ) -> ptr[ast.Expr]:
     # expr is Pattern → match expr: Pattern: true; _: false
     let true_expr = parser.alloc_expr(s)
-    read(true_expr) = ast.Expr.expr_bool_literal(value = true)
+    read(true_expr) = ast.Expr.expr_bool_literal(value = true, line = 0, column = 0)
     let false_expr = parser.alloc_expr(s)
-    read(false_expr) = ast.Expr.expr_bool_literal(value = false)
+    read(false_expr) = ast.Expr.expr_bool_literal(value = false, line = 0, column = 0)
 
     let true_arm: ast.MatchExprArm = ast.MatchExprArm(
         pattern = pattern,

@@ -79,9 +79,15 @@ function parse_or(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_and(s)
     while pstate.match_kind(s, tk.TokenKind.tk_or):
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_and(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -90,9 +96,15 @@ function parse_and(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_not(s)
     while pstate.match_kind(s, tk.TokenKind.tk_and):
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_not(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -132,9 +144,15 @@ function parse_bitwise_or(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_bitwise_xor(s)
     while pstate.match_kind(s, tk.TokenKind.pipe):
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_bitwise_xor(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -143,9 +161,15 @@ public function parse_bitwise_xor(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_bitwise_and(s)
     while pstate.match_kind(s, tk.TokenKind.caret):
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_bitwise_and(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -154,9 +178,15 @@ function parse_bitwise_and(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_equality(s)
     while pstate.match_kind(s, tk.TokenKind.amp):
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_equality(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -166,9 +196,15 @@ function parse_equality(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.equal_equal) or pstate.check(s, tk.TokenKind.bang_equal):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_comparison(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -181,9 +217,15 @@ function parse_comparison(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_shift(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -193,9 +235,15 @@ function parse_shift(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.shift_left) or pstate.check(s, tk.TokenKind.shift_right):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_additive(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -205,9 +253,15 @@ function parse_additive(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.plus) or pstate.check(s, tk.TokenKind.minus):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_multiplicative(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 
@@ -220,9 +274,15 @@ function parse_multiplicative(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
+        let op_tok = pstate.previous_token(s)
+        var op_line: ptr_uint = 0
+        var op_col: ptr_uint = 0
+        unsafe:
+            op_line = op_tok.line
+            op_col = op_tok.column
         let right = parse_unary(s)
         let node = parser.alloc_expr(s)
-        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
+        read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right, line = op_line, column = op_col)
         left = node
     return left
 

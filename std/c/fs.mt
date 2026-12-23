@@ -28,6 +28,7 @@ struct mt_fs_metadata = c"mt_fs_metadata":
     size: ptr_uint
     modified_seconds: ptr_int
     modified_nanoseconds: ptr_int
+    link_count: ptr_uint
 
 
 external function mt_fs_path_kind(path: cstr) -> int

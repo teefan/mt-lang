@@ -507,3 +507,80 @@ function test_cst_reconstruct_normalized_collapses_only_interior_spaces() -> voi
     var verbatim = cst.reconstruct(tree)
     defer: verbatim.release()
     expect_eq(verbatim.as_str(), source.as_str())
+
+# =============================================================================
+#  Canonical formatter: singleton expression lists, heredocs and validation
+# =============================================================================
+
+function format_canonical(source: str) -> string.String:
+    let formatted = tidy.format_source(
+        source, "test.mt", tidy.FormatMode.canonical, 120,
+    ) else:
+        return string.String.from_str("FAIL: canonical refused to format")
+    return formatted
+
+
+@[test]
+function test_canonical_singleton_and_multi_expression_lists() -> void:
+    let source = "function main() -> int:\n    let single: array[int, 1] = (7,)\n    let many: array[int, 3] = (1, 2, 3)\n    let _ = (1,)\n    let _ = (1 + 2)\n    return single[0]\n"
+    var once = format_canonical(source)
+    defer: once.release()
+    expect(once.as_str().contains_substring("let single: array[int, 1] = (7,)"))
+    expect(once.as_str().contains_substring("let many: array[int, 3] = (1, 2, 3)"))
+    expect(once.as_str().contains_substring("let _ = (1,)"))
+    var twice = format_canonical(once.as_str())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())
+    expect(tidy.regenerated_source_is_valid(once.as_str()))
+
+
+@[test]
+function test_canonical_heredoc_keeps_terminator_and_legal_closing_line() -> void:
+    let source = "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM\n    )\n    return 0\n"
+    var once = format_canonical(source)
+    defer: once.release()
+    expect(once.as_str().contains_substring("    ASM\n    )"))
+    expect(not once.as_str().contains_substring("ASM)"))
+    var twice = format_canonical(once.as_str())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())
+    expect(tidy.regenerated_source_is_valid(once.as_str()))
+
+
+@[test]
+function test_canonical_heredoc_preserves_literal_contents_nested_calls_and_crlf() -> void:
+    let nested = "function take(first: str, second: str) -> int:\n    return first.len + second.len\n\nfunction main() -> int:\n    let value = take(<<-A\n        # not a comment\n        function fake() -> int:\n    A\n    , <<-B\n        body\n    B\n    )\n    return value\n"
+    var nested_once = format_canonical(nested)
+    defer: nested_once.release()
+    expect(nested_once.as_str().contains_substring("# not a comment"))
+    expect(nested_once.as_str().contains_substring("function fake() -> int:"))
+    expect(nested_once.as_str().contains_substring("    A\n    , <<-B"))
+    expect(nested_once.as_str().contains_substring("    B\n    )"))
+    var nested_twice = format_canonical(nested_once.as_str())
+    defer: nested_twice.release()
+    expect_eq(nested_twice.as_str(), nested_once.as_str())
+    expect(tidy.regenerated_source_is_valid(nested_once.as_str()))
+
+    let source_crlf = "function main() -> int:\r\n    let text = <<-MSG\r\n        line\r\n    MSG\r\n    let _ = text\r\n    return 0\r\n"
+    var crlf_once = format_canonical(source_crlf)
+    defer: crlf_once.release()
+    expect(crlf_once.as_str().contains_substring("MSG"))
+    expect(tidy.regenerated_source_is_valid(crlf_once.as_str()))
+    var crlf_twice = format_canonical(crlf_once.as_str())
+    defer: crlf_twice.release()
+    expect_eq(crlf_twice.as_str(), crlf_once.as_str())
+
+
+@[test]
+function test_canonical_malformed_input_and_regenerated_validation_fail_bounded() -> void:
+    let malformed_closer = "function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM)\n    return 0\n"
+    expect(tidy.format_source(
+        malformed_closer, "test.mt", tidy.FormatMode.canonical, 120,
+    ).is_none())
+    let unterminated = "function main() -> int:\n    let text = <<-MSG\n        never closed\n"
+    expect(tidy.format_source(
+        unterminated, "test.mt", tidy.FormatMode.canonical, 120,
+    ).is_none())
+    expect(not tidy.regenerated_source_is_valid("function broken(\n"))
+    expect(tidy.regenerated_source_is_valid("function main() -> int:\n    return 0\n"))
+    expect(tidy.regenerated_source_is_valid("function main() -> int:\n    unsafe: asm(<<-ASM\n        nop\n    ASM\n    )\n    return 0\n"))
