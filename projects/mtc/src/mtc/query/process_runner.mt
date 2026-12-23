@@ -10,9 +10,31 @@ import std.vec as vec
 
 public const CHILD_CAPTURE_LIMIT: ptr_uint = 65536
 
+
+type InterruptHandler = fn(signum: int) -> void
+
+
+external function signal(signum: int, handler: InterruptHandler) -> InterruptHandler
+
+var interrupt_flag: bool = false
+
+
+function interrupt_handler(signum: int) -> void:
+    interrupt_flag = true
+
+
+public function install_interrupt_handler() -> void:
+    interrupt_flag = false
+    let _ = signal(2, interrupt_handler)
+
+
+public function interrupt_requested() -> bool:
+    return interrupt_flag
+
 public struct ChildCapture:
     started: bool
     timed_out: bool
+    cancelled: bool
     exit_code: long
     term_signal: int
     spawn_error: string.String
@@ -21,6 +43,8 @@ public struct ChildCapture:
     stdout_bytes: ptr_uint
     stderr_bytes: ptr_uint
     truncated: bool
+    report_stdout: string.String
+    report_truncated: bool
 
 
 extending ChildCapture:
@@ -28,9 +52,13 @@ extending ChildCapture:
         this.spawn_error.release()
         this.stdout.release()
         this.stderr.release()
+        this.report_stdout.release()
 
     public function success() -> bool:
-        return this.started and not this.timed_out and this.term_signal == 0 and this.exit_code == 0
+        return (
+            this.started and not this.timed_out and not this.cancelled
+            and this.term_signal == 0 and this.exit_code == 0
+        )
 
 
 function monotonic_ms() -> double:
@@ -143,9 +171,10 @@ function utf8_sequence_length(data: ptr[ubyte], length: ptr_uint, offset: ptr_ui
 ## Copy raw bytes into an owned String, repairing invalid UTF-8 with U+FFFD and
 ## never exceeding CHILD_CAPTURE_LIMIT bytes.  This keeps JSON/TAP output valid
 ## even when a child emits arbitrary binary noise.
-function append_capture_bytes(
+function append_capture_bytes_limited(
     target: ref[string.String],
     source: string.String,
+    limit: ptr_uint,
     truncated: ref[bool],
 ) -> void:
     let data_ptr = source.data else:
@@ -154,7 +183,7 @@ function append_capture_bytes(
     while cursor < source.len:
         let sequence_len = utf8_sequence_length(data_ptr, source.len, cursor)
         let output_len = if sequence_len > 0: sequence_len else: 3
-        if target.len > CHILD_CAPTURE_LIMIT or target.len + output_len > CHILD_CAPTURE_LIMIT:
+        if target.len > limit or target.len + output_len > limit:
             read(truncated) = true
             return
         if sequence_len > 0:
@@ -168,6 +197,14 @@ function append_capture_bytes(
             target.push_byte(191)
             target.push_byte(189)
             cursor += 1
+
+
+function append_capture_bytes(
+    target: ref[string.String],
+    source: string.String,
+    truncated: ref[bool],
+) -> void:
+    append_capture_bytes_limited(target, source, CHILD_CAPTURE_LIMIT, truncated)
 
 
 function append_int_text(target: ref[string.String], value: int) -> void:
@@ -228,6 +265,16 @@ public function run_capture_limited(
     timeout_ms: double,
     mem_mb: ptr_uint,
 ) -> ChildCapture:
+    return run_capture_limited_report(args, cwd, timeout_ms, mem_mb, 0)
+
+
+public function run_capture_limited_report(
+    args: vec.Vec[str],
+    cwd: str,
+    timeout_ms: double,
+    mem_mb: ptr_uint,
+    report_limit: ptr_uint,
+) -> ChildCapture:
     var command = vec.Vec[str].create()
     defer: command.release()
     var have_setsid = false
@@ -249,16 +296,23 @@ public function run_capture_limited(
         command.push(unsafe: read(item))
         index += 1
 
+    if interrupt_requested():
+        return ChildCapture(
+            started = false, timed_out = false, cancelled = true, exit_code = -1, term_signal = 0,
+            spawn_error = string.String.create(), stdout = string.String.create(),
+            stderr = string.String.create(), stdout_bytes = 0, stderr_bytes = 0,
+            truncated = false, report_stdout = string.String.create(), report_truncated = false,
+        )
     match process_mod.spawn_in(command.as_span(), cwd):
         Result.failure as failure:
             var proc_error = failure.error
             var message = string.String.from_str(proc_error.message.as_str())
             proc_error.release()
             return ChildCapture(
-                started = false, timed_out = false, exit_code = -1, term_signal = 0,
+                started = false, timed_out = false, cancelled = false, exit_code = -1, term_signal = 0,
                 spawn_error = message, stdout = string.String.create(),
                 stderr = string.String.create(), stdout_bytes = 0, stderr_bytes = 0,
-                truncated = false,
+                truncated = false, report_stdout = string.String.create(), report_truncated = false,
             )
         Result.success as spawned:
             var child = spawned.value
@@ -267,17 +321,28 @@ public function run_capture_limited(
             let _ = child.close_stdin()
             var stdout_buf = string.String.create()
             var stderr_buf = string.String.create()
+            var report_buf = string.String.create()
             var stdout_open = true
             var stderr_open = true
             var stdout_total: ptr_uint = 0
             var stderr_total: ptr_uint = 0
             var truncated = false
+            var report_truncated = false
             var timed_out = false
+            var cancelled = false
             var deadline = monotonic_ms() + timeout_ms
             var exit_code: long = -1
             var term_signal: int = 0
             var waited = false
             while not waited:
+                if interrupt_requested() and not cancelled:
+                    cancelled = true
+                    signal_process_group(child_pid, 15, have_setsid)
+                    let _ = child.kill(15)
+                    time.sleep(time.milliseconds(20))
+                    signal_process_group(child_pid, 9, have_setsid)
+                    let _ = child.kill(9)
+                    break
                 if timeout_ms > 0.0 and monotonic_ms() >= deadline:
                     timed_out = true
                     signal_process_group(child_pid, 15, have_setsid)
@@ -294,6 +359,10 @@ public function run_capture_limited(
                             var data = payload.value
                             stdout_total += data.data.len
                             append_capture_bytes(ref_of(stdout_buf), data.data, ref_of(truncated))
+                            if report_limit > 0 and not report_truncated:
+                                append_capture_bytes_limited(
+                                    ref_of(report_buf), data.data, report_limit, ref_of(report_truncated),
+                                )
                             let closed = data.closed
                             data.release()
                             if closed:
@@ -339,12 +408,13 @@ public function run_capture_limited(
                     Result.failure as wait_failure:
                         var wait_error = wait_failure.error
                         wait_error.release()
-            else if have_setsid and not timed_out:
+            else if have_setsid and not timed_out and not cancelled:
                 # Clean up any descendant still alive in the former group.
                 signal_process_group(child_pid, 9, true)
             return ChildCapture(
-                started = true, timed_out = timed_out, exit_code = exit_code,
-                term_signal = term_signal, spawn_error = string.String.create(),
-                stdout = stdout_buf, stderr = stderr_buf, stdout_bytes = stdout_total,
-                stderr_bytes = stderr_total, truncated = truncated,
+                started = true, timed_out = timed_out, cancelled = cancelled,
+                exit_code = exit_code, term_signal = term_signal,
+                spawn_error = string.String.create(), stdout = stdout_buf,
+                stderr = stderr_buf, stdout_bytes = stdout_total, stderr_bytes = stderr_total,
+                truncated = truncated, report_stdout = report_buf, report_truncated = report_truncated,
             )

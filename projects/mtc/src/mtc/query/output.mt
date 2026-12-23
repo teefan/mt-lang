@@ -369,6 +369,66 @@ public function write_candidates_array(
     output.push_byte(93)
 
 
+## Length of the longest valid UTF-8 prefix of `text` that fits in
+## `max_bytes` bytes.  When the byte at the cut is a continuation byte, the
+## length backs up to the start of that scalar instead of splitting it.
+public function utf8_prefix_length(text: str, max_bytes: ptr_uint) -> ptr_uint:
+    if max_bytes >= text.len:
+        return text.len
+    if max_bytes == 0:
+        return 0
+    var end = max_bytes
+    while end > 0 and (text.byte_at(end) & 192) == 128:
+        end -= 1
+    return end
+
+
+## Return the longest valid UTF-8 prefix of `text` within `max_bytes`.
+public function utf8_safe_prefix(text: str, max_bytes: ptr_uint) -> str:
+    let end = utf8_prefix_length(text, max_bytes)
+    if end == text.len:
+        return text
+    return text.slice(0, end)
+
+
+## Append as much of `text` as fits within the total `max_bytes` cap of
+## `output`, never splitting a UTF-8 scalar.  Returns true when any bytes of
+## `text` were omitted.
+public function append_utf8_prefix(
+    output: ref[string.String],
+    text: str,
+    max_bytes: ptr_uint,
+) -> bool:
+    if text.len == 0:
+        return false
+    if output.len >= max_bytes:
+        return true
+    let room = max_bytes - output.len
+    if text.len <= room:
+        output.append(text)
+        return false
+    let end = utf8_prefix_length(text, room)
+    if end > 0:
+        output.append(text.slice(0, end))
+    return true
+
+
+## Truncate `text` to at most `max_bytes` UTF-8 bytes, including the three
+## ASCII dots appended when truncation occurs, without splitting a scalar.
+public function truncate_utf8_with_ellipsis(text: str, max_bytes: ptr_uint) -> string.String:
+    if text.len <= max_bytes:
+        return string.String.from_str(text)
+    let suffix_len: ptr_uint = 3
+    if max_bytes <= suffix_len:
+        return string.String.from_str(utf8_safe_prefix(text, max_bytes))
+    let prefix_len = utf8_prefix_length(text, max_bytes - suffix_len)
+    var result = string.String.create()
+    if prefix_len > 0:
+        result.append(text.slice(0, prefix_len))
+    result.append("...")
+    return result
+
+
 public function print_json_line(json_text: str) -> void:
     stdio.print_format(c"%.*s\n", int<-json_text.len, json_text.data)
 

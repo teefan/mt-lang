@@ -2,6 +2,7 @@
 ## lint, impacted build, and file-level test runners with captured output,
 ## timeouts, memory caps, explicit statuses and verify.v1 JSON.
 
+import std.env as env
 import std.fmt as fmt
 import std.fs as fs
 import std.path as path_ops
@@ -27,10 +28,12 @@ import mtc.query.process_runner as runner_mod
 import mtc.query.project as project_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.query.symbols as symbols
+import mtc.query.tap as tap_mod
 
 public const VERIFY_SCHEMA: str = "mtc.verify.v1"
 
 const STAGE_OUTPUT_LIMIT: ptr_uint = 4096
+const TEST_REPORT_LIMIT: ptr_uint = 4194304
 
 public struct VerifyOptions:
     mode: str
@@ -64,6 +67,7 @@ public struct VerifyStage:
     test_executed: ptr_uint
     test_passed: ptr_uint
     test_failed: ptr_uint
+    test_reported: ptr_uint
     test_skipped: ptr_uint
     test_timed_out: ptr_uint
 
@@ -128,6 +132,12 @@ function add_owned_unique(items: ref[vec.Vec[string.String]], text: str) -> void
     items.push(string.String.from_str(text))
 
 
+function first_owned_string(items: vec.Vec[string.String]) -> str:
+    let first_ptr = items.get(0) else:
+        return ""
+    return unsafe: read(first_ptr).as_str()
+
+
 function add_stage_reason(stage: ref[VerifyStage], code: str, message: str) -> void:
     add_owned_unique(ref_of(stage.reason_codes), code)
     var text = string.String.create()
@@ -163,6 +173,7 @@ function make_stage(name: str, target: str, required: bool) -> VerifyStage:
         test_executed = 0,
         test_passed = 0,
         test_failed = 0,
+        test_reported = 0,
         test_skipped = 0,
         test_timed_out = 0,
     )
@@ -174,16 +185,7 @@ function set_stage_summary(stage: ref[VerifyStage], text: str) -> void:
 
 
 function append_stage_output(stage: ref[VerifyStage], text: str) -> void:
-    if text.len == 0:
-        return
-    if stage.output.len >= STAGE_OUTPUT_LIMIT:
-        stage.output_truncated = true
-        return
-    let room = STAGE_OUTPUT_LIMIT - stage.output.len
-    if text.len <= room:
-        stage.output.append(text)
-    else:
-        stage.output.append(text.slice(0, room))
+    if output_mod.append_utf8_prefix(ref_of(stage.output), text, STAGE_OUTPUT_LIMIT):
         stage.output_truncated = true
 
 
@@ -194,18 +196,6 @@ function first_line(text: str) -> str:
             return text.slice(0, index).trim_ascii_whitespace()
         index += 1
     return text.trim_ascii_whitespace()
-
-
-function truncate_utf8(text: str, max_bytes: ptr_uint) -> string.String:
-    if text.len <= max_bytes:
-        return string.String.from_str(text)
-    var end = max_bytes
-    while end > 0 and (text.byte_at(end) & 192) == 128:
-        end -= 1
-    var result = string.String.create()
-    result.append(text.slice(0, end))
-    result.append("...")
-    return result
 
 
 function position_of_first_diff(left: str, right: str) -> (ptr_uint, ptr_uint):
@@ -232,6 +222,16 @@ function run_format_stage(snapshot: ref[snapshot_mod.Snapshot], target: ref[proj
     var needs: ptr_uint = 0
     var index: ptr_uint = 0
     while index < snapshot.project_files.len():
+        if runner_mod.interrupt_requested():
+            stage.status = "cancelled"
+            add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during format")
+            var cancelled_summary = string.String.create()
+            defer: cancelled_summary.release()
+            cancelled_summary.append("format cancelled after ")
+            fmt.append_ptr_uint(ref_of(cancelled_summary), checked)
+            cancelled_summary.append(" file(s)")
+            set_stage_summary(ref_of(stage), cancelled_summary.as_str())
+            return stage
         let item = snapshot.project_files.get(index) else:
             break
         index += 1
@@ -295,8 +295,18 @@ function run_check_stage(
         project_input_index += 1
     var errors: ptr_uint = 0
     var warnings: ptr_uint = 0
+    if runner_mod.interrupt_requested():
+        stage.status = "cancelled"
+        add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during check")
+        set_stage_summary(ref_of(stage), "check cancelled")
+        return stage
     var index: ptr_uint = 0
     while index < snapshot.program.diagnostics.len():
+        if runner_mod.interrupt_requested():
+            stage.status = "cancelled"
+            add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during check")
+            set_stage_summary(ref_of(stage), "check cancelled")
+            return stage
         let diag_ptr = snapshot.program.diagnostics.get(index) else:
             break
         index += 1
@@ -350,6 +360,16 @@ function run_lint_stage(
     var parse_blocked = false
     var index: ptr_uint = 0
     while index < snapshot.project_files.len():
+        if runner_mod.interrupt_requested():
+            stage.status = "cancelled"
+            add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during lint")
+            var cancelled_summary = string.String.create()
+            defer: cancelled_summary.release()
+            cancelled_summary.append("lint cancelled after ")
+            fmt.append_ptr_uint(ref_of(cancelled_summary), files_checked)
+            cancelled_summary.append(" file(s)")
+            set_stage_summary(ref_of(stage), cancelled_summary.as_str())
+            return stage
         let item = snapshot.project_files.get(index) else:
             break
         index += 1
@@ -614,6 +634,23 @@ function run_build_stage(
     allowed_paths: vec.Vec[string.String],
 ) -> VerifyStage:
     var stage = make_stage("build", target.target_label.as_str(), true)
+    if runner_mod.interrupt_requested():
+        stage.status = "cancelled"
+        add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted before build")
+        set_stage_summary(ref_of(stage), "build cancelled")
+        return stage
+    if not snapshot.build_inputs.complete:
+        stage.status = "failed"
+        add_stage_reason(
+            ref_of(stage), "build-input-unavailable",
+            "required build inputs could not be read or resolved",
+        )
+        stage.diagnostics.push(output_mod.create_diagnostic(
+            "", 0, 0, 0, "error", "verify/build-input-unavailable",
+            snapshot.build_inputs.error.as_str(),
+        ))
+        set_stage_summary(ref_of(stage), "build failed: required build inputs are unreadable")
+        return stage
     var self_bin = self_executable()
     defer: self_bin.release()
     var temp_dir = fs.create_temporary_directory_in_system_temp("mtc-verify-build-") else as error:
@@ -709,6 +746,11 @@ function run_build_stage(
                 ref_of(stage), ref_of(capture), label.as_str(),
                 target.path_root.as_str(), temp_dir.as_str(),
             )
+            if capture.cancelled:
+                stage.status = "cancelled"
+                add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during build")
+                set_stage_summary(ref_of(stage), "build cancelled")
+                return stage
             if not capture.started:
                 stage.status = "blocked"
                 add_stage_reason(ref_of(stage), "tool-unavailable", "cannot start the compiler child process")
@@ -733,7 +775,7 @@ function run_build_stage(
                 var message_source = if capture.stderr.len > 0: capture.stderr.as_str() else: capture.stdout.as_str()
                 var cleaned = sanitize_host_text(message_source, target.path_root.as_str(), temp_dir.as_str())
                 defer: cleaned.release()
-                var short_message = truncate_utf8(first_line(cleaned.as_str()), 512)
+                var short_message = output_mod.truncate_utf8_with_ellipsis(first_line(cleaned.as_str()), 512)
                 defer: short_message.release()
                 stage.diagnostics.push(output_mod.create_diagnostic(
                     rel.as_str(), 1, 1, 0, "error", "verify/build-failed", short_message.as_str(),
@@ -796,6 +838,11 @@ function run_build_stage(
             ref_of(stage), ref_of(capture), "# build application",
             target.path_root.as_str(), temp_dir.as_str(),
         )
+        if capture.cancelled:
+            stage.status = "cancelled"
+            add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during build")
+            set_stage_summary(ref_of(stage), "build cancelled")
+            return stage
         if not capture.started:
             stage.status = "blocked"
             add_stage_reason(ref_of(stage), "tool-unavailable", "cannot start the compiler child process")
@@ -821,7 +868,7 @@ function run_build_stage(
             var message_source = if capture.stderr.len > 0: capture.stderr.as_str() else: capture.stdout.as_str()
             var cleaned = sanitize_host_text(message_source, target.path_root.as_str(), temp_dir.as_str())
             defer: cleaned.release()
-            var short_message = truncate_utf8(first_line(cleaned.as_str()), 512)
+            var short_message = output_mod.truncate_utf8_with_ellipsis(first_line(cleaned.as_str()), 512)
             defer: short_message.release()
             stage.diagnostics.push(output_mod.create_diagnostic(
                 target.entry_rel.as_str(), 1, 1, 0, "error", "verify/build-failed", short_message.as_str(),
@@ -837,128 +884,6 @@ function run_build_stage(
     summary.append(" target(s)")
     set_stage_summary(ref_of(stage), summary.as_str())
     return stage
-
-
-struct TapFailure:
-    name: string.String
-    detail: string.String
-    timed_out: bool
-
-
-extending TapFailure:
-    public editable function release() -> void:
-        this.name.release()
-        this.detail.release()
-
-
-struct TapSummary:
-    has_version: bool
-    has_plan: bool
-    plan_count: ptr_uint
-    executed: ptr_uint
-    passed: ptr_uint
-    failed: ptr_uint
-    timed_out: ptr_uint
-    skipped: ptr_uint
-    failures: vec.Vec[TapFailure]
-
-
-extending TapSummary:
-    public editable function release() -> void:
-        var index: ptr_uint = 0
-        while index < this.failures.len():
-            let item = this.failures.get(index) else:
-                break
-            unsafe:
-                read(item).release()
-            index += 1
-        this.failures.release()
-
-
-function parse_decimal(text: str) -> ptr_uint:
-    var value: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < text.len:
-        let b = text.byte_at(index)
-        if b < 48 or b > 57:
-            break
-        value = value * 10 + ptr_uint<-(b - 48)
-        index += 1
-    return value
-
-
-function trim_cr(line: str) -> str:
-    var end = line.len
-    while end > 0 and line.byte_at(end - 1) == 13:
-        end -= 1
-    return line.slice(0, end)
-
-
-function parse_tap_text(text: str) -> TapSummary:
-    var summary = TapSummary(
-        has_version = false, has_plan = false, plan_count = 0,
-        executed = 0, passed = 0, failed = 0, timed_out = 0, skipped = 0,
-        failures = vec.Vec[TapFailure].create(),
-    )
-    var start: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index <= text.len:
-        if index == text.len or text.byte_at(index) == 10:
-            let raw_line = text.slice(start, index - start)
-            let line = trim_cr(raw_line)
-            if line.starts_with("TAP version "):
-                summary.has_version = true
-            else if line.starts_with("1.."):
-                summary.has_plan = true
-                summary.plan_count = parse_decimal(line.slice(3, line.len - 3))
-            else if line.starts_with("ok ") or line.starts_with("not ok "):
-                let is_ok = line.starts_with("ok ")
-                let prefix_len: ptr_uint = if is_ok: 3 else: 7
-                let rest = line.slice(prefix_len, line.len - prefix_len)
-                var scan: ptr_uint = 0
-                while scan < rest.len:
-                    let b = rest.byte_at(scan)
-                    if b < 48 or b > 57:
-                        break
-                    scan += 1
-                var name = rest
-                if scan + 3 <= rest.len and rest.slice(scan, 3) == " - ":
-                    name = rest.slice(scan + 3, rest.len - scan - 3)
-                else:
-                    name = rest.slice(scan, rest.len - scan).trim_ascii_whitespace()
-                var is_skipped = false
-                match name.find_substring(" # SKIP"):
-                    Option.some as skip_at:
-                        name = name.slice(0, skip_at.value)
-                        is_skipped = true
-                    Option.none:
-                        pass
-                summary.executed += 1
-                if not is_ok:
-                    summary.failed += 1
-                    summary.failures.push(TapFailure(
-                        name = string.String.from_str(name.trim_ascii_whitespace()),
-                        detail = string.String.create(),
-                        timed_out = false,
-                    ))
-                else if is_skipped:
-                    summary.skipped += 1
-                else:
-                    summary.passed += 1
-            else if line.starts_with("  message: ") and summary.failures.len() > 0:
-                let detail = line.slice(11, line.len - 11).trim_ascii_whitespace()
-                if summary.failures.len() > 0:
-                    let failure_ptr = summary.failures.get(summary.failures.len() - 1) else:
-                        fatal(c"verify missing tap failure")
-                    unsafe:
-                        read(failure_ptr).detail.release()
-                        read(failure_ptr).detail = string.String.from_str(detail)
-                        if detail.contains_substring("timed out"):
-                            read(failure_ptr).timed_out = true
-                            summary.timed_out += 1
-            start = index + 1
-        index += 1
-    return summary
 
 
 function count_tests_at_path(facts: ref[symbols.FactSet], path_rel: str) -> ptr_uint:
@@ -987,6 +912,69 @@ function count_all_project_tests(facts: ref[symbols.FactSet]) -> ptr_uint:
     return count
 
 
+function count_fixture_files(snapshot: ref[snapshot_mod.Snapshot]) -> ptr_uint:
+    var count: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < snapshot.project_files.len():
+        let item = snapshot.project_files.get(index) else:
+            break
+        if unsafe: read(item).is_expect_error:
+            count += 1
+        index += 1
+    return count
+
+
+function count_discovered_cases(
+    snapshot: ref[snapshot_mod.Snapshot],
+    facts: ref[symbols.FactSet],
+) -> ptr_uint:
+    return count_all_project_tests(ref_of(facts)) + count_fixture_files(ref_of(snapshot))
+
+
+function snapshot_file_is_fixture(snapshot: ref[snapshot_mod.Snapshot], rel: str) -> bool:
+    var index: ptr_uint = 0
+    while index < snapshot.project_files.len():
+        let item = snapshot.project_files.get(index) else:
+            break
+        let pf = unsafe: read(item)
+        if pf.path_rel.as_str().equal(rel):
+            return pf.is_expect_error
+        index += 1
+    return false
+
+
+function append_expected_runner_names(
+    snapshot: ref[snapshot_mod.Snapshot],
+    facts: ref[symbols.FactSet],
+    rel: str,
+    abs_path: str,
+    output: ref[vec.Vec[string.String]],
+) -> void:
+    if snapshot_file_is_fixture(ref_of(snapshot), rel):
+        var fixture_name = string.String.from_str(abs_path)
+        fixture_name.append(" (compile-fail)")
+        output.push(fixture_name)
+        return
+    var index: ptr_uint = 0
+    while index < facts.symbols.len():
+        let sym_ptr = facts.symbols.get(index) else:
+            break
+        let sym = unsafe: read(sym_ptr)
+        if sym.is_test and not sym.is_external and sym.path_rel.as_str().equal(rel):
+            output.push(string.String.from_str(sym.name.as_str()))
+        index += 1
+
+
+function expected_runner_count(
+    snapshot: ref[snapshot_mod.Snapshot],
+    facts: ref[symbols.FactSet],
+    rel: str,
+) -> ptr_uint:
+    if snapshot_file_is_fixture(ref_of(snapshot), rel):
+        return 1
+    return count_tests_at_path(ref_of(facts), rel)
+
+
 function test_symbol_position(
     facts: ref[symbols.FactSet],
     path_rel: str,
@@ -1004,35 +992,49 @@ function test_symbol_position(
             if sym.name.as_str().equal(base_name):
                 return (sym.line, sym.column)
         index += 1
-    return (ptr_uint<-1, ptr_uint<-1)
+    return (1z, 1z)
 
 
 function append_tap_failures(
     stage: ref[VerifyStage],
     facts: ref[symbols.FactSet],
     rel: str,
-    tap: TapSummary,
+    rows: vec.Vec[tap_mod.TapRow],
+    is_fixture: bool,
     root: str,
     temp: str,
 ) -> void:
     var index: ptr_uint = 0
-    while index < tap.failures.len():
-        let failure_ptr = tap.failures.get(index) else:
+    while index < rows.len():
+        let row_ptr = rows.get(index) else:
             break
-        let failure = unsafe: read(failure_ptr)
+        let failure = unsafe: read(row_ptr)
         index += 1
-        let (line, column) = test_symbol_position(ref_of(facts), rel, failure.name.as_str())
+        if failure.status != "failed":
+            continue
+        var line: ptr_uint = 1
+        var column: ptr_uint = 1
+        if not is_fixture:
+            let (position_line, position_column) = test_symbol_position(
+                ref_of(facts), rel, failure.name.as_str(),
+            )
+            line = position_line
+            column = position_column
         var message = string.String.create()
         defer: message.release()
         if failure.timed_out:
             message.append("test timed out: ")
         else:
             message.append("test failed: ")
-        message.append(failure.name.as_str())
+        if is_fixture:
+            message.append(rel)
+            message.append(" (compile-fail)")
+        else:
+            message.append(failure.name.as_str())
         if failure.detail.as_str().len > 0:
             var safe_detail = sanitize_host_text(failure.detail.as_str(), root, temp)
             defer: safe_detail.release()
-            var clipped_detail = truncate_utf8(safe_detail.as_str(), 256)
+            var clipped_detail = output_mod.truncate_utf8_with_ellipsis(safe_detail.as_str(), 256)
             defer: clipped_detail.release()
             message.append(": ")
             message.append(clipped_detail.as_str())
@@ -1041,6 +1043,39 @@ function append_tap_failures(
             if failure.timed_out: "verify/test-timeout" else: "verify/test-failed",
             message.as_str(),
         ))
+
+
+function add_runner_validation_failure(
+    stage: ref[VerifyStage],
+    rel: str,
+    code: str,
+    message: str,
+) -> void:
+    add_stage_reason(ref_of(stage), code, message)
+    var diag_code = string.String.from_str("verify/")
+    diag_code.append(code)
+    stage.diagnostics.push(output_mod.create_diagnostic(
+        rel, 1, 1, 0, "error", diag_code.as_str(), message,
+    ))
+    diag_code.release()
+
+
+function capture_owned_command_report(
+    parts: ref[vec.Vec[string.String]],
+    cwd: str,
+    timeout_ms: double,
+    mem_mb: ptr_uint,
+    report_limit: ptr_uint,
+) -> runner_mod.ChildCapture:
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var index: ptr_uint = 0
+    while index < parts.len():
+        let item = parts.get(index) else:
+            break
+        views.push(unsafe: read(item).as_str())
+        index += 1
+    return runner_mod.run_capture_limited_report(views, cwd, timeout_ms, mem_mb, report_limit)
 
 
 function run_one_test_runner(
@@ -1070,7 +1105,13 @@ function run_one_test_runner(
         var joined = path_ops.join(target.path_root.as_str(), rel)
         abs_path.release()
         abs_path = joined
-    let expected = count_tests_at_path(ref_of(facts), rel)
+    let is_fixture = snapshot_file_is_fixture(ref_of(snapshot), rel)
+    var expected_names = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(expected_names))
+    append_expected_runner_names(
+        ref_of(snapshot), ref_of(facts), rel, abs_path.as_str(), ref_of(expected_names),
+    )
+    let expected = expected_names.len()
     var parts = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(parts))
     push_arg(ref_of(parts), self_bin)
@@ -1104,8 +1145,9 @@ function run_one_test_runner(
         cap_sec = 15
     if cap_sec > 1800:
         cap_sec = 1800
-    var capture = capture_owned_command(
-        ref_of(parts), target.path_root.as_str(), double<-cap_sec * 1000.0, options.mem_mb,
+    var capture = capture_owned_command_report(
+        ref_of(parts), target.path_root.as_str(), double<-cap_sec * 1000.0,
+        options.mem_mb, TEST_REPORT_LIMIT,
     )
     defer: capture.release()
     var label = string.String.create()
@@ -1116,6 +1158,8 @@ function run_one_test_runner(
         ref_of(stage), ref_of(capture), label.as_str(),
         target.path_root.as_str(), temp_marker,
     )
+    if capture.cancelled:
+        return "cancelled"
     if not capture.started:
         add_stage_reason(ref_of(stage), "tool-unavailable", "cannot start the test child process")
         return "blocked"
@@ -1126,13 +1170,15 @@ function run_one_test_runner(
             rel, 1, 1, 0, "error", "verify/test-timeout", "test runner timed out",
         ))
         return "timed-out"
-    var tap = parse_tap_text(capture.stdout.as_str())
+    var tap = tap_mod.parse_tap(if capture.report_truncated: "" else: capture.report_stdout.as_str())
     defer: tap.release()
-    stage.test_executed += tap.executed
-    stage.test_passed += tap.passed
-    stage.test_failed += tap.failed
-    stage.test_timed_out += tap.timed_out
-    stage.test_skipped += tap.skipped
+    if not capture.report_truncated:
+        stage.test_reported += tap.reported
+        stage.test_executed += tap.executed
+        stage.test_passed += tap.passed
+        stage.test_failed += tap.failed
+        stage.test_timed_out += tap.timed_out
+        stage.test_skipped += tap.skipped
     if capture.term_signal != 0:
         add_stage_reason(ref_of(stage), "child-signal", "test child terminated by a signal")
         stage.diagnostics.push(output_mod.create_diagnostic(
@@ -1140,12 +1186,20 @@ function run_one_test_runner(
         ))
         return "failed"
     if capture.exit_code != 0:
-        if tap.failed > 0:
+        if capture.report_truncated:
+            add_runner_validation_failure(
+                ref_of(stage), rel, "test-report-too-large",
+                "test report exceeded the verification parse budget",
+            )
+        else if tap.failed > 0:
             if tap.timed_out > 0:
                 add_stage_reason(ref_of(stage), "stage-timeout", "one or more tests timed out")
             if tap.failed > tap.timed_out:
                 add_stage_reason(ref_of(stage), "tests-failed", "one or more tests failed")
-            append_tap_failures(ref_of(stage), ref_of(facts), rel, tap, target.path_root.as_str(), temp_marker)
+            append_tap_failures(
+                ref_of(stage), ref_of(facts), rel, tap.rows, is_fixture,
+                target.path_root.as_str(), temp_marker,
+            )
             if tap.timed_out == tap.failed:
                 return "timed-out"
             return "failed"
@@ -1156,36 +1210,42 @@ function run_one_test_runner(
         var raw_diag_message = first_line(cleaned.as_str())
         if raw_diag_message.len == 0:
             raw_diag_message = "test runner failed before reporting results"
-        var short_message = truncate_utf8(raw_diag_message, 512)
+        var short_message = output_mod.truncate_utf8_with_ellipsis(raw_diag_message, 512)
         defer: short_message.release()
         stage.diagnostics.push(output_mod.create_diagnostic(
             rel, 1, 1, 0, "error", "verify/test-runner-error", short_message.as_str(),
         ))
+        return "failed"
+    if capture.report_truncated:
+        add_runner_validation_failure(
+            ref_of(stage), rel, "test-report-too-large",
+            "test report exceeded the verification parse budget",
+        )
+        return "failed"
+    if not tap.valid:
+        add_runner_validation_failure(
+            ref_of(stage), rel, tap.error_code, tap.error_message.as_str(),
+        )
         return "failed"
     if tap.failed > 0:
         if tap.timed_out > 0:
             add_stage_reason(ref_of(stage), "stage-timeout", "one or more tests timed out")
         if tap.failed > tap.timed_out:
             add_stage_reason(ref_of(stage), "tests-failed", "one or more tests failed")
-        append_tap_failures(ref_of(stage), ref_of(facts), rel, tap, target.path_root.as_str(), temp_marker)
+        append_tap_failures(
+            ref_of(stage), ref_of(facts), rel, tap.rows, is_fixture,
+            target.path_root.as_str(), temp_marker,
+        )
         if tap.timed_out == tap.failed:
             return "timed-out"
         return "failed"
-    if expected > 0:
-        if not tap.has_version or not tap.has_plan:
-            add_stage_reason(ref_of(stage), "invalid-test-report", "test runner emitted an invalid TAP report")
-            stage.diagnostics.push(output_mod.create_diagnostic(
-                rel, 1, 1, 0, "error", "verify/invalid-test-report",
-                "test runner emitted an invalid TAP report",
-            ))
-            return "failed"
-        if tap.executed < expected or tap.plan_count != tap.executed:
-            add_stage_reason(ref_of(stage), "incomplete-test-report", "TAP report does not cover every selected test")
-            stage.diagnostics.push(output_mod.create_diagnostic(
-                rel, 1, 1, 0, "error", "verify/incomplete-test-report",
-                "TAP report does not cover every selected test",
-            ))
-            return "failed"
+    var coverage = tap_mod.check_tap_coverage(ref_of(tap), ref_of(expected_names))
+    defer: coverage.release()
+    if not coverage.ok:
+        add_runner_validation_failure(
+            ref_of(stage), rel, coverage.code, coverage.message.as_str(),
+        )
+        return "failed"
     return ""
 
 
@@ -1200,7 +1260,7 @@ function run_test_stage(
     temp_marker: str,
 ) -> VerifyStage:
     var stage = make_stage("test", target.target_label.as_str(), required)
-    let discovered = count_all_project_tests(ref_of(facts))
+    let discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
     stage.test_discovered = discovered
     if options.mode == "quick":
         stage.status = "skipped"
@@ -1236,10 +1296,11 @@ function run_test_stage(
         let rel = unsafe: read(item).as_str()
         ri += 1
         add_owned_unique(ref_of(stage.inputs), rel)
-        selected_functions += count_tests_at_path(ref_of(facts), rel)
+        selected_functions += expected_runner_count(ref_of(snapshot), ref_of(facts), rel)
     stage.test_selected = selected_functions
     var any_failed = false
     var any_timed_out = false
+    var any_cancelled = false
     var blocked = false
     ri = 0
     while ri < runner_files.len():
@@ -1247,6 +1308,9 @@ function run_test_stage(
             break
         let rel = unsafe: read(item).as_str()
         ri += 1
+        if runner_mod.interrupt_requested():
+            any_cancelled = true
+            break
         let outcome = run_one_test_runner(
             ref_of(stage), ref_of(snapshot), ref_of(facts), ref_of(target),
             ref_of(options), self_bin.as_str(), rel, temp_marker,
@@ -1254,18 +1318,36 @@ function run_test_stage(
         if outcome == "blocked":
             blocked = true
             break
+        else if outcome == "cancelled":
+            any_cancelled = true
+            break
         else if outcome == "timed-out":
             any_timed_out = true
         else if outcome == "failed":
             any_failed = true
     if blocked:
         stage.status = "blocked"
+    else if any_cancelled:
+        stage.status = "cancelled"
+        add_stage_reason(ref_of(stage), "cancelled", "verification was interrupted during tests")
     else if any_failed:
         stage.status = "failed"
     else if any_timed_out:
         stage.status = "timed-out"
     else:
         stage.status = "passed"
+    if stage.status == "passed" and stage.required and stage.test_executed == 0:
+        stage.status = "failed"
+        if stage.test_skipped > 0:
+            add_runner_validation_failure(
+                ref_of(stage), first_owned_string(stage.inputs), "all-tests-skipped",
+                "all selected test rows were skipped",
+            )
+        else:
+            add_runner_validation_failure(
+                ref_of(stage), first_owned_string(stage.inputs), "no-executed-tests",
+                "no selected test rows were executed",
+            )
     var summary = string.String.create()
     defer: summary.release()
     summary.append("discovered ")
@@ -1373,6 +1455,7 @@ function write_stage_json(output: ref[string.String], stage: VerifyStage) -> voi
         var tf = true
         inspect_json.key_int(ref_of(output), ref_of(tf), "discovered", int<-stage.test_discovered)
         inspect_json.key_int(ref_of(output), ref_of(tf), "selected", int<-stage.test_selected)
+        inspect_json.key_int(ref_of(output), ref_of(tf), "reported", int<-stage.test_reported)
         inspect_json.key_int(ref_of(output), ref_of(tf), "executed", int<-stage.test_executed)
         inspect_json.key_int(ref_of(output), ref_of(tf), "passed", int<-stage.test_passed)
         inspect_json.key_int(ref_of(output), ref_of(tf), "failed", int<-stage.test_failed)
@@ -1644,6 +1727,7 @@ function emit_verify_preflight_diagnostics(
 
 
 function blocked_test_stage(
+    snapshot: ref[snapshot_mod.Snapshot],
     target: ref[project_mod.Target],
     facts: ref[symbols.FactSet],
     required: bool,
@@ -1651,7 +1735,12 @@ function blocked_test_stage(
 ) -> VerifyStage:
     var test_stage = make_stage("test", target.target_label.as_str(), required)
     test_stage.status = "blocked"
-    test_stage.test_discovered = count_all_project_tests(ref_of(facts))
+    test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
+    if build_status == "cancelled":
+        test_stage.status = "cancelled"
+        add_stage_reason(ref_of(test_stage), "cancelled", "build stage was cancelled")
+        set_stage_summary(ref_of(test_stage), "tests cancelled by build interruption")
+        return test_stage
     if build_status == "timed-out":
         add_stage_reason(ref_of(test_stage), "stage-timeout", "build stage timed out")
     else if build_status == "blocked":
@@ -1680,6 +1769,40 @@ public function run_verify(
     target: ref[project_mod.Target],
     options: ref[VerifyOptions],
 ) -> int:
+    runner_mod.install_interrupt_handler()
+    var temp_root = string.String.create()
+    var previous_tmpdir = string.String.create()
+    var has_temp_root = false
+    var had_previous_tmpdir = false
+    match fs.create_temporary_directory_in_system_temp("mtc-verify-run-"):
+        Result.success as created:
+            temp_root.release()
+            temp_root = created.value
+            has_temp_root = true
+            match env.get("TMPDIR"):
+                Option.some as previous:
+                    previous_tmpdir.append(previous.value)
+                    had_previous_tmpdir = true
+                Option.none:
+                    pass
+            let _ = env.set("TMPDIR", temp_root.as_str(), 1)
+        Result.failure as create_failure:
+            var create_error = create_failure.error
+            create_error.release()
+    defer:
+        if has_temp_root:
+            if had_previous_tmpdir:
+                let _ = env.set("TMPDIR", previous_tmpdir.as_str(), 1)
+            else:
+                let _ = env.remove("TMPDIR")
+            match fs.remove_tree(temp_root.as_str()):
+                Result.success:
+                    pass
+                Result.failure as remove_failure:
+                    var remove_error = remove_failure.error
+                    remove_error.release()
+        temp_root.release()
+        previous_tmpdir.release()
     var snapshot_opt: Option[snapshot_mod.Snapshot] = Option[snapshot_mod.Snapshot].none
     var attempts: ptr_uint = 0
     while attempts < 2:
@@ -1725,6 +1848,8 @@ public function run_verify(
                 diag_code = "impact/not-a-git-repository"
             else if err_text.contains_substring("git is unavailable"):
                 diag_code = "impact/tool-unavailable"
+            else if err_text.contains_substring("git discovery failed"):
+                diag_code = "impact/git-discovery-failed"
             return emit_verify_bare_failure(
                 options.json_mode, target.target_label.as_str(), diag_code, err_text,
             )
@@ -1859,7 +1984,7 @@ public function run_verify(
         test_stage.status = "skipped"
         add_stage_reason(ref_of(test_stage), "not-requested-quick", "quick verification does not execute tests")
         set_stage_summary(ref_of(test_stage), "tests skipped (quick mode)")
-        test_stage.test_discovered = count_all_project_tests(ref_of(facts))
+        test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
         report.stages.push(test_stage)
     else if not quick_ok:
         var build_stage = make_stage("build", target.target_label.as_str(), true)
@@ -1871,7 +1996,7 @@ public function run_verify(
         test_stage.status = "blocked"
         add_stage_reason(ref_of(test_stage), "quick-checks-failed", "format, check or lint did not pass")
         set_stage_summary(ref_of(test_stage), "tests blocked by quick-check failure")
-        test_stage.test_discovered = count_all_project_tests(ref_of(facts))
+        test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
         report.stages.push(test_stage)
     else if options.mode == "full":
         var empty_allowed = vec.Vec[string.String].create()
@@ -1881,7 +2006,7 @@ public function run_verify(
         let build_status = build_stage.status
         report.stages.push(build_stage)
         if not build_passed:
-            var blocked_tests = blocked_test_stage(ref_of(target), ref_of(facts), true, build_status)
+            var blocked_tests = blocked_test_stage(ref_of(snapshot), ref_of(target), ref_of(facts), true, build_status)
             report.stages.push(blocked_tests)
         else:
             var runner_files = vec.Vec[string.String].create()
@@ -1902,20 +2027,33 @@ public function run_verify(
             Option.none:
                 pass
         if not changed_now:
-            var build_stage = make_stage("build", target.target_label.as_str(), false)
-            build_stage.status = "skipped"
-            add_stage_reason(ref_of(build_stage), "no-changes", "no project changes were detected")
-            set_stage_summary(ref_of(build_stage), "build skipped (no changes)")
-            report.stages.push(build_stage)
-            var test_stage = make_stage("test", target.target_label.as_str(), false)
-            test_stage.status = "skipped"
-            add_stage_reason(ref_of(test_stage), "no-changes", "no project changes were detected")
-            set_stage_summary(ref_of(test_stage), "tests skipped (no changes)")
-            test_stage.test_discovered = count_all_project_tests(ref_of(facts))
-            report.stages.push(test_stage)
+            if not snapshot.build_inputs.complete:
+                var no_allowed = vec.Vec[string.String].create()
+                defer: no_allowed.release()
+                var build_stage = run_build_stage(
+                    ref_of(snapshot), ref_of(target), ref_of(options), no_allowed,
+                )
+                let build_status = build_stage.status
+                report.stages.push(build_stage)
+                var blocked_tests = blocked_test_stage(
+                    ref_of(snapshot), ref_of(target), ref_of(facts), false, build_status,
+                )
+                report.stages.push(blocked_tests)
+            else:
+                var build_stage = make_stage("build", target.target_label.as_str(), false)
+                build_stage.status = "skipped"
+                add_stage_reason(ref_of(build_stage), "no-changes", "no project changes were detected")
+                set_stage_summary(ref_of(build_stage), "build skipped (no changes)")
+                report.stages.push(build_stage)
+                var test_stage = make_stage("test", target.target_label.as_str(), false)
+                test_stage.status = "skipped"
+                add_stage_reason(ref_of(test_stage), "no-changes", "no project changes were detected")
+                set_stage_summary(ref_of(test_stage), "tests skipped (no changes)")
+                test_stage.test_discovered = count_discovered_cases(ref_of(snapshot), ref_of(facts))
+                report.stages.push(test_stage)
         else:
             var allowed_build = vec.Vec[string.String].create()
-            defer: allowed_build.release()
+            defer: release_owned_strings(ref_of(allowed_build))
             match report.impact:
                 Option.some as impact_wrap:
                     clone_owned_strings(ref_of(impact_wrap.value.affected_files), ref_of(allowed_build))
@@ -1927,7 +2065,9 @@ public function run_verify(
             report.stages.push(build_stage)
             let test_required = quick_runner_files.len() > 0 or fallback_now
             if not build_passed:
-                var blocked_tests = blocked_test_stage(ref_of(target), ref_of(facts), test_required, build_status)
+                var blocked_tests = blocked_test_stage(
+                    ref_of(snapshot), ref_of(target), ref_of(facts), test_required, build_status
+                )
                 report.stages.push(blocked_tests)
             else:
                 var test_stage = run_test_stage(
@@ -1938,6 +2078,7 @@ public function run_verify(
 
     if not snapshot.is_fresh():
         return verify_stale_failure(options.json_mode, ref_of(snapshot))
+    var any_cancelled = false
     var all_required = true
     var si: ptr_uint = 0
     while si < report.stages.len():
@@ -1945,8 +2086,22 @@ public function run_verify(
             break
         let stage = unsafe: read(stage_ptr)
         si += 1
+        if stage.status == "cancelled":
+            any_cancelled = true
         if stage.required and stage.status != "passed":
             all_required = false
+    if runner_mod.interrupt_requested() and not any_cancelled:
+        any_cancelled = true
+        all_required = false
+        if report.stages.len() > 0:
+            let last_ptr = report.stages.get(report.stages.len() - 1) else:
+                fatal(c"verify missing final stage")
+            unsafe: read(last_ptr).status = "cancelled"
+            add_stage_reason(
+                unsafe: ref_of(read(last_ptr)), "cancelled",
+                "verification was interrupted before completion",
+            )
+            set_stage_summary(unsafe: ref_of(read(last_ptr)), "cancelled")
     report.ok = all_required
     report.complete = all_required
     if options.json_mode:
@@ -1957,5 +2112,10 @@ public function run_verify(
         var rendered = render_verify_human(ref_of(report))
         defer: rendered.release()
         output_mod.print_text_line(rendered.as_str())
-    let exit_code = if report.ok: 0 else: 1
+    var exit_code = 1
+    if any_cancelled:
+        exit_code = 130
+    else:
+        if report.ok:
+            exit_code = 0
     return exit_code
