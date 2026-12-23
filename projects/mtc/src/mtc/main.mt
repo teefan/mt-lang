@@ -77,6 +77,7 @@ import mtc.main.context_cli as context_cli
 import mtc.main.impact_cli as impact_cli
 import mtc.main.verify_cli as verify_cli
 import mtc.main.repair_cli as repair_cli
+import mtc.main.rename_cli as rename_cli
 import mtc.main.scaffold_cli as scaffold_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
@@ -126,7 +127,7 @@ function eprint_unknown_option(flag: str, command: str) -> void:
 
 ## Commands that accept module-root flags (host: `command_supports_include_paths?`).
 function command_supports_include_paths(command: str) -> bool:
-    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect" or command == "query" or command == "context" or command == "impact" or command == "verify" or command == "repair"
+    return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect" or command == "query" or command == "context" or command == "impact" or command == "verify" or command == "repair" or command == "rename"
 
 
 function main(args: span[str]) -> int:
@@ -345,6 +346,8 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
 
     if cmd == "repair":
         return repair_cli.repair_command(args)
+    if cmd == "rename":
+        return rename_cli.rename_command(args)
 
     if cmd == "check":
         return check_command(args)
