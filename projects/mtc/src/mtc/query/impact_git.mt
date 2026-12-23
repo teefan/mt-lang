@@ -4,14 +4,15 @@
 ## Base sources are extracted from `git archive` into a system-temp directory;
 ## the worktree and index are never modified, no old project code is executed.
 
+import std.fmt as fmt
 import std.fs as fs
 import std.path as path_ops
 import std.process as process_mod
+import std.str as text
 import std.string as string
 import std.tar as tar
 import std.vec as vec
 
-import std.bytes as bytes_mod
 import mtc.query.project as project_mod
 
 public struct GitChangedFile:
@@ -43,20 +44,24 @@ extending BaseCheckout:
             Result.failure as failure:
                 var error = failure.error
                 error.release()
-        var index: ptr_uint = 0
-        while index < this.changed_files.len():
-            let item = this.changed_files.get(index) else:
-                break
-            unsafe:
-                read(item).release()
-            index += 1
-        this.changed_files.release()
+        release_changed_files(ref_of(this.changed_files))
         this.temp_dir.release()
         this.base_root.release()
         this.git_root.release()
         this.prefix.release()
         this.revision.release()
         this.resolved_commit.release()
+
+
+function release_changed_files(items: ref[vec.Vec[GitChangedFile]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
 
 
 struct GitRun:
@@ -116,11 +121,49 @@ function trim_line_end(value: str) -> str:
     var end = value.len
     while end > 0:
         let byte_value = value.byte_at(end - 1)
-        if byte_value == 10 or byte_value == 13 or byte_value == 32 or byte_value == 9:
+        if byte_value == 10 or byte_value == 13:
             end -= 1
         else:
             break
     return value.slice(0, end)
+
+
+function validated_text(value: string.String) -> Option[str]:
+    if value.len == 0:
+        return Option[str].some(value = "")
+    let data = value.data else:
+        return Option[str].none
+    let view = unsafe: span[ubyte](data = ptr[ubyte]<-data, len = value.len)
+    return text.utf8_byte_span_as_str(view)
+
+
+function first_stderr_line(run: ref[GitRun]) -> string.String:
+    let valid = validated_text(run.stderr)
+    let stderr_text = valid else:
+        return string.String.from_str("git stderr contained invalid UTF-8")
+    var end: ptr_uint = 0
+    while end < stderr_text.len and stderr_text.byte_at(end) != 10 and stderr_text.byte_at(end) != 13:
+        end += 1
+    return string.String.from_str(stderr_text.slice(0, end).trim_ascii_whitespace())
+
+
+function run_failure_message(step: str, run: ref[GitRun]) -> string.String:
+    var message = string.String.from_str("git discovery failed: ")
+    message.append(step)
+    if run.started:
+        message.append(" exited with code ")
+        fmt.append_int(ref_of(message), run.code)
+        var detail = first_stderr_line(ref_of(run))
+        if detail.as_str().len > 0:
+            message.append(": ")
+            message.append(detail.as_str())
+        detail.release()
+    else:
+        message.append(" could not start")
+        if run.error.as_str().len > 0:
+            message.append(": ")
+            message.append(run.error.as_str())
+    return message
 
 
 function repo_relative(path: str, root: str) -> Option[string.String]:
@@ -137,19 +180,67 @@ function repo_relative(path: str, root: str) -> Option[string.String]:
             return Option[string.String].none
 
 
-function strip_package_prefix(repo_path: str, prefix: str) -> Option[string.String]:
-    if prefix.equal("."):
-        return Option[string.String].some(value = string.String.from_str(repo_path))
-    let prefix_len = prefix.len
-    if repo_path.len <= prefix_len + 1:
+function raw_byte(value: string.String, index: ptr_uint) -> ubyte:
+    let data = value.data else:
+        fatal(c"impact_git missing captured bytes")
+    return unsafe: read(data + index)
+
+
+function raw_field_text(
+    value: string.String,
+    start: ptr_uint,
+    length: ptr_uint,
+) -> Option[string.String]:
+    if length == 0:
         return Option[string.String].none
-    if repo_path.byte_at(prefix_len) != 47:
+    let data = value.data else:
         return Option[string.String].none
-    if not repo_path.slice(0, prefix_len).equal(prefix):
-        return Option[string.String].none
-    return Option[string.String].some(
-        value = string.String.from_str(repo_path.slice(prefix_len + 1, repo_path.len - prefix_len - 1)),
-    )
+    unsafe:
+        let field_ptr = data + start
+        let borrowed = str(data = ptr[char]<-field_ptr, len = length)
+        if not borrowed.is_valid_utf8():
+            return Option[string.String].none
+        return Option[string.String].some(value = string.String.from_str(borrowed))
+
+
+function validate_repo_path(text: str) -> bool:
+    if text.len == 0 or text.byte_at(0) == 47 or text.byte_at(text.len - 1) == 47:
+        return false
+    var start: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index <= text.len:
+        if index == text.len or text.byte_at(index) == 47:
+            let length = index - start
+            if length == 0:
+                return false
+            let segment = text.slice(start, length)
+            if segment.equal(".") or segment.equal(".."):
+                return false
+            start = index + 1
+        index += 1
+    return true
+
+
+function target_relative_path(
+    git_root: str,
+    target_root: str,
+    repo_path: str,
+) -> Option[string.String]:
+    var absolute = path_ops.join(git_root, repo_path)
+    defer: absolute.release()
+    match path_ops.relative_path(absolute.as_str(), target_root):
+        Option.some as rel:
+            return Option[string.String].some(value = rel.value)
+        Option.none:
+            return Option[string.String].none
+
+
+function malformed_output(message: str, offset: ptr_uint) -> Result[bool, string.String]:
+    var text = string.String.from_str("git discovery failed: ")
+    text.append(message)
+    text.append(" at byte ")
+    fmt.append_ptr_uint(ref_of(text), offset)
+    return Result[bool, string.String].failure(error = text)
 
 
 function add_changed(output: ref[vec.Vec[GitChangedFile]], rel: str, status: str) -> void:
@@ -163,71 +254,111 @@ function add_changed(output: ref[vec.Vec[GitChangedFile]], rel: str, status: str
     output.push(GitChangedFile(path_rel = string.String.from_str(rel), status = status))
 
 
-function parse_name_status_lines(
-    text: str,
-    prefix: str,
+function parse_name_status_z(
+    payload: string.String,
+    git_root: str,
+    target_root: str,
     output: ref[vec.Vec[GitChangedFile]],
-) -> void:
-    var start: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index <= text.len:
-        if index == text.len or text.byte_at(index) == 10:
-            if index > start:
-                let line = text.slice(start, index - start).trim_ascii_whitespace()
-                if line.len > 2:
-                    let status_byte = line.byte_at(0)
-                    var tab_pos: ptr_uint = 0
-                    var found_tab = false
-                    while tab_pos < line.len:
-                        if line.byte_at(tab_pos) == 9:
-                            found_tab = true
-                            break
-                        tab_pos += 1
-                    if found_tab and tab_pos + 1 < line.len:
-                        let repo_path = line.slice(tab_pos + 1, line.len - tab_pos - 1)
-                        var status = "modified"
-                        if status_byte == 65:
-                            status = "added"
-                        else if status_byte == 68:
-                            status = "deleted"
-                        else if status_byte == 82:
-                            status = "modified"
-                        match strip_package_prefix(repo_path, prefix):
-                            Option.some as rel_opt:
-                                var rel = rel_opt.value
-                                defer: rel.release()
-                                add_changed(ref_of(output), rel.as_str(), status)
-                            Option.none:
-                                pass
-            start = index + 1
-        index += 1
+) -> Result[bool, string.String]:
+    var position: ptr_uint = 0
+    while position < payload.len:
+        let status_start = position
+        var status_nul = position
+        while status_nul < payload.len and raw_byte(payload, status_nul) != 0:
+            status_nul += 1
+        if status_nul == payload.len:
+            return malformed_output("git diff -z status field is missing its NUL terminator", status_start)
+        if status_nul - status_start != 1:
+            return malformed_output("git diff -z record must contain a one-byte status", status_start)
+        let status_byte = raw_byte(payload, status_start)
+        var status = ""
+        if status_byte == 65:
+            status = "added"
+        else if status_byte == 68:
+            status = "deleted"
+        else if status_byte == 77 or status_byte == 84 or status_byte == 85:
+            status = "modified"
+        else:
+            return malformed_output("git diff -z record has an unknown status byte", status_start)
+        position = status_nul + 1
+        if position >= payload.len:
+            return malformed_output("git diff -z status field is missing its path field", position)
+        let path_start = position
+        var path_nul = position
+        while path_nul < payload.len and raw_byte(payload, path_nul) != 0:
+            path_nul += 1
+        if path_nul == payload.len:
+            return malformed_output("git diff -z path field is missing its NUL terminator", path_start)
+        if path_nul == path_start:
+            return malformed_output("git diff -z record has an empty path", path_start)
+        let repo_path_opt = raw_field_text(payload, path_start, path_nul - path_start)
+        var repo_path = repo_path_opt else:
+            return malformed_output("git diff -z path is not valid UTF-8", path_start)
+        defer: repo_path.release()
+        if not validate_repo_path(repo_path.as_str()):
+            return malformed_output("git diff -z path is not repository-relative", path_start)
+        match target_relative_path(git_root, target_root, repo_path.as_str()):
+            Option.some as rel_opt:
+                var rel = rel_opt.value
+                defer: rel.release()
+                add_changed(ref_of(output), rel.as_str(), status)
+            Option.none:
+                return malformed_output("git diff -z path cannot be mapped to the target package", path_start)
+        position = path_nul + 1
+    return Result[bool, string.String].success(value = true)
 
 
-function parse_untracked_lines(
-    text: str,
-    prefix: str,
+function parse_untracked_z(
+    payload: string.String,
+    git_root: str,
+    target_root: str,
     output: ref[vec.Vec[GitChangedFile]],
-) -> void:
-    var start: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index <= text.len:
-        if index == text.len or text.byte_at(index) == 10:
-            if index > start:
-                let line = text.slice(start, index - start).trim_ascii_whitespace()
-                if line.len > 0:
-                    match strip_package_prefix(line, prefix):
-                        Option.some as rel_opt:
-                            var rel = rel_opt.value
-                            defer: rel.release()
-                            add_changed(ref_of(output), rel.as_str(), "added")
-                        Option.none:
-                            pass
-            start = index + 1
-        index += 1
+) -> Result[bool, string.String]:
+    var position: ptr_uint = 0
+    while position < payload.len:
+        let path_start = position
+        var path_nul = position
+        while path_nul < payload.len and raw_byte(payload, path_nul) != 0:
+            path_nul += 1
+        if path_nul == payload.len:
+            return malformed_output("git ls-files -z path is missing its NUL terminator", path_start)
+        if path_nul == path_start:
+            return malformed_output("git ls-files -z record has an empty path", path_start)
+        let repo_path_opt = raw_field_text(payload, path_start, path_nul - path_start)
+        var repo_path = repo_path_opt else:
+            return malformed_output("git ls-files -z path is not valid UTF-8", path_start)
+        defer: repo_path.release()
+        if not validate_repo_path(repo_path.as_str()):
+            return malformed_output("git ls-files -z path is not repository-relative", path_start)
+        match target_relative_path(git_root, target_root, repo_path.as_str()):
+            Option.some as rel_opt:
+                var rel = rel_opt.value
+                defer: rel.release()
+                add_changed(ref_of(output), rel.as_str(), "added")
+            Option.none:
+                return malformed_output("git ls-files -z path cannot be mapped to the target package", path_start)
+        position = path_nul + 1
+    return Result[bool, string.String].success(value = true)
 
 
 function compare_changed_files(left: ptr[GitChangedFile], right: ptr[GitChangedFile]) -> int:
     return unsafe: read(left).path_rel.as_str().compare(unsafe: read(right).path_rel.as_str())
+
+
+function fail_base_checkout(
+    temp_dir: ref[string.String],
+    changed_files: ref[vec.Vec[GitChangedFile]],
+    message: string.String,
+) -> Result[BaseCheckout, string.String]:
+    match fs.remove_tree(temp_dir.as_str()):
+        Result.success:
+            pass
+        Result.failure as remove_failure:
+            var remove_error = remove_failure.error
+            remove_error.release()
+    temp_dir.release()
+    release_changed_files(ref_of(changed_files))
+    return Result[BaseCheckout, string.String].failure(error = message)
 
 
 ## Prepare the base revision for `target` and collect its changed paths.
@@ -246,10 +377,19 @@ public function prepare_base_checkout(
         message.append(root_run.error.as_str())
         return Result[BaseCheckout, string.String].failure(error = message)
     if not root_run.ok:
+        var message = string.String.from_str("not inside a Git repository")
+        var detail = first_stderr_line(ref_of(root_run))
+        if detail.as_str().len > 0:
+            message.append(": ")
+            message.append(detail.as_str())
+        detail.release()
+        return Result[BaseCheckout, string.String].failure(error = message)
+    let root_valid = validated_text(root_run.stdout)
+    let root_text = root_valid else:
         return Result[BaseCheckout, string.String].failure(
-            error = string.String.from_str("not inside a Git repository"),
+            error = string.String.from_str("git discovery failed: repository root is not valid UTF-8"),
         )
-    var git_root = string.String.from_str(trim_line_end(root_run.stdout.as_str()))
+    var git_root = string.String.from_str(trim_line_end(root_text))
     defer: git_root.release()
     if git_root.len() == 0:
         return Result[BaseCheckout, string.String].failure(
@@ -267,15 +407,29 @@ public function prepare_base_checkout(
     verify_args.push(rev_spec.as_str())
     var verify_run = run_git(target.package_root.as_str(), verify_args)
     defer: verify_run.release()
+    if not verify_run.started:
+        var message = string.String.from_str("git is unavailable: ")
+        message.append(verify_run.error.as_str())
+        return Result[BaseCheckout, string.String].failure(error = message)
     if not verify_run.ok:
         var message = string.String.from_str("invalid base revision: ")
         message.append(revision)
         return Result[BaseCheckout, string.String].failure(error = message)
-    var resolved_commit = string.String.from_str(trim_line_end(verify_run.stdout.as_str()))
+    let commit_valid = validated_text(verify_run.stdout)
+    let commit_text = commit_valid else:
+        return Result[BaseCheckout, string.String].failure(
+            error = string.String.from_str("git discovery failed: resolved commit is not valid UTF-8"),
+        )
+    let resolved_commit_text = trim_line_end(commit_text)
+    if resolved_commit_text.len == 0:
+        var message = string.String.from_str("invalid base revision: ")
+        message.append(revision)
+        return Result[BaseCheckout, string.String].failure(error = message)
+    var resolved_commit = string.String.from_str(resolved_commit_text)
+    defer: resolved_commit.release()
 
-    var prefix_opt = repo_relative(target.package_root.as_str(), git_root.as_str())
+    let prefix_opt = repo_relative(target.package_root.as_str(), git_root.as_str())
     var prefix = prefix_opt else:
-        resolved_commit.release()
         return Result[BaseCheckout, string.String].failure(
             error = string.String.from_str("package root is outside the Git work tree"),
         )
@@ -288,10 +442,11 @@ public function prepare_base_checkout(
         Result.failure as failure:
             var create_error = failure.error
             create_error.release()
-            resolved_commit.release()
             return Result[BaseCheckout, string.String].failure(
                 error = string.String.from_str("cannot create a temporary base directory"),
             )
+    var changed_files = vec.Vec[GitChangedFile].create()
+
     var tar_path = path_ops.join(temp_dir.as_str(), "base.tar")
     defer: tar_path.release()
 
@@ -301,18 +456,14 @@ public function prepare_base_checkout(
     archive_args.push("--format=tar")
     archive_args.push("-o")
     archive_args.push(tar_path.as_str())
-    archive_args.push(revision)
-    if not prefix.as_str().equal("."):
-        archive_args.push("--")
-        archive_args.push(prefix.as_str())
+    archive_args.push(resolved_commit.as_str())
     var archive_run = run_git(git_root.as_str(), archive_args)
     defer: archive_run.release()
     if not archive_run.ok:
-        var message = string.String.from_str("git archive failed for revision ")
-        message.append(revision)
-        msg_append_release_cleanup(ref_of(message), temp_dir.as_str())
-        resolved_commit.release()
-        return Result[BaseCheckout, string.String].failure(error = message)
+        return fail_base_checkout(
+            ref_of(temp_dir), ref_of(changed_files),
+            run_failure_message("git archive", ref_of(archive_run)),
+        )
 
     match fs.read_bytes(tar_path.as_str()):
         Result.success as payload:
@@ -323,67 +474,83 @@ public function prepare_base_checkout(
                     pass
                 Result.failure as extract_failure:
                     var extract_error = extract_failure.error
-                    var message = string.String.from_str("cannot extract base archive: ")
+                    var message = string.String.from_str("git discovery failed: cannot extract base archive: ")
                     message.append(extract_error.message.as_str())
                     extract_error.release()
-                    msg_append_release_cleanup(ref_of(message), temp_dir.as_str())
-                    resolved_commit.release()
-                    return Result[BaseCheckout, string.String].failure(error = message)
+                    return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), message)
         Result.failure as read_failure:
             var read_error = read_failure.error
-            var message = string.String.from_str("cannot read base archive: ")
+            var message = string.String.from_str("git discovery failed: cannot read base archive: ")
             message.append(read_error.message.as_str())
             read_error.release()
-            msg_append_release_cleanup(ref_of(message), temp_dir.as_str())
-            resolved_commit.release()
-            return Result[BaseCheckout, string.String].failure(error = message)
+            return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), message)
 
-    var base_root = path_ops.join(temp_dir.as_str(), prefix.as_str())
-    var changed_files = vec.Vec[GitChangedFile].create()
+    var base_root = if prefix.as_str().equal("."):
+        string.String.from_str(temp_dir.as_str())
+    else:
+        path_ops.join(temp_dir.as_str(), prefix.as_str())
+    defer: base_root.release()
+    if target.has_package:
+        var base_manifest = path_ops.join(base_root.as_str(), "package.toml")
+        if not fs.is_file(base_manifest.as_str()):
+            base_manifest.release()
+            var message = string.String.from_str("git archive failed for revision ")
+            message.append(revision)
+            return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), message)
+        base_manifest.release()
 
     var diff_args = vec.Vec[str].create()
     defer: diff_args.release()
     diff_args.push("diff")
     diff_args.push("--name-status")
     diff_args.push("--no-renames")
-    diff_args.push(revision)
-    if not prefix.as_str().equal("."):
-        diff_args.push("--")
-        diff_args.push(prefix.as_str())
+    diff_args.push("-z")
+    diff_args.push(resolved_commit.as_str())
     var diff_run = run_git(git_root.as_str(), diff_args)
     defer: diff_run.release()
-    if diff_run.ok:
-        parse_name_status_lines(diff_run.stdout.as_str(), prefix.as_str(), ref_of(changed_files))
+    if not diff_run.ok:
+        return fail_base_checkout(
+            ref_of(temp_dir), ref_of(changed_files),
+            run_failure_message("git diff", ref_of(diff_run)),
+        )
+    match parse_name_status_z(
+        diff_run.stdout, git_root.as_str(), target.path_root.as_str(), ref_of(changed_files),
+    ):
+        Result.success:
+            pass
+        Result.failure as parse_failure:
+            return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), parse_failure.error)
 
     var untracked_args = vec.Vec[str].create()
     defer: untracked_args.release()
     untracked_args.push("ls-files")
     untracked_args.push("--others")
     untracked_args.push("--exclude-standard")
-    if not prefix.as_str().equal("."):
-        untracked_args.push("--")
-        untracked_args.push(prefix.as_str())
+    untracked_args.push("-z")
     var untracked_run = run_git(git_root.as_str(), untracked_args)
     defer: untracked_run.release()
-    if untracked_run.ok:
-        parse_untracked_lines(untracked_run.stdout.as_str(), prefix.as_str(), ref_of(changed_files))
+    if not untracked_run.ok:
+        return fail_base_checkout(
+            ref_of(temp_dir), ref_of(changed_files),
+            run_failure_message("git ls-files", ref_of(untracked_run)),
+        )
+    match parse_untracked_z(
+        untracked_run.stdout, git_root.as_str(), target.path_root.as_str(), ref_of(changed_files),
+    ):
+        Result.success:
+            pass
+        Result.failure as parse_failure:
+            return fail_base_checkout(ref_of(temp_dir), ref_of(changed_files), parse_failure.error)
 
     changed_files.sort_by(compare_changed_files)
-    return Result[BaseCheckout, string.String].success(value = BaseCheckout(
-        temp_dir = temp_dir,
-        base_root = base_root,
+    let result = Result[BaseCheckout, string.String].success(value = BaseCheckout(
+        temp_dir = string.String.from_str(temp_dir.as_str()),
+        base_root = string.String.from_str(base_root.as_str()),
         git_root = string.String.from_str(git_root.as_str()),
         prefix = string.String.from_str(prefix.as_str()),
         revision = string.String.from_str(revision),
-        resolved_commit = resolved_commit,
+        resolved_commit = string.String.from_str(resolved_commit.as_str()),
         changed_files = changed_files,
     ))
-
-
-function msg_append_release_cleanup(message: ref[string.String], temp_dir: str) -> void:
-    match fs.remove_tree(temp_dir):
-        Result.success:
-            pass
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
+    temp_dir.release()
+    return result

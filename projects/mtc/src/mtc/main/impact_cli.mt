@@ -257,6 +257,8 @@ function run_revision_impact(
             diag_code = "impact/not-a-git-repository"
         else if error_text.contains_substring("git is unavailable"):
             diag_code = "impact/tool-unavailable"
+        else if error_text.contains_substring("git discovery failed"):
+            diag_code = "impact/git-discovery-failed"
         return emit_bare_impact_failure(
             json_mode, target.target_label.as_str(), diag_code, error_text,
         )
