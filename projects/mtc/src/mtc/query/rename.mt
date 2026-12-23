@@ -531,6 +531,7 @@ function statement_name_check(source: str, line: ptr_uint, name: str) -> Option[
     var depth: ptr_uint = 0
     var occurrences: ptr_uint = 0
     var else_pending = false
+    var last_kind: tk.TokenKind = tk.TokenKind.eof
     var index: ptr_uint = 0
     while index < tokens.len():
         let token_ptr = tokens.get(index) else:
@@ -559,6 +560,8 @@ function statement_name_check(source: str, line: ptr_uint, name: str) -> Option[
                 depth -= 1
             continue
         if depth == 0 and token.kind == tk.TokenKind.newline:
+            if last_kind == tk.TokenKind.colon:
+                return Option[str].some(value = "the declaration opens a block before its end; the statement span cannot be established")
             break
         if depth == 0 and token.kind == tk.TokenKind.tk_else:
             else_pending = true
@@ -582,6 +585,12 @@ function statement_name_check(source: str, line: ptr_uint, name: str) -> Option[
                 let text = source.slice(part.start_offset, part.end_offset - part.start_offset)
                 if text.equal(name):
                     occurrences += 1
+        if (
+            token.kind != tk.TokenKind.newline
+            and token.kind != tk.TokenKind.indent
+            and token.kind != tk.TokenKind.dedent
+        ):
+            last_kind = token.kind
     if occurrences > 1:
         return Option[str].some(value = "the declaration statement contains another occurrence of the same name; the scope walk cannot prove which one each reference means")
     return Option[str].none

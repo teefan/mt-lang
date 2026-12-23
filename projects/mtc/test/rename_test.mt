@@ -602,3 +602,17 @@ function test_preview_refuses_initializer_that_names_the_binding() -> void:
     var code = plan_code(ref_of(plan))
     defer: code.release()
     expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
+
+const BLOCK_IF_SOURCE: str = "function f(c: bool, x: int) -> int:\n    let x = if c:\n        x\n    else:\n        0\n    return x\n"
+
+
+@[test]
+function test_preview_refuses_block_opening_initializer() -> void:
+    var root = make_package("mt-rename-block-if-", BLOCK_IF_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "renamed")
+    defer: plan.release()
+    expect(not plan.ok, "a block-opening initializer has no provable statement span")
+    var code = plan_code(ref_of(plan))
+    defer: code.release()
+    expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
