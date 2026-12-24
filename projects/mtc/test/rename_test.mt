@@ -11,7 +11,13 @@ import std.path as path_ops
 import std.string as string
 import std.vec as vec
 
+import mtc.loader.path_resolver as resolver
 import mtc.query.rename as rename_mod
+
+## Normalized options key the in-process test helpers preview/apply under.
+## The value only has to match between preview and apply; the empty roots
+## span leaves workspace root discovery at its package default.
+const TEST_RENAME_OPTIONS: str = "platform=linux-x86_64;mode=auto;roots="
 
 
 function make_temp(prefix: str) -> string.String:
@@ -64,7 +70,12 @@ function inspect_at(
 ) -> rename_mod.RenamePlan:
     var path = path_ops.join(root, rel)
     defer: path.release()
-    return rename_mod.inspect_file(path.as_str(), rel, root, line, column, new_name)
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    return rename_mod.inspect_file(
+        path.as_str(), rel, root, line, column, new_name,
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", roots.as_span(),
+    )
 
 
 function apply_at(
@@ -77,7 +88,12 @@ function apply_at(
 ) -> rename_mod.RenameApplyResult:
     var path = path_ops.join(root, rel)
     defer: path.release()
-    return rename_mod.apply_plan(path.as_str(), rel, root, line, column, new_name, plan_id)
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    return rename_mod.apply_plan(
+        path.as_str(), rel, root, line, column, new_name, plan_id,
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", roots.as_span(),
+    )
 
 
 ## The first diagnostic code of a refused plan.
@@ -486,9 +502,12 @@ function test_apply_refuses_a_concurrent_edit_in_the_write_hook() -> void:
             Result.failure as failure:
                 var error = failure.error
                 error.release()
+    var hook_roots = vec.Vec[str].create()
+    defer: hook_roots.release()
     var result = rename_mod.apply_plan_with_hook(
         path.as_str(), "src/score.mt", root.as_str(), 2, 9, "sum",
         plan.plan_id.as_str(), edit_hook,
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", hook_roots.as_span(),
     )
     defer: result.release()
     expect(not result.ok, "a concurrent writer during the hook is refused")
@@ -616,3 +635,196 @@ function test_preview_refuses_block_opening_initializer() -> void:
     var code = plan_code(ref_of(plan))
     defer: code.release()
     expect(code.as_str().equal("rename/ambiguous-scope"), "refusal names the ambiguity")
+
+## M5.1.1 semantic-rename regressions.
+##
+## The reviewed build renamed the label of a multiline named call
+## (`g(\n x = x,\n)` -> `y = y`), silently retargeting the argument from the
+## first parameter to the second and changing the program result 32 -> 13
+## while validation still reported success.  These tests pin the corrected
+## classification, scope extents, plan identity and independent validation.
+
+const MULTILINE_CALL_LAST_SOURCE: str = "function main() -> int:\n    let x = 3\n    return g(\n        x = x,\n    )\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const MULTILINE_CALL_LAST_AFTER: str = "function main() -> int:\n    let y = 3\n    return g(\n        x = y,\n    )\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const MULTILINE_CALL_FIRST_SOURCE: str = "function g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n\nfunction main() -> int:\n    let x = 3\n    return g(\n        x = x,\n    )\n"
+const MULTILINE_CALL_FIRST_AFTER: str = "function g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n\nfunction main() -> int:\n    let y = 3\n    return g(\n        x = y,\n    )\n"
+
+
+## Byte offset of a 1-based line/column in LF source.
+function test_line_offset(source: str, line: ptr_uint, col: ptr_uint) -> ptr_uint:
+    var off: ptr_uint = 0
+    var current: ptr_uint = 1
+    while current < line:
+        if source.byte_at(off) == 10:
+            current += 1
+        off += 1
+    return off + (col - 1)
+
+
+@[test]
+function test_multiline_named_label_is_preserved() -> void:
+    var root = make_package("mt-rename-label-", MULTILINE_CALL_LAST_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "the multiline call previews a local rename")
+    expect(plan.edits.len() == 2, "only the declaration and value reference are edited")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the supported rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(MULTILINE_CALL_LAST_AFTER),
+        "the argument label stays x and only the local value becomes y",
+    )
+
+
+@[test]
+function test_multiline_label_cursor_refuses_value_matches_declaration() -> void:
+    var root = make_package("mt-rename-cursor-", MULTILINE_CALL_LAST_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var label = inspect_at(root.as_str(), "src/score.mt", 4, 9, "y")
+    defer: label.release()
+    expect(not label.ok, "clicking the named-argument label is not a local binding")
+    var label_code = plan_code(ref_of(label))
+    defer: label_code.release()
+    expect(
+        label_code.as_str().equal("rename/unsupported-target"),
+        "the label cursor refuses as an unsupported target",
+    )
+    var decl = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: decl.release()
+    var value = inspect_at(root.as_str(), "src/score.mt", 4, 13, "y")
+    defer: value.release()
+    expect(decl.ok and value.ok, "declaration and value cursors both resolve the local")
+    if not decl.ok or not value.ok:
+        return
+    expect(
+        value.plan_id.as_str().equal(decl.plan_id.as_str()),
+        "the value cursor proposes the same plan as the declaration",
+    )
+    expect(value.edits.len() == decl.edits.len(), "the same edit set is proposed")
+
+
+@[test]
+function test_helper_first_multiline_call_has_no_false_collision() -> void:
+    var root = make_package("mt-rename-order-", MULTILINE_CALL_FIRST_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var label = inspect_at(root.as_str(), "src/score.mt", 7, 9, "y")
+    defer: label.release()
+    expect(not label.ok, "the helper-first label cursor is not a renameable local")
+    var label_code = plan_code(ref_of(label))
+    defer: label_code.release()
+    expect(
+        label_code.as_str().equal("rename/unsupported-target"),
+        "the label is unsupported, not a false collision",
+    )
+    var plan = inspect_at(root.as_str(), "src/score.mt", 5, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "g defined before main does not falsely collide with g's parameter")
+    expect(plan.edits.len() == 2, "declaration and value reference are edited")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 5, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the helper-first rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(MULTILINE_CALL_FIRST_AFTER),
+        "helper-first label preserved and local value renamed",
+    )
+
+
+@[test]
+function test_apply_refuses_options_context_mismatch() -> void:
+    var root = make_package("mt-rename-ctx-", WRITE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "preview under the default context succeeds")
+    if not plan.ok:
+        return
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    var result = rename_mod.apply_plan(
+        path.as_str(), "src/score.mt", root.as_str(), 2, 9, "sum",
+        plan.plan_id.as_str(),
+        "platform=linux-x86_64;mode=locked;roots=",
+        resolver.Platform.linux, "auto", roots.as_span(),
+    )
+    defer: result.release()
+    expect(not result.ok, "a preview id cannot be applied under different options")
+    var code = apply_code(ref_of(result))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "the context mismatch is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(WRITE_SOURCE), "a stale apply leaves the bytes unchanged")
+
+const DEP_TOOLS_V1: str = "public function add(a: int) -> int:\n    return a + 1\n"
+const DEP_TOOLS_V2: str = "public function add(a: int, b: int = 3) -> int:\n    return a + b\n"
+const DEP_SCORE_SOURCE: str = "import tools as t\n\nfunction main() -> int:\n    let total = t.add(1)\n    return total\n"
+
+
+@[test]
+function test_dependency_signature_change_invalidates_plan() -> void:
+    var root = make_package("mt-rename-dep-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with the one-parameter dependency succeeds")
+    if not before.ok:
+        return
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V2)
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: applied.release()
+    expect(not applied.ok, "the old plan is refused after the dependency signature changes")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "dependency staleness is reported as a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "the stale apply does not write score.mt")
+    var after = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: after.release()
+    expect(after.ok, "a fresh preview against the changed dependency succeeds")
+    expect(
+        not after.plan_id.as_str().equal(before.plan_id.as_str()),
+        "the dependency signature snapshot is bound into the plan id",
+    )
+
+
+@[test]
+function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
+    var root = make_package("mt-rename-gate-", MULTILINE_CALL_LAST_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok and plan.edits.len() == 2, "the correct plan edits declaration and value only")
+    if not plan.ok:
+        return
+    var correct = rename_mod.edits_preserve_argument_roles(
+        plan.source.as_str(), plan.edits.as_span(),
+    )
+    expect(correct, "engine-produced edits preserve argument labels and members")
+    var label_off = test_line_offset(plan.source.as_str(), 4, 9)
+    var label_edit = rename_mod.RenameEdit(
+        start_byte = label_off,
+        end_byte = label_off + 1,
+        line = 4,
+        column = 9,
+    )
+    var wrong = rename_mod.edits_preserve_argument_roles(
+        plan.source.as_str(), array[rename_mod.RenameEdit, 1](label_edit).as_span(),
+    )
+    expect(
+        not wrong,
+        "an edit renaming the call label is rejected even though y = y still type-checks",
+    )
