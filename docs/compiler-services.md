@@ -981,11 +981,17 @@ The supported target is a binding declared by a plain top-of-line `let NAME` /
 `var NAME` statement in the same file.  Parameters, module-level declarations,
 destructuring, `for` and match-arm bindings, inline declarations, member names
 and named-argument labels are refused with `rename/unsupported-target`.
-References include reads, writes and identifiers inside `#{...}` format-string
-interpolations; same-named bindings in other scopes keep their name.  Scope
-identity is the lexer's block structure applied to the scope walk's binding
-lines, not a line-only approximation: a use inside a multi-line statement still
-belongs to its binding's block.
+Labels and member names are recognized from lexer token roles — the parser's
+own `name =` argument grammar and the `.member` form — using exact byte spans;
+classification crosses newlines, comments and CRLF, so a label on its own line
+after an opening paren (`g(\n        x = x,\n    )`) is still a label, not the
+local value.  References include reads, writes and identifiers inside `#{...}`
+format-string interpolations; same-named bindings in other scopes keep their
+name.  Scope identity is the lexer's block structure applied to the scope
+walk's binding lines, not a line-only approximation: a use inside a multi-line
+statement still belongs to its binding's block, and parameters are bounded by
+their enclosing declaration region so a callee defined before the caller does
+not leak a parameter scope over the caller's local.
 
 A proposed preview document is deterministic and versioned:
 
@@ -1035,9 +1041,14 @@ Units and boundaries:
   context lines, at most 4096 UTF-8 bytes, truncated on a UTF-8 boundary with
   an ellipsis when needed.
 - `plan_id` is the SHA-256 of a canonical record of the schema, path, original
-  SHA-256, target declaration (`line:column:name`), new name and every edit
-  range.  It binds the exact bytes and the exact semantic decision, so any
-  source, target or option change produces a different id.
+  SHA-256, target declaration (`line:column:name`), new name, every edit range,
+  the normalized effective options (platform, dependency-resolution mode and
+  include roots — relative and host-path-free) and a content snapshot of the
+  resolved import closure (module names and source hashes).  It binds the exact
+  bytes, options and dependency context of the decision, so a source, target,
+  platform/mode/root or imported-dependency change produces a different id;
+  apply rechecks this before writing and refuses `rename/stale-plan` on mismatch
+  with the source bytes unchanged.
 
 **Validation.**  The proposed bytes are reanalyzed in memory before the plan is
 emitted: parse/lex diagnostics must be clean and unchanged; a fresh lexical
@@ -1045,8 +1056,14 @@ scope rebuild must map every renamed occurrence back to the renamed
 declaration; the renamed declaration's rendered hover type (with the new name
 normalized to the old one) must be unchanged; and semantic diagnostics must
 match in position, severity and code (a diagnostic column on a renamed line may
-move with the name).  A clean parse alone is never accepted, and a binding,
-type or diagnostic change is `rename/validation-failed`.
+move with the name).  In addition, no edit may rewrite a named-argument label
+or member name: the callee, the argument-to-parameter mapping and unrelated
+bindings must be unchanged.  A clean parse alone is never accepted, and a
+binding, type, role or diagnostic change is `rename/validation-failed`.  The
+role gate is the semantic check a clean type-check cannot provide: renaming a
+call label can retarget a named argument to another parameter (`g(x = x)` ->
+`g(y = y)`, 32 -> 13) while parse, types and diagnostics stay clean; that
+candidate is refused.
 
 **Apply.**  `--apply PLAN_ID` requires exactly the previewed id.  Apply
 re-inspects and revalidates the file, refuses when the id no longer matches
@@ -1069,8 +1086,16 @@ destructuring, loop or arm bindings, and no inline declarations.  The scope
 model is line/block based: a declaration statement that contains another
 occurrence of the name (a self-referencing initializer, an inline branch) or a
 guarded `let ... else:` binding is refused (`rename/ambiguous-scope`) instead
-of guessed.  The LSP rename path is not changed by this workflow.  No build or
-test suite is run automatically; the caller decides what to verify afterwards.
+of guessed.  The LSP rename handler (`lsp/rename.mt`) is a separate
+implementation and does not yet share this in-memory edit/validation service;
+for a multi-line final statement its scope can under-return edits
+(declaration-only) where `mtc rename` returns the full set.  `mtc rename` is the
+authoritative corrected workflow; unifying the LSP over unsaved documents, or
+an explicit LSP refusal of that shape, is follow-up work.  Identifiers inside
+`#{...}` format-string interpolations are renamed when the rename starts from
+the declaration or a normal reference, but clicking directly on an
+interpolation token is not yet an offered cursor target.  No build or test
+suite is run automatically; the caller decides what to verify afterwards.
 
 Exit codes: `0` for a proposed preview or an applied plan; `1` for every
 refusal or failure.  JSON mode emits exactly one UTF-8 object followed by one

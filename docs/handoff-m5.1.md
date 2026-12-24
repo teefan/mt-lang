@@ -4,6 +4,40 @@ Date: 2026-12-24.  Branch: `feat/m5.1-semantic-rename`, based on local `main`
 at `4e9f9966` (three unpushed support commits after `e9fe0d24`).  No merge,
 release, tag, version bump or seed rotation was performed.
 
+---
+
+## M5.1.1 correction — merge-blocking semantic rename fix (2026-12-24)
+
+**Baseline / branches.** Independent review (`REVIEW.md`, `START-HERE.md`) tested candidate `3697a587` (tip of `feat/m5.1-semantic-rename`, M5.1) against main `4e9f9966` (the merge-base). It found one merge-blocking correctness bug plus two P1 scope/identity gaps. M5.1.1 fixes them on `feat/m5.1-semantic-rename` (fix `e93c07fb`, tests `662cbb7e`). No merge, push, release, version bump or seed change; M5.2 is not started. Main has one unrelated docs commit (`d7fbdddd`) and an unrelated uncommitted clay WIP in the main worktree; the fix was made in an isolated git worktree, so that WIP and the main checkout were not touched or committed.
+
+**The blocker (reproduced before fixing).** Renaming the local `x` in the multiline call `g(\n        x = x,\n    )` reported successful validation while changing the program's return value **32 → 13**. The label token (the first `x`, the named argument matching `g`'s first parameter) was wrongly edited to `y`, producing `g(y = y)`. Because `g(x: int = 1, y: int = 2)` has both parameters `x` and `y`, the renamed label retargeted the argument from the first parameter to the second: `x` defaulted to `1`, `y` received `3`, giving `1*10 + 3 = 13`. Parse, bindings, types and diagnostics all reported clean.
+
+**Root causes and general fixes (not example patches).**
+
+1. **Label/member classification.** `is_label_occurrence` scanned backward only over spaces/tabs; a newline (or comment) after the opening paren stopped the scan, so a multiline argument label looked like a local reference. Replaced with one lexer-token role map (`collect_role_map` / `role_at`) using exact byte spans and the parser's own named-argument grammar (a name followed by a single `=`, in argument position after `(` or `,`). Newline/indent/dedent tokens and comments (the lexer skips comments) are crossed, so calls after commas, comments, CRLF, nesting and constructors classify correctly. The same role map drives cursor targeting, edit collection, capture and validation; `.member` names use the identical mechanism.
+2. **Independent candidate validation.** `mapped_bindings_ok` reused the same line/scope approximation and could not distinguish a label from a local use, so the wrong `y = y` candidate passed. Added `edits_preserve_argument_roles`, applied by both in-memory validation and post-write verification: no edit may rewrite a label or member span; the callee, argument-to-parameter mapping and unrelated bindings stay unchanged. A deliberately wrong, type-checking candidate (`y = y`, returns 13) is now refused even when parse/types/diagnostics are clean (`rename/validation-failed`).
+3. **Scope collision (P1).** A function parameter on the signature line sits at block depth 0, so `block_end(depth 0)` scanned to EOF. When the callee was defined before the caller, its parameter (`y`) falsely covered the caller's local and produced `rename/collision` for a legal rename. Parameters now use the scope walk's accurate declaration-region extent (`binding.scope_end`); ordinary locals keep the lexical block extent that correctly spans multi-line statements. True inward/outward captures (shadowing) are still refused.
+4. **Plan identity / stale context (P1).** The plan id now binds normalized effective options — platform, dependency-resolution mode and include roots (relative, deduped, no absolute host paths) — plus a content snapshot of the resolved import closure (module names + source hashes). Apply re-inspects and rechecks before writing. A Linux preview applied under Windows, or a preview followed by an imported dependency signature change, now refuses `rename/stale-plan` with the source bytes unchanged. Equivalent option spellings and relocated identical projects keep a stable id; exact-source, link, mode, replay and concurrent-edit protections are preserved.
+
+**Independently reproducible evidence (final tree = `e93c07fb` + `662cbb7e`).**
+
+- Review kit (`START-HERE.md`): `python3 rename.py build/stage2/mtc > candidate.jsonl; python3 check.py candidate.jsonl`. Baseline `Failed expectations ['inline','multiline','multiline helper last','multiline label cursor','multiline label cursor helper last','platform','dependency signature changed']`; after fix `Failed expectations []`, exit 0. Key rows: multiline helper-last before=32 after=32 with **2** edits and after text `x = y`; label cursors in both helper orders `ok=false rename/unsupported-target`; the value cursor (line 4 col 13) yields the same plan id and edits as the declaration (2:9); helper-first inline/multiline apply with 32→32 instead of false collision; cross-platform apply `applied=false`; dependency-signature apply `applied=false` with first != second plan id; ordinary 7→7, capture still refused, CRLF/interpolation unchanged.
+- Supplied probes, post-fix: discovery 39/39, long-path 30/30 bounded (including `lost_16384`), workflow repair + verify pass.
+- Permanent in-repo regressions: `projects/mtc/test/rename_test.mt` adds 6 `@[test]` cases (multiline label preserved; label/value cursors and both helper orders; options-context mismatch; dependency-signature staleness; negative wrong-candidate role gate).
+- Compiler gates on the final formatted tree: `tools/bootstrap.sh` fixed point `stage2.c == stage3.c`, `BOOTSTRAP_EXIT=0`, self-host suite `projects/mtc/test` **34 files / 0 failed** (`rename_test.mt` ran; all new tests `ok`); `build/stage2/mtc test test/mt -I . --jobs 4` → **250 files / 0 failed**; `tools/mtc-tools golden_cli --expect tools/golden/cli.json -q` → **cases=301 differ=0**; `tools/mtc-tools refactor_guard --check` → ok; `mtc format --write` clean for the three changed files. Note: the golden `test-sanitize` ASan case fails only under an artificial `ulimit -v 20GB` because ASan lazily reserves its large shadow region; without that cap the canonical gate is 301/0 — an environment artifact, not a code diff.
+
+**Residual limitations (honest).**
+
+- LSP rename (`lsp/rename.mt`) is a separate handler that does not yet share the CLI's in-memory edit/validation service. It is unchanged by M5.1.1 to preserve its contracts; for the documented multi-line final-statement shape its scope can under-return edits (declaration-only) where `mtc rename` returns the full set. `mtc rename` is the authoritative corrected workflow; unifying the LSP over unsaved documents (or an explicit LSP refusal of that shape) is follow-up, M5.2-scale work. LSP conformance was 40/40 at the M5.1 baseline; the LSP handler is untouched here and was not re-run in M5.1.1.
+- Interpolation cursor: identifiers inside `#{...}` are renamed when the rename starts from the declaration or a normal reference, but clicking directly on an interpolation token is not yet an offered cursor target (see compiler-services §7).
+- The plan snapshot content-addresses resolved dependency sources (module hashes) together with mode/roots/platform; manifest-only metadata edits that do not change resolved modules or roots (e.g. package description/version) do not move the id, but cannot affect a local rename's semantics.
+
+**Not done.** No merge to main, no push or release, no version/seed change, no M5.2. The unrelated main-worktree clay WIP was neither touched nor committed.
+
+---
+
+The original M5.1 handoff record follows below.
+
 ## Commits by task
 
 | Commit | Task |
