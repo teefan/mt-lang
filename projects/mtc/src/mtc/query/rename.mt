@@ -23,6 +23,7 @@ import std.vec as vec
 import mtc.lexer.lexer as lexer_mod
 import mtc.lexer.token as token_mod
 import mtc.lexer.token_kinds as tk
+import mtc.loader.path_resolver as resolver
 import mtc.lsp.cursor as cursor
 import mtc.lsp.fstring as fstring
 import mtc.lsp.navigation as navigation
@@ -459,6 +460,13 @@ function build_binding_sites(
         let line_text = utils.source_line(source, binding.line)
         if binding.is_toplevel:
             end_line = map.last_line
+        else if binding.kind == scope_mod.BINDING_PARAM:
+            # A parameter is declared on the function header line, whose
+            # indentation depth is the outer one (0 at top level); block_end
+            # from that depth scans to EOF and made a later helper's parameter
+            # cover an earlier function.  The scope walk already bounds a
+            # parameter to its enclosing declaration region.
+            end_line = binding.scope_end
         else:
             end_line = block_end(map, binding.line, depth_at(map, binding.line))
         match first_word_column(line_text, binding.name):
@@ -595,39 +603,130 @@ function statement_name_check(source: str, line: ptr_uint, name: str) -> Option[
         return Option[str].some(value = "the declaration statement contains another occurrence of the same name; the scope walk cannot prove which one each reference means")
     return Option[str].none
 
+const ROLE_LABEL: ptr_uint = 1
+const ROLE_MEMBER: ptr_uint = 2
 
-## True when the byte before `offset` is a single member-access `.` (not a
-## range's `..` or an ellipsis).
-function is_member_occurrence(source: str, offset: ptr_uint) -> bool:
-    if offset == 0:
-        return false
-    var index = offset
-    while index > 0 and (source.byte_at(index - 1) == 32 or source.byte_at(index - 1) == 9):
-        index -= 1
-    if index == 0 or source.byte_at(index - 1) != 46:
-        return false
-    if index >= 2 and source.byte_at(index - 2) == 46:
-        return false
+
+## An identifier name that is not a local-variable reference: a named
+## argument/constructor label (`f(name = ...)`, `Point(name = ...)`) or a
+## member-access name (`obj.field`).  Spans are exact original byte ranges.
+struct SpecialSpan:
+    start_byte: ptr_uint
+    end_byte: ptr_uint
+    role: ptr_uint
+
+
+## Syntactic role map for one source file.  Built from the lexer tokens (which
+## already remove comments and whitespace), so a label is recognized even when
+## a newline or comment follows the opening paren — the case the old
+## space/tab-only backward scan missed.
+struct RoleMap:
+    spans: vec.Vec[SpecialSpan]
+
+
+function release_role_map(roles: ref[RoleMap]) -> void:
+    roles.spans.release()
+
+
+## Index of the nearest significant token strictly before `pos`, skipping
+## newline/indent/dedent (comments are never lexed).  None at the start.
+function prev_significant_index(
+    tokens: span[token_mod.Token],
+    pos: ptr_uint,
+) -> Option[ptr_uint]:
+    var j = pos
+    while j > 0:
+        j -= 1
+        let kind = tokens[j].kind
+        if (
+            kind == tk.TokenKind.newline
+            or kind == tk.TokenKind.indent
+            or kind == tk.TokenKind.dedent
+        ):
+            continue
+        return Option[ptr_uint].some(value = j)
+    return Option[ptr_uint].none
+
+
+## Classify every identifier token as an argument label, a member name or an
+## ordinary reference, mirroring the parser's own named-argument grammar
+## (`call_args`: a name followed by a single `=`, after `(` or `,`).
+function collect_role_map(source: str) -> RoleMap:
+    var spans = vec.Vec[SpecialSpan].create()
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+    defer: lex_diags.release()
+    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
+    defer: tokens.release()
+    let token_span = tokens.as_span()
+    var index: ptr_uint = 0
+    while index < tokens.len():
+        let token_ptr = tokens.get(index) else:
+            break
+        let token = unsafe: read(token_ptr)
+        index += 1
+        if token.kind != tk.TokenKind.identifier:
+            continue
+        let start = token.start_offset
+        let end = token.end_offset
+        var next_kind: tk.TokenKind = tk.TokenKind.eof
+        if index < tokens.len():
+            let next_ptr = tokens.get(index) else:
+                break
+            let next_token = unsafe: read(next_ptr)
+            next_kind = next_token.kind
+        var role: ptr_uint = 0
+        if next_kind == tk.TokenKind.equal:
+            match prev_significant_index(token_span, index - 1):
+                Option.some as prev:
+                    let prev_kind = token_span[prev.value].kind
+                    if prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma:
+                        role = ROLE_LABEL
+                Option.none:
+                    pass
+        if role == 0:
+            match prev_significant_index(token_span, index - 1):
+                Option.some as dot_pos:
+                    if token_span[dot_pos.value].kind == tk.TokenKind.dot:
+                        match prev_significant_index(token_span, dot_pos.value):
+                            Option.some as before_dot:
+                                let before_kind = token_span[before_dot.value].kind
+                                if before_kind != tk.TokenKind.dot and before_kind != tk.TokenKind.dot_dot:
+                                    role = ROLE_MEMBER
+                            Option.none:
+                                role = ROLE_MEMBER
+                Option.none:
+                    pass
+        if role != 0:
+            spans.push(SpecialSpan(start_byte = start, end_byte = end, role = role))
+    return RoleMap(spans = spans)
+
+
+## The special role of the exact identifier span, or 0 for an ordinary
+## declaration/reference/interpolation occurrence.
+function role_at(spans: span[SpecialSpan], start: ptr_uint, end: ptr_uint) -> ptr_uint:
+    var index: ptr_uint = 0
+    while index < spans.len:
+        let sp = spans[index]
+        if sp.start_byte == start and sp.end_byte == end:
+            return sp.role
+        index += 1
+    return 0
+
+
+## True when none of `edits` rewrites a named-argument label or member name.
+## This is the semantic-preservation gate a clean parse cannot provide:
+## renaming a call label can silently retarget a named argument to another
+## parameter (32 -> 13) while the program still type-checks with no diagnostics.
+public function edits_preserve_argument_roles(source: str, edits: span[RenameEdit]) -> bool:
+    var roles = collect_role_map(source)
+    defer: release_role_map(ref_of(roles))
+    var index: ptr_uint = 0
+    while index < edits.len:
+        let edit = edits[index]
+        if role_at(roles.spans.as_span(), edit.start_byte, edit.end_byte) != 0:
+            return false
+        index += 1
     return true
-
-
-## True when the occurrence is a named-argument/field label (`f(name = 1)`,
-## `Point(name = 1)`) instead of a variable reference.
-function is_label_occurrence(source: str, occ: Occurrence) -> bool:
-    var next = occ.end_byte
-    while next < source.len and (source.byte_at(next) == 32 or source.byte_at(next) == 9):
-        next += 1
-    if next >= source.len or source.byte_at(next) != 61:
-        return false
-    if next + 1 < source.len and source.byte_at(next + 1) == 61:
-        return false
-    var previous = occ.start_byte
-    while previous > 0 and (source.byte_at(previous - 1) == 32 or source.byte_at(previous - 1) == 9):
-        previous -= 1
-    if previous == 0:
-        return false
-    let ch = source.byte_at(previous - 1)
-    return ch == 40 or ch == 44
 
 
 ## True when the occurrence is the first token of its line and is followed by
@@ -672,6 +771,7 @@ function plain_local_decl(source: str, line: ptr_uint, name: str) -> bool:
 ## a parameter declared before the target, a module-level name or nothing).
 function capture_inward(
     source: str,
+    roles: ref[RoleMap],
     sites: span[BindingSite],
     target_line: ptr_uint,
     target_end: ptr_uint,
@@ -687,7 +787,7 @@ function capture_inward(
         index += 1
         if occ.line < target_line or occ.line > target_end:
             continue
-        if is_member_occurrence(source, occ.start_byte) or is_label_occurrence(source, occ):
+        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
             continue
         if is_ambiguous_colon_occurrence(source, occ):
             return true
@@ -928,8 +1028,15 @@ function append_hunk_header(output: ref[string.String], start: ptr_uint, end: pt
 
 
 ## Canonical plan identity: schema, path, original bytes, target declaration,
-## new name and every edit.  Any semantic input change changes the id.
-function compute_plan_id(plan: ref[RenamePlan]) -> string.String:
+## new name, every edit, the normalized analysis options (platform, resolver
+## mode, include roots) and the resolved dependency snapshot.  Any semantic
+## input change changes the id, so a preview cannot be applied after the
+## platform, resolution mode, roots or an imported signature changes.
+function compute_plan_id(
+    plan: ref[RenamePlan],
+    options_key: str,
+    snapshot_key: str,
+) -> string.String:
     var canonical = string.String.create()
     defer: canonical.release()
     canonical.append(RENAME_SCHEMA)
@@ -946,6 +1053,12 @@ function compute_plan_id(plan: ref[RenamePlan]) -> string.String:
     canonical.push_byte(10)
     canonical.append("new_name=")
     canonical.append(plan.new_name.as_str())
+    canonical.push_byte(10)
+    canonical.append("options=")
+    canonical.append(options_key)
+    canonical.push_byte(10)
+    canonical.append("snapshot=")
+    canonical.append(snapshot_key)
     canonical.push_byte(10)
     var index: ptr_uint = 0
     while index < plan.edits.len():
@@ -1208,10 +1321,14 @@ function validate_candidate(
         expected_column = mapped_column(
             plan.edits.as_span(), decl_index_opt.unwrap(), old_len, new_len,
         )
-    validation.bindings_stable = mapped_bindings_ok(
+    let mapped_ok = mapped_bindings_ok(
         candidate, doc.ast_file, plan.edits.as_span(), plan.target_line,
         expected_column, plan.new_name.as_str(), old_len, new_len,
     )
+    let roles_preserved = edits_preserve_argument_roles(
+        plan.source.as_str(), plan.edits.as_span(),
+    )
+    validation.bindings_stable = mapped_ok and roles_preserved
     var decl_before_hover: str = ""
     if decl_index_opt.is_some():
         let decl_index = decl_index_opt.unwrap()
@@ -1253,6 +1370,10 @@ public function inspect_file(
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
+    options_key: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
 ) -> RenamePlan:
     var plan = empty_plan(path_rel, line, column, new_name)
     plan.path_abs.release()
@@ -1274,10 +1395,17 @@ public function inspect_file(
         Result.success as payload:
             plan.source = payload.value
     plan.original_sha256 = sha256_source(plan.source.as_str())
+    var roles = collect_role_map(plan.source.as_str())
+    defer: release_role_map(ref_of(roles))
     var uri = navigation.file_uri_for_path(path_abs)
     defer: uri.release()
     var ws = workspace.Workspace.create(package_root)
     defer: ws.release()
+    ws.platform = platform
+    if mode.len > 0 and not mode.equal("auto"):
+        ws.set_dependency_resolution_mode(mode)
+    if roots.len > 0:
+        ws.set_roots(roots)
     ws.open(uri.as_str(), plan.source.as_str())
     let target_token = cursor.identifier_at(plan.source.as_str(), line - 1, column - 1) else:
         refuse(ref_of(plan), line, column, "rename/no-identifier",
@@ -1290,17 +1418,14 @@ public function inspect_file(
             "new name is identical to the current name")
         return plan
     let token_offset = offset_of_position(plan.source.as_str(), target_token.line, target_token.column)
-    if is_member_occurrence(plan.source.as_str(), token_offset):
+    let clicked_role = role_at(
+        roles.spans.as_span(), token_offset, token_offset + target_token.length,
+    )
+    if clicked_role == ROLE_MEMBER:
         refuse(ref_of(plan), line, column, "rename/unsupported-target",
             "the identifier is a member name after `.`; M5.1 renames local bindings only")
         return plan
-    let token_occurrence = Occurrence(
-        start_byte = token_offset,
-        end_byte = token_offset + target_token.length,
-        line = target_token.line,
-        column = target_token.column,
-    )
-    if is_label_occurrence(plan.source.as_str(), token_occurrence):
+    if clicked_role == ROLE_LABEL:
         refuse(ref_of(plan), line, column, "rename/unsupported-target",
             "the identifier is a named-argument label; M5.1 renames local bindings only")
         return plan
@@ -1389,7 +1514,7 @@ public function inspect_file(
         index += 1
         if occ.line < target.line or occ.line > target.end_line:
             continue
-        if is_member_occurrence(plan.source.as_str(), occ.start_byte) or is_label_occurrence(plan.source.as_str(), occ):
+        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
             continue
         if is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
             refuse(ref_of(plan), occ.line, occ.column, "rename/ambiguous-scope",
@@ -1428,7 +1553,7 @@ public function inspect_file(
         refuse(ref_of(plan), line, column, "rename/collision",
             "new name already declares a binding on this line, in this scope, or later in this block")
         return plan
-    if capture_inward(plan.source.as_str(), sites.as_span(), target.line, target.end_line, new_name):
+    if capture_inward(plan.source.as_str(), ref_of(roles), sites.as_span(), target.line, target.end_line, new_name):
         refuse(ref_of(plan), line, column, "rename/capture",
             "a use of the new name inside this scope would be captured by the renamed binding")
         return plan
@@ -1484,7 +1609,24 @@ public function inspect_file(
         )
         plan.diff.release()
         plan.diff = bounded
-    plan.plan_id = compute_plan_id(ref_of(plan))
+    var snapshot_key = string.String.create()
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            var mi: ptr_uint = 0
+            while mi < program.modules.len():
+                let module_ptr = program.modules.get(mi) else:
+                    break
+                unsafe:
+                    snapshot_key.append(read(module_ptr).module_name.as_str())
+                    snapshot_key.push_byte(58)
+                    snapshot_key.append(read(module_ptr).source_hash.as_str())
+                    snapshot_key.push_byte(59)
+                mi += 1
+        Option.none:
+            pass
+    defer: snapshot_key.release()
+    plan.plan_id = compute_plan_id(ref_of(plan), options_key, snapshot_key.as_str())
     plan.ok = true
     plan.status = "change-proposed"
     var evidence = string.String.create()
@@ -1574,9 +1716,12 @@ function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) 
         expected_column = mapped_column(
             plan.edits.as_span(), decl_index_opt.unwrap(), old_len, new_len,
         )
-    return mapped_bindings_ok(
+    let mapped_ok = mapped_bindings_ok(
         disk, doc.ast_file, plan.edits.as_span(), plan.target_line,
         expected_column, plan.new_name.as_str(), old_len, new_len,
+    )
+    return mapped_ok and edits_preserve_argument_roles(
+        plan.source.as_str(), plan.edits.as_span(),
     )
 
 
@@ -1588,10 +1733,15 @@ public function apply_plan(
     column: ptr_uint,
     new_name: str,
     plan_id: str,
+    options_key: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
 ) -> RenameApplyResult:
     return apply_plan_with_hook(
         path_abs, path_rel, package_root, line, column, new_name, plan_id,
         proc() -> void: noop_rename_before_write(),
+        options_key, platform, mode, roots,
     )
 
 
@@ -1607,13 +1757,20 @@ public function apply_plan_with_hook(
     new_name: str,
     plan_id: str,
     before_write: proc() -> void,
+    options_key: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
 ) -> RenameApplyResult:
     var result = empty_apply_result(plan_id)
     if not is_plan_id_text(plan_id):
         push_apply_diag(ref_of(result), path_rel, "rename/invalid-plan",
             "plan identifier must be 64 lowercase hexadecimal characters; run preview again")
         return result
-    var inspection = inspect_file(path_abs, path_rel, package_root, line, column, new_name)
+    var inspection = inspect_file(
+        path_abs, path_rel, package_root, line, column, new_name,
+        options_key, platform, mode, roots,
+    )
     defer: inspection.release()
     if not inspection.ok:
         copy_first_diagnostic(ref_of(result), ref_of(inspection))

@@ -18,6 +18,49 @@ import mtc.query.project as project_mod
 import mtc.query.rename as rename_mod
 
 
+## Deterministic, relocation-independent fingerprint of the effective
+## compiler options a rename plan was previewed under.  Platform and
+## resolution mode are normalized labels; include roots are relativized
+## against the package root so an identical project at another absolute
+## path yields the same key.  Roots outside the package (compiler/stdlib or
+## external `-I`) are omitted from the literal key: the modules they resolve
+## are already content-bound by the engine's dependency-closure snapshot.
+function rename_options_key(
+    target: ref[project_mod.Target],
+    locked: bool,
+    frozen: bool,
+) -> string.String:
+    var key = string.String.create()
+    key.append("platform=")
+    key.append(target.target_label.as_str())
+    key.append(";mode=")
+    if frozen:
+        key.append("frozen")
+    else if locked:
+        key.append("locked")
+    else:
+        key.append("auto")
+    key.append(";roots=")
+    let package_root = target.package_root.as_str()
+    let roots = target.roots_span()
+    var ri: ptr_uint = 0
+    var first_root = true
+    while ri < roots.len:
+        let root = roots[ri]
+        match path_ops.relative_path(root, package_root):
+            Option.some as rel_opt:
+                let rel = rel_opt.value
+                if not rel.starts_with("..") and not path_ops.is_absolute(rel.as_str()):
+                    if not first_root:
+                        key.append(",")
+                    key.append(rel.as_str())
+                    first_root = false
+            Option.none:
+                pass
+        ri += 1
+    return key
+
+
 function rename_argument_error(prefix: str, message: str) -> int:
     main.eprint_line(prefix + message)
     return 1
@@ -417,11 +460,21 @@ public function rename_command(args: span[str]) -> int:
         return rename_argument_error("rename: ", "target is not a file")
     defer: absolute.release()
 
+    var options_key = rename_options_key(ref_of(target), locked, frozen)
+    defer: options_key.release()
+    var resolution_mode: str = "auto"
+    if frozen:
+        resolution_mode = "frozen"
+    else if locked:
+        resolution_mode = "locked"
+    let effective_roots = target.roots_span()
+
     if apply_opt.is_some():
         let plan_id = apply_opt.unwrap()
         var result = rename_mod.apply_plan(
             absolute.as_str(), target_rel.as_str(), target.package_root.as_str(),
             line, column, new_name, plan_id,
+            options_key.as_str(), platform, resolution_mode, effective_roots,
         )
         defer: result.release()
         if json_mode:
@@ -437,6 +490,7 @@ public function rename_command(args: span[str]) -> int:
     var plan = rename_mod.inspect_file(
         absolute.as_str(), target_rel.as_str(), target.package_root.as_str(),
         line, column, new_name,
+        options_key.as_str(), platform, resolution_mode, effective_roots,
     )
     defer: plan.release()
     if json_mode:
