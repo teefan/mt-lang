@@ -12,9 +12,9 @@ public variant ConstValue:
     cv_type(ty: types.Type)
 
 public variant ComptimeElement:
-    ce_struct_field(name: str, field_type: types.Type)
+    ce_struct_field(name: str, field_type: types.Type, owner: str, owner_module: str)
     ce_enum_member(name: str, member_value: long)
-    ce_attribute
+    ce_attribute(owner: str, owner_module: str, field_name: str, app_index: ptr_uint)
 
 public variant ConstFlow:
     cf_value(value: ptr[ir.Expr])

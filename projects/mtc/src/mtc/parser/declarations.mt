@@ -7,6 +7,7 @@ import std.vec as vec
 import std.mem.heap as heap_mod
 
 import mtc.lexer.token_kinds as tk
+import mtc.lexer.token as token_mod
 import mtc.parser.ast as ast
 import mtc.parser.state as pstate
 import mtc.parser.parser as parser
@@ -60,8 +61,21 @@ public function parse_var_decl(
         unsafe:
             ln = read(tok).line
             cn = read(tok).column
-    parser.consume_name(s, c"expected variable name")
-    let name = parser.previous_lexeme(s)
+    var name = ""
+    let out_tok = pstate.peek(s)
+    var is_reserved_out = false
+    if out_tok != null:
+        unsafe:
+            let t = read(out_tok)
+            if t.kind == tk.TokenKind.tk_out:
+                is_reserved_out = true
+                let lexeme = token_mod.token_lexeme(t, s.source)
+                pstate.parser_error_at(s, c"out is a reserved parameter-mode keyword; use output or buf", t.line, t.column, lexeme, "tk_out")
+                pstate.advance(s)
+                name = "out"
+    if not is_reserved_out:
+        parser.consume_name(s, c"expected variable name")
+        name = parser.previous_lexeme(s)
     var var_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.colon):
         var_type = parse_type_ref(s)

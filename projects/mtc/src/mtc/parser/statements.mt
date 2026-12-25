@@ -133,8 +133,20 @@ function parse_local_decl(s: ref[pstate.ParserState], is_let: bool) -> ptr[ast.S
         destructure_type_name = Option[str].some(value = qualified.as_str())
         destructure_bindings = parse_destructure_bindings(s)
     else:
-        parser.consume_name(s, c"expected variable name")
-        name_str = parser.previous_lexeme(s)
+        let out_tok2 = pstate.peek(s)
+        var is_reserved_out2 = false
+        if out_tok2 != null:
+            unsafe:
+                let t2 = read(out_tok2)
+                if t2.kind == tk.TokenKind.tk_out:
+                    is_reserved_out2 = true
+                    let lexeme2 = token_mod.token_lexeme(t2, s.source)
+                    pstate.parser_error_at(s, c"out is a reserved parameter-mode keyword; use output or buf", t2.line, t2.column, lexeme2, "tk_out")
+                    pstate.advance(s)
+                    name_str = "out"
+        if not is_reserved_out2:
+            parser.consume_name(s, c"expected variable name")
+            name_str = parser.previous_lexeme(s)
         unsafe:
             final_cn = read(pstate.previous_token(s)).column
 

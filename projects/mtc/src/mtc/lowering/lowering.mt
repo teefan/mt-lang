@@ -2029,6 +2029,8 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                 source_module = Option[str].none,
             ))
         ast.Decl.decl_const as c:
+            ctx.current_line = c.line
+            ctx.current_column = c.column
             let c_ty = resolve_type_ref(ctx, c.const_type)
             var c_val = alloc_expr(ir.Expr.expr_zero_init(ty = c_ty))
             let c_value = c.value
@@ -4508,7 +4510,7 @@ public function soa_member_array_type(
                 let count_ty = unsafe: read(g_bp.args.data + 1)
                 match count_ty:
                     types.Type.ty_literal_int as lit:
-                        match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty)):
+                        match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty), ""):
                             Option.some as fields:
                                 var fi: ptr_uint = 0
                                 while fi < fields.value.len:
@@ -4542,7 +4544,7 @@ public function soa_field_type(ctx: ref[LoweringContext], soa_ty: types.Type, fi
                 let elem_ty = unsafe: read(g_bp.args.data + 0)
                 # The element may be module-qualified (`ty_imported`) or a bare
                 # named struct; search the current module and the program.
-                match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty)):
+                match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty), ""):
                     Option.some as fields:
                         var fi: ptr_uint = 0
                         while fi < fields.value.len:

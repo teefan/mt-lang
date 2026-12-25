@@ -1722,6 +1722,13 @@ function lower_module_const_decl(
     constants: ref[vec.Vec[ir.Constant]],
     data_attributes: ref[vec.Vec[ir.DataAttributes]],
 ) -> void:
+    unsafe:
+        match d:
+            ast.Decl.decl_const as c:
+                ctx.current_line = c.line
+                ctx.current_column = c.column
+            _:
+                pass
     match d:
         ast.Decl.decl_const as c:
             let c_ty = lowering.resolve_type_ref(ctx, c.const_type)

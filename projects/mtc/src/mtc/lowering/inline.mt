@@ -96,7 +96,7 @@ function lower_inline_for_iteration(
 ) -> void:
     match elem:
         comptime_types.ComptimeElement.ce_struct_field as f:
-            lower_inline_for_field_iter(ctx, output, binding_name, f.name, f.field_type, body_ptr)
+            lower_inline_for_field_iter(ctx, output, binding_name, f.name, f.field_type, f.owner, f.owner_module, body_ptr)
         _:
             var iter_stmts = vec.Vec[ir.Stmt].create()
             let binding_c = utils.c_local_name(binding_name)
@@ -124,11 +124,15 @@ function lower_inline_for_field_iter(
     binding_name: str,
     field_name: str,
     field_ty: types.Type,
+    owner: str,
+    owner_module: str,
     body_ptr: ptr[ast.Stmt],
 ) -> void:
     ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = comptime_types.ComptimeElement.ce_struct_field(
         name = field_name,
         field_type = field_ty,
+        owner = owner,
+        owner_module = owner_module,
     ))
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
