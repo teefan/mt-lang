@@ -915,6 +915,160 @@ else:
     print("FAIL %-36s %r" % ("m518 other-type control", _r["reply"]))
 
 
+# ---------------------------------------------------------------------------
+# M5.1.9: unified destination validation.  Module constants, free functions and
+# static methods must refuse a destination that is already declared in their
+# owning namespace or that would be captured by an in-scope local; cursor
+# independence and apply+run equivalence are preserved for the positive cases.
+# Permanent form of the M5.1.9 review-kit cases (10 rows + order variants).
+# ---------------------------------------------------------------------------
+def _m519_const(tag, src, pos, new_name, expect_edits_count, expect_rc):
+    r = drive_project({"main.mt": src}, "main.mt", pos, new_name)
+    edits = sum(len(v) for v in (r["changes"] or {}).values())
+    want = src.replace("BONUS", new_name) if "BONUS" in src else src
+    if expect_edits_count is None:
+        ok = (r["error"] is not None and not r["changes"] and not r["applied"]
+              and "rename/incomplete" in str(r["error"])
+              and "result" not in (r["reply"] or {})
+              and r["before"][0] == expect_rc
+              and r["after"][:2] == r["before"][:2])
+    else:
+        ok = (r["error"] is None and edits == expect_edits_count
+              and r["applied"] == {"main.mt": want}
+              and r["before"][0] == expect_rc and r["after"][0] == expect_rc)
+    if ok:
+        print("PASS %-36s %s" % (tag, "refused" if expect_edits_count is None else "%d edits" % edits))
+    else:
+        FAILURES.append((tag, "reply=%r before=%r after=%r applied=%r edits=%d"
+                        % (r["reply"], r["before"], r["after"], r["applied"], edits)))
+        print("FAIL %-36s %r" % (tag, r["reply"]))
+
+# constant: safe (no competing binding) restores declaration + use.
+_m519_const_src_safe = "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n"
+_m519_const("m519 constant safe decl", _m519_const_src_safe,
+            _m515_pos(_m519_const_src_safe, "const BONUS", "BONUS"), "REWARD", 2, 3)
+_m519_const("m519 constant safe use", _m519_const_src_safe,
+            _m515_pos(_m519_const_src_safe, "return BONUS", "BONUS"), "REWARD", 2, 3)
+
+# capture: a same-named local in the same function captures the use (3 -> would be 9).
+_m519_const_src_cap = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
+                       "    let REWARD = 9\n    return BONUS\n")
+for _frag in ("const BONUS", "return BONUS"):
+    _m519_const("m519 constant capture %s" % ("decl" if _frag.startswith("const") else "use"),
+                _m519_const_src_cap,
+                _m515_pos(_m519_const_src_cap, _frag, "BONUS"), "REWARD", None, 3)
+
+# other: a same-named local in an unrelated function must not block.
+_m519_const_src_other = (_m519_const_src_safe
+                         + "\nfunction unrelated() -> int:\n    let REWARD = 9\n    return REWARD\n")
+_m519_const("m519 constant other decl", _m519_const_src_other,
+            _m515_pos(_m519_const_src_other, "const BONUS", "BONUS"), "REWARD", 2, 3)
+_m519_const("m519 constant other use", _m519_const_src_other,
+            _m515_pos(_m519_const_src_other, "return BONUS", "BONUS"), "REWARD", 2, 3)
+
+# duplicate: a module-level REWARD already exists.
+_m519_const_src_dup = ("const BONUS: int = 3\nconst REWARD: int = 9\n\n"
+                       "function main() -> int:\n    return BONUS + REWARD\n")
+_m519_const("m519 duplicate constant", _m519_const_src_dup, (0, 6), "REWARD", None, 12)
+
+# nested scope: enclosing local captures; a non-enclosing sibling local does not.
+_m519_const_src_nested_cap = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
+                              "    if true:\n        let REWARD = 9\n        return BONUS\n")
+_m519_const("m519 nested capture", _m519_const_src_nested_cap,
+            _m515_pos(_m519_const_src_nested_cap, "return BONUS", "BONUS"), "REWARD", None, 3)
+_m519_const_src_nested_ok = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
+                             "    if true:\n        let REWARD = 9\n    return BONUS\n")
+_m519_const("m519 nested non-enclosing", _m519_const_src_nested_ok,
+            _m515_pos(_m519_const_src_nested_ok, "return BONUS", "BONUS"), "REWARD", 2, 3)
+
+# dirty buffer: an unsaved REWARD local makes the capture refuse.
+_r_dirty_cap = drive("const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
+                     _m515_pos("const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
+                               "return BONUS", "BONUS"),
+                     "REWARD",
+                     dirty_text="const BONUS: int = 3\n\nfunction main() -> int:\n    let REWARD = 9\n    return BONUS\n")
+expect_refusal("m519 dirty-buffer capture refuses", _r_dirty_cap)
+
+# static method: ordinary rename succeeds; collision with an existing static
+# points() refuses (both extension-block orderings).
+_m519_static_src = ("function main() -> int:\n    return Sample.sum()\n\n"
+                    "struct Sample:\n    x: int\n\n"
+                    "extending Sample:\n"
+                    "    static function points() -> int:\n        return 5\n\n"
+                    "    static function sum() -> int:\n        return 3\n")
+_m519_spos = _m515_pos(_m519_static_src, "Sample.sum", "sum")
+_r = drive_project({"main.mt": _m519_static_src}, "main.mt", _m519_spos, "new_sum")
+_edits = sum(len(v) for v in (_r["changes"] or {}).values())
+_want = _m519_static_src.replace("sum()", "new_sum()")
+if (not _r["error"] and _edits == 2 and _r["applied"] == {"main.mt": _want}
+        and _r["before"][0] == 3 and _r["after"][0] == 3):
+    print("PASS %-36s 2 static edits, rc=3" % "m519 static new_sum")
+else:
+    FAILURES.append(("m519 static new_sum", "reply=%r before=%r after=%r applied=%r"
+                    % (_r["reply"], _r["before"], _r["after"], _r["applied"])))
+    print("FAIL %-36s %r" % ("m519 static new_sum", _r["reply"]))
+_r = drive_project({"main.mt": _m519_static_src}, "main.mt", _m519_spos, "points")
+if (_r["error"] and not _r["changes"] and not _r["applied"]
+        and "rename/incomplete" in str(_r["error"])
+        and "result" not in (_r["reply"] or {})):
+    print("PASS %-36s zero-edit rename/incomplete refusal" % "m519 static points")
+else:
+    FAILURES.append(("m519 static points", "reply=%r changes=%r" % (_r["reply"], _r["changes"])))
+    print("FAIL %-36s %r" % ("m519 static points", _r["reply"]))
+
+# order variants: instance method before or after the statics must both refuse.
+for _tag, _body in [("first", ""), ("after", "    function other() -> int:\n        return 1\n\n")]:
+    _src = ("function main() -> int:\n    return Sample.sum()\n\nstruct Sample:\n    x: int\n\n"
+            "extending Sample:\n" + _body +
+            "    static function points() -> int:\n        return 5\n\n"
+            "    static function sum() -> int:\n        return 3\n")
+    _pos = _m515_pos(_src, "Sample.sum", "sum")
+    _r = drive_project({"main.mt": _src}, "main.mt", _pos, "points")
+    if (_r["error"] and not _r["changes"] and not _r["applied"]
+            and "rename/incomplete" in str(_r["error"])
+            and "result" not in (_r["reply"] or {})
+            and _r["before"][0] == 3):
+        print("PASS %-36s order variant refused" % ("m519 order %s" % _tag))
+    else:
+        FAILURES.append(("m519 order %s" % _tag, "reply=%r before=%r" % (_r["reply"], _r["before"])))
+        print("FAIL %-36s %r" % ("m519 order %s" % _tag, _r["reply"]))
+
+# duplicate free function: score -> points where points already declared.
+_m519_dup_fn_src = ("function score() -> int:\n    return 3\n\nfunction points() -> int:\n"
+                    "    return 5\n\nfunction main() -> int:\n    return score()\n")
+_r = drive_project({"main.mt": _m519_dup_fn_src}, "main.mt", (0, 9), "points")
+if (_r["error"] and not _r["changes"] and not _r["applied"]
+        and "rename/incomplete" in str(_r["error"])
+        and "result" not in (_r["reply"] or {})
+        and _r["before"][0] == 3):
+    print("PASS %-36s zero-edit rename/incomplete refusal" % "m519 duplicate function")
+else:
+    FAILURES.append(("m519 duplicate function", "reply=%r before=%r" % (_r["reply"], _r["before"])))
+    print("FAIL %-36s %r" % ("m519 duplicate function", _r["reply"]))
+
+# control: same destination name on a different type must not block.  Sample has
+# no `points` of its own, so the only `points` is on Other (different owner);
+# Sample.sum -> points must still edit def + the call (rc=3).
+_m519_ctrl_base = ("function main() -> int:\n    return Sample.sum()\n\n"
+                   "struct Sample:\n    x: int\n\n"
+                   "extending Sample:\n"
+                   "    static function sum() -> int:\n        return 3\n")
+_m519_ctrl_src = _m519_ctrl_base + ("\nstruct Other:\n    v: int\n\n"
+                                    "extending Other:\n    function points() -> int:\n        return this.v\n")
+_ctrl_pos = _m515_pos(_m519_ctrl_src, "s.sum()" if "s.sum()" in _m519_ctrl_src else "Sample.sum()", "sum")
+_r = drive_project({"main.mt": _m519_ctrl_src}, "main.mt", _ctrl_pos, "points")
+_edits = sum(len(v) for v in (_r["changes"] or {}).values())
+_want = _m519_ctrl_src.replace("sum()", "points()")
+if (not _r["error"] and _edits == 2 and _r["applied"] == {"main.mt": _want}
+        and _r["before"][0] == 3 and _r["after"][0] == 3):
+    print("PASS %-36s 2 edits, unrelated owner not a collision, rc=3"
+          % "m519 other-type control")
+else:
+    FAILURES.append(("m519 other-type control", "reply=%r before=%r after=%r"
+                    % (_r["reply"], _r["before"], _r["after"])))
+    print("FAIL %-36s %r" % ("m519 other-type control", _r["reply"]))
+
+
 if FAILURES:
     print("\n%d LSP rename check failure(s):" % len(FAILURES))
     for name, message in FAILURES:
