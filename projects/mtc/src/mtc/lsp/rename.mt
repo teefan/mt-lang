@@ -32,6 +32,7 @@ public struct RenameServiceEdit:
 public struct RenameServiceResult:
     ok: bool
     identity_retry: bool
+    identity_member: bool
     message: string.String
     edits: vec.Vec[RenameServiceEdit]
 
@@ -116,6 +117,7 @@ public function handle_rename(
         match resolve_rename_identity(ws, uri, line, character):
             Option.some as identity:
                 var incomplete = false
+                var closed_def = false
                 var identity_json = build_identity_edits_json(
                     ws,
                     file_path.as_str(),
@@ -123,15 +125,24 @@ public function handle_rename(
                     target.text,
                     new_name,
                     identity.value,
+                    result.identity_member,
                     ref_of(incomplete),
+                    ref_of(closed_def),
                 )
-                if not incomplete and identity_json.len() > 0:
+                if not incomplete and not closed_def and identity_json.len() > 0:
                     proto.write_response_raw(id, identity_json.as_str())
                     identity_json.release()
                     identity.value.path.release()
                     return
                 identity_json.release()
                 identity.value.path.release()
+                if closed_def:
+                    var closed_msg = string.String.from_str(
+                        "rename/incomplete: the resolved declaration document is not open or editable; no WorkspaceEdit was produced"
+                    )
+                    proto.write_error(id, -32603, closed_msg.as_str())
+                    closed_msg.release()
+                    return
                 if incomplete:
                     var incomplete_msg = string.String.from_str(
                         "rename/incomplete: an interpolated reference to this symbol could not be proven complete; no WorkspaceEdit was produced"
@@ -200,7 +211,9 @@ function build_identity_edits_json(
     name: str,
     new_name: str,
     identity: RenameIdentity,
+    member_target: bool,
     incomplete: ref[bool],
+    closed_def: ref[bool],
 ) -> string.String:
     # The outer occurrence scan cannot see inside f-string interpolations.
     # If the seed or any open document references `name` in an interpolation
@@ -217,10 +230,25 @@ function build_identity_edits_json(
             read(incomplete) = true
             return string.String.create()
         spi += 1
+    # The resolved definition document must be an editable buffer.  If it is
+    # not the seed and is not an open document (e.g. an imported module the
+    # client never opened), its declaration span cannot be proven or edited:
+    # refuse the whole rename rather than return a partial use-only edit set.
+    if not seed_path.equal(identity.path.as_str()):
+        var def_available = false
+        var cdi: ptr_uint = 0
+        while cdi < open_paths.len:
+            let open_path = unsafe: read(open_paths.data + cdi).as_str()
+            if open_path.equal(identity.path.as_str()):
+                def_available = true
+            cdi += 1
+        if not def_available:
+            read(closed_def) = true
+            return string.String.create()
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
-    var seed_json = identity_document_edits(ws, seed_path, seed_uri, name, new_name, identity)
+    var seed_json = identity_document_edits(ws, seed_path, seed_uri, name, new_name, identity, member_target)
     if seed_json.len() > 0:
         append_document_changes(ref_of(result), seed_uri, ref_of(seed_json), ref_of(first_doc))
         seed_json.release()
@@ -231,7 +259,7 @@ function build_identity_edits_json(
         let path = unsafe: read(open_paths.data + pi).as_str()
         if not path.equal(seed_path):
             var doc_uri = navigation.file_uri_for_path(path)
-            var doc_json = identity_document_edits(ws, path, doc_uri.as_str(), name, new_name, identity)
+            var doc_json = identity_document_edits(ws, path, doc_uri.as_str(), name, new_name, identity, member_target)
             if doc_json.len() > 0:
                 append_document_changes(ref_of(result), doc_uri.as_str(), ref_of(doc_json), ref_of(first_doc))
                 doc_json.release()
@@ -274,6 +302,7 @@ function identity_document_edits(
     name: str,
     new_name: str,
     identity: RenameIdentity,
+    member_target: bool,
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -286,7 +315,15 @@ function identity_document_edits(
             let op = occurrences.get(oi) else:
                 break
             let occ = unsafe: read(op)
-            if occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
+            var include_occ = true
+            if member_target and occurrence_member_role(ref_of(lines), occ) == 0:
+                # A bare local/use/call is never a member or qualified-function
+                # reference.  The shared definition index can mis-resolve a
+                # same-named bare local to the method, so exclude it without
+                # trusting navigation; dot-accesses and the definition still
+                # resolve and match by identity below.
+                include_occ = false
+            if include_occ and occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
                 if edits.len() > 0:
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
@@ -295,6 +332,38 @@ function identity_document_edits(
         lines.release()
         content.release()
     return edits
+
+
+## Syntactic role of an identifier occurrence for a member/qualified rename:
+## 1 = member access (`.name`), 2 = function/method definition name, 0 = a bare
+## local/use/call.  The shared definition index can mis-resolve a same-named
+## bare local to a method, so member identity renames classify the exact token
+## context instead of trusting navigation for bare occurrences.
+function occurrence_member_role(lines: ref[vec.Vec[str]], occ: cursor.CursorToken) -> ptr_uint:
+    let lz = if occ.line > 0: occ.line - 1 else: 0z
+    let line_text = utils.line_at(lines, lz)
+    var plen = if occ.column > 0: occ.column - 1 else: 0z
+    if plen > line_text.len:
+        plen = line_text.len
+    var j: ptr_uint = plen
+    while j > 0:
+        let bc = line_text.byte_at(j - 1)
+        if bc == 32 or bc == 9 or bc == 10 or bc == 13:
+            j -= 1
+        else:
+            break
+    if j > 0 and line_text.byte_at(j - 1) == 46:
+        return 1z
+    let kw = "function"
+    if j >= kw.len:
+        let start = j - kw.len
+        if line_text.slice(start, kw.len).equal(kw):
+            if start == 0:
+                return 2z
+            let before = line_text.byte_at(start - 1)
+            if before == 32 or before == 9 or before == 10 or before == 13:
+                return 2z
+    return 0z
 
 
 ## Whether the occurrence's own definition resolves to `identity`.

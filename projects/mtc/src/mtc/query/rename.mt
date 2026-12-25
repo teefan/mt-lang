@@ -73,6 +73,10 @@ public struct RenamePlan:
     ## so the transport may retry via identity resolution.  False for local
     ## safety refusals and ambiguous/incomplete analysis, which fail closed.
     identity_retry: bool
+    ## True when the identity-retry target is a member/qualified name after a
+    ## dot (a method or imported function), so identity edits are restricted
+    ## to member accesses and the definition rather than bare same-named locals.
+    identity_member: bool
     status: str
     path_rel: string.String
     path_abs: string.String
@@ -186,6 +190,7 @@ function empty_plan(path_rel: str, line: ptr_uint, column: ptr_uint, new_name: s
     return RenamePlan(
         ok = false,
         identity_retry = false,
+        identity_member = false,
         status = "refused",
         path_rel = string.String.from_str(path_rel),
         path_abs = string.String.create(),
@@ -1628,6 +1633,7 @@ public function inspect_source(
         # still fails closed there.  ROLE_LABEL and local safety refusals stay
         # non-retryable.
         plan.identity_retry = true
+        plan.identity_member = true
         refuse(
             ref_of(plan),
             line,
@@ -1969,7 +1975,7 @@ public function lsp_rename_service(
         ))
         ei += 1
     var result = rename_mod.RenameServiceResult(
-        ok = plan.ok, identity_retry = plan.identity_retry, message = message, edits = edits
+        ok = plan.ok, identity_retry = plan.identity_retry, identity_member = plan.identity_member, message = message, edits = edits
     )
     plan.release()
     return result
