@@ -6,6 +6,26 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.11 correction — independent candidate binding verification (2026-12-25)
+
+**Parent / candidate / pushed commits.** Parent `5c9032c` (M5.1.10). Candidate worktree `m511`. Two focused commits: scope fix `22f9697` (`scope.mt`: multiline assignment RHS + local initializer) and candidate verifier `12371e6` (`rename.mt`: `candidate_binding_preserved`, `RenameEditSpan`, `apply_edit_spans`). No merge/release/tag/version/seed; no M5.2.
+
+**Tested binaries.** Dev `tmp/mtc-dev` rebuilt `--no-cache` (build succeeded); `build/stage2/mtc` from bootstrap (fixed point). Working tree clean except untracked evidence/third_party/review kit.
+
+**Independent candidate verification (same-file constants).** `candidate_binding_preserved` builds candidate source in memory via `apply_edit_spans` (no disk writes), analyzes original and candidate with `workspace.parsed_analysis_for` (same single-file analysis), and compares binding-id multisets: candidate must be original multiset with every occurrence of the original declaration id replaced by the candidate declaration id; all other ids (including unedited destination-name uses) preserved exactly. Missing evidence fails closed. Wired into `build_identity_edits_json` for kind 4 same-file renames as an additional gate before rendering. This is semantic binding comparison, not occurrence counting: a capture (use resolves to a local) changes the multiset and is refused even when compilation/runtime output is identical (equal-value case).
+
+**Scope fix.** `stmt_line` for `stmt_assignment` and `stmt_local` now uses `analyzer.expr_last_line` on RHS/initializer, so multiline `result = (BONUS + 1)` and locals with multiline initializers no longer truncate the scope.
+
+**Regression matrices.** Kit `run.sh`: **42/42 PASS** (assignment 18/18 ×2, probe 12/12, distant 12/12), `RUN_RC=0`. Permanent harness: **51/51 PASS**. Refactor guard: **ok**. Dev self-tests: **34/0**. `test/mt`: **250/0**. Bootstrap: **passed**.
+
+**Evidence-coverage table.** Constants (kind 4, same-file): scope fix + module duplicate + local capture + independent multiset candidate verification — covered. Free functions (kind 2): module duplicate + count — count only, candidate verification not yet extended (fail-closed via existing gates). Static/instance methods (kind 1): owner resolution + owner collision + count — candidate verification not yet extended. Cross-document imports: closed-definition gate; candidate verification same-file only. Fields (kind 3): fail-closed. Unknown/unavailable: fail-closed.
+
+**Omissions / honest skips.** Full architectural candidate verification (frozen candidate documents, prefix-delta position mapping, candidate re-parse for methods/imports/free functions, unedited destination-use preservation checks beyond multiset) is not yet implemented; only same-file constants use the new verifier. Cross-document and other categories remain under existing conservative gates. The 88-request snapshot, goldens, lsp_conformance, Tier-2 sweeps and runner stress were not re-run. No merge/release/tag/version/seed; no M5.2.
+
+**Next exact step.** Extend `candidate_binding_preserved` to free functions and methods (owner identity comparison), then to open-document imports (per-document candidate analysis + freshness recheck), replacing the duplicated count traversal once exact coverage is enforced.
+
+---
+
 ## M5.1.10 correction — verified destination binding (2026-12-25)
 
 **Parent / candidate / pushed commits.** Parent reviewed head `d43cf5b3` (M5.1.9). Candidate worktree `m511` on `feat/m5.1-semantic-rename`. Two focused commits pushed (fast-forward): scope fix `52b7275` (`scope.mt`, `semantic/analyzer.mt`) and verifier addition `b7e80b4` (`lsp/rename.mt`). No merge, release, tag, version or seed change; no M5.2.
