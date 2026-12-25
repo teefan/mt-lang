@@ -379,8 +379,12 @@ def _m515_apply(root, changes):
     return applied
 
 
-def drive_project(files, entry, position, new_name):
-    """Open a multi-file disposable project, rename, apply and run before/after."""
+def drive_project(files, entry, position, new_name, closed_files=()):
+    """Open a multi-file disposable project, rename, apply and run before/after.
+
+    Names in closed_files are written to disk but never sent via didOpen,
+    simulating a declaration module the editor has not opened.
+    """
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         for name, text in files.items():
@@ -399,6 +403,8 @@ def drive_project(files, entry, position, new_name):
         add("initialize", dict(processId=None, rootUri=root.as_uri(), capabilities={}))
         add("initialized", {}, False)
         for name, text in files.items():
+            if name in closed_files:
+                continue
             add("textDocument/didOpen", dict(textDocument=dict(
                 uri=(root / name).as_uri(), languageId="milktea", version=1, text=text)), False)
         line, character = position
@@ -609,6 +615,109 @@ P_LABEL = (
 )
 r_lbl = drive(P_LABEL, (2, 13), "y")
 expect_refusal("direct named-argument label target refuses", r_lbl)
+
+
+# ---------------------------------------------------------------------------
+# M5.1.6: a same-named bare local is not renamed with a method, receiver and
+# definition identity exclude other types, and a closed imported declaration
+# fails closed.  Permanent form of the M5.1.6 review-kit cases.
+# ---------------------------------------------------------------------------
+
+def _m516_method_case(tag, src, new_name, expected_rc):
+    """Rename Sample.sum at the s.sum() use; require exactly 3 method-only edits."""
+    pos = _m515_pos(src, "s.sum()", "sum")
+    r = drive_project({"main.mt": src}, "main.mt", pos, new_name)
+    if r["error"] is not None or len(r["changes"]) != 1:
+        FAILURES.append((tag, "expected one-file identity edits, got %r" % (r["reply"],)))
+        print("FAIL %-36s %r" % (tag, r["reply"]))
+        return
+    edits = next(iter(r["changes"].values()))
+    expected = (
+        src.replace("s.sum()", "s.%s()" % new_name)
+        .replace("make_sample().sum()", "make_sample().%s()" % new_name)
+        .replace("function sum()", "function %s()" % new_name, 1)
+    )
+    applied = r["applied"].get("main.mt", "")
+    runtime_ok = (
+        r["before"][0] == expected_rc
+        and r["after"][0] == expected_rc
+        and r["after"][:2] == r["before"][:2]
+    )
+    if len(edits) != 3 or applied != expected or not runtime_ok:
+        FAILURES.append((
+            tag,
+            "edits=%d before=%r after=%r applied=%r expected=%r"
+            % (len(edits), r["before"], r["after"], applied, expected),
+        ))
+        print("FAIL %-36s edits=%d rc %s->%s"
+              % (tag, len(edits), r["before"][0], r["after"][0]))
+        return
+    print("PASS %-36s 3 method-only edits, local untouched, apply+run rc=%s"
+          % (tag, r["after"][0]))
+
+
+# shadow: a bare `let sum = 5` local and its use must not follow the method.
+SHADOW_SRC = METHOD_SRC.replace(
+    "    return total",
+    "    let sum = 5\n    return total + sum",
+)
+_m516_method_case("shadow same-named local preserved", SHADOW_SRC, "renamed_sum", 13)
+
+# collision: sum -> total must not rename the local sum into a second `total`
+# (the old 5-edit result created a C duplicate declaration, rc 13 -> build fail).
+_m516_method_case("collision rename to existing var", SHADOW_SRC, "total", 13)
+
+# capture: method sum -> points alongside a local sum and an inner points=9;
+# the local sum/use stay, so the use is not captured by the inner points (22->26).
+CAPTURE_SRC = METHOD_SRC.replace(
+    "    return total",
+    "    let sum = 5\n"
+    "    if true:\n"
+    "        let points = 9\n"
+    "        return total + sum + points\n"
+    "    return total",
+)
+_m516_method_case("capture local not rebound", CAPTURE_SRC, "points", 22)
+
+# two-types: Other also defines sum(); only Sample's def + two calls are edited.
+TWO_TYPES_SRC = (
+    METHOD_SRC.replace(
+        "    return total",
+        "    let q = Other(x = 4)\n    return total + q.sum()",
+    )
+    + "\nstruct Other:\n    x: int\n\nextending Other:\n    function sum() -> int:\n        return this.x\n"
+)
+_m516_method_case("other-type method excluded", TWO_TYPES_SRC, "renamed_sum", 12)
+
+# closed imported definition: flat_mod.mt is on disk but never didOpen.  Its
+# declaration span is not an editable buffer, so refuse with zero edits rather
+# than ship a main-only partial change (rc 7 -> unknown member / build failure).
+r_closed = drive_project(
+    {"main.mt": IMP_MAIN_SRC, "flat_mod.mt": FLAT_MOD_SRC},
+    "main.mt", IMP_POS, "renamed_flat_fn",
+    closed_files=("flat_mod.mt",),
+)
+_closed_err = r_closed.get("error")
+_closed_reply = r_closed.get("reply") or {}
+_closed_ok = (
+    _closed_err is not None
+    and "rename/incomplete" in str(_closed_err)
+    and not r_closed["changes"]
+    and not r_closed["applied"]
+    and "result" not in _closed_reply
+    and r_closed["before"][0] == 7
+    and r_closed["after"][:2] == r_closed["before"][:2]
+)
+if not _closed_ok:
+    FAILURES.append((
+        "closed imported definition refuses",
+        "reply=%r before=%r after=%r" % (_closed_reply, r_closed["before"], r_closed["after"]),
+    ))
+    print("FAIL %-36s %r" % ("closed imported definition refuses", _closed_reply))
+else:
+    print("PASS %-36s zero-edit refusal, rc=%s unchanged"
+          % ("closed imported definition refuses", r_closed["after"][0]))
+
 
 if FAILURES:
     print("\n%d LSP rename check failure(s):" % len(FAILURES))
