@@ -648,6 +648,103 @@ function prev_significant_index(
     return Option[ptr_uint].none
 
 
+## The syntactic role of one identifier from its significant neighbor kinds:
+## a named-argument label (`name =` directly after `(` or `,`) or a member name
+## (`.name`, but not `..name`).  Outer-code and interpolation-group traversals
+## share this decision so both apply the parser's exact named-argument grammar.
+## Returns 0 for an ordinary declaration/reference.
+function role_from_kinds(
+    has_next: bool,
+    next_kind: tk.TokenKind,
+    has_prev: bool,
+    prev_kind: tk.TokenKind,
+    has_before_dot: bool,
+    before_dot_kind: tk.TokenKind,
+) -> ptr_uint:
+    if has_next and next_kind == tk.TokenKind.equal and has_prev:
+        if prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma:
+            return ROLE_LABEL
+    if has_prev and prev_kind == tk.TokenKind.dot:
+        if not has_before_dot:
+            return ROLE_MEMBER
+        if before_dot_kind != tk.TokenKind.dot and before_dot_kind != tk.TokenKind.dot_dot:
+            return ROLE_MEMBER
+    return 0
+
+
+## Classify argument labels and member names inside every `#{...}` interpolation
+## of one fstring token.  Each interpolation part is classified on its own
+## significant-token group (the lexer already drops newline/indent/dedent), so
+## neighbor context never joins across the `}` / `#{` boundary.  Spans are
+## absolute document offsets, matching `collect_occurrences`.
+function collect_interpolation_roles(
+    spans: ref[vec.Vec[SpecialSpan]],
+    source: str,
+    token: token_mod.Token,
+) -> void:
+    let lexeme = token_mod.token_lexeme(token, source)
+    var inner = fstring.interpolation_tokens(
+        token.start_offset, lexeme, token.line, token.column,
+    )
+    defer: inner.release()
+    var group_start: ptr_uint = 0
+    while group_start < inner.len():
+        let first_ptr = inner.get(group_start) else:
+            break
+        let first = unsafe: read(first_ptr)
+        let group = first.part
+        var group_end = group_start + 1
+        while group_end < inner.len():
+            let group_ptr = inner.get(group_end) else:
+                break
+            let group_token = unsafe: read(group_ptr)
+            if group_token.part != group:
+                break
+            group_end += 1
+        var k = group_start
+        while k < group_end:
+            let inner_ptr = inner.get(k) else:
+                break
+            let it = unsafe: read(inner_ptr)
+            if it.kind == tk.TokenKind.identifier:
+                var has_next = false
+                var next_kind: tk.TokenKind = tk.TokenKind.eof
+                if k + 1 < group_end:
+                    let next_ptr = inner.get(k + 1) else:
+                        break
+                    let next_token = unsafe: read(next_ptr)
+                    has_next = true
+                    next_kind = next_token.kind
+                var has_prev = false
+                var prev_kind: tk.TokenKind = tk.TokenKind.eof
+                if k > group_start:
+                    let prev_ptr = inner.get(k - 1) else:
+                        break
+                    let prev_token = unsafe: read(prev_ptr)
+                    has_prev = true
+                    prev_kind = prev_token.kind
+                var has_before_dot = false
+                var before_dot_kind: tk.TokenKind = tk.TokenKind.eof
+                if has_prev and prev_kind == tk.TokenKind.dot and k - 1 > group_start:
+                    let before_ptr = inner.get(k - 2) else:
+                        break
+                    let before_token = unsafe: read(before_ptr)
+                    has_before_dot = true
+                    before_dot_kind = before_token.kind
+                let role = role_from_kinds(
+                    has_next, next_kind, has_prev, prev_kind,
+                    has_before_dot, before_dot_kind,
+                )
+                if role != 0:
+                    spans.push(SpecialSpan(
+                        start_byte = it.start_offset,
+                        end_byte = it.end_offset,
+                        role = role,
+                    ))
+            k += 1
+        group_start = group_end
+
+
 ## Classify every identifier token as an argument label, a member name or an
 ## ordinary reference, mirroring the parser's own named-argument grammar
 ## (`call_args`: a name followed by a single `=`, after `(` or `,`).
@@ -664,38 +761,44 @@ function collect_role_map(source: str) -> RoleMap:
             break
         let token = unsafe: read(token_ptr)
         index += 1
+        if token.kind == tk.TokenKind.fstring:
+            collect_interpolation_roles(ref_of(spans), source, token)
+            continue
         if token.kind != tk.TokenKind.identifier:
             continue
         let start = token.start_offset
         let end = token.end_offset
+        var has_next = false
         var next_kind: tk.TokenKind = tk.TokenKind.eof
         if index < tokens.len():
             let next_ptr = tokens.get(index) else:
                 break
             let next_token = unsafe: read(next_ptr)
+            has_next = true
             next_kind = next_token.kind
-        var role: ptr_uint = 0
-        if next_kind == tk.TokenKind.equal:
-            match prev_significant_index(token_span, index - 1):
-                Option.some as prev:
-                    let prev_kind = token_span[prev.value].kind
-                    if prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma:
-                        role = ROLE_LABEL
+        var prev_index: ptr_uint = 0
+        var has_prev = false
+        var prev_kind: tk.TokenKind = tk.TokenKind.eof
+        match prev_significant_index(token_span, index - 1):
+            Option.some as prev:
+                has_prev = true
+                prev_index = prev.value
+                prev_kind = token_span[prev.value].kind
+            Option.none:
+                pass
+        var has_before_dot = false
+        var before_dot_kind: tk.TokenKind = tk.TokenKind.eof
+        if has_prev and prev_kind == tk.TokenKind.dot:
+            match prev_significant_index(token_span, prev_index):
+                Option.some as before_dot:
+                    has_before_dot = true
+                    before_dot_kind = token_span[before_dot.value].kind
                 Option.none:
                     pass
-        if role == 0:
-            match prev_significant_index(token_span, index - 1):
-                Option.some as dot_pos:
-                    if token_span[dot_pos.value].kind == tk.TokenKind.dot:
-                        match prev_significant_index(token_span, dot_pos.value):
-                            Option.some as before_dot:
-                                let before_kind = token_span[before_dot.value].kind
-                                if before_kind != tk.TokenKind.dot and before_kind != tk.TokenKind.dot_dot:
-                                    role = ROLE_MEMBER
-                            Option.none:
-                                role = ROLE_MEMBER
-                Option.none:
-                    pass
+        let role = role_from_kinds(
+            has_next, next_kind, has_prev, prev_kind,
+            has_before_dot, before_dot_kind,
+        )
         if role != 0:
             spans.push(SpecialSpan(start_byte = start, end_byte = end, role = role))
     return RoleMap(spans = spans)
@@ -727,6 +830,45 @@ public function edits_preserve_argument_roles(source: str, edits: span[RenameEdi
             return false
         index += 1
     return true
+
+
+## The ordered protected-name facts of one source: every named-argument label
+## (`L:name`) and member-access name (`M:name`), including identifiers inside
+## `#{...}` interpolations, in source order and newline-joined.  A correct local
+## rename changes none of them; only declaration and ordinary value identifiers
+## (which carry no protected role) may change.
+function protected_fact_string(source: str) -> string.String:
+    var facts = string.String.create()
+    var roles = collect_role_map(source)
+    defer: release_role_map(ref_of(roles))
+    var index: ptr_uint = 0
+    while index < roles.spans.len():
+        let span_ptr = roles.spans.get(index) else:
+            break
+        let special = unsafe: read(span_ptr)
+        index += 1
+        if special.role == ROLE_LABEL:
+            facts.append("L:")
+        else:
+            facts.append("M:")
+        facts.append(source.slice(special.start_byte, special.end_byte - special.start_byte))
+        facts.push_byte(10)
+    return facts
+
+
+## Independent before/after semantic-preservation gate.  This is not a second
+## edit-overlap check: it compares the protected argument-label and member-name
+## facts of the original text against those of the fully re-parsed candidate
+## text.  A candidate that retargets a named argument (`g(x = x)` ->
+## `g(y = y)`) or a resolved field (`p.x` -> `p.y`) changes those facts and is
+## refused even when the result type-checks with no diagnostics.  Facts that
+## cannot be shown identical fail closed: the caller must not apply the plan.
+public function candidate_semantics_preserved(original: str, candidate: str) -> bool:
+    var before = protected_fact_string(original)
+    defer: before.release()
+    var after = protected_fact_string(candidate)
+    defer: after.release()
+    return before.as_str().equal(after.as_str())
 
 
 ## True when the occurrence is the first token of its line and is followed by
@@ -1325,10 +1467,10 @@ function validate_candidate(
         candidate, doc.ast_file, plan.edits.as_span(), plan.target_line,
         expected_column, plan.new_name.as_str(), old_len, new_len,
     )
-    let roles_preserved = edits_preserve_argument_roles(
-        plan.source.as_str(), plan.edits.as_span(),
+    let semantics_preserved = candidate_semantics_preserved(
+        plan.source.as_str(), candidate,
     )
-    validation.bindings_stable = mapped_ok and roles_preserved
+    validation.bindings_stable = mapped_ok and semantics_preserved
     var decl_before_hover: str = ""
     if decl_index_opt.is_some():
         let decl_index = decl_index_opt.unwrap()
@@ -1720,9 +1862,10 @@ function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) 
         disk, doc.ast_file, plan.edits.as_span(), plan.target_line,
         expected_column, plan.new_name.as_str(), old_len, new_len,
     )
-    return mapped_ok and edits_preserve_argument_roles(
-        plan.source.as_str(), plan.edits.as_span(),
+    let semantics_preserved = candidate_semantics_preserved(
+        plan.source.as_str(), disk,
     )
+    return mapped_ok and semantics_preserved
 
 
 public function apply_plan(

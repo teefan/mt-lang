@@ -24,6 +24,10 @@ public struct FstringPart:
 ## lines and 1-based byte columns.
 public struct FstringToken:
     kind: tk.TokenKind
+    ## Which `#{...}` interpolation part this token belongs to within one
+    ## fstring; tokens of one part share an id so classification never joins
+    ## two expressions across the `}` / `#{` boundary.
+    part: ptr_uint
     start_offset: ptr_uint
     end_offset: ptr_uint
     line: ptr_uint
@@ -193,6 +197,7 @@ function part_token_at(
            target_char < adjusted_column + length:
             return Option[FstringToken].some(value = FstringToken(
                 kind = tok.kind,
+                part = 0,
                 start_offset = token_start + part.expr_start + tok.start_offset,
                 end_offset = token_start + part.expr_start + tok.end_offset,
                 line = adjusted_line,
@@ -212,6 +217,7 @@ public function interpolation_tokens(
     token_column: ptr_uint,
 ) -> vec.Vec[FstringToken]:
     var result = vec.Vec[FstringToken].create()
+    var part_index: ptr_uint = 0
     var i: ptr_uint = 2
     while i < lexeme.len:
         let b = lexeme.byte_at(i)
@@ -225,7 +231,9 @@ public function interpolation_tokens(
             let part = split_part(lexeme, expr_start, expr_end)
             append_part_tokens(
                 ref_of(result), token_start, part, token_line, token_column,
+                part_index,
             )
+            part_index += 1
             i = expr_end + 1
             continue
         if b == '\\' and i + 1 < lexeme.len:
@@ -243,6 +251,7 @@ function append_part_tokens(
     part: FstringPart,
     token_line: ptr_uint,
     token_column: ptr_uint,
+    part_index: ptr_uint,
 ) -> void:
     if part.source.len == 0:
         return
@@ -264,6 +273,7 @@ function append_part_tokens(
             adjusted_column = token_column + part.expr_start + tok.column - 1
         result.push(FstringToken(
             kind = tok.kind,
+            part = part_index,
             start_offset = token_start + part.expr_start + tok.start_offset,
             end_offset = token_start + part.expr_start + tok.end_offset,
             line = adjusted_line,

@@ -14,6 +14,9 @@ import std.str
 import std.string as string
 import std.vec as vec
 
+import mtc.lexer.lexer as lexer_mod
+import mtc.lexer.token as token_mod
+import mtc.lexer.token_kinds as tk
 import mtc.lsp.cursor as cursor
 import mtc.lsp.navigation as navigation
 import mtc.lsp.protocol as proto
@@ -67,6 +70,14 @@ public function handle_rename(
     if scope_mod.local_binding_line(ref_of(bindings), target.text, target.line).is_some():
         var filtered = filter_occurrences(source, target.text, target.line, ref_of(bindings))
         defer: filtered.release()
+        if local_rename_dropped_continuation(
+            source, target.text, target.line, ref_of(filtered),
+        ):
+            proto.write_error(
+                id, -32603,
+                "rename/incomplete: the local scope cannot prove every reference in a multi-line grouped expression; refusing the partial edit instead of a declaration-only WorkspaceEdit",
+            )
+            return
         var local_json = build_rename_edits_json(
             source,
             target.text,
@@ -351,6 +362,76 @@ function filter_occurrences(
 
     all.release()
     return filtered
+
+
+## Whether `(line, column)` is one of the scope-filtered rename occurrences.
+function filtered_contains(
+    filtered: ref[vec.Vec[cursor.CursorToken]],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < filtered.len():
+        let occ_ptr = filtered.get(index) else:
+            break
+        let occ = unsafe: read(occ_ptr)
+        if occ.line == line and occ.column == column:
+            return true
+        index += 1
+    return false
+
+
+## True when the scope-filtered local rename may be missing a same-binding
+## reference.  The LSP line scope (`is_in_same_scope`) under-approximates a
+## statement that spans multiple physical lines inside a bracket group: an AST
+## statement records only its first line, so a use on a continuation line can be
+## judged out of scope and the handler would otherwise send a partial
+## (declaration-only) WorkspaceEdit.  When an excluded same-name occurrence lies
+## on a continuation line of an unclosed `(`/`[` group that opened at or after
+## the target declaration, the full edit set cannot be proven; the caller must
+## refuse the whole rename rather than apply a partial edit.
+function local_rename_dropped_continuation(
+    source: str,
+    name: str,
+    target_line: ptr_uint,
+    filtered: ref[vec.Vec[cursor.CursorToken]],
+) -> bool:
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+    defer: lex_diags.release()
+    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
+    defer: tokens.release()
+    var depth: ptr_uint = 0
+    var group_open_line: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < tokens.len():
+        let token_ptr = tokens.get(index) else:
+            break
+        let tok = unsafe: read(token_ptr)
+        index += 1
+        if tok.kind == tk.TokenKind.lparen or tok.kind == tk.TokenKind.lbracket:
+            if depth == 0:
+                group_open_line = tok.line
+            depth += 1
+            continue
+        if tok.kind == tk.TokenKind.rparen or tok.kind == tk.TokenKind.rbracket:
+            if depth > 0:
+                depth -= 1
+            if depth == 0:
+                group_open_line = 0
+            continue
+        if tok.kind != tk.TokenKind.identifier:
+            continue
+        if not token_mod.token_lexeme(tok, source).equal(name):
+            continue
+        let in_continuation = (
+            depth > 0 and group_open_line < tok.line
+            and group_open_line >= target_line
+        )
+        if not in_continuation:
+            continue
+        if not filtered_contains(filtered, tok.line, tok.column):
+            return true
+    return false
 
 
 ## Build a WorkspaceEdit JSON with a TextEdit for each occurrence.
