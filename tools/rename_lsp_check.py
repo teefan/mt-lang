@@ -623,9 +623,10 @@ expect_refusal("direct named-argument label target refuses", r_lbl)
 # fails closed.  Permanent form of the M5.1.6 review-kit cases.
 # ---------------------------------------------------------------------------
 
-def _m516_method_case(tag, src, new_name, expected_rc):
-    """Rename Sample.sum at the s.sum() use; require exactly 3 method-only edits."""
-    pos = _m515_pos(src, "s.sum()", "sum")
+def _m516_method_case(tag, src, new_name, expected_rc, pos=None):
+    """Rename Sample.sum (the s.sum() use by default); require 3 method-only edits."""
+    if pos is None:
+        pos = _m515_pos(src, "s.sum()", "sum")
     r = drive_project({"main.mt": src}, "main.mt", pos, new_name)
     if r["error"] is not None or len(r["changes"]) != 1:
         FAILURES.append((tag, "expected one-file identity edits, got %r" % (r["reply"],)))
@@ -717,6 +718,115 @@ if not _closed_ok:
 else:
     print("PASS %-36s zero-edit refusal, rc=%s unchanged"
           % ("closed imported definition refuses", r_closed["after"][0]))
+
+
+# ---------------------------------------------------------------------------
+# M5.1.7: cursor-independent symbol classification.  The resolved declaration
+# kind (method vs free/module function vs field) drives bare-occurrence policy,
+# so a declaration-cursor rename equals the use-cursor rename; a field rename
+# that cannot include its declaration/constructor labels fails closed; and a
+# free function's legitimate bare intra-module calls are proven references.
+# ---------------------------------------------------------------------------
+
+# P0 cursor parity: the shadow/capture locals stay untouched when the rename
+# starts at the method declaration (`function sum()`), not only at `s.sum()`.
+_m516_method_case(
+    "shadow decl cursor parity", SHADOW_SRC, "renamed_sum", 13,
+    pos=_m515_pos(SHADOW_SRC, "function sum()", "sum"),
+)
+_m516_method_case(
+    "capture decl cursor parity", CAPTURE_SRC, "points", 22,
+    pos=_m515_pos(CAPTURE_SRC, "function sum()", "sum"),
+)
+
+# Field rename is only able to edit the read (`s.x`); the struct declaration
+# (`x: int`) and constructor label (`x = 4`) are not proven, so the plan is
+# partial.  Refuse atomically with zero edits and leave the rc=4 program intact.
+FIELD_SRC = (
+    "function main() -> int:\n"
+    "    let s = Sample(x = 4)\n"
+    "    return s.x\n"
+    "\n"
+    "struct Sample:\n"
+    "    x: int\n"
+)
+r_field = drive_project(
+    {"main.mt": FIELD_SRC}, "main.mt",
+    _m515_pos(FIELD_SRC, "s.x", "x"), "value",
+)
+_field_err = r_field.get("error")
+_field_reply = r_field.get("reply") or {}
+_field_ok = (
+    _field_err is not None
+    and "rename/incomplete" in str(_field_err)
+    and not r_field["changes"]
+    and not r_field["applied"]
+    and "result" not in _field_reply
+    and r_field["before"][0] == 4
+    and r_field["after"][:2] == r_field["before"][:2]
+)
+if not _field_ok:
+    FAILURES.append((
+        "field partial rename refuses",
+        "reply=%r before=%r after=%r" % (_field_reply, r_field["before"], r_field["after"]),
+    ))
+    print("FAIL %-36s %r" % ("field partial rename refuses", _field_reply))
+else:
+    print("PASS %-36s zero-edit refusal, rc=%s unchanged"
+          % ("field partial rename refuses", r_field["after"][0]))
+
+# Cross-file free function with a legitimate bare intra-module call:
+# flat_mod.wrapper calls flat_fn(4) unqualified; main calls flat_mod.flat_fn(5)
+# and flat_mod.wrapper().  All three flat_fn references (definition, internal
+# bare call, qualified use) must rename; the M5.1.6 member filter had dropped
+# the internal call and left wrapper invoking the old name (rc 13 -> build fail).
+MOD_MAIN_SRC = (
+    "import flat_mod\n"
+    "\n"
+    "function main() -> int:\n"
+    "    return flat_mod.flat_fn(5) + flat_mod.wrapper()\n"
+)
+MOD_FLAT_SRC = (
+    "public function flat_fn(value: int) -> int:\n"
+    "    return value + 2\n"
+    "\n"
+    "public function wrapper() -> int:\n"
+    "    return flat_fn(4)\n"
+)
+MOD_POS = _m515_pos(MOD_MAIN_SRC, "flat_mod.flat_fn", "flat_fn")
+r_mod = drive_project(
+    {"main.mt": MOD_MAIN_SRC, "flat_mod.mt": MOD_FLAT_SRC},
+    "main.mt", MOD_POS, "renamed_flat_fn",
+)
+_mod_by = {}
+for _uri, _edits in (r_mod.get("changes") or {}).items():
+    _name = Path(_uri[7:]).name if _uri.startswith("file://") else _uri
+    _mod_by[_name] = _edits
+_mod_main = r_mod["applied"].get("main.mt", "")
+_mod_flat = r_mod["applied"].get("flat_mod.mt", "")
+_mod_ok = (
+    r_mod["error"] is None
+    and len(r_mod["changes"]) == 2
+    and sum(len(v) for v in r_mod["changes"].values()) == 3
+    and len(_mod_by.get("main.mt", [])) == 1
+    and len(_mod_by.get("flat_mod.mt", [])) == 2
+    and "flat_mod.renamed_flat_fn(5) + flat_mod.wrapper()" in _mod_main
+    and "function renamed_flat_fn" in _mod_flat
+    and "return renamed_flat_fn(4)" in _mod_flat
+    and "function wrapper()" in _mod_flat
+    and r_mod["before"][0] == 13
+    and r_mod["after"][:2] == r_mod["before"][:2]
+)
+if not _mod_ok:
+    FAILURES.append((
+        "module internal bare call included",
+        "reply=%r before=%r after=%r main=%r flat=%r"
+        % (r_mod["reply"], r_mod["before"], r_mod["after"], _mod_main, _mod_flat),
+    ))
+    print("FAIL %-36s %r" % ("module internal bare call included", r_mod["reply"]))
+else:
+    print("PASS %-36s 3 edits incl internal call, apply+run rc=%s"
+          % ("module internal bare call included", r_mod["after"][0]))
 
 
 if FAILURES:
