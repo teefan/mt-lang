@@ -105,3 +105,10 @@ tools/inspect_smoke.sh
   multi-file repair/writes, runtime flow narrowing, new repair rules, and
   resolution/guessing of dynamic or indirect calls (reported as explicit gaps).
 - **Hosted CI:** triggered by the `v0.46.0` main push (not awaited locally).
+
+## Reflection target identity implementation
+
+- **Branch:** `fix/reflection-target-identity` at `7815d08372062ef9feb20ca1568dab1e350a7623` (not merged).
+- **Base:** `3977a74b` (`main`).
+- **Changes:** Added owner/module identity to `ComptimeElement` (`ce_struct_field`, `ce_attribute`), module-aware lookup in `comptime.mt`, const-eval resolution through generic substitutions and inline-for loop elements, F4 reserved `out` diagnostic, const initializer location preservation, and reflection test coverage.
+- **Verification:** `tools/bootstrap.sh` fixed point (`stage2.c == stage3.c`) passed; `test/mt` 265 files / 0 failed; bootstrap self-host suite 33 files / 0 failed.
