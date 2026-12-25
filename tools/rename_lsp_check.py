@@ -331,6 +331,285 @@ def deep_source(n=17):
 r_deep = drive(deep_source(), (5, 12), "y")
 expect_refusal("deep interpolation over capacity refuses", r_deep)
 
+
+# ---------------------------------------------------------------------------
+# M5.1.5: proven definition identity for resolved non-local targets
+# (methods, imported/qualified functions), with exact cross-file edits and
+# apply-and-run equivalence, plus the global-function-in-interpolation refusal.
+# ---------------------------------------------------------------------------
+
+def _m515_pos(text, line_fragment, token):
+    for i, line in enumerate(text.splitlines()):
+        if line_fragment in line:
+            return (i, line.index(token))
+    raise AssertionError("line fragment not found: %r" % (line_fragment,))
+
+
+def _m515_run(root, entry):
+    r = subprocess.run(
+        [EXE, "run", "-I", ".", entry], cwd=root,
+        capture_output=True, timeout=90,
+    )
+    err = r.stderr.decode().replace(str(root), "ROOT")[:160]
+    return [r.returncode, r.stdout.decode(), err]
+
+
+def _m515_apply(root, changes):
+    applied = {}
+    for uri, edits in changes.items():
+        path = Path(uri[7:]) if uri.startswith("file://") else Path(uri)
+        lines = path.read_text().splitlines(True)
+        for e in sorted(
+            edits,
+            key=lambda x: (x["range"]["start"]["line"], x["range"]["start"]["character"]),
+            reverse=True,
+        ):
+            s, en = e["range"]["start"], e["range"]["end"]
+            assert s["line"] == en["line"], "unexpected multiline edit: %r" % (e,)
+            i = s["line"]
+            b = lines[i].encode("utf-16-le")
+            lines[i] = (
+                b[:2 * s["character"]]
+                + e["newText"].encode("utf-16-le")
+                + b[2 * en["character"]:]
+            ).decode("utf-16-le")
+        text = "".join(lines)
+        path.write_text(text)
+        applied[path.name] = text
+    return applied
+
+
+def drive_project(files, entry, position, new_name):
+    """Open a multi-file disposable project, rename, apply and run before/after."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        for name, text in files.items():
+            (root / name).write_text(text)
+        frames = []
+        request_id = [0]
+
+        def add(method, params, request=True):
+            obj = dict(jsonrpc="2.0", method=method, params=params)
+            if request:
+                request_id[0] += 1
+                obj["id"] = request_id[0]
+            body = json.dumps(obj).encode()
+            frames.append(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+
+        add("initialize", dict(processId=None, rootUri=root.as_uri(), capabilities={}))
+        add("initialized", {}, False)
+        for name, text in files.items():
+            add("textDocument/didOpen", dict(textDocument=dict(
+                uri=(root / name).as_uri(), languageId="milktea", version=1, text=text)), False)
+        line, character = position
+        add("textDocument/rename", dict(
+            textDocument=dict(uri=(root / entry).as_uri()),
+            position=dict(line=line, character=character), newName=new_name))
+        add("shutdown", None)
+        add("exit", None, False)
+
+        result = subprocess.run(
+            [EXE, "lsp", "--stdio"], cwd=root, input=b"".join(frames),
+            capture_output=True, timeout=30,
+        )
+        responses = [
+            json.loads(chunk)
+            for chunk in re.split(rb"Content-Length: \d+\r\n\r\n", result.stdout)
+            if chunk.strip()
+        ]
+        reply = None
+        for response in responses:
+            if "method" in response:
+                continue
+            res = response.get("result")
+            if "error" in response or (isinstance(res, dict) and "changes" in res):
+                reply = response
+                break
+        changes = {}
+        error = (reply or {}).get("error")
+        res = (reply or {}).get("result")
+        if isinstance(res, dict) and "changes" in res:
+            changes = res["changes"]
+
+        before = _m515_run(root, entry)
+        applied = _m515_apply(root, changes) if changes else {}
+        after = _m515_run(root, entry) if changes else before
+        return dict(reply=reply, error=error, changes=changes,
+                    before=before, after=after, applied=applied)
+
+
+METHOD_SRC = (
+    "function main() -> int:\n"
+    "    var total: int = 0\n"
+    "    let s = Sample(x = 1, y = 2)\n"
+    "    total += s.sum()\n"
+    "    total += make_sample().sum()\n"
+    "    return total\n"
+    "\n"
+    "struct Sample:\n"
+    "    x: int\n"
+    "    y: int\n"
+    "\n"
+    "extending Sample:\n"
+    "    function sum() -> int:\n"
+    "        return this.x + this.y\n"
+    "\n"
+    "function make_sample() -> Sample:\n"
+    "    return Sample(x = 2, y = 3)\n"
+)
+METHOD_USE = _m515_pos(METHOD_SRC, "s.sum()", "sum")
+METHOD_DECL = _m515_pos(METHOD_SRC, "function sum()", "sum")
+
+for cursor_label, pos in [("use", METHOD_USE), ("declaration", METHOD_DECL)]:
+    r = drive_project({"main.mt": METHOD_SRC}, "main.mt", pos, "renamed_sum")
+    tag = "method identity %s" % cursor_label
+    if r["error"] is not None or len(r["changes"]) != 1:
+        FAILURES.append((tag, "expected one-file identity edits, got %r" % (r["reply"],)))
+        print("FAIL %-34s %r" % (tag, r["reply"]))
+        continue
+    edits = next(iter(r["changes"].values()))
+    lines = sorted(e["range"]["start"]["line"] for e in edits)
+    if len(edits) != 3 or lines != [3, 4, 12]:
+        FAILURES.append((tag, "expected 3 edits on lines [3,4,12], got %r" % (edits,)))
+        print("FAIL %-34s edits=%r" % (tag, edits))
+    bad_text = [e for e in edits if e.get("newText") != "renamed_sum"]
+    if bad_text:
+        FAILURES.append((tag, "unexpected newText: %r" % (bad_text,)))
+    applied = r["applied"].get("main.mt", "")
+    if applied.count("renamed_sum") != 3:
+        FAILURES.append((tag, "expected def + 2 call renames, got %r" % (applied,)))
+        print("FAIL %-34s applied=%r" % (tag, applied))
+    if r["before"][0] != 8 or r["after"][:2] != r["before"][:2]:
+        FAILURES.append((tag, "runtime mismatch before=%r after=%r" % (r["before"], r["after"])))
+        print("FAIL %-34s runtime before=%r after=%r" % (tag, r["before"], r["after"]))
+    if not any(f[0] == tag for f in FAILURES):
+        print("PASS %-34s 3 identity edits (def + 2 calls), apply+run rc=%s"
+              % (tag, r["after"][0]))
+
+
+IMP_MAIN_SRC = (
+    "import flat_mod\n"
+    "\n"
+    "function main() -> int:\n"
+    "    return flat_mod.flat_fn(5)\n"
+)
+FLAT_MOD_SRC = (
+    "public function flat_fn(value: int) -> int:\n"
+    "    return value + 2\n"
+)
+IMP_POS = _m515_pos(IMP_MAIN_SRC, "flat_mod.flat_fn", "flat_fn")
+r_imp = drive_project(
+    {"main.mt": IMP_MAIN_SRC, "flat_mod.mt": FLAT_MOD_SRC},
+    "main.mt", IMP_POS, "renamed_flat_fn",
+)
+imp_tag = "imported function two-file identity"
+if r_imp["error"] is not None or len(r_imp["changes"]) != 2:
+    FAILURES.append((imp_tag, "expected two-file identity edits, got %r" % (r_imp["reply"],)))
+    print("FAIL %-34s %r" % (imp_tag, r_imp["reply"]))
+else:
+    by_name = {}
+    for uri, edits in r_imp["changes"].items():
+        by_name[Path(uri[7:]).name if uri.startswith("file://") else uri] = edits
+    if sorted(by_name) != ["flat_mod.mt", "main.mt"]:
+        FAILURES.append((imp_tag, "URI set %r" % (sorted(by_name),)))
+    main_e = by_name.get("main.mt", [])
+    flat_e = by_name.get("flat_mod.mt", [])
+    def _span(e):
+        s, en = e["range"]["start"], e["range"]["end"]
+        return (s["line"], s["character"], en["line"], en["character"])
+    if (len(main_e) != 1 or _span(main_e[0]) != (3, 20, 3, 27)
+            or main_e[0].get("newText") != "renamed_flat_fn"):
+        FAILURES.append((imp_tag, "main.mt edit wrong: %r" % (main_e,)))
+    if (len(flat_e) != 1 or _span(flat_e[0]) != (0, 16, 0, 23)
+            or flat_e[0].get("newText") != "renamed_flat_fn"):
+        FAILURES.append((imp_tag, "flat_mod.mt edit wrong: %r" % (flat_e,)))
+    applied_main = r_imp["applied"].get("main.mt", "")
+    applied_flat = r_imp["applied"].get("flat_mod.mt", "")
+    if ("import flat_mod" not in applied_main
+            or "flat_mod.renamed_flat_fn(5)" not in applied_main
+            or "function renamed_flat_fn" not in applied_flat):
+        FAILURES.append((imp_tag, "applied sources wrong: main=%r flat=%r"
+                                 % (applied_main, applied_flat)))
+    if r_imp["before"][0] != 7 or r_imp["after"][:2] != r_imp["before"][:2]:
+        FAILURES.append((imp_tag, "runtime mismatch before=%r after=%r"
+                                  % (r_imp["before"], r_imp["after"])))
+        print("FAIL %-34s runtime before=%r after=%r" % (imp_tag, r_imp["before"], r_imp["after"]))
+    if not any(f[0] == imp_tag for f in FAILURES):
+        print("PASS %-34s two-file exact edits, apply+run rc=%s"
+              % (imp_tag, r_imp["after"][0]))
+
+
+# A global function used inside an f-string interpolation is invisible to the
+# outer identity occurrence scan.  The rename must refuse the whole operation
+# with zero edits rather than emit a partial outer-only edit that leaves the
+# interpolation calling the old name.  This is independent of the depth cap:
+# the interpolation is shallow and valid; the miss is the plain-token scan.
+P_GLOBALFMT = (
+    'import std.stdio as io\n'
+    '\n'
+    'function x() -> int:\n'
+    '    return 3\n'
+    '\n'
+    'function main() -> int:\n'
+    '    io.print_format(f"#{x()}")\n'
+    '    return x()\n'
+)
+r_gf = drive(P_GLOBALFMT, (2, 9), "y")
+expect_refusal("global function in interpolation refuses", r_gf)
+_gf_err = (r_gf or {}).get("error") or {}
+if _gf_err and "interpolated" not in _gf_err.get("message", ""):
+    FAILURES.append(("globalformat", "expected the interpolation-completeness refusal, got %r" % (_gf_err,)))
+    print("FAIL globalformat wrong refusal: %r" % (_gf_err,))
+
+P_GLOBAL = "function x() -> int:\n    return 3\n\nfunction main() -> int:\n    return x()\n"
+r_g = drive(P_GLOBAL, (0, 9), "y")
+expect_edits("ordinary global rename keeps working", r_g, 2, "y")
+
+P_CAPTURE = (
+    "function main() -> int:\n"
+    "    let y = 3\n"
+    "    if true:\n"
+    "        let x = 1\n"
+    "        return x + y\n"
+    "    return y\n"
+)
+r_cap = drive(P_CAPTURE, (4, 15), "y")
+expect_refusal("old/new name capture refuses", r_cap)
+
+P_SIBLING = (
+    "function main() -> int:\n"
+    "    if false:\n"
+    "        let x = 2\n"
+    "        return x\n"
+    "    else:\n"
+    "        let x = 3\n"
+    "        return x\n"
+)
+r_sib = drive(P_SIBLING, (6, 15), "y")
+expect_edits("sibling if/else scope use", r_sib, 2, "y")
+
+P_RADIX = (
+    'import std.stdio as io\n'
+    '\n'
+    'function main() -> int:\n'
+    '    let x = 31\n'
+    '    io.print_format(f"#{x:x} #{x:b}")\n'
+    '    return x\n'
+)
+r_rad = drive(P_RADIX, (3, 8), "y")
+expect_edits("format-spec interpolation local", r_rad, 4, "y")
+
+P_LABEL = (
+    "function main() -> int:\n"
+    "    let x = 3\n"
+    "    return g(x = x)\n"
+    "\n"
+    "function g(x: int = 1, y: int = 2) -> int:\n"
+    "    return x * 10 + y\n"
+)
+r_lbl = drive(P_LABEL, (2, 13), "y")
+expect_refusal("direct named-argument label target refuses", r_lbl)
+
 if FAILURES:
     print("\n%d LSP rename check failure(s):" % len(FAILURES))
     for name, message in FAILURES:
