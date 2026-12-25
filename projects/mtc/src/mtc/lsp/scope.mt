@@ -10,6 +10,7 @@ import std.vec as vec
 import mtc.parser.ast as ast
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
+import mtc.semantic.analyzer as analyzer
 
 ## Binding kinds, mirroring the host's `Bindings::ValueBinding#kind` where the
 ## semantic-token scanner reads it: a parameter renders `parameter`, an
@@ -457,6 +458,9 @@ function stmt_line(sp: ptr[ast.Stmt]) -> ptr_uint:
             ast.Stmt.stmt_local as loc:
                 return max_line(loc.line, stmt_line_opt(loc.else_body))
             ast.Stmt.stmt_ret as r:
+                let expr_last = analyzer.expr_last_line(r.value)
+                if expr_last > r.line:
+                    return expr_last
                 return r.line
             ast.Stmt.stmt_block as blk:
                 return block_last_line(blk.statements)
@@ -487,6 +491,9 @@ function stmt_line(sp: ptr[ast.Stmt]) -> ptr_uint:
             ast.Stmt.stmt_unsafe as uns:
                 return max_line(uns.line, stmt_line_opt(uns.body))
             ast.Stmt.stmt_expression as ex:
+                let expr_last = analyzer.expr_last_line(ex.expression)
+                if expr_last > ex.line:
+                    return expr_last
                 return ex.line
             ast.Stmt.stmt_static_assert as sa:
                 return sa.line

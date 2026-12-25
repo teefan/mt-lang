@@ -6432,14 +6432,22 @@ function statements_last_line(stmts: span[ast.Stmt]) -> ptr_uint:
 
 
 ## The host's `expression_last_line`: the last line an expression occupies.
-function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
+public function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
     let ep = e else:
         return 0
     var line: ptr_uint = 0
     unsafe:
         match read(ep):
+            ast.Expr.expr_identifier as id:
+                line = id.line
+            ast.Expr.expr_char_literal as cl:
+                line = cl.line
+            ast.Expr.expr_bool_literal as bl:
+                line = bl.line
+            ast.Expr.expr_null_literal as nl:
+                line = nl.line
             ast.Expr.expr_member_access as ma:
-                line = expr_last_line(ma.receiver)
+                line = max_u(ma.line, expr_last_line(ma.receiver))
             ast.Expr.expr_index_access as ix:
                 line = max_u(expr_last_line(ix.receiver), expr_last_line(ix.index))
             ast.Expr.expr_specialization as sp:
@@ -6453,7 +6461,7 @@ function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
             ast.Expr.expr_unary_op as u:
                 line = expr_last_line(u.operand)
             ast.Expr.expr_binary_op as b:
-                line = max_u(expr_last_line(b.left), expr_last_line(b.right))
+                line = max_u(b.line, max_u(expr_last_line(b.left), expr_last_line(b.right)))
             ast.Expr.expr_if as ife:
                 line = max_u(expr_last_line(ife.condition), expr_last_line(ife.then_expr))
                 line = max_u(line, expr_last_line(ife.else_expr))
