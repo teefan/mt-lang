@@ -119,6 +119,16 @@ if [ ! -d third_party/stb-upstream ]; then
 fi
 mkdir -p "$STAGE/third_party"
 cp -R third_party/stb-upstream "$STAGE/third_party/stb-upstream"
+# std.c.clay compiles the pinned single-header Clay layout library through the
+# mt_clay adapter; ship the header and its MIT license with the archive so clay
+# builds work offline and the attribution travels with the distributed source.
+if [ ! -d third_party/clay-upstream ]; then
+    echo "error: third_party/clay-upstream is missing; run 'mtc toolchain bootstrap'" >&2
+    exit 1
+fi
+mkdir -p "$STAGE/third_party/clay-upstream"
+cp third_party/clay-upstream/clay.h "$STAGE/third_party/clay-upstream/clay.h"
+cp third_party/clay-upstream/LICENSE.md "$STAGE/third_party/clay-upstream/LICENSE.md"
 cp -R docs "$STAGE/docs"
 mkdir -p "$STAGE/docs/examples"
 cp examples/language_baseline.mt "$STAGE/docs/examples/language_baseline.mt"

@@ -164,7 +164,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|services_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|services_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|clay_smoke|clay_visual|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -199,8 +199,10 @@ gate_label() {
         split_build)   echo "multi-TU split build + split-compiler suites" ;;
         watch_smoke)   echo "watch loop: leaf rebuild + object reuse + no-growth soak" ;;
         guard_tests)    echo "refactor guard unit tests" ;;
-        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (320)" ;;
+        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (325)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
+        clay_smoke)     echo "clay layout headless smoke (build + run clay_api_smoke)" ;;
+        clay_visual)    echo "clay raylib + sdl3 finite visual runs under Xvfb" ;;
         sdcpp_smoke)    echo "stable-diffusion.cpp headless binding smoke (build + run)" ;;
         gen_editor_smoke) echo "generative-image editor surface probe (build + run, no weights)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
@@ -235,6 +237,8 @@ gate_cmd() {
         strict_c)      echo "gates_strict_c" ;;
         examples)      echo "gates_examples" ;;
         box2d_smoke)   echo "gates_box2d_smoke" ;;
+        clay_smoke)    echo "gates_clay_smoke" ;;
+        clay_visual)   echo "gates_clay_visual" ;;
         sdcpp_smoke)   echo "gates_sdcpp_smoke" ;;
         gen_editor_smoke) echo "gates_gen_editor_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
@@ -276,6 +280,8 @@ gate_summary() {
         strict_c)       echo "^strict-c:" ;;
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
+        clay_smoke)     echo "^clay smoke:" ;;
+        clay_visual)    echo "^clay visual:" ;;
         sdcpp_smoke)    echo "^stable-diffusion smoke:" ;;
         gen_editor_smoke) echo "^generative editor probe:" ;;
         async_smoke)    echo "^async smoke:" ;;
@@ -446,6 +452,60 @@ gates_box2d_smoke() {
     local bin="tmp/box2d-smoke"
     timeout 180 build/stage2/mtc build examples/box2d_api_smoke.mt -I . -o "$bin" || return 1
     timeout 30 bash -c "ulimit -v 20000000; ./$bin"
+}
+
+# Headless Clay layout binding smoke: builds the vendored clay adapter and runs
+# the command/geometry API check.  No window or display is needed; the first run
+# also compiles clay.h and libmt_clay.a, so allow a cold build.
+gates_clay_smoke() {
+    local bin="tmp/clay-smoke"
+    timeout 300 build/stage2/mtc build examples/clay_api_smoke.mt -I . -o "$bin" || return 1
+    timeout 60 bash -c "ulimit -v 20000000; ./$bin"
+}
+
+# Clay renderer smoke: build the raylib and SDL3 visual examples and run a fixed
+# finite frame count under Xvfb.  Both open a real window; the SDL3 program is
+# pinned to the software renderer for determinism.  The finite modes exit 0 after
+# CLAY_FRAMES and print "clay raylib: OK" / "clay sdl3: OK".  The wide virtual
+# screen matters: the fixed-size desktop layout is ~800px and Clay viewport-culls
+# elements past a narrow (640px) default Xvfb display, which would falsely fail the
+# far-right scrollbar fill check.
+gates_clay_visual() {
+    local rc=0 frames f bin build_log out run_rc marker
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "clay visual: xvfb-run is required"
+        return 1
+    fi
+    frames="${CLAY_VISUAL_FRAMES:-90}"
+    for f in examples/clay_raylib.mt examples/clay_sdl3.mt; do
+        [ -e "$f" ] || continue
+        bin="$ROOT/tmp/clay-visual-$(basename "$f" .mt)"
+        build_log="$ROOT/tmp/clay-visual-$(basename "$f" .mt)-build.log"
+        if ! timeout 420 build/stage2/mtc build "$f" -I . -o "$bin" >"$build_log" 2>&1; then
+            echo "clay visual: FAIL build $(basename "$f")"
+            tail -8 "$build_log"
+            rc=1
+            continue
+        fi
+        if [[ "$f" == *clay_sdl3* ]]; then
+            out="$(cd "$ROOT" && CLAY_FRAMES="$frames" SDL_VIDEODRIVER=x11 SDL_RENDER_DRIVER=software timeout 150 xvfb-run -a -s "-screen 0 1280x1024x24" "$bin" 2>&1)"
+        else
+            out="$(cd "$ROOT" && CLAY_FRAMES="$frames" LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s "-screen 0 1280x1024x24" "$bin" 2>&1)"
+        fi
+        run_rc=$?
+        marker="$(printf '%s\n' "$out" | grep -E "clay (raylib|sdl3): OK" | tail -1)"
+        if [ "$run_rc" -ne 0 ] || [ -z "$marker" ]; then
+            echo "clay visual: FAIL run $(basename "$f") (rc=$run_rc)"
+            printf '%s\n' "$out" | tail -10
+            rc=1
+        else
+            echo "clay visual: ok $(basename "$f") ($marker)"
+        fi
+    done
+    if [ "$rc" -eq 0 ]; then
+        echo "clay visual: ok (raylib + sdl3, ${frames} frames each)"
+    fi
+    return $rc
 }
 
 # Headless stable-diffusion.cpp binding smoke: the first run also builds the
@@ -719,10 +779,10 @@ gates_for_area() {
         compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
         formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
         hygiene)   echo "format_lint" ;;
-        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke gen_editor_smoke" ;;
+        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke clay_smoke sdcpp_smoke gen_editor_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "strict_c examples golden_lint format_lint box2d_smoke gen_editor_smoke" ;;
-        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        std)       echo "strict_c examples golden_lint format_lint box2d_smoke clay_smoke gen_editor_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke clay_smoke clay_visual async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         android)   echo "dev_tests refactor_guard bootstrap test_mt golden_cli android_smoke format_lint" ;;
