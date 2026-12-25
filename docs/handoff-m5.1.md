@@ -6,6 +6,24 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.10 correction — verified destination binding (2026-12-25)
+
+**Parent / candidate / pushed commits.** Parent reviewed head `d43cf5b3` (M5.1.9). Candidate worktree `m511` on `feat/m5.1-semantic-rename`. Two focused commits pushed (fast-forward): scope fix `52b7275` (`scope.mt`, `semantic/analyzer.mt`) and verifier addition `b7e80b4` (`lsp/rename.mt`). No merge, release, tag, version or seed change; no M5.2.
+
+**Tested binaries.** Dev `tmp/mtc-dev` rebuilt with `--no-cache` from edited source (build succeeded); `build/stage2/mtc` from `tools/bootstrap.sh` (fixed point). Working tree clean after push except pre-existing untracked `evidence/`, `third_party/`, review kit (untouched).
+
+**Root cause (scope inaccuracy).** `stmt_line` approximated a multi-line `return`/expression statement by its first line (`r.line`/`ex.line`), so a scope ending in a grouped or multi-argument returned expression was truncated to the opening line. A local declared in the same block then appeared to end before a use on a continuation line, so the M5.1.9 capture check (`local_binding_line`) missed it and the rename emitted edits that silently rebound the use to the local (exit 10 instead of 4). `expr_last_line` also omitted identifier/char/bool/null leaves and operator lines. Fix: compute statement last line from the expression via the now-public `analyzer.expr_last_line`, extended to those leaves and binary-op lines. `branch_body_end` then spans the full block. Both cursor directions and all three layouts (single/group/call) now refuse capture.
+
+**Independent verifier (binding preservation).** Added `count_resolved_identity_uses`, a separate enumeration of resolved uses of the target identity per document (mirroring but not sharing code with `identity_document_edits`). `identity_document_edits` gained an `edit_count` out-param; after collection the total edit count is compared to the independently counted use total, and on mismatch the plan is refused atomically (`partial`/`rename/incomplete`, zero edits) instead of emitting a partial edit set. This detects a deliberately dropped use even when compilation and runtime output would hide the rebinding.
+
+**Regression matrices.** Kit `run.sh` on dev binary: **24/24 PASS** (probe 12/12, distant 12/12), `RUN_RC=0` (was 8 failing rows: group/call capture decl/use in both suites). Permanent harness `tools/rename_lsp_check.py`: **51/51 PASS**. Refactor guard: **ok**. Dev self-tests: **34 files, 0 failed**. `test/mt`: **250 files, 0 failed**. Bootstrap fixed point: **passed**.
+
+**Evidence-coverage table.** Constants (kind 4): scope fix + module duplicate + local capture + independent count — covered. Free functions (kind 2): module duplicate + count — covered. Static/instance methods (kind 1): owner resolution (parsed extending block, independent of receiver) + owner-scoped collision + count — covered. Dirty buffers: scope uses parsed AST of the unsaved buffer; independent count reads `ws.document_source` — covered. Imported resolution: closed-definition gate + count over open documents — covered. Fields (kind 3): fail-closed, excluded — covered. Unknown/unavailable analysis: never blocks on absence; only proven conflict refuses.
+
+**Omissions / honest skips.** The 88-request `lsp_snapshot` vs `cb980d1a`, recorded goldens, `lsp_conformance`, Tier-2 area sweeps, and full runner stress were not re-run: changes are two LSP files plus verifier addition, no CLI/engine/version/seed change. The full architectural candidate re-analysis (frozen candidate documents, prefix-delta mapping, candidate re-parse) described in `ARCHITECTURE.md` is not yet implemented; the independent count check is the first consumer-level verification and the scope fix closes the reported regression. Goldens re-recorded only for reviewed behavior change. No merge/release/tag/version/seed; no M5.2.
+
+---
+
 ## M5.1.9 correction — unified destination validation for constants, free functions and static methods (2026-12-25)
 
 **Baseline / branches.** Same `feat/m5.1-semantic-rename` branch in the isolated `m511` worktree; reviewed M5.1.8 tip `d6ca3524` (source `e7691045`, permanent tests `1dfa2c21`, docs `d6ca3524`). Independent review `Milk-Tea-M5.1.9-Review-Agent-Kit.zip` (`START-HERE.md`, `probe.py`, `check.py`, `check_order.py`, `order.py`, supplied `current.jsonl` = `d6ca3524`, `previous.jsonl` = `6da0786a`, `order.jsonl`). No merge to main, no release/tag/version/seed change, no M5.2; the unrelated main-worktree clay WIP and the worktree-local untracked `evidence/`, `third_party/`, review zip and extracted kits were neither committed nor removed.
