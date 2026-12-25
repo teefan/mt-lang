@@ -6,7 +6,6 @@ import std.asset_pack as asset_pack
 import std.fs as fs
 import std.libc as libc
 import std.map as map_mod
-import std.fmt as fmt_mod
 import std.parse as parse_mod
 import std.path as path_ops
 import std.process as process
@@ -3137,6 +3136,7 @@ function resolve_run_output(
     effective: str,
     bundle_root: ref[string.String],
     output_path: ref[string.String],
+    run_temp_dir: ref[string.String],
 ) -> bool:
     if options.bundle_mode:
         match package_opt:
@@ -3193,16 +3193,36 @@ function resolve_run_output(
         read(output_path).release()
         read(output_path) = string.String.from_str(options.output_override.unwrap())
     else:
-        # Ruby's `run` builds into a temporary directory; use a unique /tmp
-        # path so running an example does not drop a binary next to its source
-        # (and parallel runs stay independent).
+        # `mtc run` builds into a unique per-invocation temporary directory so
+        # concurrent same-basename runs never share an output file: the old
+        # basename + second-resolution timestamp path could collide, and one
+        # process could rebuild or remove the binary another was about to
+        # exec.  The caller removes the directory when the run finishes; an
+        # explicit --output override takes the branch above and is never
+        # cleaned up here.
         var default_out = format_cli.default_output_path(effective)
         defer: default_out.release()
+        var run_base = path_ops.basename(default_out.as_str())
+        var temp_dir = string.String.create()
+        match fs.create_temporary_directory_in_system_temp("mtc_run_"):
+            Result.failure as failure:
+                temp_dir.release()
+                var create_error = failure.error
+                var message = string.String.create()
+                message.append("error: could not create a temporary run directory: ")
+                message.append(create_error.message.as_str())
+                main.eprint_line(message.as_str())
+                message.release()
+                create_error.release()
+                return false
+            Result.success as payload:
+                temp_dir.release()
+                temp_dir = payload.value
         read(output_path).release()
-        read(output_path) = string.String.from_str("/tmp/mtc_run_")
-        read(output_path).append(path_ops.basename(default_out.as_str()))
-        read(output_path).push_byte('_')
-        fmt_mod.append_long(output_path, long<-time.now())
+        read(output_path) = path_ops.join(temp_dir.as_str(), run_base)
+        read(run_temp_dir).release()
+        read(run_temp_dir) = string.String.from_str(temp_dir.as_str())
+        temp_dir.release()
 
     if options.platform == resolver.Platform.wasm:
         match normalize_wasm_output_path(output_path):
@@ -3423,8 +3443,20 @@ public function run_command(args: span[str]) -> int:
     defer: bundle_root.release()
     var output_path = string.String.create()
     defer: output_path.release()
-    if not resolve_run_output(options, package_opt, effective, ref_of(bundle_root), ref_of(output_path)):
+    var run_temp_dir = string.String.create()
+    defer: run_temp_dir.release()
+    if not resolve_run_output(
+        options, package_opt, effective, ref_of(bundle_root), ref_of(output_path), ref_of(run_temp_dir)
+    ):
         return 1
+    defer:
+        if run_temp_dir.len() > 0:
+            match fs.remove_tree(run_temp_dir.as_str()):
+                Result.failure as cleanup_failure:
+                    var cleanup_error = cleanup_failure.error
+                    cleanup_error.release()
+                Result.success:
+                    pass
 
     let output_dir = path_ops.dirname(output_path.as_str())
     match fs.create_directories(output_dir):
