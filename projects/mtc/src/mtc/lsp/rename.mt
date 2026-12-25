@@ -144,7 +144,7 @@ public function handle_rename(
                     closed_msg.release()
                     return
                 if collision:
-                    var collision_msg = string.String.from_str("rename/incomplete: the destination name is already declared by this type in the same owner/namespace; renaming would silently rebind or shadow an existing member, so no WorkspaceEdit was produced")
+                    var collision_msg = string.String.from_str("rename/incomplete: the destination name cannot be bound safely: it is already declared in the target owner/namespace, or it would be captured by an existing local binding; renaming would silently rebind or shadow an existing declaration, so no WorkspaceEdit was produced")
                     proto.write_error(id, -32603, collision_msg.as_str())
                     collision_msg.release()
                     return
@@ -283,12 +283,20 @@ function build_identity_edits_json(
                     return string.String.create()
             Option.none:
                 pass
+    # Module-scope destination duplicate: a free function or module
+    # constant/global must not be renamed to a name the same module already
+    # declares (score -> an existing points(), BONUS -> an existing REWARD).
+    # Methods are type-namespaced and handled by the owner collision above.
+    if (kind == 2z or kind == 4z) and not new_name.equal(name):
+        if navigation.module_declares_name(ws, identity.path.as_str(), new_name):
+            read(collision) = true
+            return string.String.create()
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
     var def_included = false
     var seed_json = identity_document_edits(
-        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included)
+        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision
     )
     if seed_json.len() > 0:
         append_document_changes(ref_of(result), seed_uri, ref_of(seed_json), ref_of(first_doc))
@@ -301,7 +309,7 @@ function build_identity_edits_json(
         if not path.equal(seed_path):
             var doc_uri = navigation.file_uri_for_path(path)
             var doc_json = identity_document_edits(
-                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included)
+                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision
             )
             if doc_json.len() > 0:
                 append_document_changes(ref_of(result), doc_uri.as_str(), ref_of(doc_json), ref_of(first_doc))
@@ -310,6 +318,11 @@ function build_identity_edits_json(
                 doc_json.release()
             doc_uri.release()
         pi += 1
+    if read(collision):
+        # A per-use destination check (local capture) failed after edit
+        # enumeration began; discard the partial JSON and refuse atomically.
+        result.release()
+        return string.String.create()
     if first_doc:
         # No occurrence resolved to the target: let the caller fall back.
         result.release()
@@ -351,6 +364,7 @@ function identity_document_edits(
     identity: RenameIdentity,
     exclude_bare: bool,
     def_included: ref[bool],
+    dest_conflict: ref[bool],
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -380,6 +394,12 @@ function identity_document_edits(
                 let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
                 if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
                     read(def_included) = true
+                # A bare included use that would be captured by an existing
+                # local/parameter of the destination name is unsafe (the rename
+                # would bind to that local instead of the module/type identity).
+                if occ_role == 0z and not read(dest_conflict):
+                    if navigation.local_name_captures_at(ws, path, occ.line, new_name):
+                        read(dest_conflict) = true
             oi += 1
         occurrences.release()
         lines.release()

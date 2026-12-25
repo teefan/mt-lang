@@ -5446,10 +5446,13 @@ public function type_declares_method(
 
 
 ## The semantic owner of the resolved declaration at 1-based `line`: the
-## receiver type name when it is a non-static method in an `extending Type:`
-## block, else none.  Parsed from the AST scope, so a comment placed at column
-## zero between the extending header and a method does not change the answer
-## (the former indentation scan mistook that comment for the block's parent).
+## extended type name when the line belongs to an `extending Type:` block,
+## else none.  This is declaration ownership, independent of the implicit
+## `this` receiver: a static method has no `this`, and an unrelated instance
+## method elsewhere in the block must not change the answer, so the owner is
+## the parsed AST region that contains the line (the extending block), not
+## method kind or source order.  A column-zero comment between the extending
+## header and a method is not a declaration and does not split the region.
 ## The returned string is an owned copy independent of the analysis cache;
 ## callers release it.
 public function definition_owner_name(
@@ -5459,9 +5462,74 @@ public function definition_owner_name(
 ) -> Option[string.String]:
     let doc = workspace.document_analysis_for(ws, path) else:
         return Option[string.String].none
-    let owner_name = this_receiver_name(doc.ast_file, line) else:
+    let ast_file = doc.ast_file
+    let enclosing = enclosing_decl_index(ast_file, line) else:
+        return Option[string.String].none
+    var decl: ast.Decl
+    unsafe: decl = read(ast_file.declarations.data + enclosing)
+    var owner_name: str = ""
+    match decl:
+        ast.Decl.decl_extending_block as ext:
+            owner_name = unsafe: read(read(ext.type_name).name.parts.data)
+        _:
+            pass
+    if owner_name.len == 0:
         return Option[string.String].none
     return Option[string.String].some(value = string.String.from_str(owner_name))
+
+
+## True when the module/type-level namespace of `path` already declares
+## `new_name` as a top-level binding (a free function, module constant/global
+## or value, struct, etc.).  Methods live inside an extending block and are not
+## top-level bindings, so type-owned collisions use type_declares_method.  The
+## rename target itself is bound under the old spelling, so a positive
+## `new_name` match is a different pre-existing declaration.  Unavailable
+## analysis answers false; the closed-definition gate already refuses an
+## uneditable declaration document.
+public function module_declares_name(
+    ws: ref[workspace.Workspace],
+    path: str,
+    new_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var source = ws.document_source(path) else:
+        return false
+    defer: source.release()
+    var bindings = scope_mod.collect_bindings(source.as_str(), doc.ast_file)
+    defer: bindings.release()
+    var bi: ptr_uint = 0
+    while bi < bindings.len:
+        let bp = bindings.get(bi) else:
+            break
+        let b = unsafe: read(bp)
+        if b.is_toplevel and b.name.equal(new_name):
+            return true
+        bi += 1
+    return false
+
+
+## True when renaming a bare use at `use_line` to `new_name` would be captured
+## by a local/parameter of that name already in scope there: after the edit the
+## use would bind to that local instead of the module/type identity, silently
+## changing runtime behavior (e.g. const BONUS -> REWARD where main has
+## `let REWARD = 9`).  Scope ranges make a same-named local in an unrelated
+## function non-enclosing, so it does not block the rename; nested blocks and
+## dirty buffers follow the parsed scope model and the live document source.
+public function local_name_captures_at(
+    ws: ref[workspace.Workspace],
+    path: str,
+    use_line: ptr_uint,
+    new_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var source = ws.document_source(path) else:
+        return false
+    defer: source.release()
+    var bindings = scope_mod.collect_bindings(source.as_str(), doc.ast_file)
+    defer: bindings.release()
+    return scope_mod.local_binding_line(ref_of(bindings), new_name, use_line).is_some()
 
 
 ## The parsed keyword SymbolKind (see definition_index KIND_*) of the resolved
