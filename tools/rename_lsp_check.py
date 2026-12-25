@@ -257,6 +257,80 @@ FSTRING = (
 r_fstring = drive(FSTRING, (3, 8), "y")
 expect_edits("interpolated local via shared engine", r_fstring, 2, "y")
 
+# M5.1.4 issue 1: a use cursor on a multiline continuation must resolve to the
+# same local binding as the declaration cursor.  The old line-range gate sent
+# the continuation use into the broad identity/lexical path and renamed the
+# outer `let x = 2` / `return x` too (4 edits); with a later `let y = 5` that
+# became a C redefinition (exit 7 -> build failure).  Both cursor positions on
+# both sources must yield exactly the inner declaration + use pair (lines 2,4).
+BOUNDARY = (
+    "function main() -> int:\n"
+    "    if true:\n"
+    "        let x = 3\n"
+    "        let sum = (\n"
+    "            x\n"
+    "            + 1\n"
+    "        )\n"
+    "    let x = 2\n"
+    "    return x\n"
+)
+COLLISION = (
+    "function main() -> int:\n"
+    "    if true:\n"
+    "        let x = 3\n"
+    "        let sum = (\n"
+    "            x\n"
+    "            + 1\n"
+    "        )\n"
+    "    let y = 5\n"
+    "    let x = 2\n"
+    "    return x + y\n"
+)
+for case_name, text in [("plain", BOUNDARY), ("collision", COLLISION)]:
+    for cursor_label, pos in [("declaration", (2, 12)), ("use", (4, 12))]:
+        reply = drive(text, pos, "y")
+        edits = expect_edits(
+            "boundary %s %s" % (case_name, cursor_label), reply, 2, "y"
+        )
+        if len(edits) == 2:
+            lines = sorted(e["range"]["start"]["line"] for e in edits)
+            if lines != [2, 4]:
+                FAILURES.append(
+                    (
+                        "boundary %s %s" % (case_name, cursor_label),
+                        "expected only inner lines [2,4], got %r" % lines,
+                    )
+                )
+                print(
+                    "FAIL boundary %s %s: lines %r"
+                    % (case_name, cursor_label, lines)
+                )
+
+
+# M5.1.4 issue 2: at 17 nested f-strings the deepest interpolation is beyond the
+# bounded traversal.  The shared engine refuses and the LSP returns
+# `rename/incomplete` with zero WorkspaceEdits (never a partial/retargeted edit).
+def deep_source(n=17):
+    expr = "#{x}"
+    for _ in range(n):
+        expr = '#{f"' + expr + '"}'
+    expr += " / #{x}"
+    return (
+        "import std.stdio as io\n\n"
+        "function main() -> int:\n"
+        "    let x = 777\n"
+        "    if true:\n"
+        "        let x = 3\n"
+        '        io.print_format(f"' + expr + '")\n'
+        "    return 0\n\n"
+        "function size(s: str) -> int:\n"
+        "    return int<-s.len\n"
+    )
+
+
+r_deep = drive(deep_source(), (5, 12), "y")
+expect_refusal("deep interpolation over capacity refuses", r_deep)
+
 if FAILURES:
     print("\n%d LSP rename check failure(s):" % len(FAILURES))
     for name, message in FAILURES:

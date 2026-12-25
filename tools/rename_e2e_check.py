@@ -165,6 +165,108 @@ check(
     "1 / 3",
 )
 
+
+# M5.1.4 issue 2: interpolation traversal keeps a bounded depth.  At 17 nested
+# f-strings the deepest `#{x}` is beyond the bound; instead of silently dropping
+# it (which let the leftover reference rebind to the outer `x = 777`, flipping
+# `3 / 3` to `777 / 3`), the engine must refuse with zero edits and unchanged
+# bytes, and `--apply` must not bypass the refused preview.
+def check_depth_refused(n=17):
+    name = "depth_limit_n%d" % n
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source_file = root / "main.mt"
+        expr = "#{x}"
+        for _ in range(n):
+            expr = '#{f"' + expr + '"}'
+        expr += " / #{x}"
+        src = (
+            "import std.stdio as io\n\n"
+            "function main() -> int:\n"
+            "    let x = 777\n"
+            "    if true:\n"
+            "        let x = 3\n"
+            '        io.print_format(f"' + expr + '")\n'
+            "    return 0\n\n"
+            "function size(s: str) -> int:\n"
+            "    return int<-s.len\n"
+        )
+        source_file.write_text(src)
+
+        def run(*args):
+            return subprocess.run([EXE, *args], cwd=root, capture_output=True, timeout=60)
+
+        def fail(message):
+            FAILURES.append((name, message))
+
+        before = run("run", "main.mt")
+        if before.returncode != 0 or before.stdout.decode(errors="replace") != "3 / 3":
+            fail(
+                "before rc=%d out=%r err=%s"
+                % (
+                    before.returncode,
+                    before.stdout[:120],
+                    before.stderr.decode(errors="replace")[:200],
+                )
+            )
+            return
+
+        preview = run("rename", "main.mt", "6", "13", "y", "--format", "json")
+        try:
+            plan = json.loads(preview.stdout)
+        except json.JSONDecodeError:
+            fail(
+                "preview non-JSON rc=%d out=%r err=%r"
+                % (preview.returncode, preview.stdout[:200], preview.stderr[:200])
+            )
+            return
+
+        if plan.get("ok"):
+            fail("over-depth preview must refuse, got ok with edits=%r" % (plan.get("edits"),))
+            return
+        if plan.get("edits"):
+            fail("refusal must carry zero edits, got %r" % (plan.get("edits"),))
+        if not plan.get("diagnostics"):
+            fail("refusal must carry a diagnostic")
+        if source_file.read_text() != src:
+            fail("refused preview wrote the source file")
+
+        plan_id = plan.get("plan_id") or ""
+        applied = run(
+            "rename", "main.mt", "6", "13", "y",
+            "--format", "json", "--apply", plan_id,
+        )
+        bypassed = False
+        try:
+            applied_json = json.loads(applied.stdout)
+            bypassed = bool(applied_json.get("ok"))
+        except json.JSONDecodeError:
+            bypassed = applied.returncode == 0
+        if bypassed:
+            fail(
+                "apply bypassed the refused preview: rc=%d out=%r"
+                % (applied.returncode, applied.stdout[:200])
+            )
+        if source_file.read_text() != src:
+            fail("refused apply changed the source bytes")
+
+        after = run("run", "main.mt")
+        if after.returncode != 0 or after.stdout.decode(errors="replace") != "3 / 3":
+            fail(
+                "after refusal rc=%d out=%r err=%s"
+                % (
+                    after.returncode,
+                    after.stdout[:120],
+                    after.stderr.decode(errors="replace")[:200],
+                )
+            )
+            return
+        if not FAILURES or FAILURES[-1][0] != name:
+            print("PASS %-16s refused zero-edits, unchanged, apply blocked" % "depth_limit")
+
+
+check_depth_refused()
+
 if FAILURES:
     print("\n%d rename e2e failure(s):" % len(FAILURES))
     for name, message in FAILURES:
