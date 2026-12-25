@@ -118,6 +118,7 @@ public function handle_rename(
             Option.some as identity:
                 var incomplete = false
                 var closed_def = false
+                var partial = false
                 var identity_json = build_identity_edits_json(
                     ws,
                     file_path.as_str(),
@@ -128,8 +129,9 @@ public function handle_rename(
                     result.identity_member,
                     ref_of(incomplete),
                     ref_of(closed_def),
+                    ref_of(partial),
                 )
-                if not incomplete and not closed_def and identity_json.len() > 0:
+                if not incomplete and not closed_def and not partial and identity_json.len() > 0:
                     proto.write_response_raw(id, identity_json.as_str())
                     identity_json.release()
                     identity.value.path.release()
@@ -142,6 +144,13 @@ public function handle_rename(
                     )
                     proto.write_error(id, -32603, closed_msg.as_str())
                     closed_msg.release()
+                    return
+                if partial:
+                    var partial_msg = string.String.from_str(
+                        "rename/incomplete: the resolved declaration and all proven references could not be renamed together; the exact declaration span or a bound reference is missing from the proven edit set, so no WorkspaceEdit was produced"
+                    )
+                    proto.write_error(id, -32603, partial_msg.as_str())
+                    partial_msg.release()
                     return
                 if incomplete:
                     var incomplete_msg = string.String.from_str(
@@ -214,6 +223,7 @@ function build_identity_edits_json(
     member_target: bool,
     incomplete: ref[bool],
     closed_def: ref[bool],
+    partial: ref[bool],
 ) -> string.String:
     # The outer occurrence scan cannot see inside f-string interpolations.
     # If the seed or any open document references `name` in an interpolation
@@ -230,6 +240,18 @@ function build_identity_edits_json(
             read(incomplete) = true
             return string.String.create()
         spi += 1
+    # Classify the resolved declaration from its own source so the policy is
+    # identical from a reference cursor and a declaration cursor.  A method or
+    # field is only reached through a receiver/dot, so a bare same-named token
+    # is a competing local/parameter; a free or module-level function also has
+    # legitimate bare intra-module calls (flat_fn(4) inside its own module).
+    # When the declaration cannot be classified, retain the cursor-role flag.
+    var kind = classify_identity_kind(ws, identity, name)
+    var exclude_bare = member_target
+    if kind == 1z or kind == 3z:
+        exclude_bare = true
+    if kind == 2z:
+        exclude_bare = false
     # The resolved definition document must be an editable buffer.  If it is
     # not the seed and is not an open document (e.g. an imported module the
     # client never opened), its declaration span cannot be proven or edited:
@@ -248,7 +270,10 @@ function build_identity_edits_json(
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
-    var seed_json = identity_document_edits(ws, seed_path, seed_uri, name, new_name, identity, member_target)
+    var def_included = false
+    var seed_json = identity_document_edits(
+        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included)
+    )
     if seed_json.len() > 0:
         append_document_changes(ref_of(result), seed_uri, ref_of(seed_json), ref_of(first_doc))
         seed_json.release()
@@ -259,7 +284,9 @@ function build_identity_edits_json(
         let path = unsafe: read(open_paths.data + pi).as_str()
         if not path.equal(seed_path):
             var doc_uri = navigation.file_uri_for_path(path)
-            var doc_json = identity_document_edits(ws, path, doc_uri.as_str(), name, new_name, identity, member_target)
+            var doc_json = identity_document_edits(
+                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included)
+            )
             if doc_json.len() > 0:
                 append_document_changes(ref_of(result), doc_uri.as_str(), ref_of(doc_json), ref_of(first_doc))
                 doc_json.release()
@@ -269,6 +296,14 @@ function build_identity_edits_json(
         pi += 1
     if first_doc:
         # No occurrence resolved to the target: let the caller fall back.
+        result.release()
+        return string.String.create()
+    if not def_included:
+        # The definition document is editable and references were found, but
+        # the exact declaration span was not among the proven edits (e.g. a
+        # field whose struct declaration and constructor labels cannot all be
+        # renamed).  The plan is partial: refuse atomically with zero edits.
+        read(partial) = true
         result.release()
         return string.String.create()
     result.append("}}")
@@ -302,7 +337,8 @@ function identity_document_edits(
     name: str,
     new_name: str,
     identity: RenameIdentity,
-    member_target: bool,
+    exclude_bare: bool,
+    def_included: ref[bool],
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -315,18 +351,22 @@ function identity_document_edits(
             let op = occurrences.get(oi) else:
                 break
             let occ = unsafe: read(op)
+            let occ_role = occurrence_member_role(ref_of(lines), occ)
             var include_occ = true
-            if member_target and occurrence_member_role(ref_of(lines), occ) == 0:
-                # A bare local/use/call is never a member or qualified-function
-                # reference.  The shared definition index can mis-resolve a
-                # same-named bare local to the method, so exclude it without
-                # trusting navigation; dot-accesses and the definition still
-                # resolve and match by identity below.
+            if exclude_bare and occ_role == 0z:
+                # For a method/field target a bare token is a competing local,
+                # parameter or label, never a receiver member reference; the
+                # shared index can mis-resolve a same-named bare local to the
+                # method.  Dot-accesses and the definition name are role 1/2
+                # and still identity-match below; free functions pass
+                # exclude_bare=false so proven intra-module bare calls match.
                 include_occ = false
             if include_occ and occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
                 if edits.len() > 0:
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
+                if path.equal(identity.path.as_str()) and occ_role == 2z:
+                    read(def_included) = true
             oi += 1
         occurrences.release()
         lines.release()
@@ -364,6 +404,87 @@ function occurrence_member_role(lines: ref[vec.Vec[str]], occ: cursor.CursorToke
             if before == 32 or before == 9 or before == 10 or before == 13:
                 return 2z
     return 0z
+
+
+## Cursor-independent category of the resolved declaration, read from the
+## declaration source rather than from the initiating click's syntactic role:
+##   1 = method (a function inside an `extending` block),
+##   2 = free or module/top-level function,
+##   3 = struct/record field or another non-function member declaration,
+##   0 = the declaration source could not be read.
+## Declaration and reference cursors resolve to the same identity, so this
+## classification is identical from either initiation point.
+function classify_identity_kind(
+    ws: ref[workspace.Workspace],
+    identity: RenameIdentity,
+    name: str,
+) -> ptr_uint:
+    let content_opt = ws.document_source(identity.path.as_str())
+    if not content_opt.is_some():
+        return 0z
+    var content = content_opt.unwrap()
+    var kind = 0z
+    var lines = utils.split_lines(content.as_str())
+    var idx: ptr_uint = 0z
+    if identity.line > 0z:
+        idx = identity.line - 1z
+    if idx < lines.len:
+        let def_token = cursor.CursorToken(
+            text = name,
+            line = identity.line,
+            column = identity.column + 1z,
+            length = name.len,
+        )
+        let def_role = occurrence_member_role(ref_of(lines), def_token)
+        if def_role == 2z:
+            if identity_definition_is_method(ref_of(lines), idx):
+                kind = 1z
+            else:
+                kind = 2z
+        else:
+            kind = 3z
+    lines.release()
+    content.release()
+    return kind
+
+
+## Whether the function definition at `def_idx` is a method: it is indented
+## inside an enclosing `extending Type:` block.  Top-level functions sit at
+## column zero; the nearest less-indented non-blank header above an indented
+## method is the `extending` opener that contains it.
+function identity_definition_is_method(lines: ref[vec.Vec[str]], def_idx: ptr_uint) -> bool:
+    let def_line = utils.line_at(lines, def_idx)
+    let def_indent = leading_space_count(def_line)
+    if def_indent == 0z:
+        return false
+    var i = def_idx
+    while i > 0z:
+        i -= 1z
+        let raw = utils.line_at(lines, i)
+        let indent = leading_space_count(raw)
+        if indent >= raw.len:
+            continue
+        if indent < def_indent:
+            return header_is_extending(raw, indent)
+    return false
+
+
+function leading_space_count(line: str) -> ptr_uint:
+    var n: ptr_uint = 0z
+    while n < line.len:
+        let b = line.byte_at(n)
+        if b == 32 or b == 9:
+            n += 1z
+        else:
+            break
+    return n
+
+
+function header_is_extending(line: str, start: ptr_uint) -> bool:
+    let kw = "extending"
+    if start + kw.len > line.len:
+        return false
+    return line.slice(start, kw.len).equal(kw)
 
 
 ## Whether the occurrence's own definition resolves to `identity`.
