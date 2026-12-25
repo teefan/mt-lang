@@ -16,7 +16,6 @@ import mtc.loader.path_resolver as resolver
 import mtc.lsp.cursor as cursor
 import mtc.lsp.navigation as navigation
 import mtc.lsp.protocol as proto
-import mtc.lsp.scope as scope_mod
 import mtc.lsp.uri as uri_ops
 import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
@@ -77,13 +76,6 @@ public function handle_rename(
     let target = cursor.identifier_at(source, line, character) else:
         proto.write_response(id, json.null_value())
         return
-    let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
-        proto.write_response(id, json.null_value())
-        return
-    let ast_file = doc.ast_file
-    var bindings = scope_mod.collect_bindings(source, ast_file)
-    defer:
-        bindings.release()
     # One authoritative local-binding resolution for both declaration and
     # reference cursors, including multiline continuations: the shared,
     # validated in-memory engine (`query.rename.inspect_source`).  The old
@@ -113,36 +105,42 @@ public function handle_rename(
         engine_json.release()
         return
     # The engine refused.  Only a proven non-local/definition-identity target
-    # (a module-level or cross-document symbol the engine flags for identity
-    # retry) may use the cross-document identity rename, and only when
-    # navigation resolves its definition.  Local safety refusals (capture,
-    # incomplete traversal, ambiguous scope, member/label, parameters) and
-    # unresolved/ambiguous analysis fail closed with zero edits; they never
-    # fall through to a broad spelling-based lexical edit.
+    # (a resolved method, imported/qualified function or module-level symbol
+    # the engine flags for identity retry) may use the cross-document identity
+    # rename, and only when navigation resolves its definition and every edit
+    # is identity-matched.  Local safety refusals (capture, incomplete
+    # traversal, ambiguous scope, labels, parameters), unresolved/ambiguous
+    # identity, and any interpolated reference that cannot be proven complete
+    # fail closed with zero edits.  There is no broad spelling/lexical fallback.
     if result.identity_retry:
         match resolve_rename_identity(ws, uri, line, character):
             Option.some as identity:
+                var incomplete = false
                 var identity_json = build_identity_edits_json(
-                    ws, file_path.as_str(), uri, target.text, new_name, identity.value
+                    ws,
+                    file_path.as_str(),
+                    uri,
+                    target.text,
+                    new_name,
+                    identity.value,
+                    ref_of(incomplete),
                 )
-                if identity_json.len() > 0:
+                if not incomplete and identity_json.len() > 0:
                     proto.write_response_raw(id, identity_json.as_str())
                     identity_json.release()
                     identity.value.path.release()
                     return
                 identity_json.release()
                 identity.value.path.release()
-                # A proven global/nonlocal target with no cross-document
-                # identity matches keeps the legacy same-file lexical rename.
-                var filtered = filter_occurrences(source, target.text, target.line, ref_of(bindings))
-                defer:
-                    filtered.release()
-                var edits_json = build_rename_edits_json(
-                    source, target.text, uri, new_name, ref_of(filtered), ws.position_encoding_utf16
-                )
-                proto.write_response_raw(id, edits_json.as_str())
-                edits_json.release()
-                return
+                if incomplete:
+                    var incomplete_msg = string.String.from_str(
+                        "rename/incomplete: an interpolated reference to this symbol could not be proven complete; no WorkspaceEdit was produced"
+                    )
+                    proto.write_error(id, -32603, incomplete_msg.as_str())
+                    incomplete_msg.release()
+                    return
+                # Identity resolved but produced no proven edits: fall through
+                # to the engine refusal below rather than lexical spelling.
             Option.none:
                 pass
     var refusal = string.String.from_str("rename/incomplete: ")
@@ -202,7 +200,23 @@ function build_identity_edits_json(
     name: str,
     new_name: str,
     identity: RenameIdentity,
+    incomplete: ref[bool],
 ) -> string.String:
+    # The outer occurrence scan cannot see inside f-string interpolations.
+    # If the seed or any open document references `name` in an interpolation
+    # (or hit the interpolation depth bound), the identity edit set would be
+    # partial: signal the caller to refuse the whole rename with zero edits.
+    if identity_doc_interpolation_incomplete(ws, seed_path, name):
+        read(incomplete) = true
+        return string.String.create()
+    let open_paths = ws.open_paths_in_order()
+    var spi: ptr_uint = 0
+    while spi < open_paths.len:
+        let scan_path = unsafe: read(open_paths.data + spi).as_str()
+        if not scan_path.equal(seed_path) and identity_doc_interpolation_incomplete(ws, scan_path, name):
+            read(incomplete) = true
+            return string.String.create()
+        spi += 1
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
@@ -212,7 +226,6 @@ function build_identity_edits_json(
         seed_json.release()
     else:
         seed_json.release()
-    let open_paths = ws.open_paths_in_order()
     var pi: ptr_uint = 0
     while pi < open_paths.len:
         let path = unsafe: read(open_paths.data + pi).as_str()
@@ -232,6 +245,24 @@ function build_identity_edits_json(
         return string.String.create()
     result.append("}}")
     return result
+
+
+## Whether `path`'s current buffer has an fstring interpolation that hides a
+## reference to `name` (or hit the interpolation depth bound).  Such references
+## are invisible to the outer identity occurrence scan, so the whole identity
+## rename must be refused rather than emit partial outer-only edits.
+function identity_doc_interpolation_incomplete(
+    ws: ref[workspace.Workspace],
+    path: str,
+    name: str,
+) -> bool:
+    var incomplete = false
+    let content_opt = ws.document_source(path)
+    if content_opt.is_some():
+        var content = content_opt.unwrap()
+        incomplete = cursor.interpolation_rename_incomplete(content.as_str(), name)
+        content.release()
+    return incomplete
 
 
 ## One document's edit array for the identity rename, or an empty string when
@@ -356,57 +387,6 @@ public function handle_prepare_rename(
     proto.append_escaped(ref_of(json_text), target.text)
     json_text.append("\"}")
     proto.write_response_raw(id, json_text.as_str())
-
-
-## Filter cursor occurrences to only those in scope.
-function filter_occurrences(
-    source: str,
-    name: str,
-    target_line: ptr_uint,
-    bindings: ref[vec.Vec[scope_mod.Binding]],
-) -> vec.Vec[cursor.CursorToken]:
-    var all = cursor.identifier_occurrences(source, name)
-    var filtered = vec.Vec[cursor.CursorToken].create()
-    var oi: ptr_uint = 0
-    while oi < all.len():
-        let op = all.get(oi) else:
-            break
-        let occ = unsafe: read(op)
-        if scope_mod.is_in_same_scope(bindings, name, target_line, occ.line):
-            filtered.push(cursor.CursorToken(
-                text = occ.text, line = occ.line, column = occ.column, length = occ.length
-            ))
-        oi += 1
-    all.release()
-    return filtered
-
-
-## Build a WorkspaceEdit JSON with a TextEdit for each occurrence.
-function build_rename_edits_json(
-    source: str,
-    old_name: str,
-    uri: str,
-    new_name: str,
-    occurrences: ref[vec.Vec[cursor.CursorToken]],
-    utf16: bool,
-) -> string.String:
-    var result = string.String.create()
-    result.append("{\"changes\":{\"")
-    append_escaped(ref_of(result), uri)
-    result.append("\":[")
-    var lines = utils.split_lines(source)
-    var oi: ptr_uint = 0
-    while oi < occurrences.len():
-        let op = occurrences.get(oi) else:
-            break
-        let occ = unsafe: read(op)
-        if oi > 0:
-            result.append(",")
-        append_edit_span(ref_of(result), occ, new_name, ref_of(lines), utf16)
-        oi += 1
-    lines.release()
-    result.append("]}}")
-    return result
 
 
 ## One `TextEdit` object for an occurrence.  `utf16` is always true when the

@@ -1621,6 +1621,13 @@ public function inspect_source(
     let token_offset = offset_of_position(plan.source.as_str(), target_token.line, target_token.column)
     let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
     if clicked_role == ROLE_MEMBER:
+        # A direct click on a member after `.` is an intentional non-local
+        # target (a method, an imported module function or a field), not the
+        # protected-member span of a local rename.  Let the transport try the
+        # proven definition-identity rename; unresolved/ambiguous identity
+        # still fails closed there.  ROLE_LABEL and local safety refusals stay
+        # non-retryable.
+        plan.identity_retry = true
         refuse(
             ref_of(plan),
             line,

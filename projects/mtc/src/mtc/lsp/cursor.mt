@@ -304,6 +304,49 @@ public function identifier_occurrences(source: str, name: str) -> vec.Vec[Cursor
     return result
 
 
+## True when `name` occurs as an identifier inside any `#{...}` fstring
+## interpolation, or interpolation traversal hit its depth bound.  The plain
+## `identifier_occurrences` scan treats an fstring as one token and skips its
+## interpolation contents, so a definition-identity rename cannot prove those
+## references and must refuse the whole operation rather than emit outer-only
+## partial edits.  This is independent of the depth cap: a shallow, perfectly
+## valid interpolation is still invisible to the outer scan.
+public function interpolation_rename_incomplete(source: str, name: str) -> bool:
+    if name.len == 0:
+        return false
+    var hit_limit = false
+    var found = false
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
+    var ti: ptr_uint = 0
+    while ti < tokens.len() and not found:
+        let tp = tokens.get(ti) else:
+            break
+        let tok = unsafe: read(tp)
+        ti += 1
+        if tok.kind == tk.TokenKind.fstring:
+            let lexeme = token_text(source, tok)
+            var inner = fstring.interpolation_tokens(
+                tok.start_offset, lexeme, tok.line, tok.column, ref_of(hit_limit)
+            )
+            var ii: ptr_uint = 0
+            while ii < inner.len() and not found:
+                let ip = inner.get(ii) else:
+                    break
+                let part = unsafe: read(ip)
+                ii += 1
+                if part.kind == tk.TokenKind.identifier:
+                    let text = source.slice(part.start_offset, part.end_offset - part.start_offset)
+                    if text.equal(name):
+                        found = true
+                if hit_limit:
+                    found = true
+            inner.release()
+    tokens.release()
+    lex_diags.release()
+    return found
+
+
 ## The identifier immediately before a `.` that precedes the cursor's current
 ## word (`vec.pu|` resolves to "vec"), or none when the cursor is not in a
 ## dot-member context.
