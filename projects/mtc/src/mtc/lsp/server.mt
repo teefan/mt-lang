@@ -1,7 +1,6 @@
 ## LSP server — message loop, handler dispatch, and the `lsp` subcommand entry
 ## point.  Dispatches incoming JSON-RPC messages to the appropriate handler
 ## modules, manages the workspace lifetime, and coordinates per-message cleanup.
-
 import std.json as json
 import std.str
 import std.string as string
@@ -10,10 +9,8 @@ import std.vec as vec
 import std.cjson as cjson
 import std.mem.arena as arena
 import std.log as log
-
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
-
 import mtc.lsp.call_hierarchy as call_hier
 import mtc.lsp.code_actions as code_actions
 import mtc.lsp.code_lens as code_lens
@@ -45,15 +42,13 @@ import mtc.lsp.workspace as workspace
 import mtc.lsp.workspace_notifications as ws_notif
 import mtc.lsp.workspace_symbols as wsym
 
-
 ## Start the LSP server on stdio.  Blocks until shutdown or EOF.
-public function run(args: span[str]) -> int:
+public function run(args: span[str], rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> int:
     parse_log_level(args)
-
     let root = workspace_root_from_args(args)
     var ws = workspace.Workspace.create(root)
-    defer: ws.release()
-
+    defer:
+        ws.release()
     var running = true
     var exit_code = 0
     while running:
@@ -62,7 +57,8 @@ public function run(args: span[str]) -> int:
         match msg_opt:
             Option.some as msg_payload:
                 var msg = msg_payload.value
-                defer: msg.release()
+                defer:
+                    msg.release()
                 if msg.is_response:
                     handle_incoming_response(ws, msg)
                 else:
@@ -89,7 +85,7 @@ public function run(args: span[str]) -> int:
                         # rather than kept in a stale id set.
                         pass
                     else if method.len > 0:
-                        running = dispatch_method(ws, method, msg)
+                        running = dispatch_method(ws, method, msg, rename_service)
             Option.none:
                 # Only a real EOF ends the session: a malformed frame is
                 # reported (JSON-RPC ParseError, id null) and the loop goes on,
@@ -102,14 +98,11 @@ public function run(args: span[str]) -> int:
         # A handled request's borrowed views die with it: the regions that
         # superseded parses and analyses retired can be freed at this boundary.
         ws.drain_retired_regions()
-
     return exit_code
-
 
 ## Milliseconds since a `monotonic_ms()` sample.
 function elapsed_since_ms(started_ms: double) -> double:
     return monotonic_ms() - started_ms
-
 
 ## A monotonic clock reading in milliseconds.
 function monotonic_ms() -> double:
@@ -118,7 +111,6 @@ function monotonic_ms() -> double:
     if rc != 0:
         return 0.0
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
-
 
 function parse_log_level(args: span[str]) -> void:
     # The host's CLI default is `warn` (its help says so); the extension may
@@ -142,7 +134,6 @@ function parse_log_level(args: span[str]) -> void:
                 return
         i += 1
 
-
 function apply_trace_level(params: json.Value) -> void:
     let level_str = params.as_string()
     if level_str.is_some():
@@ -154,10 +145,9 @@ function apply_trace_level(params: json.Value) -> void:
         else:
             log.set_level(log.Level.info)
 
-
 ## Dispatch handler for a known method.  Returns false when the server
 ## should exit (e.g. after a restart command).
-function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.Message) -> bool:
+function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.Message, rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> bool:
     let req_id = extract_request_id(msg.id)
     let started_ms = monotonic_ms()
     var trace_msg = string.String.create()
@@ -175,7 +165,7 @@ function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.M
         log.info(perf.as_str())
         perf.release()
     # Lifecycle
-    let outcome = dispatch_known_method(ws, method, msg, req_id)
+    let outcome = dispatch_known_method(ws, method, msg, req_id, rename_service)
     match outcome:
         Option.some as should_continue:
             return should_continue.value
@@ -189,15 +179,9 @@ function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.M
                 proto.write_error(msg.id, -32601, "Method not found")
     return true
 
-
 ## Dispatch a known method.  Some(true) continues, Some(false) exits, and None
 ## means the method is unhandled.
-function dispatch_known_method(
-    ws: ref[workspace.Workspace],
-    method: str,
-    msg: proto.Message,
-    req_id: ptr_uint,
-) -> Option[bool]:
+function dispatch_known_method(ws: ref[workspace.Workspace], method: str, msg: proto.Message, req_id: ptr_uint, rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> Option[bool]:
     if method == "initialize":
         lifecycle.handle_initialize(msg.id, msg.params, ws)
     else if method == "initialized":
@@ -210,9 +194,8 @@ function dispatch_known_method(
         proto.write_response(msg.id, result)
     else if method == "exit":
         return Option[bool].some(value = false)
-
-    # Text document sync
     else if method == "textDocument/didOpen":
+        # Text document sync
         text_docs.handle_did_open(ws, msg.params)
     else if method == "textDocument/didChange":
         text_docs.handle_did_change(ws, msg.params)
@@ -220,9 +203,8 @@ function dispatch_known_method(
         text_docs.handle_did_close(ws, msg.params)
     else if method == "textDocument/didSave":
         text_docs.handle_did_save(ws, msg.params)
-
-    # Formatting (Tier 2)
     else if method == "textDocument/formatting":
+        # Formatting (Tier 2)
         formatting.handle_formatting(ws, msg.params, msg.id)
     else if method == "textDocument/rangeFormatting":
         formatting.handle_range_formatting(ws, msg.params, msg.id)
@@ -230,14 +212,12 @@ function dispatch_known_method(
         formatting.handle_ranges_formatting(ws, msg.params, msg.id)
     else if method == "textDocument/willSaveWaitUntil":
         formatting.handle_will_save_wait_until(ws, msg.params, msg.id)
-
-    # Document symbols (Tier 2)
     else if method == "textDocument/documentSymbol":
+        # Document symbols (Tier 2)
         let uri = extract_text_doc_uri(msg.params)
         symbols.handle_document_symbols(ws, uri, msg.id)
-
-    # Navigation (Tier 2)
     else if method == "textDocument/definition" or method == "textDocument/declaration":
+        # Navigation (Tier 2)
         let pos = position_params(ws, msg.params)
         navigation.handle_definition(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/typeDefinition":
@@ -268,65 +248,56 @@ function dispatch_known_method(
         positions.release()
     else if method == "workspace/symbol":
         wsym.handle_workspace_symbol(ws, extract_query(msg.params), msg.params, msg.id)
-
-    # Code lens
     else if method == "textDocument/codeLens":
+        # Code lens
         let uri = extract_text_doc_uri(msg.params)
         code_lens.handle_code_lens(ws, uri, msg.id)
     else if method == "codeLens/resolve":
         code_lens.handle_code_lens_resolve(ws, msg.params, msg.id)
-
-    # Type hierarchy
     else if method == "textDocument/prepareTypeHierarchy":
+        # Type hierarchy
         let pos = position_params(ws, msg.params)
         type_hier.handle_prepare_type_hierarchy(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "typeHierarchy/supertypes":
         type_hier.handle_supertypes(ws, msg.params, msg.id)
     else if method == "typeHierarchy/subtypes":
         type_hier.handle_subtypes(ws, msg.params, msg.id)
-
-    # Call hierarchy
     else if method == "textDocument/prepareCallHierarchy":
+        # Call hierarchy
         let pos = position_params(ws, msg.params)
         call_hier.handle_prepare_call_hierarchy(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "callHierarchy/incomingCalls":
         call_hier.handle_incoming_calls(ws, msg.params, msg.id)
     else if method == "callHierarchy/outgoingCalls":
         call_hier.handle_outgoing_calls(ws, msg.params, msg.id)
-
-    # Document links
     else if method == "textDocument/documentLink":
+        # Document links
         doc_link.handle_document_link(ws, msg.params, msg.id)
     else if method == "documentLink/resolve":
         doc_link.handle_document_link_resolve(msg.params, msg.id)
-
-    # Linked editing range
     else if method == "textDocument/linkedEditingRange":
+        # Linked editing range
         let pos = position_params(ws, msg.params)
         linked_range.handle_linked_editing_range(ws, pos.uri, pos.line, pos.character, msg.id)
-
-    # Execute command
     else if method == "workspace/executeCommand":
+        # Execute command
         exec_cmd.handle_execute_command(msg.params, msg.id)
         # The restart command tells us to exit.
         let command_name = extract_command_name(msg.params)
         if command_name.equal("mtc.restartServer"):
             return Option[bool].some(value = false)
-
-    # Milk Tea custom extensions
     else if method == "milkTea/documentContext":
+        # Milk Tea custom extensions
         doc_ctx.handle_document_context(ws, msg.params, msg.id, req_id)
     else if method == "milkTea/debugInfo":
         debug_info.handle_debug_info(ws, msg.params, msg.id)
-
-    # Pull diagnostics
     else if method == "textDocument/diagnostic":
+        # Pull diagnostics
         pull_diag.handle_document_diagnostic(ws, msg.params, msg.id)
     else if method == "workspace/diagnostic":
         pull_diag.handle_workspace_diagnostic(ws, msg.params, msg.id)
-
-    # Workspace notifications
     else if method == "workspace/didChangeConfiguration":
+        # Workspace notifications
         ws_notif.handle_did_change_configuration(ws, msg.params)
     else if method == "workspace/didChangeWorkspaceFolders":
         ws_notif.handle_did_change_workspace_folders(ws, msg.params)
@@ -334,9 +305,8 @@ function dispatch_known_method(
         ws_notif.handle_will_rename_files(ws, msg.params, msg.id)
     else if method == "workspace/didChangeWatchedFiles":
         ws_notif.handle_did_change_watched_files(ws, msg.params)
-
-    # Tier 3
     else if method == "textDocument/completion":
+        # Tier 3
         let pos = position_params(ws, msg.params)
         completion.handle_completion(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "completionItem/resolve":
@@ -360,7 +330,7 @@ function dispatch_known_method(
     else if method == "textDocument/rename":
         let pos = position_params(ws, msg.params)
         let new_name_ptr = extract_new_name(msg.params)
-        rename_mod.handle_rename(ws, pos.uri, pos.line, pos.character, new_name_ptr, msg.id)
+        rename_mod.handle_rename(ws, pos.uri, pos.line, pos.character, new_name_ptr, msg.id, rename_service)
     else if method == "textDocument/codeAction":
         let uri = extract_text_doc_uri(msg.params)
         code_actions.handle_code_actions(ws, uri, msg.params, msg.id)
@@ -380,21 +350,18 @@ function dispatch_known_method(
         return Option[bool].none
     return Option[bool].some(value = true)
 
-
 ## Extract the textDocument.uri from a generic params object.
 function extract_text_doc_uri(params: json.Value) -> str:
     return proto.extract_text_doc_uri(params)
-
 
 struct PositionParams:
     uri: str
     line: ptr_uint
     character: ptr_uint
-    ## False when the request carries no usable `position` object; the host's
-    ## handlers raise on such input and answer null.
     valid: bool
 
-
+## False when the request carries no usable `position` object; the host's
+## handlers raise on such input and answer null.
 ## Extract textDocument position params and convert the character column from
 ## the client's UTF-16 code units to the byte offset the scanners use, against
 ## the document's current text.
@@ -402,13 +369,7 @@ function position_params(ws: ref[workspace.Workspace], params: json.Value) -> Po
     let p = extract_position_params(params)
     if not p.valid:
         return p
-    return PositionParams(
-        uri = p.uri,
-        line = p.line,
-        character = ws.position_byte_column(p.uri, p.line, p.character),
-        valid = true,
-    )
-
+    return PositionParams(uri = p.uri, line = p.line, character = ws.position_byte_column(p.uri, p.line, p.character), valid = true)
 
 ## Extract textDocument position params.  `valid` is false when the request
 ## carries no usable position object; the host's handlers raise on such
@@ -417,7 +378,6 @@ function extract_position_params(params: json.Value) -> PositionParams:
     let obj_ptr = params.as_object()
     if obj_ptr == null:
         return PositionParams(uri = "", line = 0z, character = 0z, valid = false)
-
     var uri: str = ""
     var line: ptr_uint = 0
     var character: ptr_uint = 0
@@ -431,30 +391,25 @@ function extract_position_params(params: json.Value) -> PositionParams:
                     let s = read(uri_val).as_string() else:
                         return PositionParams(uri = "", line = 0z, character = 0z, valid = false)
                     uri = s
-
         let pos_ptr = read(obj_ptr).get("position")
         if pos_ptr == null:
             return PositionParams(uri = uri, line = 0z, character = 0z, valid = false)
         let pos_obj_ptr = read(pos_ptr).as_object()
         if pos_obj_ptr == null:
             return PositionParams(uri = uri, line = 0z, character = 0z, valid = false)
-
         let line_val = read(pos_obj_ptr).get("line")
         if line_val == null:
             return PositionParams(uri = uri, line = 0z, character = 0z, valid = false)
         let n = read(line_val).as_number() else:
             return PositionParams(uri = "", line = 0z, character = 0z, valid = false)
         line = ptr_uint<-int<-n
-
         let char_val = read(pos_obj_ptr).get("character")
         if char_val == null:
             return PositionParams(uri = uri, line = 0z, character = 0z, valid = false)
         let c = read(char_val).as_number() else:
             return PositionParams(uri = "", line = 0z, character = 0z, valid = false)
         character = ptr_uint<-int<-c
-
     return PositionParams(uri = uri, line = line, character = character, valid = true)
-
 
 ## Determine the workspace root from CLI arguments or the current directory.
 ## The workspace root to start with, before the client's `initialize` rootUri
@@ -469,30 +424,31 @@ function workspace_root_from_args(args: span[str]) -> str:
         i += 1
     return "."
 
-
 ## Extract the newName field from a rename request params.
 function extract_new_name(params: json.Value) -> str:
     let obj_ptr = params.as_object()
-    if obj_ptr == null: return ""
+    if obj_ptr == null:
+        return ""
     unsafe:
         let name_ptr = read(obj_ptr).get("newName")
-        if name_ptr == null: return ""
+        if name_ptr == null:
+            return ""
         let name_str = read(name_ptr).as_string() else:
             return ""
         return name_str
 
-
 ## Extract the query string from workspace/symbol params.
 function extract_query(params: json.Value) -> str:
     let obj_ptr = params.as_object()
-    if obj_ptr == null: return ""
+    if obj_ptr == null:
+        return ""
     unsafe:
         let query_ptr = read(obj_ptr).get("query")
-        if query_ptr == null: return ""
+        if query_ptr == null:
+            return ""
         let query_str = read(query_ptr).as_string() else:
             return ""
         return query_str
-
 
 ## Extract selectionRange positions as a flat (line, character, ...) list,
 ## each character converted from the client's UTF-16 code units to a byte
@@ -522,14 +478,12 @@ function extract_selection_positions(ws: ref[workspace.Workspace], uri: str, par
             i += 1
     return result
 
-
 ## Extract the start/end line pair from a range-carrying request params.
 struct RangeLines:
     start_line: ptr_uint
     start_char: ptr_uint
     end_line: ptr_uint
     end_char: ptr_uint
-
 
 function extract_range_lines(params: json.Value) -> RangeLines:
     var result = RangeLines(start_line = 0, start_char = 0, end_line = 0, end_char = 0)
@@ -557,7 +511,6 @@ function extract_range_lines(params: json.Value) -> RangeLines:
                 result.end_char = number_field(end_obj, "character")
     return result
 
-
 ## A non-negative numeric field of a JSON object, or 0 when absent.
 function number_field(obj: ptr[json.Object], name: str) -> ptr_uint:
     unsafe:
@@ -570,49 +523,46 @@ function number_field(obj: ptr[json.Object], name: str) -> ptr_uint:
             return 0
         return ptr_uint<-int<-value
 
-
 ## Extract the onTypeFormatting trigger character ("ch" field).
 function extract_trigger_character(params: json.Value) -> str:
     let obj_ptr = params.as_object()
-    if obj_ptr == null: return ""
+    if obj_ptr == null:
+        return ""
     unsafe:
         let ch_ptr = read(obj_ptr).get("ch")
-        if ch_ptr == null: return ""
+        if ch_ptr == null:
+            return ""
         let ch_str = read(ch_ptr).as_string() else:
             return ""
         return ch_str
 
-
 ## Extract the "command" field from executeCommand params.
 function extract_command_name(params: json.Value) -> str:
     let obj_ptr = params.as_object()
-    if obj_ptr == null: return ""
+    if obj_ptr == null:
+        return ""
     unsafe:
         let cmd_ptr = read(obj_ptr).get("command")
-        if cmd_ptr == null: return ""
+        if cmd_ptr == null:
+            return ""
         let cmd_str = read(cmd_ptr).as_string() else:
             return ""
         return cmd_str
 
-
 ## Extract the numeric request id from a json.Value id field, or 0.
 function extract_request_id(id: json.Value) -> ptr_uint:
-    if id.is_null(): return 0
+    if id.is_null():
+        return 0
     let n = id.as_number() else:
         return 0
     return ptr_uint<-int<-n
-
 
 ## Send a workspace/configuration request to the client to pull user
 ## settings.  The response is handled asynchronously in
 ## handle_incoming_response.
 function schedule_config_request(ws: ref[workspace.Workspace]) -> void:
-    let id = proto.send_request(
-        "workspace/configuration",
-        "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]",
-    )
+    let id = proto.send_request("workspace/configuration", "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]")
     ws.set_pending_config_request(id)
-
 
 ## Register `workspace/didChangeWatchedFiles` when the client supports dynamic
 ## registration.  The response is not needed; the handler's cache/index
@@ -621,11 +571,7 @@ function schedule_watched_files_registration(ws: ref[workspace.Workspace]) -> vo
     if not ws.client_watched_files_dynamic or ws.watched_files_registered:
         return
     ws.watched_files_registered = true
-    proto.send_request(
-        "client/registerCapability",
-        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"},{\"globPattern\":\"**/package.toml\"},{\"globPattern\":\"**/package.lock\"}]}}]}",
-    )
-
+    proto.send_request("client/registerCapability", "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"},{\"globPattern\":\"**/package.toml\"},{\"globPattern\":\"**/package.lock\"}]}}]}")
 
 ## Handle an incoming JSON-RPC response.  Dispatches based on the response
 ## id to the appropriate pending request handler.
@@ -633,10 +579,8 @@ function handle_incoming_response(ws: ref[workspace.Workspace], msg: proto.Messa
     let req_id = extract_request_id(msg.id)
     if req_id == 0:
         return
-
     if ws.config_request_id == req_id:
         apply_config_response(ws, msg)
-
 
 ## Apply the workspace/configuration response.  Reads the result array
 ## and stores settings in the workspace.
@@ -645,14 +589,15 @@ function apply_config_response(ws: ref[workspace.Workspace], msg: proto.Message)
     if msg.error_msg.is_null():
         parse_and_apply_config(ws, msg.raw_body.as_str())
 
-
 function parse_and_apply_config(ws: ref[workspace.Workspace], raw: str) -> void:
     var storage = arena.create(raw.len + 1)
-    defer: storage.release()
+    defer:
+        storage.release()
     let root = cjson.parse(storage.to_cstr(raw)) else:
         ws.config_received = true
         return
-    defer: cjson.delete(root)
+    defer:
+        cjson.delete(root)
     let result_obj = cjson.get_object_item(root, c"result") else:
         ws.config_received = true
         return
