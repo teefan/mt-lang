@@ -828,3 +828,131 @@ function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
         not wrong,
         "an edit renaming the call label is rejected even though y = y still type-checks",
     )
+
+## M5.1.2 interpolated-expression regressions.
+##
+## The M5.1.1 role map walked only outer lexer tokens and skipped fstring
+## literals, so a named-argument label or member name inside `#{...}` defaulted
+## to an ordinary reference and was renamed: `g(x = x)` -> `g(y = y)` (32 -> 13)
+## and `p.x` -> `p.y` (4 3 -> 9 3), every run exiting zero with validation
+## "ok".  These pin interpolation-aware role classification, the independent
+## before/after semantic gate, and the exact applied source.
+
+const INTERP_LABEL_SOURCE: str = "function main() -> str:\n    let x = 3\n    let text = f\"#{g(x = x)}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const INTERP_LABEL_AFTER: str = "function main() -> str:\n    let y = 3\n    let text = f\"#{g(x = y)}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+
+
+@[test]
+function test_interpolated_named_argument_label_is_preserved() -> void:
+    var root = make_package("mt-rename-interp-label-", INTERP_LABEL_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "an interpolated named call previews a local rename")
+    expect(plan.edits.len() == 2, "only the declaration and the value reference are edited")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the interpolated rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(INTERP_LABEL_AFTER),
+        "the interpolated argument label stays x and only the local value becomes y",
+    )
+
+const INTERP_UNICODE_SOURCE: str = "function main() -> str:\n    let x = 3\n    let text = f\"Điểm 🍵 #{g(x = x)} / #{x}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const INTERP_UNICODE_AFTER: str = "function main() -> str:\n    let y = 3\n    let text = f\"Điểm 🍵 #{g(x = y)} / #{y}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+
+
+@[test]
+function test_interpolated_unicode_and_two_expressions_are_preserved() -> void:
+    var root = make_package("mt-rename-interp-unicode-", INTERP_UNICODE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "a Unicode fstring with two interpolations previews a rename")
+    expect(plan.edits.len() == 3, "declaration, call value and second interpolation are edited")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the Unicode interpolated rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(INTERP_UNICODE_AFTER),
+        "UTF-8 before the references and the second interpolation survive, label preserved",
+    )
+
+const INTERP_FIELD_SOURCE: str = "function main() -> str:\n    let x = 3\n    let p = Point(x = 4, y = 9)\n    let text = f\"#{p.x} #{x}\"\n    return text\n\nstruct Point:\n    x: int\n    y: int\n"
+const INTERP_FIELD_AFTER: str = "function main() -> str:\n    let y = 3\n    let p = Point(x = 4, y = 9)\n    let text = f\"#{p.x} #{y}\"\n    return text\n\nstruct Point:\n    x: int\n    y: int\n"
+
+
+@[test]
+function test_interpolated_member_name_is_preserved() -> void:
+    var root = make_package("mt-rename-interp-field-", INTERP_FIELD_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "an interpolated member/local pair previews a rename")
+    expect(plan.edits.len() == 2, "only the declaration and the ordinary local use are edited")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the field/local rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(INTERP_FIELD_AFTER),
+        "the member p.x and constructor labels are preserved; only the local x becomes y",
+    )
+
+const INTERP_NESTED_SOURCE: str = "function main() -> str:\n    let x = 3\n    let text = f\"#{g(x = g(x = x))}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const INTERP_NESTED_AFTER: str = "function main() -> str:\n    let y = 3\n    let text = f\"#{g(x = g(x = y))}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+
+
+@[test]
+function test_interpolated_nested_call_labels_are_preserved() -> void:
+    var root = make_package("mt-rename-interp-nested-", INTERP_NESTED_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var plan = inspect_at(root.as_str(), "src/score.mt", 2, 9, "y")
+    defer: plan.release()
+    expect(plan.ok, "nested interpolated calls preview a local rename")
+    expect(plan.edits.len() == 2, "declaration and innermost value only; both labels preserved")
+    if not plan.ok:
+        return
+    var result = apply_at(root.as_str(), "src/score.mt", 2, 9, "y", plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "the nested interpolated rename applies")
+    var after = read_in(root.as_str(), "src/score.mt")
+    defer: after.release()
+    expect(
+        after.as_str().equal(INTERP_NESTED_AFTER),
+        "outer and inner argument labels stay x; only the innermost value becomes y",
+    )
+
+const WRONG_LABEL_CANDIDATE: str = "function main() -> str:\n    let y = 3\n    let text = f\"#{g(y = y)}\"\n    return text\n\nfunction g(x: int = 1, y: int = 2) -> int:\n    return x * 10 + y\n"
+const WRONG_FIELD_CANDIDATE: str = "function main() -> str:\n    let y = 3\n    let p = Point(x = 4, y = 9)\n    let text = f\"#{p.y} #{y}\"\n    return text\n\nstruct Point:\n    x: int\n    y: int\n"
+
+
+@[test]
+function test_independent_semantic_gate_rejects_retargeted_candidates() -> void:
+    expect(
+        not rename_mod.candidate_semantics_preserved(INTERP_LABEL_SOURCE, WRONG_LABEL_CANDIDATE),
+        "an injected g(y = y) candidate that retargets the argument label is refused",
+    )
+    expect(
+        rename_mod.candidate_semantics_preserved(INTERP_LABEL_SOURCE, INTERP_LABEL_AFTER),
+        "the correct g(x = y) candidate preserves argument labels",
+    )
+    expect(
+        not rename_mod.candidate_semantics_preserved(INTERP_FIELD_SOURCE, WRONG_FIELD_CANDIDATE),
+        "an injected p.y candidate that retargets the resolved field is refused",
+    )
+    expect(
+        rename_mod.candidate_semantics_preserved(INTERP_FIELD_SOURCE, INTERP_FIELD_AFTER),
+        "the correct p.x / local-y candidate preserves member names",
+    )
