@@ -112,3 +112,19 @@ tools/inspect_smoke.sh
 - **Base:** `3977a74b` (`main`).
 - **Changes:** Added owner/module identity to `ComptimeElement` (`ce_struct_field`, `ce_attribute`), module-aware lookup in `comptime.mt`, const-eval resolution through generic substitutions and inline-for loop elements, F4 reserved `out` diagnostic, const initializer location preservation, and reflection test coverage.
 - **Verification:** `tools/bootstrap.sh` fixed point (`stage2.c == stage3.c`) passed; `test/mt` 265 files / 0 failed; bootstrap self-host suite 33 files / 0 failed.
+
+## Independent review rework (commit a13c424)
+
+- **Before:** review probes 2/11 passed; seven incorrect outputs and two import-resolution failures.
+- **After:** `bash probes/run.sh tmp/mtc-dev` reports `0 / 11 checks failed`.
+- **Architecture changes:**
+  - Replaced single `inline_for_element` assumption with lexically scoped `reflection_scopes` frames keyed by binder name; push/pop on every inline-for exit.
+  - Resolution now uses `comptime.reflection_binding` instead of current-loop-variable name comparison.
+  - Module-aware target resolution for direct qualified and imported types.
+  - Attribute parameter resolution anchored to the declaring module, with target-module fallback.
+  - Imported attributes exported as module members and referenceable by bare or qualified name.
+- **Verification commands:**
+  - `tmp/mtc-dev test test/mt -I . --timeout 120` -> 265 files / 0 failed.
+  - `tools/bootstrap.sh` -> fixed point `stage2.c == stage3.c`, self-host suite 33 files / 0 failed.
+  - `bash /tmp/review-eb435f2/probes/run.sh tmp/mtc-dev` -> 0 / 11 failed.
+- **Commit:** `a13c424` (branch `fix/reflection-target-identity`).
