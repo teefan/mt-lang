@@ -829,6 +829,92 @@ else:
           % ("module internal bare call included", r_mod["after"][0]))
 
 
+# ---- M5.1.8: comment placement, destination collision, module constant ----
+
+# P0: a column-zero comment between `extending Sample:` and the method must not
+# make an indentation scan mistake the method for a free function.  From either
+# cursor the rename edits exactly the method (def + 2 calls); the competing
+# local sum and the inner points=9 stay untouched (rc22, not 26).
+_m518_tail = ("let sum = 5\n    if true:\n        let points = 9\n"
+              "        return total + sum + points\n    return total")
+_m518_cap = METHOD_SRC.replace("return total", _m518_tail)
+_m518_comment = _m518_cap.replace(
+    "    function sum()", "# docs\n    function sum()")
+_m518_comment_want = (_m518_comment.replace(".sum()", ".points()")
+                     .replace("function sum()", "function points()"))
+for _tag, _frag in [("use", "s.sum()"), ("decl", "function sum()")]:
+    _pos = _m515_pos(_m518_comment, _frag, "sum")
+    _r = drive_project({"main.mt": _m518_comment}, "main.mt", _pos, "points")
+    _edits = sum(len(v) for v in (_r["changes"] or {}).values())
+    _name = "m518 column-zero comment %s" % _tag
+    if (not _r["error"] and _edits == 3
+            and _r["applied"] == {"main.mt": _m518_comment_want}
+            and _r["before"][0] == 22 and _r["after"][0] == 22):
+        print("PASS %-36s 3 method edits, local preserved, rc=22" % _name)
+    else:
+        FAILURES.append((_name, "reply=%r before=%r after=%r applied=%r"
+                         % (_r["reply"], _r["before"], _r["after"], _r["applied"])))
+        print("FAIL %-36s %r" % (_name, _r["reply"]))
+
+# P1: module constant BONUS -> REWARD restores the exact declaration + bound use
+# (the M5.1.7 function-only def_included gate had wrongly refused non-function
+# module values); struct-field refusal is covered separately above.
+_m518_const = "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n"
+_r = drive_project({"main.mt": _m518_const}, "main.mt",
+                   _m515_pos(_m518_const, "const BONUS", "BONUS"), "REWARD")
+_edits = sum(len(v) for v in (_r["changes"] or {}).values())
+_m518_const_want = _m518_const.replace("BONUS", "REWARD")
+if (not _r["error"] and _edits == 2
+        and _r["applied"] == {"main.mt": _m518_const_want}
+        and _r["before"][0] == 3 and _r["after"][0] == 3):
+    print("PASS %-36s 2 constant edits, rc=3" % "m518 module constant")
+else:
+    FAILURES.append(("m518 module constant", "reply=%r applied=%r after=%r"
+                     % (_r["reply"], _r["applied"], _r["after"])))
+    print("FAIL %-36s %r" % ("m518 module constant", _r["reply"]))
+
+# P0: Sample already declares points(); renaming sum -> points collides in the
+# same owner/namespace (two same-signature methods).  Refuse before any edit.
+_m518_coll = METHOD_SRC.replace(
+    "    function sum()",
+    "    function points() -> int:\n        return 5\n\n    function sum()")
+_r = drive_project({"main.mt": _m518_coll}, "main.mt", METHOD_USE, "points")
+if (_r["error"] and not _r["changes"] and not _r["applied"]
+        and "rename/incomplete" in str(_r["error"])
+        and "result" not in (_r["reply"] or {})):
+    print("PASS %-36s zero-edit rename/incomplete refusal" % "m518 collision refuses")
+else:
+    FAILURES.append(("m518 collision refuses", "reply=%r changes=%r"
+                     % (_r["reply"], _r["changes"])))
+    print("FAIL %-36s %r" % ("m518 collision refuses", _r["reply"]))
+
+# Control: the same destination name on a DIFFERENT type must not block the
+# rename.  Collision detection is owner/namespace scoped: Other.points is not
+# Sample.points, so Sample.sum -> points still edits def + 2 calls.
+_m518_ctrl = METHOD_SRC + (
+    "\nstruct Other:\n"
+    "    v: int\n"
+    "\n"
+    "extending Other:\n"
+    "    function points() -> int:\n"
+    "        return this.v\n"
+)
+_ctrl_pos = _m515_pos(_m518_ctrl, "s.sum()", "sum")
+_r = drive_project({"main.mt": _m518_ctrl}, "main.mt", _ctrl_pos, "points")
+_edits = sum(len(v) for v in (_r["changes"] or {}).values())
+_m518_ctrl_want = (_m518_ctrl.replace(".sum()", ".points()")
+                  .replace("function sum()", "function points()"))
+if (not _r["error"] and _edits == 3
+        and _r["applied"] == {"main.mt": _m518_ctrl_want}
+        and _r["before"][0] == 8 and _r["after"][0] == 8):
+    print("PASS %-36s 3 edits, Other.points not a Sample collision, rc=8"
+          % "m518 other-type control")
+else:
+    FAILURES.append(("m518 other-type control", "reply=%r applied=%r after=%r"
+                     % (_r["reply"], _r["applied"], _r["after"])))
+    print("FAIL %-36s %r" % ("m518 other-type control", _r["reply"]))
+
+
 if FAILURES:
     print("\n%d LSP rename check failure(s):" % len(FAILURES))
     for name, message in FAILURES:
