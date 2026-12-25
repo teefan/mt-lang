@@ -150,6 +150,20 @@ check(
     HELPER,
     "322",
 )
+# M5.1.3 P0: a format string nested inside an interpolation expression
+# (`#{size(f"#{x}")} / #{x}`).  The inner f-string's `#{x}` was missed by the
+# interpolation traversal, so the rename produced two edits and the leftover
+# reference silently rebound; complete traversal yields three edits and the
+# runtime output is unchanged.
+check(
+    "nested_string",
+    "",
+    '#{size(f"#{x}")} / #{x}',
+    '#{size(f"#{y}")} / #{y}',
+    "function size(s: str) -> int:\n"
+    "    return int<-s.len\n",
+    "1 / 3",
+)
 
 if FAILURES:
     print("\n%d rename e2e failure(s):" % len(FAILURES))
