@@ -28,7 +28,7 @@ struct UpstreamSource:
 
 
 public function source_count() -> ptr_uint:
-    return 21
+    return 22
 
 
 public function source_at(index: ptr_uint) -> UpstreamSource:
@@ -237,13 +237,25 @@ public function source_at(index: ptr_uint) -> UpstreamSource:
             sentinels = array[str, 6]("sqlite3.c", "sqlite3.h", "", "", "", ""),
             sentinel_count = 2,
         )
+    if index == 20:
+        return UpstreamSource(
+            name = "mbedtls",
+            dir = "third_party/mbedtls-upstream",
+            url = "https://github.com/Mbed-TLS/mbedtls.git",
+            revision = "22098d41c6620ce07cf8a0134d37302355e1e5ef",
+            sentinels = array[str, 6]("CMakeLists.txt", "include/mbedtls/ssl.h", "library/ssl_tls.c", "", "", ""),
+            sentinel_count = 3,
+        )
+    # Every Clay release ships `clay.h`, so the sentinel only proves a tree is
+    # present; the revision stamp is what pins the version (`std.clay`'s
+    # adapter is written against one exact commit).
     return UpstreamSource(
-        name = "mbedtls",
-        dir = "third_party/mbedtls-upstream",
-        url = "https://github.com/Mbed-TLS/mbedtls.git",
-        revision = "22098d41c6620ce07cf8a0134d37302355e1e5ef",
-        sentinels = array[str, 6]("CMakeLists.txt", "include/mbedtls/ssl.h", "library/ssl_tls.c", "", "", ""),
-        sentinel_count = 3,
+        name = "clay",
+        dir = "third_party/clay-upstream",
+        url = "https://github.com/nicbarker/clay.git",
+        revision = "e6cc36941ab2af5d81107617039d6f527a1c660b",
+        sentinels = array[str, 6]("clay.h", "LICENSE.md", "", "", "", ""),
+        sentinel_count = 2,
     )
 
 ## `config/upstream_versions.yml`'s entry for one source.

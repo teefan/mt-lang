@@ -19,3 +19,4 @@ tracy: f2a4f2529e7e71844c9e434b877770a21ecf7587
 # stable-diffusion.cpp pins ggml at 5db9ef67837ac4595b7d1470ef8070bf6c69b0f3
 # through its gitlink; `bootstrap_source` initializes only that submodule.
 stable_diffusion_cpp: 786ac39b36526c7d1b880b4f5bb316d278dc7b75
+clay: e6cc36941ab2af5d81107617039d6f527a1c660b

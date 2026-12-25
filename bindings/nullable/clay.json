@@ -1,0 +1,14 @@
+{
+  "return_types": {},
+  "parameters": {
+    "mt_clay_set_measure": {
+      "user": "ptr[void]?"
+    },
+    "mt_clay_command_text": {
+      "out_bytes": "ptr[ubyte]?"
+    },
+    "mt_clay_error_text": {
+      "out_bytes": "ptr[ubyte]?"
+    }
+  }
+}

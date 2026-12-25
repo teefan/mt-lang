@@ -20,7 +20,7 @@ public struct RawBinding:
 
 
 public function binding_count() -> ptr_uint:
-    return 35
+    return 36
 
 
 public function binding_at(index: ptr_uint) -> RawBinding:
@@ -408,6 +408,17 @@ public function binding_at(index: ptr_uint) -> RawBinding:
             candidate_count = 1,
             candidates_from_root = true,
             prepare_source = 18,
+        )
+    if index == 35:
+        return RawBinding(
+            name = "clay",
+            module_name = "std.c.clay",
+            env_var = "",
+            header_label = "mt_clay.h",
+            candidates = array[str, 2]("std/c/mt_clay.h", ""),
+            candidate_count = 1,
+            candidates_from_root = true,
+            prepare_source = 21,
         )
     return RawBinding(
         name = "",

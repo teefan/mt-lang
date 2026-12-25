@@ -24,6 +24,7 @@ import mtc.ir as ir
 import mtc.target as target_mod
 import mtc.upstream_sources as upstream_sources
 import mtc.c_backend.c_backend as c_backend
+import mtc.loader.interface as interface_mod
 import mtc.parser.ast as ast
 import mtc.strings
 import mtc.wasm_shell as wasm_shell
@@ -1504,8 +1505,9 @@ function append_flag_include_dirs(flag_values: ref[vec.Vec[string.String]], dirs
         i += 1
 
 
-## Fingerprint of local C headers for the binary cache.  Binding include flags
-## are derived exactly as `build()` derives them; package/native compiler flags
+## Fingerprint of local C headers for the binary cache, plus the inputs of the
+## vendored Clay archive when the program links it.  Binding include flags are
+## derived exactly as `build()` derives them; package/native compiler flags
 ## disable binary caching and are therefore not needed here.
 public function program_header_fingerprint(
     program: loader.Program,
@@ -1534,7 +1536,19 @@ public function program_header_fingerprint(
     var dirs = vec.Vec[str].create()
     defer: dirs.release()
     append_flag_include_dirs(ref_of(binding_flags), ref_of(dirs))
-    return include_scan.header_fingerprint(program, roots, dirs.as_span())
+    var fingerprint = include_scan.header_fingerprint(program, roots, dirs.as_span())
+    # A cache hit returns before `build()` prepares the vendored libraries, so
+    # the Clay archive's inputs (`clay_archive_material`) must travel in the
+    # key: otherwise a binary linked against an old adapter could be reused
+    # after an adapter or pin edit.
+    if uses_binding_module(program, "std.c.clay"):
+        var material = clay_archive_material(roots)
+        var digest = interface_mod.hash_text(material.as_str())
+        material.release()
+        fingerprint.append("\nclay-archive:")
+        fingerprint.append(digest.as_str())
+        digest.release()
+    return fingerprint
 
 
 function split_object_key_base(
@@ -3111,6 +3125,8 @@ function vendored_roots(roots: span[str], owned: ref[vec.Vec[string.String]]) ->
 ## trees, so an existing archive is reused as-is.  Supported libraries:
 ##   - raylib family, glfw, tracy, cjson, box2d, box3d, sdl3,
 ##     flecs, pcre2, steamworks, libuv, stable-diffusion.cpp.
+##   - clay, which additionally embeds the project-owned adapter
+##     `std/c/mt_clay.c` and is keyed on its inputs (`clay_archive_key`).
 ## A missing source tree is fetched on demand (`ensure_vendored_source`), so a
 ## release install builds a vendored binding without a manual bootstrap step.
 ## Mirrors Ruby's VendoredCLibrary CMake/Archive `prepare!` flow in minimal form.
@@ -3422,6 +3438,18 @@ function prepare_vendored_libraries(
             Result.success:
                 pass
         match prepare_vendored_box3d(roots, platform, android_min_sdk, android_abi, c_compiler):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    if uses_binding_module(program, "std.c.clay"):
+        match ensure_vendored_source(roots, "clay-upstream", "clay"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
+        match prepare_vendored_clay(roots, platform, android_min_sdk, android_abi, c_compiler):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -4024,6 +4052,289 @@ function prepare_vendored_tracy(
             "vendored Tracy build did not produce libtracyclient.a"
         ))
 
+    return Result[bool, string.String].success(value = true)
+
+
+## The directory holding one target's `libmt_clay.a` and its key stamp
+## (`libmt_clay.key`), under the root that owns `third_party/clay-upstream`.
+function clay_lib_dir(
+    root: str,
+    platform: resolver.Platform,
+    android_abi: str,
+    android_min_sdk: int,
+    android_ndk_key: str,
+) -> string.String:
+    if platform == resolver.Platform.android:
+        return android_vendored_flat_dir(root, "clay", android_abi, android_min_sdk, android_ndk_key)
+    if platform == resolver.Platform.windows:
+        return path_ops.join(root, "tmp/vendored-clay-windows")
+    return path_ops.join(root, "tmp/vendored-clay")
+
+
+## The `std/c` directory of the first root that ships the Clay adapter, which
+## is the one the generated units include `mt_clay.h` from (`std_c_include_flag`).
+function clay_adapter_dir(roots: span[str]) -> Option[string.String]:
+    var i: ptr_uint = 0
+    while i < roots.len:
+        var root: str
+        unsafe:
+            root = read(roots.data + i)
+        var source = path_ops.join(root, "std/c/mt_clay.c")
+        let found = fs.is_file(source.as_str())
+        source.release()
+        if found:
+            return Option[string.String].some(value = path_ops.join(root, "std/c"))
+        i += 1
+    return Option[string.String].none
+
+
+## `<label>=<digest>` for one archive input, or `<label>=unreadable`.
+function append_file_digest(target: ref[string.String], label: str, path: str) -> void:
+    target.append(label)
+    target.push_byte('=')
+    match fs.read_text(path):
+        Result.success as payload:
+            var text = payload.value
+            defer: text.release()
+            var digest = interface_mod.hash_text(text.as_str())
+            target.append(digest.as_str())
+            digest.release()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            target.append("unreadable")
+    target.push_byte('\n')
+
+
+## The target-independent inputs of `libmt_clay.a`: the pinned Clay revision
+## and the bytes of `clay.h`, `mt_clay.h` and `mt_clay.c`.  Shared by the
+## archive's key stamp and the binary cache key (`program_header_fingerprint`).
+## An unreadable file is recorded as `unreadable`, which matches no stored
+## stamp, so the rebuild that follows reports the real compile error.  Empty
+## when the checkout or the adapter is missing; the caller reports that.
+function clay_archive_material(roots: span[str]) -> string.String:
+    var result = string.String.create()
+    let root = vendored_source_root(roots, "clay-upstream") else:
+        return result
+    var adapter = clay_adapter_dir(roots) else:
+        return result
+    defer: adapter.release()
+
+    result.append("pin:")
+    var data_root = upstream_sources.data_root_dir(upstream_sources.compiler_root())
+    defer: data_root.release()
+    var overrides = upstream_sources.load_overrides(data_root.as_str())
+    defer: upstream_sources.release_overrides(ref_of(overrides))
+    var index: ptr_uint = 0
+    while index < upstream_sources.source_count():
+        let src = upstream_sources.source_at(index)
+        if src.name.equal("clay"):
+            result.append(upstream_sources.revision_for(src, ref_of(overrides)))
+            break
+        index += 1
+    result.push_byte('\n')
+
+    var checkout = path_ops.join(root, "third_party/clay-upstream")
+    defer: checkout.release()
+    var header = path_ops.join(checkout.as_str(), "clay.h")
+    defer: header.release()
+    append_file_digest(ref_of(result), "clay.h", header.as_str())
+    var adapter_header = path_ops.join(adapter.as_str(), "mt_clay.h")
+    defer: adapter_header.release()
+    append_file_digest(ref_of(result), "mt_clay.h", adapter_header.as_str())
+    var adapter_source = path_ops.join(adapter.as_str(), "mt_clay.c")
+    defer: adapter_source.release()
+    append_file_digest(ref_of(result), "mt_clay.c", adapter_source.as_str())
+    return result
+
+
+## The adapter is compiled with the generated units' language flags
+## (`split_object_command`), so both sides share one C standard and signed
+## overflow model; `-fPIC` lets the archive link into executables and shared
+## objects alike.  One list feeds both the compile command and the archive key.
+function push_clay_compile_flags(command: ref[vec.Vec[str]]) -> void:
+    command.push("-std=c11")
+    command.push("-fwrapv")
+    command.push("-D_GNU_SOURCE")
+    command.push("-O2")
+    command.push("-fPIC")
+
+
+## The complete identity of one `libmt_clay.a`: `clay_archive_material` plus
+## the target, the C compiler and the compile flags.  Stored beside the
+## archive; a differing stamp rebuilds it.
+function clay_archive_key(
+    material: str,
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+    android_ndk_key: str,
+    c_compiler: str,
+) -> string.String:
+    var key = string.String.create()
+    key.append("mtc-clay-archive-v1\n")
+    key.append(material)
+    key.append("platform:")
+    key.append(resolver.platform_suffix(platform))
+    key.push_byte('\n')
+    if platform == resolver.Platform.android:
+        key.append("android:")
+        key.append(android_abi)
+        key.push_byte('-')
+        fmt.append_int(ref_of(key), android_min_sdk)
+        key.push_byte('-')
+        key.append(android_ndk_key)
+        key.push_byte('\n')
+    var compile_flags = vec.Vec[str].create()
+    defer: compile_flags.release()
+    push_clay_compile_flags(ref_of(compile_flags))
+    var i: ptr_uint = 0
+    while i < compile_flags.len():
+        key.append("flag:")
+        key.append(unsafe: read(compile_flags.data + i))
+        key.push_byte('\n')
+        i += 1
+    var ccid = build_cache.cc_identity(c_compiler)
+    key.append("cc:")
+    key.append(ccid.as_str())
+    ccid.release()
+    return key
+
+
+## True when the stamp file holds exactly `key`.
+function clay_stamp_matches(stamp_path: str, key: str) -> bool:
+    match fs.read_text(stamp_path):
+        Result.failure:
+            return false
+        Result.success as payload:
+            var text = payload.value
+            defer: text.release()
+            return text.as_str().equal(key)
+
+
+## Build the vendored Clay archive: the pinned `clay.h` plus the project-owned
+## adapter `std/c/mt_clay.c` — the single unit that defines
+## `CLAY_IMPLEMENTATION` — compiled once per target into libmt_clay.a.  Unlike
+## the other vendored recipes, which reuse a pinned tree's archive by
+## existence, this one is keyed on its inputs (`clay_archive_key`), because the
+## adapter is project code that changes.
+function prepare_vendored_clay(
+    roots: span[str],
+    platform: resolver.Platform,
+    android_min_sdk: int,
+    android_abi: str,
+    c_compiler: str,
+) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "clay-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Clay source not found: std.clay needs third_party/clay-upstream to build libmt_clay"
+        ))
+    var adapter = clay_adapter_dir(roots) else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Clay adapter not found: std.clay needs std/c/mt_clay.c and std/c/mt_clay.h"
+        ))
+    defer: adapter.release()
+    var ndk_key = string.String.create()
+    defer: ndk_key.release()
+    var ar = string.String.from_str("ar")
+    defer: ar.release()
+    if platform == resolver.Platform.android:
+        match android_pack.ndk_cache_key():
+            Result.success as key_payload:
+                ndk_key.release()
+                ndk_key = key_payload.value
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+        match android_pack.resolve_ndk_ar():
+            Result.success as resolved_ar:
+                ar.release()
+                ar = resolved_ar.value
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+
+    var material = clay_archive_material(roots)
+    defer: material.release()
+    if material.len == 0:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Clay archive inputs not found: could not read third_party/clay-upstream/clay.h or std/c/mt_clay.*"
+        ))
+    var key = clay_archive_key(
+        material.as_str(), platform, android_min_sdk, android_abi, ndk_key.as_str(), c_compiler,
+    )
+    defer: key.release()
+    var lib_dir = clay_lib_dir(root, platform, android_abi, android_min_sdk, ndk_key.as_str())
+    defer: lib_dir.release()
+    var archive = path_ops.join(lib_dir.as_str(), "libmt_clay.a")
+    defer: archive.release()
+    var stamp = path_ops.join(lib_dir.as_str(), "libmt_clay.key")
+    defer: stamp.release()
+    if fs.is_file(archive.as_str()) and clay_stamp_matches(stamp.as_str(), key.as_str()):
+        return Result[bool, string.String].success(value = true)
+
+    match fs.create_directories(lib_dir.as_str()):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            dir_error.release()
+            return Result[bool, string.String].failure(error = string.String.from_str(
+                "could not create the vendored Clay build directory"
+            ))
+        Result.success:
+            pass
+
+    var checkout = path_ops.join(root, "third_party/clay-upstream")
+    defer: checkout.release()
+    var clay_include = string.String.from_str("-I")
+    clay_include.append(checkout.as_str())
+    defer: clay_include.release()
+    var adapter_include = string.String.from_str("-I")
+    adapter_include.append(adapter.as_str())
+    defer: adapter_include.release()
+    var source_file = path_ops.join(adapter.as_str(), "mt_clay.c")
+    defer: source_file.release()
+    var object_file = path_ops.join(lib_dir.as_str(), "mt_clay.o")
+    defer: object_file.release()
+
+    var compile = vec.Vec[str].create()
+    defer: compile.release()
+    compile.push(c_compiler)
+    compile.push("-c")
+    compile.push(source_file.as_str())
+    push_clay_compile_flags(ref_of(compile))
+    compile.push(clay_include.as_str())
+    compile.push(adapter_include.as_str())
+    compile.push("-o")
+    compile.push(object_file.as_str())
+    match run_build_tool(compile.as_span(), "vendored Clay adapter compile"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var ar_cmd = vec.Vec[str].create()
+    defer: ar_cmd.release()
+    ar_cmd.push(ar.as_str())
+    ar_cmd.push("rcs")
+    ar_cmd.push(archive.as_str())
+    ar_cmd.push(object_file.as_str())
+    match run_build_tool(ar_cmd.as_span(), "vendored Clay adapter archive"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored Clay build did not produce libmt_clay.a"
+        ))
+    match fs.write_text(stamp.as_str(), key.as_str()):
+        Result.failure as stamp_failure:
+            var stamp_error = stamp_failure.error
+            stamp_error.release()
+            return Result[bool, string.String].failure(error = string.String.from_str(
+                "could not write the vendored Clay archive key"
+            ))
+        Result.success:
+            pass
     return Result[bool, string.String].success(value = true)
 
 
@@ -5749,6 +6060,20 @@ function collect_vendored_link_flags(
                 lib_dir.release()
                 result.push(search_flag)
                 result.push(string.String.from_str("-lm"))
+            Option.none:
+                pass
+
+    if uses_binding_module(program, "std.c.clay"):
+        match vendored_source_root(roots, "clay-upstream"):
+            Option.some as clay_root:
+                # `-lmt_clay` comes from std.c.clay's `link "mt_clay"` directive.
+                var lib_dir = clay_lib_dir(
+                    clay_root.value, platform, android_abi, android_min_sdk, android_ndk_key
+                )
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                lib_dir.release()
+                result.push(search_flag)
             Option.none:
                 pass
 
