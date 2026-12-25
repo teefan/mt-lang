@@ -456,7 +456,9 @@ function stmt_line(sp: ptr[ast.Stmt]) -> ptr_uint:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_local as loc:
-                return max_line(loc.line, stmt_line_opt(loc.else_body))
+                let init_last = analyzer.expr_last_line(loc.value)
+                let base = if init_last > loc.line: init_last else: loc.line
+                return max_line(base, stmt_line_opt(loc.else_body))
             ast.Stmt.stmt_ret as r:
                 let expr_last = analyzer.expr_last_line(r.value)
                 if expr_last > r.line:
@@ -465,6 +467,9 @@ function stmt_line(sp: ptr[ast.Stmt]) -> ptr_uint:
             ast.Stmt.stmt_block as blk:
                 return block_last_line(blk.statements)
             ast.Stmt.stmt_assignment as asn:
+                let rhs_last = analyzer.expr_last_line(asn.value)
+                if rhs_last > asn.line:
+                    return rhs_last
                 return asn.line
             ast.Stmt.stmt_if as iff:
                 var last = iff.line
