@@ -1056,14 +1056,22 @@ scope rebuild must map every renamed occurrence back to the renamed
 declaration; the renamed declaration's rendered hover type (with the new name
 normalized to the old one) must be unchanged; and semantic diagnostics must
 match in position, severity and code (a diagnostic column on a renamed line may
-move with the name).  In addition, no edit may rewrite a named-argument label
-or member name: the callee, the argument-to-parameter mapping and unrelated
-bindings must be unchanged.  A clean parse alone is never accepted, and a
-binding, type, role or diagnostic change is `rename/validation-failed`.  The
-role gate is the semantic check a clean type-check cannot provide: renaming a
-call label can retarget a named argument to another parameter (`g(x = x)` ->
-`g(y = y)`, 32 -> 13) while parse, types and diagnostics stay clean; that
-candidate is refused.
+move with the name).  In addition, no edit may rewrite a named-argument label,
+callee or member name: the argument-to-parameter mapping, resolved field and
+unrelated bindings must be unchanged.  Protected references and roles come
+from one traversal that includes the expression parts inside `#{...}`
+interpolations, each classified as its own token group so context never joins
+across the `}` / `#{` boundary.  Validation then runs an independent
+before/after semantic comparison, `candidate_semantics_preserved`: the ordered
+label/member facts of the original source are compared against those of the
+fully re-parsed candidate, alongside the resolved-binding, hover-type and
+diagnostic checks.  This is not a second edit-overlap role scan — a candidate
+that retargets a named argument (`g(x = x)` -> `g(y = y)`, 32 -> 13) or a field
+(`p.x` -> `p.y`, 4 3 -> 9 3) changes those facts and is refused even when
+parse, bindings, types and diagnostics are all clean.  A clean parse alone is
+never accepted, and a binding, type, semantic-fact or diagnostic change is
+`rename/validation-failed`; post-write verification applies the same
+before/after fact comparison to the bytes on disk.
 
 **Apply.**  `--apply PLAN_ID` requires exactly the previewed id.  Apply
 re-inspects and revalidates the file, refuses when the id no longer matches
@@ -1087,15 +1095,22 @@ model is line/block based: a declaration statement that contains another
 occurrence of the name (a self-referencing initializer, an inline branch) or a
 guarded `let ... else:` binding is refused (`rename/ambiguous-scope`) instead
 of guessed.  The LSP rename handler (`lsp/rename.mt`) is a separate
-implementation and does not yet share this in-memory edit/validation service;
-for a multi-line final statement its scope can under-return edits
-(declaration-only) where `mtc rename` returns the full set.  `mtc rename` is the
-authoritative corrected workflow; unifying the LSP over unsaved documents, or
-an explicit LSP refusal of that shape, is follow-up work.  Identifiers inside
-`#{...}` format-string interpolations are renamed when the rename starts from
-the declaration or a normal reference, but clicking directly on an
-interpolation token is not yet an offered cursor target.  No build or test
-suite is run automatically; the caller decides what to verify afterwards.
+implementation and does not yet share this in-memory edit/validation service.
+Its line scope under-approximates a statement that spans physical lines
+inside a bracket group, so for that unprovable multiline shape it now refuses
+the whole request with a JSON-RPC `rename/incomplete` error instead of sending
+a partial (declaration-only) WorkspaceEdit; simple, fully-scoped locals still
+return the complete edit set.  The refusal also applies to an unsaved/dirty
+buffer (the didChange document version is analyzed), and UTF-16 edit ranges are
+preserved.  `mtc rename` remains the authoritative workflow; sharing the full
+in-memory edit/validation service with LSP so the multiline case returns the
+complete set rather than a refusal is M5.2-scale follow-up.  Named-argument
+labels and member names inside `#{...}` format-string interpolations are
+classified and preserved like outer code; ordinary local references there are
+renamed when the rename starts from the declaration or a normal reference,
+but clicking directly on an interpolation token is not yet an offered cursor
+target.  No build or test suite is run automatically; the caller decides what
+to verify afterwards.
 
 Exit codes: `0` for a proposed preview or an applied plan; `1` for every
 refusal or failure.  JSON mode emits exactly one UTF-8 object followed by one
