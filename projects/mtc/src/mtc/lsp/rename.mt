@@ -32,7 +32,6 @@ public struct RenameServiceEdit:
 public struct RenameServiceResult:
     ok: bool
     identity_retry: bool
-    identity_member: bool
     message: string.String
     edits: vec.Vec[RenameServiceEdit]
 
@@ -119,6 +118,7 @@ public function handle_rename(
                 var incomplete = false
                 var closed_def = false
                 var partial = false
+                var collision = false
                 var identity_json = build_identity_edits_json(
                     ws,
                     file_path.as_str(),
@@ -126,12 +126,12 @@ public function handle_rename(
                     target.text,
                     new_name,
                     identity.value,
-                    result.identity_member,
                     ref_of(incomplete),
                     ref_of(closed_def),
                     ref_of(partial),
+                    ref_of(collision),
                 )
-                if not incomplete and not closed_def and not partial and identity_json.len() > 0:
+                if not incomplete and not closed_def and not partial and not collision and identity_json.len() > 0:
                     proto.write_response_raw(id, identity_json.as_str())
                     identity_json.release()
                     identity.value.path.release()
@@ -139,29 +139,28 @@ public function handle_rename(
                 identity_json.release()
                 identity.value.path.release()
                 if closed_def:
-                    var closed_msg = string.String.from_str(
-                        "rename/incomplete: the resolved declaration document is not open or editable; no WorkspaceEdit was produced"
-                    )
+                    var closed_msg = string.String.from_str("rename/incomplete: the resolved declaration document is not open or editable; no WorkspaceEdit was produced")
                     proto.write_error(id, -32603, closed_msg.as_str())
                     closed_msg.release()
                     return
+                if collision:
+                    var collision_msg = string.String.from_str("rename/incomplete: the destination name is already declared by this type in the same owner/namespace; renaming would silently rebind or shadow an existing member, so no WorkspaceEdit was produced")
+                    proto.write_error(id, -32603, collision_msg.as_str())
+                    collision_msg.release()
+                    return
                 if partial:
-                    var partial_msg = string.String.from_str(
-                        "rename/incomplete: the resolved declaration and all proven references could not be renamed together; the exact declaration span or a bound reference is missing from the proven edit set, so no WorkspaceEdit was produced"
-                    )
+                    var partial_msg = string.String.from_str("rename/incomplete: the resolved declaration and all proven references could not be renamed together; the exact declaration span or a bound reference is missing from the proven edit set, so no WorkspaceEdit was produced")
                     proto.write_error(id, -32603, partial_msg.as_str())
                     partial_msg.release()
                     return
                 if incomplete:
-                    var incomplete_msg = string.String.from_str(
-                        "rename/incomplete: an interpolated reference to this symbol could not be proven complete; no WorkspaceEdit was produced"
-                    )
+                    var incomplete_msg = string.String.from_str("rename/incomplete: an interpolated reference to this symbol could not be proven complete; no WorkspaceEdit was produced")
                     proto.write_error(id, -32603, incomplete_msg.as_str())
                     incomplete_msg.release()
                     return
+            Option.none:
                 # Identity resolved but produced no proven edits: fall through
                 # to the engine refusal below rather than lexical spelling.
-            Option.none:
                 pass
     var refusal = string.String.from_str("rename/incomplete: ")
     if result.message.len() > 0:
@@ -220,10 +219,10 @@ function build_identity_edits_json(
     name: str,
     new_name: str,
     identity: RenameIdentity,
-    member_target: bool,
     incomplete: ref[bool],
     closed_def: ref[bool],
     partial: ref[bool],
+    collision: ref[bool],
 ) -> string.String:
     # The outer occurrence scan cannot see inside f-string interpolations.
     # If the seed or any open document references `name` in an interpolation
@@ -240,17 +239,17 @@ function build_identity_edits_json(
             read(incomplete) = true
             return string.String.create()
         spi += 1
-    # Classify the resolved declaration from its own source so the policy is
-    # identical from a reference cursor and a declaration cursor.  A method or
-    # field is only reached through a receiver/dot, so a bare same-named token
-    # is a competing local/parameter; a free or module-level function also has
-    # legitimate bare intra-module calls (flat_fn(4) inside its own module).
-    # When the declaration cannot be classified, retain the cursor-role flag.
+    # Classify the resolved declaration from parsed compiler facts (the AST
+    # extending-block owner and the definition index's keyword kind), never from
+    # the initiating cursor's syntactic role or source indentation.  The policy is
+    # identical from a reference and a declaration cursor.  Methods and type-owned
+    # fields are only reached through a receiver/dot, so a bare same-named token is
+    # a competing local/parameter; free functions and module constants/globals also
+    # have legitimate bare intra-module uses.  Anything uncertain fails safe with
+    # bare exclusion and the completeness gate's zero-edit refusal.
     var kind = classify_identity_kind(ws, identity, name)
-    var exclude_bare = member_target
-    if kind == 1z or kind == 3z:
-        exclude_bare = true
-    if kind == 2z:
+    var exclude_bare = true
+    if kind == 2z or kind == 4z:
         exclude_bare = false
     # The resolved definition document must be an editable buffer.  If it is
     # not the seed and is not an open document (e.g. an imported module the
@@ -267,6 +266,23 @@ function build_identity_edits_json(
         if not def_available:
             read(closed_def) = true
             return string.String.create()
+    # Destination collision: an instance-method rename must not rebind a name the
+    # same owner/namespace already declares (sum -> points when Sample already has
+    # points()).  Refuse before emitting any WorkspaceEdit; a same-named method on a
+    # different type does not match because method_sigs keys are Type.method.  Only
+    # a positive semantic collision refuses; unavailable analysis never blocks.
+    if kind == 1z and not new_name.equal(name):
+        match navigation.definition_owner_name(ws, identity.path.as_str(), identity.line):
+            Option.some as owner:
+                let collides = navigation.type_declares_method(
+                    ws, identity.path.as_str(), owner.value.as_str(), new_name
+                )
+                owner.value.release()
+                if collides:
+                    read(collision) = true
+                    return string.String.create()
+            Option.none:
+                pass
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
@@ -314,11 +330,7 @@ function build_identity_edits_json(
 ## reference to `name` (or hit the interpolation depth bound).  Such references
 ## are invisible to the outer identity occurrence scan, so the whole identity
 ## rename must be refused rather than emit partial outer-only edits.
-function identity_doc_interpolation_incomplete(
-    ws: ref[workspace.Workspace],
-    path: str,
-    name: str,
-) -> bool:
+function identity_doc_interpolation_incomplete(ws: ref[workspace.Workspace], path: str, name: str) -> bool:
     var incomplete = false
     let content_opt = ws.document_source(path)
     if content_opt.is_some():
@@ -365,7 +377,8 @@ function identity_document_edits(
                 if edits.len() > 0:
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
-                if path.equal(identity.path.as_str()) and occ_role == 2z:
+                let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
+                if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
                     read(def_included) = true
             oi += 1
         occurrences.release()
@@ -406,85 +419,37 @@ function occurrence_member_role(lines: ref[vec.Vec[str]], occ: cursor.CursorToke
     return 0z
 
 
-## Cursor-independent category of the resolved declaration, read from the
-## declaration source rather than from the initiating click's syntactic role:
-##   1 = method (a function inside an `extending` block),
+## Cursor-independent category of the resolved declaration, from parsed compiler
+## facts rather than the initiating click or source indentation:
+##   1 = method (a non-static function in an `extending Type:` block),
 ##   2 = free or module/top-level function,
-##   3 = struct/record field or another non-function member declaration,
-##   0 = the declaration source could not be read.
+##   4 = module-level constant/global value,
+##   3 = type-owned field, another unsupported declaration, or uncertain facts.
 ## Declaration and reference cursors resolve to the same identity, so this
-## classification is identical from either initiation point.
-function classify_identity_kind(
-    ws: ref[workspace.Workspace],
-    identity: RenameIdentity,
-    name: str,
-) -> ptr_uint:
-    let content_opt = ws.document_source(identity.path.as_str())
-    if not content_opt.is_some():
-        return 0z
-    var content = content_opt.unwrap()
-    var kind = 0z
-    var lines = utils.split_lines(content.as_str())
-    var idx: ptr_uint = 0z
-    if identity.line > 0z:
-        idx = identity.line - 1z
-    if idx < lines.len:
-        let def_token = cursor.CursorToken(
-            text = name,
-            line = identity.line,
-            column = identity.column + 1z,
-            length = name.len,
-        )
-        let def_role = occurrence_member_role(ref_of(lines), def_token)
-        if def_role == 2z:
-            if identity_definition_is_method(ref_of(lines), idx):
-                kind = 1z
-            else:
-                kind = 2z
-        else:
-            kind = 3z
-    lines.release()
-    content.release()
-    return kind
-
-
-## Whether the function definition at `def_idx` is a method: it is indented
-## inside an enclosing `extending Type:` block.  Top-level functions sit at
-## column zero; the nearest less-indented non-blank header above an indented
-## method is the `extending` opener that contains it.
-function identity_definition_is_method(lines: ref[vec.Vec[str]], def_idx: ptr_uint) -> bool:
-    let def_line = utils.line_at(lines, def_idx)
-    let def_indent = leading_space_count(def_line)
-    if def_indent == 0z:
-        return false
-    var i = def_idx
-    while i > 0z:
-        i -= 1z
-        let raw = utils.line_at(lines, i)
-        let indent = leading_space_count(raw)
-        if indent >= raw.len:
-            continue
-        if indent < def_indent:
-            return header_is_extending(raw, indent)
-    return false
-
-
-function leading_space_count(line: str) -> ptr_uint:
-    var n: ptr_uint = 0z
-    while n < line.len:
-        let b = line.byte_at(n)
-        if b == 32 or b == 9:
-            n += 1z
-        else:
-            break
-    return n
-
-
-function header_is_extending(line: str, start: ptr_uint) -> bool:
-    let kw = "extending"
-    if start + kw.len > line.len:
-        return false
-    return line.slice(start, kw.len).equal(kw)
+## classification is identical from either initiation point.  Owner and keyword
+## kind come from the AST and the definition index; there is no comment or
+## indentation exception list and no lexical fallback.
+function classify_identity_kind(ws: ref[workspace.Workspace], identity: RenameIdentity, name: str) -> ptr_uint:
+    let def_line = identity.line
+    match navigation.definition_owner_name(ws, identity.path.as_str(), def_line):
+        Option.some as owner:
+            owner.value.release()
+            return 1z
+        Option.none:
+            pass
+    # LSP SymbolKinds from the parsed declaration keyword (definition_index):
+    # 12 = Function, 13 = Variable, 14 = Constant.
+    let sym_kind = navigation.definition_symbol_kind(ws, identity.path.as_str(), def_line, name)
+    if sym_kind == 12z:
+        return 2z
+    if sym_kind == 14z or sym_kind == 13z:
+        return 4z
+    # No method owner and no function/value keyword symbol: a struct field, a
+    # named label, an unsupported type declaration, or an unwarmed/uncertain
+    # document.  Member bare-exclusion plus the declaration completeness gate
+    # refuse such renames atomically with zero edits rather than emit an
+    # unprovable partial edit set.
+    return 3z
 
 
 ## Whether the occurrence's own definition resolves to `identity`.

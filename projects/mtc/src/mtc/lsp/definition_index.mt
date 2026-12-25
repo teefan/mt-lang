@@ -324,6 +324,43 @@ public function lookup(
     return Option[DefinitionEntry].none
 
 
+## The LSP SymbolKind of the parsed declaration symbol named `name` on
+## 1-based `line` in `path`'s warmed index, or -1 when the document/line/name has
+## no keyword-introduced symbol (a struct field, a named-argument label, or an
+## unwarmed/closed document).  The resolved identity's coordinates come from the
+## same name token, so this is exact compiler metadata rather than a source scan.
+## Borrowed from the index; the caller owns nothing.
+public function symbol_kind_for_decl(
+    index: ref[DefinitionIndex],
+    path: str,
+    line: ptr_uint,
+    name: str,
+) -> int:
+    let doc = stored_document(index, path) else:
+        return -1
+    var si: ptr_uint = 0
+    while si < doc.symbols.len:
+        let sp = doc.symbols.get(si) else:
+            break
+        let sym = unsafe: read(sp)
+        if sym.line == line and sym.name.as_str().equal(name):
+            return sym.kind
+        si += 1
+    return -1
+
+
+## Ensure `path`'s full token/symbol index is built from `source` (the current
+## buffer or disk text).  Global definition lookup warms documents lazily; a
+## caller that already holds a resolved identity (e.g. a declaration-cursor
+## hover) can warm on demand before reading symbol metadata.  No-op when warm.
+public function ensure_document(
+    index: ref[DefinitionIndex],
+    path: str,
+    source: str,
+) -> void:
+    warm_document(index, CandidateDocument(uri = path, source = source))
+
+
 ## The declaration token of `name` in one document — the host's
 ## `find_definition_token_in_file`, which matches any declaration keyword (so a
 ## function, a const or a type all resolve), warming the document's index first.

@@ -5427,6 +5427,70 @@ function this_receiver_type(
     return Option[types.Type].some(value = unsafe: read(receiver_type_ptr))
 
 
+## True when `owner_type` already declares a method named `method_name` in the
+## resolved definition document's semantic analysis — an owner/namespace-scoped
+## destination collision for a rename.  The `method_sigs` keys are
+## `Type.method`, so a same-named method on a different type does not match.
+## Returns false when the document or analysis is unavailable: callers refuse
+## only on a positive collision, never on lookup uncertainty.
+public function type_declares_method(
+    ws: ref[workspace.Workspace],
+    path: str,
+    owner_type: str,
+    method_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var analysis = doc.analysis
+    return method_sig_for_type(ref_of(analysis), owner_type, method_name).is_some()
+
+
+## The semantic owner of the resolved declaration at 1-based `line`: the
+## receiver type name when it is a non-static method in an `extending Type:`
+## block, else none.  Parsed from the AST scope, so a comment placed at column
+## zero between the extending header and a method does not change the answer
+## (the former indentation scan mistook that comment for the block's parent).
+## The returned string is an owned copy independent of the analysis cache;
+## callers release it.
+public function definition_owner_name(
+    ws: ref[workspace.Workspace],
+    path: str,
+    line: ptr_uint,
+) -> Option[string.String]:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return Option[string.String].none
+    let owner_name = this_receiver_name(doc.ast_file, line) else:
+        return Option[string.String].none
+    return Option[string.String].some(value = string.String.from_str(owner_name))
+
+
+## The parsed keyword SymbolKind (see definition_index KIND_*) of the resolved
+## declaration at 1-based `line`/`name`, or -1 when it has no keyword symbol (a
+## field, label or unwarmed document).  Lets rename classify a module
+## constant/global separately from a type-owned field without source scanning.
+## Warms a lazily-indexed declaration document from the current buffer/disk
+## text when global lookup has not done so yet (a declaration-cursor hover can
+## resolve an identity through local scope without that lookup).
+public function definition_symbol_kind(
+    ws: ref[workspace.Workspace],
+    path: str,
+    line: ptr_uint,
+    name: str,
+) -> int:
+    var kind = defidx.symbol_kind_for_decl(
+        ref_of(ws.definition_index), path, line, name
+    )
+    if kind != -1:
+        return kind
+    var source = ws.document_source(path) else:
+        return -1
+    defer: source.release()
+    defidx.ensure_document(ref_of(ws.definition_index), path, source.as_str())
+    return defidx.symbol_kind_for_decl(
+        ref_of(ws.definition_index), path, line, name
+    )
+
+
 ## The hover for the implicit receiver of an instance method: the host binds
 ## `this` as a parameter of the receiver's type, so a `this` mention renders
 ## `parameter this: <receiver> (immutable)`.  The binding exists only inside an
