@@ -346,6 +346,7 @@ function create_lowering_context(
         subscription_emitted = false,
         event_error_emitted = false,
         inline_for_element = Option[comptime_types.ComptimeElement].none,
+        reflection_scopes = vec.Vec[map_mod.Map[str, comptime_types.ComptimeElement]].create(),
         defer_stack = vec.Vec[lowering.DeferGroup].create(),
         mapping_replacements = map_mod.Map[str, ptr[ir.Expr]].create(),
         inside_async = false,

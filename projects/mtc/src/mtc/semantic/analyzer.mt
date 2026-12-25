@@ -219,6 +219,7 @@ public struct ModuleBinding:
     type_const_values: map_mod.Map[str, types.Type]
     static_member_types: map_mod.Map[str, bool]
     member_keys: map_mod.Map[str, bool]
+    declared_attributes: map_mod.Map[str, span[str]]
     method_sigs: map_mod.Map[str, FnSig]
     ## The `method_sigs` keys in registration order (`<Type>.<method>`), because
     ## a map iterates in bucket order and the LSP's completion merge needs the
@@ -9035,6 +9036,20 @@ function infer_detach_type(
         return types.Type.ty_handle
 
 
+
+function imported_attribute_declared(ctx: ref[Context], name: str) -> bool:
+    let imported = ctx.imported_modules else:
+        return false
+    unsafe:
+        var mod_entries = read(imported).entries()
+        while true:
+            if not mod_entries.next():
+                break
+            let binding = read(mod_entries.current().value)
+            if binding.declared_attributes.contains(name):
+                return true
+    return false
+
 ## A bare identifier that names something referenceable even when its type is
 ## not in `value_types` — a declared value/function/event (`value_names`), a
 ## function (fn-pointer), a type or type parameter, an import alias, or a
@@ -9056,6 +9071,11 @@ function is_known_value_identifier(ctx: ref[Context], name: str) -> bool:
     # field and attribute names as arguments — these are declared names even
     # though they have no value-type entry.
     if ctx.declared_attributes.contains(name) or is_builtin_attribute_name(name):
+        return true
+    # Attributes declared in an imported module are also referenceable by their
+    # bare name as reflection selectors, so imported metadata can be selected
+    # without forcing a qualified spelling.
+    if imported_attribute_declared(ctx, name):
         return true
     var keys = ctx.structs.keys()
     while true:
@@ -12551,6 +12571,11 @@ public function try_imported_member(
                         is_proc = false,
                         param_names = fn_param_names.as_span(),
                     ))
+                # Reflection attributes are exported metadata selectors, not
+                # ordinary values or functions.  Accept them silently so qualified
+                # imported selectors such as `meta.tool` type-check.
+                if read(binding_ptr).declared_attributes.contains(member):
+                    return Option[types.Type].some(value = types.Type.ty_error)
                 # An imported name that is a type/enum/variant, a static method
                 # on a same-named type (`str.order`), or another modelled export
                 # belongs to another path; anything else is a genuine miss.

@@ -282,8 +282,8 @@ function comptime_attributes_of(
     unsafe:
         let first = read(args.data + 0)
         match read(first.arg_value):
-            ast.Expr.expr_identifier:
-                match ctx.inline_for_element:
+            ast.Expr.expr_identifier as id:
+                match reflection_binding(ctx, id.name):
                     Option.some as elem_val:
                         match elem_val.value:
                             comptime_types.ComptimeElement.ce_struct_field as sf:
@@ -351,8 +351,8 @@ public function comptime_has_attribute(
         unsafe:
             let first = read(args.data + 0)
             match read(first.arg_value):
-                ast.Expr.expr_identifier:
-                    match ctx.inline_for_element:
+                ast.Expr.expr_identifier as id:
+                    match reflection_binding(ctx, id.name):
                         Option.some as elem_val:
                             match elem_val.value:
                                 comptime_types.ComptimeElement.ce_struct_field as sf:
@@ -2194,3 +2194,23 @@ public function const_values_eq(a: comptime_types.ConstValue, b: comptime_types.
                     return false
         _:
             return false
+
+
+## Look up a lexically scoped reflection binding by binder name.  Frames are
+## searched innermost-first, so nested inline-for binders shadow correctly and
+## an unrelated identifier never resolves to an active binder.
+public function reflection_binding(
+    ctx: ref[lowering.LoweringContext],
+    name: str,
+) -> Option[comptime_types.ComptimeElement]:
+    if name.len == 0:
+        return Option[comptime_types.ComptimeElement].none
+    var i = ctx.reflection_scopes.len
+    while i > 0:
+        i -= 1
+        unsafe:
+            let frame = read(ctx.reflection_scopes.data + i)
+            let ptr = frame.get(name)
+            if ptr != null:
+                return Option[comptime_types.ComptimeElement].some(value = unsafe: read(ptr))
+    return Option[comptime_types.ComptimeElement].none

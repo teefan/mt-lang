@@ -109,9 +109,14 @@ function lower_inline_for_iteration(
                 ty = types.primitive("int"),
                 pointer = Option[bool].some(value = false),
             ))
+            let previous_inline = ctx.inline_for_element
+            ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
+            unsafe:
+                read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
             ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
             lowering.lower_block_stmts(ctx, ref_of(iter_stmts), body_ptr)
-            ctx.inline_for_element = Option[comptime_types.ComptimeElement].none
+            ctx.reflection_scopes.pop()
+            ctx.inline_for_element = previous_inline
             ctx.locals.pop()
             if iter_stmts.len() > 0:
                 output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
@@ -128,12 +133,17 @@ function lower_inline_for_field_iter(
     owner_module: str,
     body_ptr: ptr[ast.Stmt],
 ) -> void:
-    ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = comptime_types.ComptimeElement.ce_struct_field(
+    let elem = comptime_types.ComptimeElement.ce_struct_field(
         name = field_name,
         field_type = field_ty,
         owner = owner,
         owner_module = owner_module,
-    ))
+    )
+    let previous_inline = ctx.inline_for_element
+    ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
+    unsafe:
+        read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
+    ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
     # The host binds the field handle as a compile-time constant and declares no
@@ -147,7 +157,8 @@ function lower_inline_for_field_iter(
     ))
     lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr, field_ty)
     ctx.locals.pop()
-    ctx.inline_for_element = Option[comptime_types.ComptimeElement].none
+    ctx.reflection_scopes.pop()
+    ctx.inline_for_element = previous_inline
     if iter_stmts.len() > 0:
         output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
 
