@@ -19,6 +19,8 @@ import mtc.lsp.protocol as proto
 import mtc.lsp.uri as uri_ops
 import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
+import mtc.parser.ast as ast
+import mtc.semantic.analyzer as analyzer
 
 ## Transport-independent rename result returned by the injected rename
 ## service.  The concrete query-engine adapter is wired by the composition
@@ -48,6 +50,11 @@ struct RenameIdentity:
     path: string.String
     line: ptr_uint
     column: ptr_uint
+
+struct RenameEditSpan:
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
 
 
 ## Handle textDocument/rename.
@@ -298,9 +305,10 @@ function build_identity_edits_json(
     var total_edits: ptr_uint = 0
     var total_uses: ptr_uint = 0
     total_uses += count_resolved_identity_uses(ws, seed_path, seed_uri, name, identity, exclude_bare)
+    var all_spans = vec.Vec[RenameEditSpan].create()
     var seed_edit_count: ptr_uint = 0
     var seed_json = identity_document_edits(
-        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(seed_edit_count)
+        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(seed_edit_count), ref_of(all_spans)
     )
     total_edits += seed_edit_count
     if seed_json.len() > 0:
@@ -316,7 +324,7 @@ function build_identity_edits_json(
             total_uses += count_resolved_identity_uses(ws, path, doc_uri.as_str(), name, identity, exclude_bare)
             var doc_edit_count: ptr_uint = 0
             var doc_json = identity_document_edits(
-                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(doc_edit_count)
+                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(doc_edit_count), ref_of(all_spans)
             )
             total_edits += doc_edit_count
             if doc_json.len() > 0:
@@ -338,6 +346,22 @@ function build_identity_edits_json(
         read(partial) = true
         result.release()
         return string.String.create()
+    # Independent candidate binding verification (same-file constants): build
+    # the candidate source in memory, analyze it from scratch and compare
+    # binding identities at mapped positions.  Refuse on any mismatch.
+    if kind == 4z and seed_path.equal(identity.path.as_str()):
+        let orig_source = ws.document_source(seed_path) else:
+            read(partial) = true
+            result.release()
+            return string.String.create()
+        var content = orig_source
+        let orig_text = content.as_str()
+        let preserved = candidate_binding_preserved(ws, seed_path, orig_text, name, new_name, ref_of(all_spans))
+        content.release()
+        if not preserved:
+            read(partial) = true
+            result.release()
+            return string.String.create()
     if first_doc:
         # No occurrence resolved to the target: let the caller fall back.
         result.release()
@@ -381,6 +405,7 @@ function identity_document_edits(
     def_included: ref[bool],
     dest_conflict: ref[bool],
     edit_count: ref[ptr_uint],
+    spans: ref[vec.Vec[RenameEditSpan]],
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -408,6 +433,7 @@ function identity_document_edits(
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
                 read(edit_count) += 1
+                spans.push(RenameEditSpan(line = occ.line, column = occ.column, length = occ.length))
                 let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
                 if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
                     read(def_included) = true
@@ -459,6 +485,158 @@ function count_resolved_identity_uses(
         lines.release()
         content.release()
     return count
+
+
+## (site_line/site_column removed: binding-site positions are not needed for the
+## multiset comparison; only binding ids are compared.)
+
+
+## Build candidate source by applying the planned edit spans (1-based line/col,
+## byte length) to `source`, replacing each original token with `new_name`.
+## Spans are applied from the end of the file backwards so offsets stay valid.
+function apply_edit_spans(source: str, spans: ref[vec.Vec[RenameEditSpan]], new_name: str) -> string.String:
+    # Collect (offset, length) pairs.
+    var offs = vec.Vec[ptr_uint].create()
+    var lens = vec.Vec[ptr_uint].create()
+    var i: ptr_uint = 0
+    while i < spans.len():
+        let sp = unsafe: read(spans.data + i)
+        let off = utils.position_to_byte_utf8(source, sp.line - 1, sp.column - 1)
+        offs.push(off)
+        lens.push(sp.length)
+        i += 1
+    # Build candidate by scanning source; at each position check if any edit starts here.
+    var result = string.String.create()
+    var pos: ptr_uint = 0
+    while pos < source.len:
+        # find an edit starting at pos
+        var ei: ptr_uint = 0
+        var found_edit: bool = false
+        var found_len: ptr_uint = 0
+        while ei < offs.len():
+            if read(offs.data + ei) == pos:
+                found_edit = true
+                found_len = read(lens.data + ei)
+                break
+            ei += 1
+        if found_edit:
+            result.append(new_name)
+            pos += found_len
+        else:
+            result.append(source.slice(pos, 1))
+            pos += 1
+    offs.release()
+    lens.release()
+    return result
+
+
+## Convert a byte offset in `source` to 1-based (line, column).
+function byte_offset_to_position(source: str, offset: ptr_uint, out_line: ref[ptr_uint], out_col: ref[ptr_uint]) -> void:
+    var line: ptr_uint = 1
+    var col: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < offset and i < source.len:
+        if source.byte_at(i) == '\n':
+            line += 1
+            col = 0
+        else:
+            col += 1
+        i += 1
+    read(out_line) = line
+    read(out_col) = col + 1
+
+
+## Candidate binding preservation check for same-file constant renames.
+## Builds the candidate source in memory, analyzes it from scratch and compares
+## binding-id multisets: the candidate must be the original multiset with every
+## occurrence of the original declaration id replaced by the candidate
+## declaration id, and all other binding ids preserved exactly.  Missing
+## evidence fails closed.
+function candidate_binding_preserved(
+    ws: ref[workspace.Workspace],
+    path: str,
+    original_source: str,
+    name: str,
+    new_name: str,
+    spans: ref[vec.Vec[RenameEditSpan]],
+) -> bool:
+    let orig_entry = workspace.parsed_analysis_for(ws, path, original_source) else:
+        return false
+    let orig_analysis = orig_entry.analysis
+    let orig_decl_id = orig_analysis.value_binding_ids.get(name) else:
+        return false
+    var cand_source_str = apply_edit_spans(original_source, spans, new_name)
+    let cand_source = cand_source_str.as_str()
+    let cand_entry = workspace.parsed_analysis_for(ws, path, cand_source) else:
+        cand_source_str.release()
+        return false
+    let cand_analysis = cand_entry.analysis
+    let cand_decl_id = cand_analysis.value_binding_ids.get(new_name) else:
+        cand_source_str.release()
+        return false
+    # Count original target uses.
+    var target_use_count: ptr_uint = 0
+    var oi: ptr_uint = 0
+    while oi < orig_analysis.identifier_sites.len():
+        let site = unsafe: read(orig_analysis.identifier_sites.data + oi)
+        if site.id == orig_decl_id:
+            target_use_count += 1
+        oi += 1
+    # Collect distinct binding ids from original.
+    var ids = vec.Vec[ptr_uint].create()
+    oi = 0
+    while oi < orig_analysis.identifier_sites.len():
+        let site = unsafe: read(orig_analysis.identifier_sites.data + oi)
+        var found: bool = false
+        var ki: ptr_uint = 0
+        while ki < ids.len():
+            if read(ids.data + ki) == site.id:
+                found = true
+                break
+            ki += 1
+        if not found:
+            ids.push(site.id)
+        oi += 1
+    var found_cd: bool = false
+    var ki: ptr_uint = 0
+    while ki < ids.len():
+        if read(ids.data + ki) == cand_decl_id:
+            found_cd = true
+            break
+        ki += 1
+    if not found_cd:
+        ids.push(cand_decl_id)
+    # For each distinct id, candidate count must equal expected.
+    var ik: ptr_uint = 0
+    while ik < ids.len():
+        let idv = read(ids.data + ik)
+        var orig_count: ptr_uint = 0
+        var cand_count: ptr_uint = 0
+        var oj: ptr_uint = 0
+        while oj < orig_analysis.identifier_sites.len():
+            let s = unsafe: read(orig_analysis.identifier_sites.data + oj)
+            if s.id == idv:
+                orig_count += 1
+            oj += 1
+        var cj: ptr_uint = 0
+        while cj < cand_analysis.identifier_sites.len():
+            let s = unsafe: read(cand_analysis.identifier_sites.data + cj)
+            if s.id == idv:
+                cand_count += 1
+            cj += 1
+        var expected: ptr_uint = orig_count
+        if idv == orig_decl_id:
+            expected -= target_use_count
+        if idv == cand_decl_id:
+            expected += target_use_count
+        if cand_count != expected:
+            ids.release()
+            cand_source_str.release()
+            return false
+        ik += 1
+    ids.release()
+    cand_source_str.release()
+    return true
 
 
 ## Syntactic role of an identifier occurrence for a member/qualified rename:
