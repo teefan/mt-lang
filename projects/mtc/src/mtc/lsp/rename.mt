@@ -32,13 +32,16 @@ public struct RenameServiceEdit:
 
 public struct RenameServiceResult:
     ok: bool
+    identity_retry: bool
     message: string.String
     edits: vec.Vec[RenameServiceEdit]
+
 
 extending RenameServiceResult:
     public editable function release() -> void:
         this.message.release()
         this.edits.release()
+
 
 ## The declaration a rename targets: the declaring document path and the
 ## definition pipeline's 1-based line / 0-based column.
@@ -47,8 +50,19 @@ struct RenameIdentity:
     line: ptr_uint
     column: ptr_uint
 
+
 ## Handle textDocument/rename.
-public function handle_rename(ws: ref[workspace.Workspace], uri: str, line: ptr_uint, character: ptr_uint, new_name: str, id: json.Value, service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> RenameServiceResult) -> void:
+public function handle_rename(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    new_name: str,
+    id: json.Value,
+    service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> RenameServiceResult,
+) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         proto.write_response(id, json.null_value())
         return
@@ -70,49 +84,85 @@ public function handle_rename(ws: ref[workspace.Workspace], uri: str, line: ptr_
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer:
         bindings.release()
-    # A function-local binding: delegate to the same validated, in-memory plan
-    # the CLI uses (`query.rename.inspect_source`).  The engine re-parses the
-    # unsaved buffer, classifies labels/members/interpolations from exact token
-    # spans, proves reference completeness and binding preservation, and returns
-    # complete non-overlapping edits or a refusal.  On any refusal the editor
-    # gets `rename/incomplete` with no edit rather than a partial or retargeted
-    # WorkspaceEdit; ordinary working renames are not disabled.
-    if scope_mod.local_binding_line(ref_of(bindings), target.text, target.line).is_some():
-        var result = service(source, file_path.as_str(), ws.root_path.as_str(), target.line, target.column, new_name, ws.platform, ws.dependency_resolution_mode.as_str())
-        defer:
-            result.release()
-        if result.ok:
-            var engine_json = build_engine_edits_json(uri, new_name, ref_of(result.edits), source, ws.position_encoding_utf16)
-            proto.write_response_raw(id, engine_json.as_str())
-            engine_json.release()
-        else:
-            proto.write_error(id, -32603, "rename/incomplete: the validated in-memory rename plan was refused; no WorkspaceEdit was produced")
+    # One authoritative local-binding resolution for both declaration and
+    # reference cursors, including multiline continuations: the shared,
+    # validated in-memory engine (`query.rename.inspect_source`).  The old
+    # line-range gate could send an actual local use on a continuation line
+    # into the broad identity/lexical path, which renamed an outer shadowed
+    # binding and could break the build.  The engine re-parses the unsaved
+    # buffer, classifies labels/members/interpolations from exact token spans,
+    # proves reference completeness and binding preservation, and returns
+    # complete non-overlapping edits or a classified refusal.
+    var result = service(
+        source,
+        file_path.as_str(),
+        ws.root_path.as_str(),
+        target.line,
+        target.column,
+        new_name,
+        ws.platform,
+        ws.dependency_resolution_mode.as_str(),
+    )
+    defer:
+        result.release()
+    if result.ok:
+        var engine_json = build_engine_edits_json(
+            uri, new_name, ref_of(result.edits), source, ws.position_encoding_utf16
+        )
+        proto.write_response_raw(id, engine_json.as_str())
+        engine_json.release()
         return
-    # Everything else: the definition-identity rename across the open
-    # documents, then the lexical same-file fallback.
-    match resolve_rename_identity(ws, uri, line, character):
-        Option.some as identity:
-            var identity_json = build_identity_edits_json(ws, file_path.as_str(), uri, target.text, new_name, identity.value)
-            if identity_json.len() > 0:
-                proto.write_response_raw(id, identity_json.as_str())
+    # The engine refused.  Only a proven non-local/definition-identity target
+    # (a module-level or cross-document symbol the engine flags for identity
+    # retry) may use the cross-document identity rename, and only when
+    # navigation resolves its definition.  Local safety refusals (capture,
+    # incomplete traversal, ambiguous scope, member/label, parameters) and
+    # unresolved/ambiguous analysis fail closed with zero edits; they never
+    # fall through to a broad spelling-based lexical edit.
+    if result.identity_retry:
+        match resolve_rename_identity(ws, uri, line, character):
+            Option.some as identity:
+                var identity_json = build_identity_edits_json(
+                    ws, file_path.as_str(), uri, target.text, new_name, identity.value
+                )
+                if identity_json.len() > 0:
+                    proto.write_response_raw(id, identity_json.as_str())
+                    identity_json.release()
+                    identity.value.path.release()
+                    return
                 identity_json.release()
                 identity.value.path.release()
+                # A proven global/nonlocal target with no cross-document
+                # identity matches keeps the legacy same-file lexical rename.
+                var filtered = filter_occurrences(source, target.text, target.line, ref_of(bindings))
+                defer:
+                    filtered.release()
+                var edits_json = build_rename_edits_json(
+                    source, target.text, uri, new_name, ref_of(filtered), ws.position_encoding_utf16
+                )
+                proto.write_response_raw(id, edits_json.as_str())
+                edits_json.release()
                 return
-            identity_json.release()
-            identity.value.path.release()
-        Option.none:
-            pass
-    var filtered = filter_occurrences(source, target.text, target.line, ref_of(bindings))
-    defer:
-        filtered.release()
-    var edits_json = build_rename_edits_json(source, target.text, uri, new_name, ref_of(filtered), ws.position_encoding_utf16)
-    proto.write_response_raw(id, edits_json.as_str())
-    edits_json.release()
+            Option.none:
+                pass
+    var refusal = string.String.from_str("rename/incomplete: ")
+    if result.message.len() > 0:
+        refusal.append(result.message.as_str())
+    else:
+        refusal.append("the validated in-memory rename plan was refused; no WorkspaceEdit was produced")
+    proto.write_error(id, -32603, refusal.as_str())
+    refusal.release()
+
 
 ## The cursor's definition, as the identity each candidate must match.  None
 ## when the definition pipeline answers nothing (the host then falls through to
 ## its lexical rename).
-function resolve_rename_identity(ws: ref[workspace.Workspace], uri: str, line: ptr_uint, character: ptr_uint) -> Option[RenameIdentity]:
+function resolve_rename_identity(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> Option[RenameIdentity]:
     var payload = navigation.resolve_cursor_at(ws, uri, line, character, false) else:
         return Option[RenameIdentity].none
     payload.hover_text.release()
@@ -137,12 +187,22 @@ function resolve_rename_identity(ws: ref[workspace.Workspace], uri: str, line: p
             Option.none:
                 path.append(uri)
     payload.target_uri.release()
-    return Option[RenameIdentity].some(value = RenameIdentity(path = path, line = payload.line, column = payload.column))
+    return Option[RenameIdentity].some(value = RenameIdentity(
+        path = path, line = payload.line, column = payload.column
+    ))
+
 
 ## The `{"changes":{…}}` edit set: every occurrence of `name` in the seed
 ## document and in each open document whose own definition resolves to
 ## `identity`.  Empty when no occurrence matches, so the caller can fall back.
-function build_identity_edits_json(ws: ref[workspace.Workspace], seed_path: str, seed_uri: str, name: str, new_name: str, identity: RenameIdentity) -> string.String:
+function build_identity_edits_json(
+    ws: ref[workspace.Workspace],
+    seed_path: str,
+    seed_uri: str,
+    name: str,
+    new_name: str,
+    identity: RenameIdentity,
+) -> string.String:
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
@@ -173,9 +233,17 @@ function build_identity_edits_json(ws: ref[workspace.Workspace], seed_path: str,
     result.append("}}")
     return result
 
+
 ## One document's edit array for the identity rename, or an empty string when
 ## none of its occurrences resolves to `identity`.
-function identity_document_edits(ws: ref[workspace.Workspace], path: str, doc_uri: str, name: str, new_name: str, identity: RenameIdentity) -> string.String:
+function identity_document_edits(
+    ws: ref[workspace.Workspace],
+    path: str,
+    doc_uri: str,
+    name: str,
+    new_name: str,
+    identity: RenameIdentity,
+) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
     if content_opt.is_some():
@@ -197,8 +265,16 @@ function identity_document_edits(ws: ref[workspace.Workspace], path: str, doc_ur
         content.release()
     return edits
 
+
 ## Whether the occurrence's own definition resolves to `identity`.
-function occurrence_matches_identity(ws: ref[workspace.Workspace], path: str, doc_uri: str, source: str, occ: cursor.CursorToken, identity: RenameIdentity) -> bool:
+function occurrence_matches_identity(
+    ws: ref[workspace.Workspace],
+    path: str,
+    doc_uri: str,
+    source: str,
+    occ: cursor.CursorToken,
+    identity: RenameIdentity,
+) -> bool:
     var payload = navigation.resolve_cursor(ws, doc_uri, source, occ.line - 1, occ.column - 1, false) else:
         return false
     payload.hover_text.release()
@@ -218,8 +294,14 @@ function occurrence_matches_identity(ws: ref[workspace.Workspace], path: str, do
     payload.target_uri.release()
     return matches
 
+
 ## Append `"<uri>":[<edits>]` to the changes object, comma-separated.
-function append_document_changes(result: ref[string.String], doc_uri: str, edits: ref[string.String], first_doc: ref[bool]) -> void:
+function append_document_changes(
+    result: ref[string.String],
+    doc_uri: str,
+    edits: ref[string.String],
+    first_doc: ref[bool],
+) -> void:
     if not read(first_doc):
         result.append(",")
     read(first_doc) = false
@@ -229,9 +311,16 @@ function append_document_changes(result: ref[string.String], doc_uri: str, edits
     result.append(edits.as_str())
     result.append("]")
 
+
 ## Handle textDocument/prepareRename: the range of the identifier under the
 ## cursor when there is one, else null (rename not possible here).
-public function handle_prepare_rename(ws: ref[workspace.Workspace], uri: str, line: ptr_uint, character: ptr_uint, id: json.Value) -> void:
+public function handle_prepare_rename(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    id: json.Value,
+) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         proto.write_response(id, json.null_value())
         return
@@ -268,8 +357,14 @@ public function handle_prepare_rename(ws: ref[workspace.Workspace], uri: str, li
     json_text.append("\"}")
     proto.write_response_raw(id, json_text.as_str())
 
+
 ## Filter cursor occurrences to only those in scope.
-function filter_occurrences(source: str, name: str, target_line: ptr_uint, bindings: ref[vec.Vec[scope_mod.Binding]]) -> vec.Vec[cursor.CursorToken]:
+function filter_occurrences(
+    source: str,
+    name: str,
+    target_line: ptr_uint,
+    bindings: ref[vec.Vec[scope_mod.Binding]],
+) -> vec.Vec[cursor.CursorToken]:
     var all = cursor.identifier_occurrences(source, name)
     var filtered = vec.Vec[cursor.CursorToken].create()
     var oi: ptr_uint = 0
@@ -278,13 +373,23 @@ function filter_occurrences(source: str, name: str, target_line: ptr_uint, bindi
             break
         let occ = unsafe: read(op)
         if scope_mod.is_in_same_scope(bindings, name, target_line, occ.line):
-            filtered.push(cursor.CursorToken(text = occ.text, line = occ.line, column = occ.column, length = occ.length))
+            filtered.push(cursor.CursorToken(
+                text = occ.text, line = occ.line, column = occ.column, length = occ.length
+            ))
         oi += 1
     all.release()
     return filtered
 
+
 ## Build a WorkspaceEdit JSON with a TextEdit for each occurrence.
-function build_rename_edits_json(source: str, old_name: str, uri: str, new_name: str, occurrences: ref[vec.Vec[cursor.CursorToken]], utf16: bool) -> string.String:
+function build_rename_edits_json(
+    source: str,
+    old_name: str,
+    uri: str,
+    new_name: str,
+    occurrences: ref[vec.Vec[cursor.CursorToken]],
+    utf16: bool,
+) -> string.String:
     var result = string.String.create()
     result.append("{\"changes\":{\"")
     append_escaped(ref_of(result), uri)
@@ -303,10 +408,17 @@ function build_rename_edits_json(source: str, old_name: str, uri: str, new_name:
     result.append("]}}")
     return result
 
+
 ## One `TextEdit` object for an occurrence.  `utf16` is always true when the
 ## caller is an LSP request; the parameter keeps the same-file and identity
 ## paths on one conversion boundary.
-function append_edit_span(result: ref[string.String], occ: cursor.CursorToken, new_name: str, lines: ref[vec.Vec[str]], utf16: bool) -> void:
+function append_edit_span(
+    result: ref[string.String],
+    occ: cursor.CursorToken,
+    new_name: str,
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     let lz = if occ.line > 0: occ.line - 1 else: 0z
     var col = if occ.column > 0: occ.column - 1 else: 0z
     var end_col = col + occ.length
@@ -326,10 +438,17 @@ function append_edit_span(result: ref[string.String], occ: cursor.CursorToken, n
     proto.append_escaped(result, new_name)
     result.append("\"}")
 
+
 ## Build the `{"changes":{…}}` WorkspaceEdit for a validated engine plan.  The
 ## engine edits are exact 1-based byte ranges; `append_edit_span` performs the
 ## LSP 0-based line and UTF-16 code-unit conversion on the current buffer.
-function build_engine_edits_json(uri: str, new_name: str, edits: ref[vec.Vec[RenameServiceEdit]], source: str, utf16: bool) -> string.String:
+function build_engine_edits_json(
+    uri: str,
+    new_name: str,
+    edits: ref[vec.Vec[RenameServiceEdit]],
+    source: str,
+    utf16: bool,
+) -> string.String:
     var result = string.String.create()
     result.append("{\"changes\":{\"")
     append_escaped(ref_of(result), uri)
@@ -348,6 +467,7 @@ function build_engine_edits_json(uri: str, new_name: str, edits: ref[vec.Vec[Ren
     lines.release()
     result.append("]}}")
     return result
+
 
 function append_escaped(output: ref[string.String], text: str) -> void:
     proto.append_escaped(output, text)
