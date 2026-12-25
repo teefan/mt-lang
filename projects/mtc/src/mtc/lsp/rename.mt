@@ -295,9 +295,14 @@ function build_identity_edits_json(
     result.append("{\"changes\":{")
     var first_doc = true
     var def_included = false
+    var total_edits: ptr_uint = 0
+    var total_uses: ptr_uint = 0
+    total_uses += count_resolved_identity_uses(ws, seed_path, seed_uri, name, identity, exclude_bare)
+    var seed_edit_count: ptr_uint = 0
     var seed_json = identity_document_edits(
-        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision
+        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(seed_edit_count)
     )
+    total_edits += seed_edit_count
     if seed_json.len() > 0:
         append_document_changes(ref_of(result), seed_uri, ref_of(seed_json), ref_of(first_doc))
         seed_json.release()
@@ -308,9 +313,12 @@ function build_identity_edits_json(
         let path = unsafe: read(open_paths.data + pi).as_str()
         if not path.equal(seed_path):
             var doc_uri = navigation.file_uri_for_path(path)
+            total_uses += count_resolved_identity_uses(ws, path, doc_uri.as_str(), name, identity, exclude_bare)
+            var doc_edit_count: ptr_uint = 0
             var doc_json = identity_document_edits(
-                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision
+                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(doc_edit_count)
             )
+            total_edits += doc_edit_count
             if doc_json.len() > 0:
                 append_document_changes(ref_of(result), doc_uri.as_str(), ref_of(doc_json), ref_of(first_doc))
                 doc_json.release()
@@ -321,6 +329,13 @@ function build_identity_edits_json(
     if read(collision):
         # A per-use destination check (local capture) failed after edit
         # enumeration began; discard the partial JSON and refuse atomically.
+        result.release()
+        return string.String.create()
+    if total_edits != total_uses:
+        # Independent enumeration found a different number of resolved uses
+        # than edits produced: an edit was omitted (or an extra added).  Refuse
+        # atomically with zero edits rather than emit a partial plan.
+        read(partial) = true
         result.release()
         return string.String.create()
     if first_doc:
@@ -365,6 +380,7 @@ function identity_document_edits(
     exclude_bare: bool,
     def_included: ref[bool],
     dest_conflict: ref[bool],
+    edit_count: ref[ptr_uint],
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -391,6 +407,7 @@ function identity_document_edits(
                 if edits.len() > 0:
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
+                read(edit_count) += 1
                 let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
                 if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
                     read(def_included) = true
@@ -405,6 +422,43 @@ function identity_document_edits(
         lines.release()
         content.release()
     return edits
+
+
+## Independently enumerate resolved uses of `identity` in one document.  This
+## is a separate code path from identity_document_edits: it counts occurrences
+## whose definition resolves to identity, applying the same bare-exclusion
+## policy, so a missing edit (omission) is detectable even when the planner's
+## own enumeration is wrong.  Returns the count only; no edits are produced.
+function count_resolved_identity_uses(
+    ws: ref[workspace.Workspace],
+    path: str,
+    doc_uri: str,
+    name: str,
+    identity: RenameIdentity,
+    exclude_bare: bool,
+) -> ptr_uint:
+    var count: ptr_uint = 0
+    let content_opt = ws.document_source(path)
+    if content_opt.is_some():
+        var content = content_opt.unwrap()
+        var lines = utils.split_lines(content.as_str())
+        var occurrences = cursor.identifier_occurrences(content.as_str(), name)
+        var oi: ptr_uint = 0
+        while oi < occurrences.len():
+            let op = occurrences.get(oi) else:
+                break
+            let occ = unsafe: read(op)
+            let occ_role = occurrence_member_role(ref_of(lines), occ)
+            var include_occ = true
+            if exclude_bare and occ_role == 0z:
+                include_occ = false
+            if include_occ and occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
+                count += 1
+            oi += 1
+        occurrences.release()
+        lines.release()
+        content.release()
+    return count
 
 
 ## Syntactic role of an identifier occurrence for a member/qualified rename:
