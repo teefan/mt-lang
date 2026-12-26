@@ -13,6 +13,9 @@ rc=0
 echo "=== B5 regressions (new 18 + extra 16) ==="
 python3 tools/rename_b5_regressions_check.py "$EXE" all || rc=1
 
+echo "=== B6 declaration/type site regressions (24 sites + extended) ==="
+python3 tools/rename_b6_sites_check.py "$EXE" all || rc=1
+
 echo "=== B3 permanent semantic identity (20) ==="
 python3 tools/rename_semantic_identity_check.py "$EXE" || rc=1
 
