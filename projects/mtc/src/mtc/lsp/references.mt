@@ -116,6 +116,37 @@ public function handle_references(
         Option.none:
             pass
 
+    # M5.1.15B: an imported qualified value is enumerated by exact provider
+    # identity (the recorded imported_value_sites spans across open documents),
+    # not by member spelling.  A receiver shadowed by a nearer local is a local
+    # field and returns no module/global spelling hits.  The static, scoped
+    # local, module-level and global arms below still handle every other name.
+    let imported_class = navigation.classify_imported_value(source, file_ast, ref_of(analysis), line, character, target)
+    if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+    var imported_provider: str = ""
+    var sites_already_collected = false
+    if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
+        imported_provider = imported_class.module_name
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
+        # Provider-side declaration cursor: take over the spelling-based module
+        # arm only when open importers have exact value sites for this
+        # provider+member.  Functions/types/statics (no value sites) and a
+        # provider with no importer fall through to the existing arms.
+        let provider_module = analysis.module_name
+        let probe = collect_importer_value_sites(ws, provider_module, target.text, ref_of(entries))
+        if probe > 0:
+            imported_provider = provider_module
+            sites_already_collected = true
+    if imported_provider.len > 0:
+        if not sites_already_collected:
+            collect_importer_value_sites(ws, imported_provider, target.text, ref_of(entries))
+        if include_declaration:
+            push_provider_value_decl(ws, imported_provider, target.text, ref_of(entries))
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+
     # A name this document declares at module level.
     if module_level_name(ref_of(analysis), target.text):
         collect_module_level_references(
@@ -566,6 +597,90 @@ function push_reference(
     length: ptr_uint,
 ) -> void:
     results.push(refidx.ReferenceEntry(path = path, line = line, column = column, length = length))
+
+
+## Exact imported-value uses of `provider_module.member` across every open
+## document: each importer `ImportedValueSite` whose resolved provider and
+## member match.  Other providers' sites (`b.BONUS`/right), named-argument
+## labels, struct fields and shadowed local reads are not recorded as imported
+## value sites, so identity filtering drops them.  Returns the use-site count.
+function collect_importer_value_sites(
+    ws: ref[workspace.Workspace],
+    provider_module: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> ptr_uint:
+    var count: ptr_uint = 0
+    let paths = ws.open_paths_in_order()
+    var i: ptr_uint = 0
+    while i < paths.len:
+        let doc_path = unsafe: read(paths.data + i).as_str()
+        i += 1
+        match workspace.analysis_entry_for(ws, doc_path):
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                let sites = entry.analysis.imported_value_sites
+                var si: ptr_uint = 0
+                while si < sites.len():
+                    let site = unsafe: read(sites.data + si)
+                    si += 1
+                    if site.module_name.equal(provider_module) and site.member_name.equal(member):
+                        push_reference(results, doc_path, site.member_line, site.member_column, member.len)
+                        count += 1
+            Option.none:
+                pass
+    return count
+
+
+## Push the module-level value declaration named `member` in one source file's
+## AST (a `const` or module-level `var`).  True when found.
+function push_decl_named(
+    ast_file: ast.SourceFile,
+    path: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    var di: ptr_uint = 0
+    while di < ast_file.declarations.len:
+        unsafe:
+            match read(ast_file.declarations.data + di):
+                ast.Decl.decl_const as c:
+                    if c.name.equal(member):
+                        push_reference(results, path, c.line, c.column, member.len)
+                        return true
+                ast.Decl.decl_var as v:
+                    if v.name.equal(member):
+                        push_reference(results, path, v.line, v.column, member.len)
+                        return true
+                _:
+                    pass
+        di += 1
+    return false
+
+
+## Find the open provider document for `provider_module` and push its value
+## declaration of `member`.  The path and AST are borrowed from the workspace
+## and stay valid through the response write.
+function push_provider_value_decl(
+    ws: ref[workspace.Workspace],
+    provider_module: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    let paths = ws.open_paths_in_order()
+    var i: ptr_uint = 0
+    while i < paths.len:
+        let doc_path = unsafe: read(paths.data + i).as_str()
+        i += 1
+        match workspace.analysis_entry_for(ws, doc_path):
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                if entry.analysis.module_name.equal(provider_module):
+                    if push_decl_named(entry.analysis.source_file, doc_path, member, results):
+                        return true
+            Option.none:
+                pass
+    return false
 
 
 function walk_reference_declarations(

@@ -938,6 +938,12 @@ public function handle_prepare_rename(
     let target = cursor.identifier_at(content.as_str(), line, character) else:
         proto.write_response(id, json.null_value())
         return
+    # M5.1.15B: a receiver shadowed by a nearer local is a local field, not the
+    # imported value; prepareRename answers null (no offered range) instead of
+    # the member token range.
+    if navigation.local_shadow_field_at(ws, uri, line, character):
+        proto.write_response(id, json.null_value())
+        return
     let lz = if target.line > 0: target.line - 1 else: 0z
     var col = if target.column > 0: target.column - 1 else: 0z
     var end_col = col + target.length

@@ -41,6 +41,126 @@ struct LocalDeclSite:
     column: ptr_uint
 
 
+## M5.1.15B shared imported-value cursor identity.  One exact-span lookup over
+## `analysis.imported_value_sites`, plus positive local-shadow detection, shared
+## by definition, references, prepareRename and rename so every endpoint decides
+## imported-vs-local with the same facts instead of member spelling.
+public const IMPORTED_CURSOR_NOT_APPLICABLE: ptr_uint = 0
+public const IMPORTED_CURSOR_IMPORTED: ptr_uint = 1
+public const IMPORTED_CURSOR_LOCAL_FIELD: ptr_uint = 2
+public const IMPORTED_CURSOR_UNKNOWN: ptr_uint = 3
+
+public struct ImportedValueCursor:
+    kind: ptr_uint
+    ## Provider module name for an imported site (borrowed from the analysis).
+    module_name: str
+    ## Member token text (borrowed from the cursor token).
+    member_name: str
+    ## Member token 1-based line/column (the post-dot identifier span).
+    member_line: ptr_uint
+    member_column: ptr_uint
+
+
+## Classify the qualified value under the cursor.  Returns:
+## - `IMPORTED` for an exact `imported_value_sites` member span (unique provider;
+##   conflicting providers at one span are `UNKNOWN`),
+## - `LOCAL_FIELD` when the receiver is an import alias shadowed by a nearer
+##   local binding (`let a = Box(...); a.BONUS` where `a` is also an import
+##   alias) — sema's `scope_get != null -> none` and lowering's
+##   `shadows_import_alias` rule,
+## - `NOT_APPLICABLE` otherwise (no dot receiver, receiver not an import alias,
+##   or an import-alias type/static path with no value site); callers preserve
+##   the existing enum/static/type/module routes in that case.
+public function classify_imported_value(
+    source: str,
+    ast_file: ast.SourceFile,
+    analysis: ref[analyzer.Analysis],
+    line: ptr_uint,
+    character: ptr_uint,
+    target: cursor.CursorToken,
+) -> ImportedValueCursor:
+    var result = ImportedValueCursor(
+        kind = IMPORTED_CURSOR_NOT_APPLICABLE,
+        module_name = "",
+        member_name = target.text,
+        member_line = target.line,
+        member_column = target.column,
+    )
+
+    # Exact member-span lookup: the parser-recorded post-dot token span is exact
+    # across a dot-newline continuation, unlike the receiver node span.
+    let sites = read(analysis).imported_value_sites
+    var matched_module: str = ""
+    var found = false
+    var conflict = false
+    var si: ptr_uint = 0
+    while si < sites.len():
+        let site = unsafe: read(sites.data + si)
+        if site.member_line == target.line and site.member_column == target.column and site.member_name.equal(target.text):
+            if found and not matched_module.equal(site.module_name):
+                conflict = true
+            if not found:
+                matched_module = site.module_name
+                found = true
+        si += 1
+
+    if conflict:
+        result.kind = IMPORTED_CURSOR_UNKNOWN
+        return result
+    if found:
+        result.kind = IMPORTED_CURSOR_IMPORTED
+        result.module_name = matched_module
+        return result
+
+    # No imported value site: positively detect a nearer local that shadows an
+    # import-alias receiver.  A genuine imported value always has a site (sema
+    # records it only when no local shadows), so the two are mutually exclusive.
+    var shadowed = false
+    match cursor.dot_receiver_at(source, line, character):
+        Option.some as recv:
+            let module_ptr = read(analysis).imports.get(recv.value)
+            if module_ptr != null:
+                var bindings = scope_mod.collect_bindings(source, ast_file)
+                match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
+                    Option.some:
+                        shadowed = true
+                    Option.none:
+                        pass
+                bindings.release()
+        Option.none:
+            pass
+
+    if shadowed:
+        result.kind = IMPORTED_CURSOR_LOCAL_FIELD
+    return result
+
+
+## True when the cursor is a member read whose receiver is an import alias
+## shadowed by a nearer local — a local field, not the imported module value.
+## Definition/prepareRename use this to answer null and skip the module/index
+## fallbacks that otherwise manufacture the provider's declaration.
+public function local_shadow_field_at(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> bool:
+    var file_path = uri_ops.file_uri_to_path(uri) else:
+        return false
+    defer: file_path.release()
+    var content = ws.document_source(file_path.as_str()) else:
+        return false
+    defer: content.release()
+    let target = cursor.identifier_at(content.as_str(), line, character) else:
+        return false
+    let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
+        return false
+    var analysis = doc.analysis
+    let ast_file = doc.ast_file
+    let classified = classify_imported_value(content.as_str(), ast_file, ref_of(analysis), line, character, target)
+    return classified.kind == IMPORTED_CURSOR_LOCAL_FIELD
+
+
 ## True when the cursor's name resolves through the builtin arms — the host's
 ## `is_builtin_name?` gate, which is `builtin_hover_info` and runs *before* its
 ## local-binding arm, so a definition request for a builtin name (`ptr[int]`,
@@ -380,6 +500,15 @@ public function handle_definition(
     # host's definition pipeline answers the module file itself (the same
     # position's hover stays null, so this is the definition path only).
     if result.is_none():
+        # M5.1.15B: a member read whose receiver is a nearer local shadowing an
+        # import alias is a local field.  resolve_cursor already declined the
+        # alias module; answer null and skip the alias-module, builtin, local
+        # and global-index fallbacks, which otherwise manufacture the imported
+        # provider's declaration (the leftover bogus module location).
+        if local_shadow_field_at(ws, uri, line, character):
+            proto.write_response(id, json.null_value())
+            return
+
         match alias_member_module_path(ws, uri, line, character):
             Option.some as member_module_path:
                 var member_module_uri = file_uri_for_path(member_module_path.value.as_str())
@@ -1721,6 +1850,17 @@ public function resolve_cursor(
     defer: module_roots.release()
     var current_module = resolver.infer_module_name(file_path.as_str(), module_roots.as_span())
     defer: current_module.release()
+
+    # M5.1.15B: exact imported-value identity takes precedence over the
+    # name-based alias/enum arms.  An imported constant use resolves to its
+    # provider member (the recorded member span is exact across a dot-newline
+    # continuation); a receiver shadowed by a nearer local is that local's
+    # field, so skip the alias-module and enum/static fallbacks.
+    let imported_cursor = classify_imported_value(source, ast_file, ref_of(analysis), line, character, target)
+    if imported_cursor.kind == IMPORTED_CURSOR_IMPORTED:
+        return resolve_module_member(ws, imported_cursor.module_name, imported_cursor.member_name, file_path.as_str())
+    if imported_cursor.kind == IMPORTED_CURSOR_LOCAL_FIELD:
+        return Option[CursorResult].none
 
     # `alias.member`: resolve the member inside the imported module's file.
     match cursor.dot_receiver_at(source, line, character):
