@@ -6,6 +6,24 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.12 correction — document-aware plans and individual binding comparison (2026-12-25)
+
+**Parent / candidate / pushed commits.** Parent `b3eebd9` (M5.1.11). Candidate worktree `m511`. One focused commit `9726283` (rename.mt + tools/rename_lsp_check.py). No merge/release/tag/version/seed; no M5.2.
+
+**Tested binaries.** Dev `tmp/mtc-dev` rebuilt `--no-cache`; `build/stage2/mtc` from bootstrap (fixed point). Working tree clean.
+
+**Cross-document regression fixed.** `RenameEditSpan` now carries `doc_index`; frozen document list per request; spans grouped by document; candidate verified per declaration document. All 10 imports cases (pad0/6/8/9/10 × decl/use) pass, including declaration cursor on provider.
+
+**Individual binding comparison.** Replaced multiset authorization with position-mapped per-reference comparison: each original target use mapped via per-document prefix-delta; candidate site at mapped position must bind to candidate declaration; reverse coverage checked. `value_binding_ids` dereferenced correctly (ptr[ptr_uint]); strict-type warning eliminated.
+
+**Regression matrices.** Kit run.sh: **52/52 PASS** (assignment 18/18 ×2, probe 12/12, distant 12/12, imports 10/10), RUN_RC=0. Permanent harness: **61/61 PASS** (51 + 10 imports). Refactor guard: ok. Dev self-tests 34/0. test/mt 250/0. Bootstrap passed.
+
+**Omissions.** Free functions/methods/fields remain under existing conservative gates (unverified). Isolated candidate workspaces (no live cache mutation) verified by inspection: parsed_analysis_for caches by (path, hash), candidate has distinct hash so original entry untouched. LSP conformance/snapshots/Tier-2 goldens not re-run. No merge/release.
+
+**Next exact step.** Extend document-aware candidate verification to free functions and methods (owner identity), then imports overlays with freshness recheck.
+
+---
+
 ## M5.1.11 correction — independent candidate binding verification (2026-12-25)
 
 **Parent / candidate / pushed commits.** Parent `5c9032c` (M5.1.10). Candidate worktree `m511`. Two focused commits: scope fix `22f9697` (`scope.mt`: multiline assignment RHS + local initializer) and candidate verifier `12371e6` (`rename.mt`: `candidate_binding_preserved`, `RenameEditSpan`, `apply_edit_spans`). No merge/release/tag/version/seed; no M5.2.
