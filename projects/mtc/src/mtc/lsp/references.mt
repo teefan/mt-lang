@@ -138,14 +138,7 @@ public function handle_references(
             probe.release()
             proto.write_response_raw(id, "[]")
             return
-        var cursor_in_set = false
-        var pi2: ptr_uint = 0
-        while pi2 < probe.len():
-            let po = unsafe: read(probe.data + pi2)
-            if po.path.equal(file_path.as_str()) and po.line == target.line and po.column == target.column:
-                cursor_in_set = true
-                break
-            pi2 += 1
+        let cursor_in_set = navigation.occurrence_set_contains(ref_of(probe), file_path.as_str(), target.line, target.column)
         probe.release()
         if cursor_in_set:
             imported_provider = provider_module
@@ -209,14 +202,7 @@ public function handle_references(
                 probe_ml.release()
                 proto.write_response_raw(id, "[]")
                 return
-            var in_ml = false
-            var mi2: ptr_uint = 0
-            while mi2 < probe_ml.len():
-                let mo2 = unsafe: read(probe_ml.data + mi2)
-                if mo2.path.equal(file_path.as_str()) and mo2.line == target.line and mo2.column == target.column:
-                    in_ml = true
-                    break
-                mi2 += 1
+            let in_ml = navigation.occurrence_set_contains(ref_of(probe_ml), file_path.as_str(), target.line, target.column)
             probe_ml.release()
             allow_ml = in_ml
         if allow_ml:

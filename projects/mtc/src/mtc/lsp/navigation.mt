@@ -118,6 +118,21 @@ function push_module_value_occurrence(
     ))
 
 
+public function occurrence_set_contains(
+    occs: ref[vec.Vec[ModuleValueOccurrence]],
+    path: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    var i: ptr_uint = 0
+    while i < occs.len():
+        let o = unsafe: read(occs.data + i)
+        if o.path.equal(path) and o.line == line and o.column == column:
+            return true
+        i += 1
+    return false
+
+
 ## Collect exact semantic occurrences of a module-level value (const/var)
 ## named `member` provided by module `provider_module`.  Uses actual import-edge
 ## path resolution (from_path), provider binding ids and identifier sites for
@@ -206,6 +221,13 @@ public function collect_module_value_occurrences(
                         push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, role)
                 _:
                     pass
+
+    var tsi: ptr_uint = 0
+    while tsi < provider_analysis.type_value_sites.len():
+        let tsite = unsafe: read(provider_analysis.type_value_sites.data + tsi)
+        tsi += 1
+        if tsite.binding_id == decl_id and tsite.name.equal(member):
+            push_module_value_occurrence(ref_of(results), provider_path_str, tsite.line, tsite.column, member.len, MODULE_VALUE_BARE_READ)
 
     var pi: ptr_uint = 0
     while pi < open_paths.len:
@@ -923,14 +945,7 @@ public function handle_definition(
                                     def_source_lr.release()
                                     proto.write_response(id, json.null_value())
                                     return
-                                var in_lr = false
-                                var qi_lr: ptr_uint = 0
-                                while qi_lr < probe_lr.len():
-                                    let po_lr = unsafe: read(probe_lr.data + qi_lr)
-                                    if po_lr.line == t_lr.value.line and po_lr.column == t_lr.value.column:
-                                        in_lr = true
-                                        break
-                                    qi_lr += 1
+                                let in_lr = occurrence_set_contains(ref_of(probe_lr), def_path_lr.as_str(), t_lr.value.line, t_lr.value.column)
                                 let probe_lr_len = probe_lr.len()
                                 probe_lr.release()
                                 if not in_lr and not lr_incomplete and probe_lr_len > 0:
@@ -995,15 +1010,7 @@ public function handle_definition(
                             if vb_chk2 != null:
                                 var inc_chk2 = false
                                 var probe_chk2 = collect_module_value_occurrences(ws, dp_chk2.value.as_str(), da_chk2.analysis.module_name, tchk2.value.text, true, ref_of(inc_chk2))
-                                var in_chk2 = false
-                                if not inc_chk2:
-                                    var qi_chk2: ptr_uint = 0
-                                    while qi_chk2 < probe_chk2.len():
-                                        let po_chk2 = unsafe: read(probe_chk2.data + qi_chk2)
-                                        if po_chk2.line == tchk2.value.line and po_chk2.column == tchk2.value.column:
-                                            in_chk2 = true
-                                            break
-                                        qi_chk2 += 1
+                                let in_chk2 = if not inc_chk2: occurrence_set_contains(ref_of(probe_chk2), dp_chk2.value.as_str(), tchk2.value.line, tchk2.value.column) else: false
                                 let probe_chk2_len = probe_chk2.len()
                                 probe_chk2.release()
                                 if not in_chk2 and not inc_chk2 and probe_chk2_len > 0:

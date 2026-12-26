@@ -410,6 +410,17 @@ function is_name_byte(ch: ubyte) -> bool:
     return utils.is_word_byte(ch) or ch >= 128
 
 
+function bytes_match_at(text: str, offset: ptr_uint, needle: str) -> bool:
+    if offset + needle.len > text.len:
+        return false
+    var i: ptr_uint = 0
+    while i < needle.len:
+        if text.byte_at(offset + i) != needle.byte_at(i):
+            return false
+        i += 1
+    return true
+
+
 ## 1-based byte column of the first whole-word `name` in `line_text`.
 function first_word_column(line_text: str, name: str) -> Option[ptr_uint]:
     if name.len == 0:
@@ -417,7 +428,7 @@ function first_word_column(line_text: str, name: str) -> Option[ptr_uint]:
     var index: ptr_uint = 0
     while index + name.len <= line_text.len:
         if (
-            line_text.slice(index, name.len).equal(name)
+            bytes_match_at(line_text, index, name)
             and (index == 0 or not is_name_byte(line_text.byte_at(index - 1)))
             and (index + name.len == line_text.len or not is_name_byte(line_text.byte_at(index + name.len)))
         ):
@@ -1239,7 +1250,7 @@ function replace_words(text: str, from_name: str, to_name: str) -> string.String
     while index < text.len:
         if (
             index + from_name.len <= text.len
-            and text.slice(index, from_name.len).equal(from_name)
+            and bytes_match_at(text, index, from_name)
             and (index == 0 or not is_name_byte(text.byte_at(index - 1)))
             and (index + from_name.len == text.len or not is_name_byte(text.byte_at(index + from_name.len)))
         ):

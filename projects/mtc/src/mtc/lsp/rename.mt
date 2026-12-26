@@ -144,15 +144,7 @@ function handle_rename_with_injection(
             if vbmv != null:
                 var incmv = false
                 var probemv = navigation.collect_module_value_occurrences(ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv))
-                var inmv = false
-                if not incmv:
-                    var qimv: ptr_uint = 0
-                    while qimv < probemv.len():
-                        let pomv = unsafe: read(probemv.data + qimv)
-                        if pomv.line == target.line and pomv.column == target.column:
-                            inmv = true
-                            break
-                        qimv += 1
+                let inmv = if not incmv: navigation.occurrence_set_contains(ref_of(probemv), file_path.as_str(), target.line, target.column) else: false
                 let probemv_len = probemv.len()
                 probemv.release()
                 if not inmv and not incmv and probemv_len > 0:
@@ -454,8 +446,7 @@ function build_identity_edits_json(
                 read(partial) = true
                 result4.release()
                 return string.String.create()
-            let actual = line_str4.slice(occ4.column - 1, name.len)
-            if not actual.equal(name):
+            if not bytes_match_at_lsp(line_str4, occ4.column - 1, name):
                 lines4.release()
                 doc_content.release()
                 occs.release()
@@ -817,11 +808,23 @@ function site_column(node: ptr_uint) -> ptr_uint:
                 return 0
 
 
+function bytes_match_at_lsp(text: str, offset: ptr_uint, needle: str) -> bool:
+    if offset + needle.len > text.len:
+        return false
+    var i: ptr_uint = 0
+    while i < needle.len:
+        if text.byte_at(offset + i) != needle.byte_at(i):
+            return false
+        i += 1
+    return true
+
+
 ## Build candidate source by applying the planned edit spans (1-based line/col,
 ## byte length) to `source`, replacing each original token with `new_name`.
 ## Spans are applied from the end of the file backwards so offsets stay valid.
 function apply_edit_spans(source: str, spans: ref[vec.Vec[RenameEditSpan]], new_name: str) -> string.String:
-    # Collect (offset, length) pairs.
+    # Collect (offset, length) pairs and sort by offset ascending so we can
+    # slice whole untouched UTF-8 chunks between edits instead of byte-by-byte.
     var offs = vec.Vec[ptr_uint].create()
     var lens = vec.Vec[ptr_uint].create()
     var i: ptr_uint = 0
@@ -831,25 +834,35 @@ function apply_edit_spans(source: str, spans: ref[vec.Vec[RenameEditSpan]], new_
         offs.push(off)
         lens.push(sp.length)
         i += 1
-    # Forward pass: at each position, check if any edit starts here.
+    var si: ptr_uint = 1
+    while si < offs.len():
+        let ko = unsafe: read(offs.data + si)
+        let kl = unsafe: read(lens.data + si)
+        var sj = si
+        while sj > 0 and unsafe: read(offs.data + (sj - 1)) > ko:
+            unsafe:
+                read(offs.data + sj) = read(offs.data + (sj - 1))
+                read(lens.data + sj) = read(lens.data + (sj - 1))
+            sj -= 1
+        unsafe:
+            read(offs.data + sj) = ko
+            read(lens.data + sj) = kl
+        si += 1
     var result = string.String.create()
     var pos: ptr_uint = 0
-    while pos < source.len:
-        var ei: ptr_uint = 0
-        var found_len: ptr_uint = 0
-        var found: bool = false
-        while ei < offs.len():
-            if read(offs.data + ei) == pos:
-                found = true
-                found_len = read(lens.data + ei)
-                break
-            ei += 1
-        if found:
-            result.append(new_name)
-            pos += found_len
-        else:
-            result.append(source.slice(pos, 1))
-            pos += 1
+    var ei: ptr_uint = 0
+    while ei < offs.len():
+        let eoff = unsafe: read(offs.data + ei)
+        let elen = unsafe: read(lens.data + ei)
+        ei += 1
+        if eoff < pos:
+            continue
+        if eoff > pos and eoff <= source.len:
+            result.append(source.slice(pos, eoff - pos))
+        result.append(new_name)
+        pos = if eoff + elen <= source.len: eoff + elen else: source.len
+    if pos < source.len:
+        result.append(source.slice(pos, source.len - pos))
     offs.release()
     lens.release()
     return result
@@ -1007,6 +1020,14 @@ function candidate_verify_in_region(
             orig_use_cols.push(oc)
             orig_use_offs.push(utils.position_to_byte_utf8(original_source, ol - 1, oc - 1))
         oi += 1
+    var oti: ptr_uint = 0
+    while oti < orig_analysis.type_value_sites.len():
+        let tsite = unsafe: read(orig_analysis.type_value_sites.data + oti)
+        if tsite.binding_id == orig_decl_id:
+            orig_use_lines.push(tsite.line)
+            orig_use_cols.push(tsite.column)
+            orig_use_offs.push(utils.position_to_byte_utf8(original_source, tsite.line - 1, tsite.column - 1))
+        oti += 1
     # Precompute doc_span byte offsets once.
     var dsp_offs = vec.Vec[ptr_uint].create()
     var dsp_ends = vec.Vec[ptr_uint].create()
@@ -1058,6 +1079,14 @@ function candidate_verify_in_region(
                 found_id = csite.id
                 break
             ci += 1
+        if found_id == 0:
+            var cti: ptr_uint = 0
+            while cti < cand_analysis.type_value_sites.len():
+                let ctsite = unsafe: read(cand_analysis.type_value_sites.data + cti)
+                if ctsite.line == cline and ctsite.column == ccol:
+                    found_id = ctsite.binding_id
+                    break
+                cti += 1
         if found_id != cand_decl_id:
             return false
         ui += 1
@@ -1069,6 +1098,12 @@ function candidate_verify_in_region(
         if csite.id == cand_decl_id:
             cand_target_count += 1
         ci2 += 1
+    var cti2: ptr_uint = 0
+    while cti2 < cand_analysis.type_value_sites.len():
+        let ctsite = unsafe: read(cand_analysis.type_value_sites.data + cti2)
+        if ctsite.binding_id == cand_decl_id:
+            cand_target_count += 1
+        cti2 += 1
     if cand_target_count != orig_use_lines.len():
         return false
     return true
@@ -1097,7 +1132,7 @@ function occurrence_member_role(lines: ref[vec.Vec[str]], occ: cursor.CursorToke
     let kw = "function"
     if j >= kw.len:
         let start = j - kw.len
-        if line_text.slice(start, kw.len).equal(kw):
+        if bytes_match_at_lsp(line_text, start, kw):
             if start == 0:
                 return 2z
             let before = line_text.byte_at(start - 1)
@@ -1249,14 +1284,7 @@ public function handle_prepare_rename(
                     probe2.release()
                     proto.write_response(id, json.null_value())
                     return
-                var in_set2 = false
-                var qi2: ptr_uint = 0
-                while qi2 < probe2.len():
-                    let po2 = unsafe: read(probe2.data + qi2)
-                    if po2.line == target.line and po2.column == target.column:
-                        in_set2 = true
-                        break
-                    qi2 += 1
+                let in_set2 = navigation.occurrence_set_contains(ref_of(probe2), file_path.as_str(), target.line, target.column)
                 let probe2_len = probe2.len()
                 probe2.release()
                 if not in_set2 and not prep_incomplete and probe2_len > 0:

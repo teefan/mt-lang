@@ -617,11 +617,16 @@ public function parse_named_type_ref(s: ref[pstate.ParserState], allow_nullable:
         cn = read(tok).column
     parser.consume_name_allowing_keywords(s, c"expected type name")
     let first_name = parser.previous_lexeme(s)
+    var last_ln = ln
+    var last_cn = cn
     var part_names = vec.Vec[str].create()
     part_names.push(first_name)
     while pstate.match_kind(s, tk.TokenKind.dot):
         parser.consume_name_allowing_keywords(s, c"expected type name after '.'")
         part_names.push(parser.previous_lexeme(s))
+        unsafe:
+            last_ln = read(pstate.previous_token(s)).line
+            last_cn = read(pstate.previous_token(s)).column
     var type_args_vec = vec.Vec[ast.TypeRef].create()
     var lifetime: Option[str] = Option[str].none
     var lifetime_line: ptr_uint = 0
@@ -670,6 +675,7 @@ public function parse_named_type_ref(s: ref[pstate.ParserState], allow_nullable:
     read(node) = ast.TypeRef(
         name = qname, arguments = type_args_span, nullable = nullable,
         lifetime = lifetime, line = ln, column = cn,
+        last_part_line = last_ln, last_part_column = last_cn,
         length = name_len, lifetime_line = lifetime_line, lifetime_column = lifetime_column,
         fn_params = span[ast.Param](), fn_return = null,
         is_proc = false, is_fn = false,
