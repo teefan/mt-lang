@@ -523,6 +523,9 @@ public struct Context:
     ## Qualified imported-value uses (`alias.MEMBER` that resolved to an
     ## exported module value), in resolution order.
     imported_value_sites: vec.Vec[ImportedValueSite]
+    ## Node pointers for identifier expressions on the left side of an
+    ## assignment statement (used to distinguish bare writes from bare reads).
+    write_identifier_sites: vec.Vec[ptr_uint]
     ## Every binding's type, keyed by id (the host's `@binding_type_by_id`);
     ## the debug dump materializes the entries in id order.
     binding_type_by_id: map_mod.Map[ptr_uint, types.Type]
@@ -701,6 +704,8 @@ public struct Analysis:
     ## See `ImportedValueSite`: qualified imported-value uses for cross-module
     ## rename verification.
     imported_value_sites: vec.Vec[ImportedValueSite]
+    ## Node pointers for identifier expressions assigned to directly.
+    write_identifier_sites: vec.Vec[ptr_uint]
     ## See `BindingTypeEntry`: every binding's type, in allocation order.
     binding_types: vec.Vec[BindingTypeEntry]
     ## See `Context.value_binding_ids`: module values → binding ids.
@@ -1619,6 +1624,7 @@ public function check_module_opts(
         identifier_sites = ctx.identifier_sites,
         declaration_sites = ctx.declaration_sites,
         imported_value_sites = ctx.imported_value_sites,
+        write_identifier_sites = ctx.write_identifier_sites,
         binding_types = materialize_binding_types(ref_of(ctx)),
         value_binding_ids = ctx.value_binding_ids,
         param_id_base = ctx.param_id_base,
@@ -1725,6 +1731,7 @@ function create_context(
         identifier_sites = vec.Vec[BindingSite].create(),
         declaration_sites = vec.Vec[BindingSite].create(),
         imported_value_sites = vec.Vec[ImportedValueSite].create(),
+        write_identifier_sites = vec.Vec[ptr_uint].create(),
         binding_type_by_id = map_mod.Map[ptr_uint, types.Type].create(),
         preassigned_ids = map_mod.Map[ptr_uint, ptr_uint].create(),
         param_id_base = map_mod.Map[ptr_uint, ptr_uint].create(),
@@ -4953,16 +4960,228 @@ function check_top_level_static_asserts(ctx: ref[Context], file: ast.SourceFile)
         i += 1
 
 
-function record_const_ident_sites_in_expr(ctx: ref[Context], ep: ptr[ast.Expr]) -> void:
+function record_const_ident_sites_in_expr(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    ep: ptr[ast.Expr],
+) -> void:
     unsafe:
         match read(ep):
             ast.Expr.expr_identifier as id:
-                let global_id = ctx.value_binding_ids.get(id.name)
-                if global_id != null:
-                    record_identifier_site(ctx, reinterpret[ptr_uint](ep), unsafe: read(global_id))
+                if scope_get(scope, id.name) != null:
+                    let local_id = scope_get_binding_id(scope, id.name)
+                    if local_id != 0:
+                        record_identifier_site(ctx, reinterpret[ptr_uint](ep), local_id)
+                else:
+                    let global_id = ctx.value_binding_ids.get(id.name)
+                    if global_id != null:
+                        record_identifier_site(ctx, reinterpret[ptr_uint](ep), unsafe: read(global_id))
+            ast.Expr.expr_unary_op as u:
+                record_const_ident_sites_in_expr(ctx, scope, u.operand)
             ast.Expr.expr_binary_op as b:
-                record_const_ident_sites_in_expr(ctx, b.left)
-                record_const_ident_sites_in_expr(ctx, b.right)
+                record_const_ident_sites_in_expr(ctx, scope, b.left)
+                record_const_ident_sites_in_expr(ctx, scope, b.right)
+            ast.Expr.expr_member_access as ma:
+                let imported = try_imported_member(ctx, scope, ma.receiver, ma.member_name, ma.line, ma.column)
+                if imported.is_none():
+                    record_const_ident_sites_in_expr(ctx, scope, ma.receiver)
+            ast.Expr.expr_call as call:
+                record_const_ident_sites_in_expr(ctx, scope, call.callee)
+                var ai: ptr_uint = 0
+                while ai < call.args.len:
+                    let arg = read(call.args.data + ai)
+                    record_const_ident_sites_in_expr(ctx, scope, arg.arg_value)
+                    ai += 1
+            ast.Expr.expr_index_access as ix:
+                record_const_ident_sites_in_expr(ctx, scope, ix.receiver)
+                record_const_ident_sites_in_expr(ctx, scope, ix.index)
+            ast.Expr.expr_specialization as sp:
+                record_const_ident_sites_in_expr(ctx, scope, sp.callee)
+            ast.Expr.expr_if as iff:
+                record_const_ident_sites_in_expr(ctx, scope, iff.condition)
+                record_const_ident_sites_in_expr(ctx, scope, iff.then_expr)
+                record_const_ident_sites_in_expr(ctx, scope, iff.else_expr)
+            ast.Expr.expr_match as m:
+                record_const_ident_sites_in_expr(ctx, scope, m.scrutinee)
+                var mi: ptr_uint = 0
+                while mi < m.arms.len:
+                    let arm = read(m.arms.data + mi)
+                    if arm.pattern != null:
+                        record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-arm.pattern)
+                    scope_enter(scope)
+                    match arm.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    record_const_ident_sites_in_expr(ctx, scope, arm.value)
+                    scope_leave(scope)
+                    mi += 1
+            ast.Expr.expr_format_string as fs:
+                var fi: ptr_uint = 0
+                while fi < fs.parts.len:
+                    match read(fs.parts.data + fi):
+                        ast.FormatStringPart.fmt_expr as fe:
+                            record_const_ident_sites_in_expr(ctx, scope, fe.expression)
+                        ast.FormatStringPart.fmt_text:
+                            pass
+                    fi += 1
+            ast.Expr.expr_await as aw:
+                record_const_ident_sites_in_expr(ctx, scope, aw.expression)
+            ast.Expr.expr_detach as de:
+                record_const_ident_sites_in_expr(ctx, scope, de.expression)
+            ast.Expr.expr_expression_list as el:
+                var ei: ptr_uint = 0
+                while ei < el.elements.len:
+                    record_const_ident_sites_in_expr(ctx, scope, el.elements.data + ei)
+                    ei += 1
+            ast.Expr.expr_named as nm:
+                record_const_ident_sites_in_expr(ctx, scope, nm.value)
+            ast.Expr.expr_range as rg:
+                record_const_ident_sites_in_expr(ctx, scope, rg.start_expr)
+                record_const_ident_sites_in_expr(ctx, scope, rg.end_expr)
+            ast.Expr.expr_prefix_cast as pc:
+                record_const_ident_sites_in_expr(ctx, scope, pc.expression)
+            ast.Expr.expr_unsafe as un:
+                record_const_ident_sites_in_expr(ctx, scope, un.expression)
+            ast.Expr.expr_proc as pr:
+                scope_enter(scope)
+                var pi: ptr_uint = 0
+                while pi < pr.method_params.len:
+                    let p = read(pr.method_params.data + pi)
+                    scope_set(scope, p.name, types.Type.ty_error)
+                    pi += 1
+                record_const_ident_sites_in_stmt(ctx, scope, pr.body)
+                scope_leave(scope)
+            ast.Expr.expr_integer_literal:
+                pass
+            ast.Expr.expr_float_literal:
+                pass
+            ast.Expr.expr_string_literal:
+                pass
+            ast.Expr.expr_char_literal:
+                pass
+            ast.Expr.expr_bool_literal:
+                pass
+            ast.Expr.expr_null_literal:
+                pass
+            ast.Expr.expr_sizeof:
+                pass
+            ast.Expr.expr_alignof:
+                pass
+            ast.Expr.expr_offsetof:
+                pass
+            ast.Expr.expr_error:
+                pass
+
+
+function record_const_ident_sites_in_stmt(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    sp: ptr[ast.Stmt]?,
+) -> void:
+    if sp == null:
+        return
+    unsafe:
+        let stmt_ptr = ptr[ast.Stmt]<-sp
+        match read(stmt_ptr):
+            ast.Stmt.stmt_block as blk:
+                scope_enter(scope)
+                var i: ptr_uint = 0
+                while i < blk.statements.len:
+                    record_const_ident_sites_in_stmt(ctx, scope, blk.statements.data + i)
+                    i += 1
+                scope_leave(scope)
+            ast.Stmt.stmt_local as loc:
+                if loc.value != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-loc.value)
+                if loc.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, loc.else_body)
+                scope_set(scope, loc.name, types.Type.ty_error)
+            ast.Stmt.stmt_ret as ret:
+                if ret.value != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-ret.value)
+            ast.Stmt.stmt_expression as ex:
+                record_const_ident_sites_in_expr(ctx, scope, ex.expression)
+            ast.Stmt.stmt_assignment as a:
+                match read(a.target):
+                    ast.Expr.expr_identifier:
+                        ctx.write_identifier_sites.push(reinterpret[ptr_uint](a.target))
+                    _:
+                        pass
+                record_const_ident_sites_in_expr(ctx, scope, a.target)
+                record_const_ident_sites_in_expr(ctx, scope, a.value)
+            ast.Stmt.stmt_if as iff:
+                var ib: ptr_uint = 0
+                while ib < iff.branches.len:
+                    let br = read(iff.branches.data + ib)
+                    record_const_ident_sites_in_expr(ctx, scope, br.condition)
+                    record_const_ident_sites_in_stmt(ctx, scope, br.body)
+                    ib += 1
+                if iff.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, iff.else_body)
+            ast.Stmt.stmt_while as wh:
+                record_const_ident_sites_in_expr(ctx, scope, wh.condition)
+                record_const_ident_sites_in_stmt(ctx, scope, wh.body)
+            ast.Stmt.stmt_for as fr:
+                var iti: ptr_uint = 0
+                while iti < fr.iterables.len:
+                    record_const_ident_sites_in_expr(ctx, scope, fr.iterables.data + iti)
+                    iti += 1
+                scope_enter(scope)
+                var bi: ptr_uint = 0
+                while bi < fr.bindings.len:
+                    let binding = read(fr.bindings.data + bi)
+                    scope_set(scope, binding.name, types.Type.ty_error)
+                    bi += 1
+                record_const_ident_sites_in_stmt(ctx, scope, fr.body)
+                scope_leave(scope)
+            ast.Stmt.stmt_match as m:
+                record_const_ident_sites_in_expr(ctx, scope, m.scrutinee)
+                var mi: ptr_uint = 0
+                while mi < m.arms.len:
+                    let arm = read(m.arms.data + mi)
+                    if arm.pattern != null:
+                        record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-arm.pattern)
+                    scope_enter(scope)
+                    match arm.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    record_const_ident_sites_in_stmt(ctx, scope, arm.body)
+                    scope_leave(scope)
+                    mi += 1
+            ast.Stmt.stmt_when as whn:
+                var wi: ptr_uint = 0
+                while wi < whn.branches.len:
+                    let br = read(whn.branches.data + wi)
+                    record_const_ident_sites_in_expr(ctx, scope, br.pattern)
+                    scope_enter(scope)
+                    match br.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    var bi2: ptr_uint = 0
+                    while bi2 < br.body.len:
+                        record_const_ident_sites_in_stmt(ctx, scope, br.body.data + bi2)
+                        bi2 += 1
+                    scope_leave(scope)
+                    wi += 1
+                if whn.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, whn.else_body)
+            ast.Stmt.stmt_unsafe as uns:
+                record_const_ident_sites_in_stmt(ctx, scope, uns.body)
+            ast.Stmt.stmt_defer as dfr:
+                record_const_ident_sites_in_stmt(ctx, scope, dfr.body)
+            ast.Stmt.stmt_parallel_block as pb:
+                var pbi: ptr_uint = 0
+                while pbi < pb.bodies.len:
+                    record_const_ident_sites_in_stmt(ctx, scope, pb.bodies.data + pbi)
+                    pbi += 1
+            ast.Stmt.stmt_error_block as eb:
+                record_const_ident_sites_in_stmt(ctx, scope, eb.body)
             _:
                 pass
 
@@ -4975,8 +5194,19 @@ function record_const_initializer_identifier_sites_in_decls(ctx: ref[Context], d
             d = read(decls.data + i)
         match d:
             ast.Decl.decl_const as c:
+                var cscope = scope_create()
+                scope_enter(ref_of(cscope))
                 if c.value != null:
-                    record_const_ident_sites_in_expr(ctx, unsafe: ptr[ast.Expr]<-c.value)
+                    record_const_ident_sites_in_expr(ctx, ref_of(cscope), unsafe: ptr[ast.Expr]<-c.value)
+                if c.block_body != null:
+                    record_const_ident_sites_in_stmt(ctx, ref_of(cscope), c.block_body)
+                scope_leave(ref_of(cscope))
+            ast.Decl.decl_var as v:
+                if v.value != null:
+                    var vscope = scope_create()
+                    scope_enter(ref_of(vscope))
+                    record_const_ident_sites_in_expr(ctx, ref_of(vscope), unsafe: ptr[ast.Expr]<-v.value)
+                    scope_leave(ref_of(vscope))
             _:
                 pass
         i += 1
@@ -6030,6 +6260,7 @@ function check_assignment_stmt(
         match read(target):
             ast.Expr.expr_identifier as tid:
                 sscope.scope_clear_moved(scope, tid.name)
+                ctx.write_identifier_sites.push(reinterpret[ptr_uint](target))
             _:
                 pass
     let tt = infer_expr(ctx, scope, target)

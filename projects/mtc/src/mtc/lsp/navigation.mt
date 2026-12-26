@@ -14,10 +14,13 @@ import std.vec as vec
 
 import std.log as log
 
+import std.mem.heap as heap
 import mtc.lexer.lexer as lexer_mod
 import mtc.lexer.token as token_mod
 import mtc.lexer.token_kinds as tk
 import mtc.parser.ast as ast
+import mtc.parser.parser as parser
+import mtc.parser.state as pstate
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.member_calls as member_calls
 import mtc.semantic.types as types
@@ -49,6 +52,7 @@ public const IMPORTED_CURSOR_NOT_APPLICABLE: ptr_uint = 0
 public const IMPORTED_CURSOR_IMPORTED: ptr_uint = 1
 public const IMPORTED_CURSOR_LOCAL_FIELD: ptr_uint = 2
 public const IMPORTED_CURSOR_UNKNOWN: ptr_uint = 3
+public const IMPORTED_CURSOR_LOCAL_METHOD: ptr_uint = 4
 
 public const MODULE_VALUE_DECL: ptr_uint = 0
 public const MODULE_VALUE_BARE_READ: ptr_uint = 1
@@ -192,7 +196,14 @@ public function collect_module_value_occurrences(
             match read(node):
                 ast.Expr.expr_identifier as ident:
                     if ident.name.equal(member):
-                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, MODULE_VALUE_BARE_READ)
+                        var role = MODULE_VALUE_BARE_READ
+                        var wi: ptr_uint = 0
+                        while wi < provider_analysis.write_identifier_sites.len():
+                            if read(provider_analysis.write_identifier_sites.data + wi) == site.node:
+                                role = MODULE_VALUE_BARE_WRITE
+                                break
+                            wi += 1
+                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, role)
                 _:
                     pass
 
@@ -221,92 +232,193 @@ public function collect_module_value_occurrences(
             Option.none:
                 pass
 
-    # Affected importer not open => incomplete (cannot safely rename).
-    var cache_it = ws.analysis_cache.entries()
-    while cache_it.next():
-        let ce = cache_it.current()
-        let cached_path = unsafe: read(ce.key).as_str()
-        var is_open = false
-        var oi: ptr_uint = 0
-        while oi < open_paths.len:
-            if unsafe: read(open_paths.data + oi).as_str().equal(cached_path):
-                is_open = true
-                break
-            oi += 1
-        if is_open:
-            continue
-        let csites = unsafe: read(ce.value).analysis.imported_value_sites
-        var csi: ptr_uint = 0
-        while csi < csites.len():
-            let cs = unsafe: read(csites.data + csi)
-            csi += 1
-            if not cs.member_name.equal(member):
-                continue
-            var resolved = resolve_module_source_path_for(ws, cs.module_name, cached_path) else:
-                continue
-            let same = resolved.as_str().equal(provider_path_str)
-            resolved.release()
-            if same:
-                read(incomplete) = true
-                results.release()
-                return vec.Vec[ModuleValueOccurrence].create()
+    # C/D cycle-safe transitive document graph check: starting from all open
+    # documents and the provider, freeze reachable local sources and import
+    # edges (independent of cache contents), build the reverse dependency
+    # relation, and verify every transitively reachable closed importer using
+    # an isolated `cache=null` load with complete open-buffer overrides.
+    if has_affected_closed_importer_transitive(ws, provider_path_str, member, open_paths):
+        read(incomplete) = true
+        results.release()
+        return vec.Vec[ModuleValueOccurrence].create()
+    return results
 
-    # Non-open imports reachable from open docs are unknown unless proven safe.
-    var pi2: ptr_uint = 0
-    while pi2 < open_paths.len:
-        let doc_path2 = unsafe: read(open_paths.data + pi2).as_str()
-        pi2 += 1
-        match workspace.analysis_entry_for(ws, doc_path2):
-            Option.some as ep2:
-                let e2 = unsafe: read(ep2.value)
-                var imp_it = e2.analysis.imports.entries()
-                while imp_it.next():
-                    let ie = imp_it.current()
-                    let mod_name = unsafe: read(ie.value)
-                    var mod_path = resolve_module_source_path_for(ws, mod_name, doc_path2) else:
-                        continue
-                    let mp = mod_path.as_str()
-                    var is_open2 = false
-                    var oi3: ptr_uint = 0
-                    while oi3 < open_paths.len:
-                        if unsafe: read(open_paths.data + oi3).as_str().equal(mp):
-                            is_open2 = true
-                            break
-                        oi3 += 1
-                    if not is_open2:
-                        let is_local = mp.starts_with(ws.root_path.as_str())
-                        if is_local:
-                            match workspace.analysis_entry_for(ws, mp):
-                                Option.some as epimp:
-                                    let e_imp = unsafe: read(epimp.value)
-                                    let csites2 = e_imp.analysis.imported_value_sites
-                                    var csi2: ptr_uint = 0
-                                    while csi2 < csites2.len():
-                                        let cs2 = unsafe: read(csites2.data + csi2)
-                                        csi2 += 1
-                                        if not cs2.member_name.equal(member):
-                                            continue
-                                        var resolved2 = resolve_module_source_path_for(ws, cs2.module_name, mp) else:
-                                            mod_path.release()
-                                            read(incomplete) = true
-                                            results.release()
-                                            return vec.Vec[ModuleValueOccurrence].create()
-                                        let same2 = resolved2.as_str().equal(provider_path_str)
-                                        resolved2.release()
-                                        if same2:
-                                            mod_path.release()
-                                            read(incomplete) = true
-                                            results.release()
-                                            return vec.Vec[ModuleValueOccurrence].create()
-                                Option.none:
-                                    mod_path.release()
-                                    read(incomplete) = true
-                                    results.release()
-                                    return vec.Vec[ModuleValueOccurrence].create()
-                    mod_path.release()
+
+function str_vec_contains(v: ref[vec.Vec[string.String]], needle: str) -> bool:
+    var i: ptr_uint = 0
+    while i < v.len():
+        if unsafe: read(v.data + i).as_str().equal(needle):
+            return true
+        i += 1
+    return false
+
+
+function str_span_contains(s: span[string.String], needle: str) -> bool:
+    var i: ptr_uint = 0
+    while i < s.len:
+        if unsafe: read(s.data + i).as_str().equal(needle):
+            return true
+        i += 1
+    return false
+
+
+function release_str_vec(v: ref[vec.Vec[string.String]]) -> void:
+    var i: ptr_uint = 0
+    while i < v.len():
+        let s = unsafe: read(v.data + i)
+        s.release()
+        i += 1
+    v.release()
+
+
+function has_affected_closed_importer_transitive(
+    ws: ref[workspace.Workspace],
+    provider_path_str: str,
+    member: str,
+    open_paths: span[string.String],
+) -> bool:
+    let root_prefix = ws.root_path.as_str()
+    var worklist = vec.Vec[string.String].create()
+    var seen = vec.Vec[string.String].create()
+    var edge_from = vec.Vec[string.String].create()
+    var edge_to = vec.Vec[string.String].create()
+    var open_docs = map_mod.Map[string.String, string.String].create()
+    defer:
+        release_str_vec(ref_of(worklist))
+        release_str_vec(ref_of(seen))
+        release_str_vec(ref_of(edge_from))
+        release_str_vec(ref_of(edge_to))
+        open_docs.release()
+
+    # Seed worklist with provider + every open document, and snapshot open buffers.
+    if provider_path_str.len > 0:
+        seen.push(string.String.from_str(provider_path_str))
+        worklist.push(string.String.from_str(provider_path_str))
+    var oi: ptr_uint = 0
+    while oi < open_paths.len:
+        let op = unsafe: read(open_paths.data + oi).as_str()
+        oi += 1
+        match ws.document_source(op):
+            Option.some as src:
+                open_docs.set(string.String.from_str(op), src.value)
             Option.none:
                 pass
-    return results
+        if not str_vec_contains(ref_of(seen), op):
+            seen.push(string.String.from_str(op))
+            worklist.push(string.String.from_str(op))
+
+    # Forward cycle-safe worklist: parse each reachable local source directly
+    # (independent of ws.analysis_cache) and record import edges.
+    var wi: ptr_uint = 0
+    while wi < worklist.len():
+        let cur_path = unsafe: read(worklist.data + wi).as_str()
+        wi += 1
+        var cur_src = ws.document_source(cur_path) else:
+            continue
+        var region = heap.create_region()
+        let prev = heap.begin_region(ptr_of(region))
+        var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+        var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+        let owned_src = string.String.from_str(cur_src.as_str())
+        let cur_ast = parser.parse_source_reporting(owned_src.as_str(), ref_of(parse_diags), ref_of(lex_diags))
+        # Temporarily leave the parse region before mutating outer vectors so
+        # no outer-owned String/Vec buffer is allocated in the transient region.
+        heap.end_region(prev)
+        var ii: ptr_uint = 0
+        while ii < cur_ast.imports.len:
+            let imp_decl = unsafe: read(cur_ast.imports.data + ii)
+            ii += 1
+            match imp_decl:
+                ast.Decl.decl_import as imp:
+                    var mod_name = analyzer.qname_to_string(imp.path)
+                    match resolve_module_source_path_for(ws, mod_name.as_str(), cur_path):
+                        Option.some as dep_path:
+                            let dp = dep_path.value.as_str()
+                            edge_from.push(string.String.from_str(cur_path))
+                            edge_to.push(string.String.from_str(dp))
+                            if dp.starts_with(root_prefix) and not str_vec_contains(ref_of(seen), dp):
+                                seen.push(string.String.from_str(dp))
+                                worklist.push(string.String.from_str(dp))
+                            dep_path.value.release()
+                        Option.none:
+                            pass
+                    mod_name.release()
+                _:
+                    pass
+        region.release_all()
+        cur_src.release()
+
+    # Reverse-dependency BFS from provider_path_str: find every transitive importer.
+    var rev_queue = vec.Vec[string.String].create()
+    var rev_seen = vec.Vec[string.String].create()
+    defer:
+        release_str_vec(ref_of(rev_queue))
+        release_str_vec(ref_of(rev_seen))
+    rev_seen.push(string.String.from_str(provider_path_str))
+    rev_queue.push(string.String.from_str(provider_path_str))
+    var ri: ptr_uint = 0
+    while ri < rev_queue.len():
+        let target_dep = unsafe: read(rev_queue.data + ri).as_str()
+        ri += 1
+        var ei: ptr_uint = 0
+        while ei < edge_to.len():
+            if unsafe: read(edge_to.data + ei).as_str().equal(target_dep):
+                let importer = unsafe: read(edge_from.data + ei).as_str()
+                if not str_vec_contains(ref_of(rev_seen), importer):
+                    rev_seen.push(string.String.from_str(importer))
+                    rev_queue.push(string.String.from_str(importer))
+            ei += 1
+
+    # Check every transitively reachable closed importer with an isolated
+    # `cache=null` program load using complete open-document overrides.
+    var roots = ws.effective_module_roots_for(provider_path_str)
+    defer: roots.release()
+    var ci: ptr_uint = 1
+    while ci < rev_seen.len():
+        let imp_path = unsafe: read(rev_seen.data + ci).as_str()
+        ci += 1
+        if str_span_contains(open_paths, imp_path):
+            continue
+        var imp_src = ws.document_source(imp_path) else:
+            return true
+        var imp_region = heap.create_region()
+        let prev_imp = heap.begin_region(ptr_of(imp_region))
+        var imp_prog = loader.check_program_with_source(
+            imp_path,
+            roots.as_span(),
+            ws.platform,
+            imp_src.as_str(),
+            true,
+            null,
+            ptr_of(open_docs),
+        )
+        var affected = false
+        if imp_prog.unresolved_import_paths.len() > 0:
+            affected = true
+        else if imp_prog.root_index < imp_prog.analyses.len():
+            let imp_analysis = unsafe: read(imp_prog.analyses.data + imp_prog.root_index)
+            var vsi: ptr_uint = 0
+            while vsi < imp_analysis.imported_value_sites.len():
+                let vsite = unsafe: read(imp_analysis.imported_value_sites.data + vsi)
+                vsi += 1
+                if not vsite.member_name.equal(member):
+                    continue
+                match resolve_module_source_path_for(ws, vsite.module_name, imp_path):
+                    Option.some as resolved_mod:
+                        let same = resolved_mod.value.as_str().equal(provider_path_str)
+                        resolved_mod.value.release()
+                        if same:
+                            affected = true
+                            break
+                    Option.none:
+                        affected = true
+                        break
+        heap.end_region(prev_imp)
+        imp_region.release_all()
+        imp_src.release()
+        if affected:
+            return true
+    return false
 
 
 ## Classify the qualified value under the cursor.  Returns:
@@ -360,24 +472,31 @@ public function classify_imported_value(
         result.module_name = matched_module
         return result
 
-    # No imported value site: a local that shadows an import alias means the
-    # member is a local field, not the imported module value.
-    var shadowed = false
+    # No imported value site: check whether the receiver is a local binding.
+    # A local receiver shadowing an import alias rules out the import route:
+    # a call (`a.BONUS()`) is a local method call (`LOCAL_METHOD`), while a
+    # non-call read (`a.BONUS`) is a local field (`LOCAL_FIELD`).
+    var local_field = false
+    var local_method = false
     match cursor.dot_receiver_at(source, line, character):
         Option.some as recv:
-            let module_ptr = read(analysis).imports.get(recv.value)
-            if module_ptr != null:
-                var bindings = scope_mod.collect_bindings(source, ast_file)
-                match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
-                    Option.some:
-                        shadowed = true
-                    Option.none:
-                        pass
-                bindings.release()
+            let is_import_alias = read(analysis).imports.get(recv.value) != null
+            var bindings = scope_mod.collect_bindings(source, ast_file)
+            match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
+                Option.some:
+                    if cursor.member_call_at(source, line, character):
+                        local_method = true
+                    else if is_import_alias:
+                        local_field = true
+                Option.none:
+                    pass
+            bindings.release()
         Option.none:
             pass
 
-    if shadowed:
+    if local_method:
+        result.kind = IMPORTED_CURSOR_LOCAL_METHOD
+    else if local_field:
         result.kind = IMPORTED_CURSOR_LOCAL_FIELD
     return result
 
@@ -765,15 +884,16 @@ public function handle_definition(
         let def_content_lr = ws.document_source(def_path_lr.as_str())
         if def_content_lr.is_some():
             var def_source_lr = def_content_lr.unwrap()
+            let target_lr = cursor.identifier_at(def_source_lr.as_str(), line, character)
             let is_mem_lr = cursor.member_dot_at(def_source_lr.as_str(), line, character)
-            if is_mem_lr:
+            if is_mem_lr and not cursor.member_call_at(def_source_lr.as_str(), line, character):
                 match cursor.dot_receiver_at(def_source_lr.as_str(), line, character):
                     Option.some as recv_lr:
                         let doc_lr = workspace.document_analysis_for(ws, def_path_lr.as_str())
                         if doc_lr.is_some():
                             var da_lr = doc_lr.unwrap()
                             var b_lr = scope_mod.collect_bindings(def_source_lr.as_str(), da_lr.ast_file)
-                            let ilr = scope_mod.local_binding_line(ref_of(b_lr), recv_lr.value, line)
+                            let ilr = scope_mod.local_binding_line(ref_of(b_lr), recv_lr.value, line + 1)
                             b_lr.release()
                             match ilr:
                                 Option.some:
@@ -784,7 +904,6 @@ public function handle_definition(
                                     pass
                     Option.none:
                         pass
-            let target_lr = cursor.identifier_at(def_source_lr.as_str(), line, character)
             match target_lr:
                 Option.some as t_lr:
                     let doc_lr2 = workspace.document_analysis_for(ws, def_path_lr.as_str())
@@ -2211,27 +2330,30 @@ public function resolve_cursor(
         return Option[CursorResult].none
 
     # `alias.member`: resolve the member inside the imported module's file.
-    match cursor.dot_receiver_at(source, line, character):
-        Option.some as recv:
-            unsafe:
-                let module_ptr = analysis.imports.get(recv.value)
-                if module_ptr != null:
-                    return resolve_module_member(ws, read(module_ptr), target.text, file_path.as_str())
-            # `EnumType.member`: render the enum or flags member (`running: State
-            # = 1`) at its declaration — but a *variant*'s arms are not members
-            # with values; they resolve through the arm-name arms below, which
-            # render the constructor form (`Kind.ident(name: str)`).
-            if (
-                not analysis.variant_types.contains(recv.value)
-                and (analysis.static_member_types.contains(recv.value) or analysis.member_names.contains(recv.value))
-            ):
-                match resolve_enum_member(ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()):
-                    Option.some as member_hit:
-                        return Option[CursorResult].some(value = member_hit.value)
-                    Option.none:
-                        pass
-        Option.none:
-            pass
+    # Skip when a local binding shadows the receiver (e.g. a local method call
+    # `let a = Box(...); a.BONUS()`).
+    if imported_cursor.kind != IMPORTED_CURSOR_LOCAL_METHOD:
+        match cursor.dot_receiver_at(source, line, character):
+            Option.some as recv:
+                unsafe:
+                    let module_ptr = analysis.imports.get(recv.value)
+                    if module_ptr != null:
+                        return resolve_module_member(ws, read(module_ptr), target.text, file_path.as_str())
+                # `EnumType.member`: render the enum or flags member (`running: State
+                # = 1`) at its declaration — but a *variant*'s arms are not members
+                # with values; they resolve through the arm-name arms below, which
+                # render the constructor form (`Kind.ident(name: str)`).
+                if (
+                    not analysis.variant_types.contains(recv.value)
+                    and (analysis.static_member_types.contains(recv.value) or analysis.member_names.contains(recv.value))
+                ):
+                    match resolve_enum_member(ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()):
+                        Option.some as member_hit:
+                            return Option[CursorResult].some(value = member_hit.value)
+                        Option.none:
+                            pass
+            Option.none:
+                pass
 
     # `alias.Type.arm` / an imported `Type.arm`: a variant arm declared in the
     # type's module (a self-better extension — the host answers only a local

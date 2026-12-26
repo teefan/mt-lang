@@ -77,6 +77,21 @@ public function handle_rename(
 ) -> void:
     handle_rename_with_injection(ws, uri, line, character, new_name, id, service, false)
 
+## In-process test counters proving candidate verification actually entered and
+## completed (no env var, zero effect on production control flow).
+var candidate_entries_count: ptr_uint = 0
+var candidate_completions_count: ptr_uint = 0
+
+public function reset_candidate_analysis_counters() -> void:
+    candidate_entries_count = 0
+    candidate_completions_count = 0
+
+public function candidate_analysis_entries() -> ptr_uint:
+    return candidate_entries_count
+
+public function candidate_analysis_completions() -> ptr_uint:
+    return candidate_completions_count
+
 ## Test-only entry point: the real rename handler with a malformed-plan injection
 ## flag threaded below the early filters, so permanent service tests exercise the
 ## candidate-verification refusal and its JSON response without an env var.
@@ -509,6 +524,11 @@ function build_identity_edits_json(
             read(partial) = true
             result4.release()
             return string.String.create()
+        if not sort_and_validate_spans(ref_of(all_spans4)):
+            occs.release()
+            read(partial) = true
+            result4.release()
+            return string.String.create()
         if inject_bad_plan:
             all_spans4.push(RenameEditSpan(doc_index = decl_doc_index4, line = 1z, column = 1z, length = 1z))
         let preserved4 = candidate_binding_preserved(ws, decl_path4, decl_content4.as_str(), name, new_name, ref_of(all_spans4), decl_doc_index4)
@@ -641,45 +661,6 @@ function build_identity_edits_json(
         read(partial) = true
         result.release()
         return string.String.create()
-    # Independent candidate binding verification (constants): verify the
-    # declaration document's candidate.  Works for same-file and cross-document.
-    if kind == 4z:
-        let decl_path = identity.path.as_str()
-        let decl_source_opt = ws.document_source(decl_path)
-        if decl_source_opt.is_none():
-            read(closed_def) = true
-            result.release()
-            return string.String.create()
-        var decl_content = decl_source_opt.unwrap()
-        let decl_text = decl_content.as_str()
-        # find decl_doc_index
-        var decl_doc_index: ptr_uint = 0
-        var ddi: ptr_uint = 0
-        var found_ddi: bool = false
-        while ddi < doc_paths.len():
-            let dpp = unsafe: read(doc_paths.data + ddi).as_str()
-            if dpp.equal(decl_path):
-                decl_doc_index = ddi
-                found_ddi = true
-                break
-            ddi += 1
-        if not found_ddi:
-            decl_content.release()
-            read(partial) = true
-            result.release()
-            return string.String.create()
-        # Test-only malformed-plan injection, threaded from the explicit
-        # handle_rename_test_inject_bad_plan entry point (never an env var).
-        # The bad span corrupts the first source byte so candidate verification
-        # refuses after an isolated candidate analysis.
-        if inject_bad_plan:
-            all_spans.push(RenameEditSpan(doc_index = decl_doc_index, line = 1z, column = 1z, length = 1z))
-        let preserved = candidate_binding_preserved(ws, decl_path, decl_text, name, new_name, ref_of(all_spans), decl_doc_index)
-        decl_content.release()
-        if not preserved:
-            read(partial) = true
-            result.release()
-            return string.String.create()
     if first_doc:
         # No occurrence resolved to the target: let the caller fall back.
         result.release()
@@ -937,6 +918,54 @@ function candidate_binding_preserved(
 ## entirely inside the owner's active region: no manual per-return release of
 ## region allocations.  Returns true only when every original target use maps to
 ## the candidate declaration and reverse target-use coverage matches.
+## Sort planned spans by (doc_index, line, column), deduplicate identical
+## spans, and reject any overlapping spans on the same document/line.
+function sort_and_validate_spans(spans: ref[vec.Vec[RenameEditSpan]]) -> bool:
+    # Insertion sort by (doc_index, line, column).
+    var i: ptr_uint = 1
+    while i < spans.len():
+        let key = unsafe: read(spans.data + i)
+        var j: ptr_uint = i
+        while j > 0:
+            let prev = unsafe: read(spans.data + (j - 1))
+            var greater = false
+            if prev.doc_index > key.doc_index:
+                greater = true
+            else if prev.doc_index == key.doc_index and prev.line > key.line:
+                greater = true
+            else if prev.doc_index == key.doc_index and prev.line == key.line and prev.column > key.column:
+                greater = true
+            if not greater:
+                break
+            unsafe:
+                read(spans.data + j) = prev
+            j -= 1
+        unsafe:
+            read(spans.data + j) = key
+        i += 1
+    # Deduplicate identical spans and reject overlaps.
+    var validated = vec.Vec[RenameEditSpan].create()
+    var k: ptr_uint = 0
+    while k < spans.len():
+        let cur = unsafe: read(spans.data + k)
+        k += 1
+        if cur.line == 0 or cur.column == 0 or cur.length == 0:
+            validated.release()
+            return false
+        if validated.len() > 0:
+            let last = unsafe: read(validated.data + (validated.len() - 1))
+            if last.doc_index == cur.doc_index and last.line == cur.line:
+                if last.column == cur.column and last.length == cur.length:
+                    continue
+                if last.column + last.length > cur.column:
+                    validated.release()
+                    return false
+        validated.push(cur)
+    spans.release()
+    read(spans) = validated
+    return true
+
+
 function candidate_verify_in_region(
     original_source: str,
     name: str,
@@ -946,6 +975,9 @@ function candidate_verify_in_region(
     orig_analysis: analyzer.Analysis,
     orig_decl_id: ptr_uint,
 ) -> bool:
+    candidate_entries_count += 1
+    defer:
+        candidate_completions_count += 1
     # Filter spans to this document.
     var doc_spans = vec.Vec[RenameEditSpan].create()
     var fsi: ptr_uint = 0
@@ -1175,48 +1207,35 @@ public function handle_prepare_rename(
     let target = cursor.identifier_at(content.as_str(), line, character) else:
         proto.write_response(id, json.null_value())
         return
-    # M5.1.15B: a receiver shadowed by a nearer local is a local field, not the
-    # imported value; prepareRename answers null (no offered range) instead of
-    # the member token range.
-    if navigation.local_shadow_field_at(ws, uri, line, character):
-        proto.write_response(id, json.null_value())
-        return
-    # Local-receiver member access colliding with a module-level value name:
-    # block module-global fallback for prepare.
-    if cursor.member_dot_at(content.as_str(), line, character):
-        match cursor.dot_receiver_at(content.as_str(), line, character):
-            Option.some as recv_pr:
-                match workspace.analysis_entry_for(ws, file_path.as_str()):
-                    Option.some as doc_pr:
-                        let epr = unsafe: read(doc_pr.value)
+    # Shared imported-value / local-field / local-method classification:
+    # a receiver shadowed by a nearer local is a local field on a non-call read
+    # (prepareRename answers null), while a method call (`a.BONUS()`) proceeds.
+    match workspace.analysis_entry_for(ws, file_path.as_str()):
+        Option.some as doc_pr:
+            let epr = unsafe: read(doc_pr.value)
+            let cls = navigation.classify_imported_value(content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target)
+            if cls.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
+                proto.write_response(id, json.null_value())
+                return
+            if cls.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
+                proto.write_response(id, json.null_value())
+                return
+            if cls.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(content.as_str(), line, character) and not cursor.member_call_at(content.as_str(), line, character):
+                match cursor.dot_receiver_at(content.as_str(), line, character):
+                    Option.some as recv_pr:
                         var bpr = scope_mod.collect_bindings(content.as_str(), epr.analysis.source_file)
                         let ilpr = scope_mod.local_binding_line(ref_of(bpr), recv_pr.value, target.line)
                         bpr.release()
                         match ilpr:
                             Option.some:
-                                let cls = navigation.classify_imported_value(content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target)
-                                if cls.kind != navigation.IMPORTED_CURSOR_IMPORTED:
-                                    let line_text_pr = utils.source_line(content.as_str(), target.line)
-                                    let after_pr = target.column - 1 + target.length
-                                    var is_call_pr = false
-                                    var ai_pr: ptr_uint = after_pr
-                                    while ai_pr < line_text_pr.len:
-                                        let bpr2 = line_text_pr.byte_at(ai_pr)
-                                        if bpr2 == 32 or bpr2 == 9:
-                                            ai_pr += 1
-                                            continue
-                                        if bpr2 == 40:
-                                            is_call_pr = true
-                                        break
-                                    if not is_call_pr:
-                                        proto.write_response(id, json.null_value())
-                                        return
+                                proto.write_response(id, json.null_value())
+                                return
                             Option.none:
                                 pass
                     Option.none:
                         pass
-            Option.none:
-                pass
+        Option.none:
+            pass
     # A module-value name at a non-occurrence position (field decl/label etc.)
     # must not be prepared as the module value.
     match workspace.analysis_entry_for(ws, file_path.as_str()):

@@ -96,11 +96,11 @@ public function handle_references(
         Option.none:
             pass
 
-    # Qualified imported-value / local-field classification runs before bare
-    # local lookup: a qualified `alias.BONUS` member must not be hijacked by an
-    # unrelated local named BONUS (local-name case), and a local shadow of an
-    # import alias is a field, not a module value.  NOT_APPLICABLE falls
-    # through to scoped-local / module-level routes.
+    # Qualified imported-value / local-field / local-method classification runs
+    # before bare local lookup: a qualified `alias.BONUS` member must not be
+    # hijacked by an unrelated local named BONUS (local-name case), a local
+    # shadow field read returns no module references, and a local method call
+    # (`a.BONUS()`) proceeds to owner-resolved method reference collection.
     let imported_class = navigation.classify_imported_value(source, file_ast, ref_of(analysis), line, character, target)
     if imported_class.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
         proto.write_response_raw(id, "[]")
@@ -108,25 +108,9 @@ public function handle_references(
     if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
-    # A member access on a local receiver is not a module/global name.  Do not
-    # fall through to spelling-based module/global fallback.
-    if cursor.member_dot_at(source, line, character):
-        match cursor.dot_receiver_at(source, line, character):
-            Option.some as recv_name:
-                var recv_bindings = scope_mod.collect_bindings(source, file_ast)
-                let recv_local = scope_mod.local_binding_line(ref_of(recv_bindings), recv_name.value, target.line)
-                recv_bindings.release()
-                match recv_local:
-                    Option.some:
-                        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
-                        return
-                    Option.none:
-                        pass
-            Option.none:
-                pass
-
-    # A member access on a local receiver is not a module/global name.
-    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(source, line, character):
+    # A non-call member access on a local receiver is a field, not a module/global
+    # name.  Do not fall through to spelling-based module/global fallback.
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(source, line, character) and not cursor.member_call_at(source, line, character):
         match cursor.dot_receiver_at(source, line, character):
             Option.some as recv_name:
                 var recv_bindings = scope_mod.collect_bindings(source, file_ast)
@@ -202,6 +186,15 @@ public function handle_references(
             return
         Option.none:
             pass
+
+    # An instance method (reached through a method call or its own declaration
+    # inside an `extending Type:` block): collect only occurrences whose own
+    # cursor resolution matches the exact method declaration (path, line, col).
+    # Must run before `module_level_name`, which otherwise treats a method name
+    # as module-level and sweeps in unrelated same-named imported values/fields.
+    if try_collect_instance_method_references(ws, uri, file_path.as_str(), target.text, line, character, include_declaration, ref_of(entries)):
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
 
     # A name this document declares at module level.
     if module_level_name(ref_of(analysis), target.text):
@@ -1170,6 +1163,97 @@ function collect_candidate_entries(
 ## Append the global identifier index's occurrences of `name`, first tokenizing
 ## the open documents the index has not seen (the host's `find_all_references`
 ## over `all_documents`).
+function try_collect_instance_method_references(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    file_path: str,
+    name: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    include_declaration: bool,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    var def_payload = navigation.resolve_cursor_at(ws, uri, line, character, false) else:
+        return false
+    def_payload.hover_text.release()
+    def_payload.docs.release()
+    def_payload.from_modules.release()
+    if def_payload.line == 0:
+        def_payload.target_uri.release()
+        return false
+    var def_path = string_mod.String.create()
+    if def_payload.target_uri.len() > 0:
+        match uri_ops.file_uri_to_path(def_payload.target_uri.as_str()):
+            Option.some as resolved_path:
+                def_path.append(resolved_path.value.as_str())
+                resolved_path.value.release()
+            Option.none:
+                def_path.append(def_payload.target_uri.as_str())
+    else:
+        def_path.append(file_path)
+    let def_line = def_payload.line
+    let def_col = def_payload.column
+    def_payload.target_uri.release()
+    let owner_opt = navigation.definition_owner_name(ws, def_path.as_str(), def_line)
+    if owner_opt.is_none():
+        def_path.release()
+        return false
+    var owner = owner_opt.unwrap()
+    owner.release()
+
+    let open_paths = ws.open_paths_in_order()
+    var pi: ptr_uint = 0
+    while pi < open_paths.len:
+        let doc_path = unsafe: read(open_paths.data + pi).as_str()
+        pi += 1
+        var doc_content = ws.document_source(doc_path) else:
+            continue
+        var doc_uri = navigation.file_uri_for_path(doc_path)
+        var occs = cursor.identifier_occurrences(doc_content.as_str(), name)
+        var oi: ptr_uint = 0
+        while oi < occs.len():
+            let op = occs.get(oi) else:
+                break
+            let occ = unsafe: read(op)
+            oi += 1
+            let at_decl = doc_path.equal(def_path.as_str()) and occ.line == def_line and occ.column == def_col + 1z
+            if at_decl:
+                if include_declaration:
+                    push_reference(results, doc_path, occ.line, occ.column, occ.length)
+                continue
+            if not cursor.member_dot_at(doc_content.as_str(), occ.line - 1, occ.column - 1):
+                continue
+            if not cursor.member_call_at(doc_content.as_str(), occ.line - 1, occ.column - 1):
+                continue
+            match navigation.resolve_cursor(ws, doc_uri.as_str(), doc_content.as_str(), occ.line - 1, occ.column - 1, false):
+                Option.some as cand:
+                    var c = cand.value
+                    c.hover_text.release()
+                    c.docs.release()
+                    c.from_modules.release()
+                    var c_matches = false
+                    if c.line == def_line and c.column == def_col:
+                        if c.target_uri.len() > 0:
+                            match uri_ops.file_uri_to_path(c.target_uri.as_str()):
+                                Option.some as cp:
+                                    c_matches = cp.value.as_str().equal(def_path.as_str())
+                                    cp.value.release()
+                                Option.none:
+                                    pass
+                        else:
+                            c_matches = doc_path.equal(def_path.as_str())
+                    c.target_uri.release()
+                    if c_matches:
+                        push_reference(results, doc_path, occ.line, occ.column, occ.length)
+                Option.none:
+                    pass
+        occs.release()
+        doc_uri.release()
+        doc_content.release()
+    def_path.release()
+    return true
+
+
 function collect_global_entries(
     ws: ref[workspace.Workspace],
     name: str,

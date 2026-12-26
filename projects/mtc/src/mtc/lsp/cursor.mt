@@ -500,6 +500,34 @@ public function member_dot_at(source: str, line: ptr_uint, character: ptr_uint) 
     return p > 0 and prev.byte_at(p - 1) == 46
 
 
+## True when the identifier token at (line, character) (0-based) is followed by
+## a call paren `(` (optionally after horizontal whitespace and `[...]` generic
+## type arguments).  Distinguishes a method call `recv.NAME()` from a field
+## read `recv.NAME`.
+public function member_call_at(source: str, line: ptr_uint, character: ptr_uint) -> bool:
+    let line_text = source_line(source, line + 1)
+    var pos = character
+    if pos > line_text.len:
+        pos = line_text.len
+    while pos < line_text.len and utils.is_word_byte(line_text.byte_at(pos)):
+        pos += 1
+    while pos < line_text.len and (line_text.byte_at(pos) == 32 or line_text.byte_at(pos) == 9):
+        pos += 1
+    if pos < line_text.len and line_text.byte_at(pos) == 91:
+        var depth: ptr_uint = 1
+        pos += 1
+        while pos < line_text.len and depth > 0:
+            let b = line_text.byte_at(pos)
+            if b == 91:
+                depth += 1
+            else if b == 93:
+                depth -= 1
+            pos += 1
+        while pos < line_text.len and (line_text.byte_at(pos) == 32 or line_text.byte_at(pos) == 9):
+            pos += 1
+    return pos < line_text.len and line_text.byte_at(pos) == 40
+
+
 ## The full dot-receiver path at the cursor — the host's
 ## `find_dot_receiver_path`: every identifier segment before the hovered dot,
 ## joined by `.`, with `[…]` groups skipped (`a[0].b` gives `a.b`).  Unlike

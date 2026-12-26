@@ -8,9 +8,38 @@ release, tag, version bump or seed rotation was performed.
 
 
 
+## M5.1.15B5 — B5 correctness repairs, C/D transitive graph, and candidate counters (2026-12-26)
+
+**Branch / commits.** `feat/m5.1-semantic-rename` starting from `ec183b53ce4228c0c06ad3f5cfb69bc752e2276e`. Permanent B5 regression suite (`tools/rename_b5_regressions_check.py`, `tools/rename_b5_run_all.sh`) committed red first (`98877a24`: 10/18 new, 16/16 extra). No merge, release, tag, version bump, seed rotation, syntax change or M5.2.
+
+**Root-cause fixes landed.**
+- `semantic/analyzer.mt`: replaced the 2-arm const-initializer walker stub with full scope-aware AST walkers covering `decl_const` (`value` and `block_body`), `decl_var` (`value`), all 28 `ast.Expr` variants (including unary, nested, binary, calls, `if`, `match`, format strings, `proc`, casts, `unsafe`, `expr_member_access` via `try_imported_member`), and statements inside block bodies; added `write_identifier_sites` recorded from `check_assignment_stmt` and const-init `stmt_assignment` so `MODULE_VALUE_BARE_WRITE` is actually emitted.
+- `lsp/cursor.mt`: added `member_call_at` (handles horizontal whitespace and optional `[...]` type arguments) to distinguish method calls (`a.BONUS()`) from field reads (`a.BONUS`).
+- `lsp/navigation.mt`: added `IMPORTED_CURSOR_LOCAL_METHOD`; `classify_imported_value` now distinguishes shadowed-alias method calls from field reads; `resolve_cursor` skips the `alias.member`/`EnumType.member` routes on `LOCAL_METHOD` so receiver-type method resolution runs; fixed `handle_definition`'s local-receiver guard (1-based `line + 1`, field reads only); replaced the open-file/cache heuristic with a cycle-safe forward worklist + reverse-dependency BFS (`has_affected_closed_importer_transitive`) that parses reachable local sources directly (independent of `ws.analysis_cache`) and checks every transitively reachable closed importer with `loader.check_program_with_source(..., cache = null, require_resolved_imports = true, open_docs = ...)` inside a request-local `heap.Region`.
+- `lsp/references.mt`: removed the duplicated B4 local-receiver guard block; moved `try_collect_instance_method_references` ahead of `module_level_name` so instance method declarations and calls return only exact owner-matched spans (excluding imported values, fields, and unrelated types).
+- `lsp/rename.mt`: removed the unreachable duplicate kind-4 verification block; added `sort_and_validate_spans` (sort by `(doc_index, line, column)`, dedupe identical spans, reject overlaps) before candidate verification and serialization; unified `handle_prepare_rename` with `classify_imported_value` (preserving local non-alias field refusal); added in-process candidate-analysis entry/completion counters (`reset_candidate_analysis_counters`, `candidate_analysis_entries`, `candidate_analysis_completions`) with zero production behavior change.
+- `tools/rename_candidate_counter_check.mt`: in-process proof verifying early same-name refusal = `0/0` candidate entries/completions and 1000 late injected refusals = `1000/1000` with stable live cache.
+
+**Verified on rebuilt `tmp/mtc-dev` (282 objects, exit 0).**
+- `tools/rename_b5_regressions_check.py`: **18/18 new PASS**, **16/16 extra PASS**.
+- Original B3 probe (`probe.py`/`check.py`): **19/19 PASS**.
+- `tools/rename_semantic_identity_check.py`: **20/20 PASS**.
+- `navigation.py` / `assert_navigation.py`: **6/6 PASS**.
+- `navigation_scope.py` / `assert_navigation_scope.py`: **4/4 PASS**.
+- `tools/rename_review/run.sh`: **24/24 PASS** + CLI + diagnostic control PASS.
+- `tools/rename_review/regression/run.sh`: **76/76 PASS** (52 + 24 dirty).
+- Paired cache isolation: **PASS** (virtual + disk).
+- `tools/rename_candidate_counter_check.mt`: **PASS** (`early=0/0`, `late=1000/1000`, `cache=stable`).
+- `tools/rename_lsp_check.py`: **61/61 PASS** (`editor_rc=0`).
+- `tools/rename_memory_check.py 300`: **PASS** (all scenarios under 2 MiB ceiling).
+- `tools/mtc-tools refactor_guard --check`: **ok**.
+- `tools/mtc-tools refactor_guard --check --strict --ratchet`: **FAIL (8)** (5 inherited + 3 new test-only counter helpers; `tools/refactor_baseline.json` untouched).
+
+**Not run in this pass (omitted / pre-merge remaining).** Full `tools/bootstrap.sh` fixed point, `build/stage2/mtc test test/mt`, `lsp_conformance`, `lsp_snapshot`, `scale.py` × 3, recorded `tools/golden/*.json` sweeps, and full dual-program candidate AST/diagnostic diffing beyond the single-doc candidate verification + transitive closed-importer `check_program_with_source` check.
+
 ## M5.1.15B4 — partial B4 repairs (2026-12-26)
 
-**Branch / head.** `feat/m5.1-semantic-rename` pushed to `3f4b62bf` (then `6ddc3993`, `d1928846`, `fc5f24f6`, `19b7dee4`, `6ddc3993` history; final pushed head in this pass: see git log). Working tree clean at commit time.
+**Branch / head.** `feat/m5.1-semantic-rename` commits `34557fe5..ec183b53ce4228c0c06ad3f5cfb69bc752e2276e` (`600d48b8`, `419d83c6`, `717ba2d5`, `c208261e`, `6c024bf7`, `19b7dee4`, `6ddc3993`, `d1928846`, `fc5f24f6`, `3f4b62bf`, `ec183b53`). Working tree clean at commit time.
 
 **Reproduced (B4 kit, clean dev build).** extra 6/16, paired valid accepted False / bad refused True, cache isolation EXIT 1, rename_lsp_check EXIT 1, regression run EXIT 1 (20/24).
 
