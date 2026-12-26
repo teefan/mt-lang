@@ -150,6 +150,8 @@ public struct BindingSite:
 ## same whole-program analysis.  `module_name` borrows the import-alias map and
 ## `member_name`/the node borrow the AST/Program; all share the Analysis lifetime.
 public struct ImportedValueSite:
+    member_line: ptr_uint
+    member_column: ptr_uint
     node: ptr_uint
     module_name: str
     member_name: str
@@ -12540,6 +12542,8 @@ public function try_imported_member(
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
     member: str,
+    member_line: ptr_uint,
+    member_column: ptr_uint,
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -12553,6 +12557,8 @@ public function try_imported_member(
                 let value_ptr = read(binding_ptr).value_types.get(member)
                 if value_ptr != null:
                     ctx.imported_value_sites.push(ImportedValueSite(
+                        member_line = member_line,
+                        member_column = member_column,
                         node = reinterpret[ptr_uint](receiver),
                         module_name = read(module_name_ptr),
                         member_name = member,

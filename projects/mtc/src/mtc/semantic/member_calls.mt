@@ -923,7 +923,7 @@ public function resolve_member_access(
                     pass
         Option.none:
             pass
-    match analyzer.try_imported_member(ctx, scope, receiver, member):
+    match analyzer.try_imported_member(ctx, scope, receiver, member, line, column):
         Option.some as imported_value:
             return imported_value.value
         Option.none:
