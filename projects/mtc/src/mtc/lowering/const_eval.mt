@@ -1105,6 +1105,8 @@ public function try_const_attribute_arg_ir(
                                     comptime.comptime_attr_apps(ctx, ca.owner, ca.owner_module)
                                 if ca.app_index < apps.len:
                                     let app = unsafe: read(apps.data + ca.app_index)
+                                    if ca.selector_module.len > 0 and app.resolved_module.len > 0 and app.resolved_module != ca.selector_module:
+                                        return Option[ptr[ir.Expr]].none
                                     return attribute_single_app_arg_literal(ctx, app, arg_name, type_ty, ca.owner_module)
                             _:
                                 pass
@@ -1208,11 +1210,16 @@ public function try_const_attribute_arg_ir(
                         pass
                     _:
                         pass
+    var sel_module = ""
+    let sel_expr = comptime.comptime_inner_arg_expr(attr_call, "attribute_of", 1)
+    if sel_expr != null:
+        unsafe:
+            sel_module = comptime.comptime_selector_module(ctx, sel_expr)
     let apps = if field_name.len > 0:
         comptime.comptime_field_attr_apps(ctx, type_name, field_name, type_module)
     else:
         comptime.comptime_attr_apps(ctx, type_name, type_module)
-    return attribute_apps_arg_literal(ctx, apps, attr_ident, arg_name, type_ty, type_module)
+    return attribute_apps_arg_literal(ctx, apps, attr_ident, arg_name, type_ty, type_module, sel_module)
 
 
 ## The IR literal for attribute argument `arg_name` of `@[attr(...)]` applied to
@@ -1239,7 +1246,7 @@ function find_attribute_arg_literal(
                         unsafe:
                             f = read(s.struct_fields.data + fi)
                         if f.name == field_name:
-                            let found = attribute_apps_arg_literal(ctx, f.attributes, attr_name, arg_name, ty, "")
+                            let found = attribute_apps_arg_literal(ctx, f.attributes, attr_name, arg_name, ty, "", "")
                             if found.is_some():
                                 return found
                         fi += 1
@@ -1258,6 +1265,7 @@ function attribute_apps_arg_literal(
     arg_name: str,
     ty: types.Type,
     target_module: str,
+    sel_module: str,
 ) -> Option[ptr[ir.Expr]]:
     var ai: ptr_uint = 0
     while ai < apps.len:
@@ -1266,7 +1274,7 @@ function attribute_apps_arg_literal(
             app = read(apps.data + ai)
         if app.name.parts.len >= 1:
             let app_name = unsafe: read(app.name.parts.data + (app.name.parts.len - 1))
-            if app_name == attr_name:
+            if app_name == attr_name and (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module):
                 # Explicitly named arguments take precedence.
                 var argi: ptr_uint = 0
                 while argi < app.arguments.len:
@@ -1284,8 +1292,8 @@ function attribute_apps_arg_literal(
                     argi += 1
                 # Positional argument: match against the attribute declaration's
                 # parameter list to find the parameter named `arg_name`.
-                var attr_module = reflection_attr_module(ctx, app)
-                if target_module.len > 0 and module_declares_attribute(ctx, target_module, attr_name):
+                var attr_module = app.resolved_module
+                if attr_module.len == 0:
                     attr_module = target_module
                 match attribute_param_index(ctx, attr_name, arg_name, attr_module):
                     Option.some as idx:
@@ -1328,8 +1336,8 @@ function attribute_single_app_arg_literal(
                 pass
         argi += 1
     # Positional argument: match against the attribute declaration's parameter list.
-    var attr_module2 = reflection_attr_module(ctx, app)
-    if target_module.len > 0 and module_declares_attribute(ctx, target_module, attr_name):
+    var attr_module2 = app.resolved_module
+    if attr_module2.len == 0:
         attr_module2 = target_module
     match attribute_param_index(ctx, attr_name, arg_name, attr_module2):
         Option.some as idx:
@@ -1881,15 +1889,20 @@ public function try_evaluate_const_expr(
                 # `field.type` inside an `inline for` over `fields_of(T)` resolves
                 # to the current field's type as a compile-time type value.
                 if ma.member_name == "type":
-                    match ctx.inline_for_element:
-                        Option.some as elem_val:
-                            match elem_val.value:
-                                comptime_types.ComptimeElement.ce_struct_field as sf:
-                                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = sf.field_type))
-                                _:
-                                    pass
-                        Option.none:
-                            pass
+                    unsafe:
+                        match read(ma.receiver):
+                            ast.Expr.expr_identifier as rid:
+                                match comptime.reflection_binding(ctx, rid.name):
+                                    Option.some as elem_val:
+                                        match elem_val.value:
+                                            comptime_types.ComptimeElement.ce_struct_field as sf:
+                                                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = sf.field_type))
+                                            _:
+                                                pass
+                                    Option.none:
+                                        pass
+                            _:
+                                pass
                 # If the receiver is an enum type, look up the member value
                 # from the enum's backing integer.
                 let enum_val = try_lookup_enum_value(ctx, ma.receiver, ma.member_name)

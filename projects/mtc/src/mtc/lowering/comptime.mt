@@ -277,6 +277,10 @@ function comptime_attributes_of(
 ) -> Option[span[comptime_types.ComptimeElement]]:
     if args.len == 0:
         return Option[span[comptime_types.ComptimeElement]].none
+    var sel_module = ""
+    if args.len >= 2:
+        unsafe:
+            sel_module = comptime_selector_module(ctx, read(args.data + 1).arg_value)
     # `attributes_of(field_of(Type, field)[, name])` reflects the field's
     # attributes; `attributes_of(Type[, name])` the declaration's.
     unsafe:
@@ -290,6 +294,7 @@ function comptime_attributes_of(
                                 return comptime_elements_for_attribute_apps(
                                     comptime_field_attr_apps(ctx, sf.owner, sf.name, sf.owner_module),
                                     comptime_attr_filter(args),
+                                    sel_module,
                                     sf.owner,
                                     sf.owner_module,
                                     sf.name,
@@ -311,6 +316,7 @@ function comptime_attributes_of(
                             return comptime_elements_for_attribute_apps(
                                 comptime_field_attr_apps(ctx, type_name, field_name, type_module),
                                 comptime_attr_filter(args),
+                                sel_module,
                                 type_name,
                                 type_module,
                                 field_name,
@@ -327,6 +333,7 @@ function comptime_attributes_of(
     return comptime_elements_for_attribute_apps(
         comptime_attr_apps(ctx, type_name, type_module),
         comptime_attr_filter(args),
+        sel_module,
         type_name,
         type_module,
         "",
@@ -346,6 +353,7 @@ public function comptime_has_attribute(
         let attr_name = comptime_arg_name(args.data + 1)
         if attr_name.len == 0:
             return Option[bool].none
+        let sel_module = comptime_selector_module(ctx, read(args.data + 1).arg_value)
         # When the target is the current inline-for loop variable, resolve through
         # the element identity captured for this iteration rather than a name.
         unsafe:
@@ -359,6 +367,7 @@ public function comptime_has_attribute(
                                     return Option[bool].some(value = attribute_apps_contain(
                                         comptime_field_attr_apps(ctx, sf.owner, sf.name, sf.owner_module),
                                         attr_name,
+                                        sel_module,
                                     ))
                                 _:
                                     pass
@@ -379,10 +388,12 @@ public function comptime_has_attribute(
                                 return Option[bool].some(value = attribute_apps_contain(
                                     comptime_field_attr_apps(ctx, target_name, field_name, target_module),
                                     attr_name,
+                                    sel_module,
                                 ))
                             return Option[bool].some(value = attribute_apps_contain(
                                 comptime_attr_apps(ctx, target_name, target_module),
                                 attr_name,
+                                sel_module,
                             ))
                     _:
                         pass
@@ -390,17 +401,39 @@ public function comptime_has_attribute(
                 pass
         let type_name = comptime_resolve_type_arg_name(ctx, args.data + 0)
         let type_module = comptime_resolve_type_arg_module(ctx, args.data + 0)
-        return Option[bool].some(value = attribute_apps_contain(comptime_attr_apps(ctx, type_name, type_module), attr_name))
+        return Option[bool].some(value = attribute_apps_contain(comptime_attr_apps(ctx, type_name, type_module), attr_name, sel_module))
 
 
-function attribute_apps_contain(apps: span[ast.AttributeApplication], name: str) -> bool:
+
+## Resolve the defining module of an attribute selector expression.
+public function comptime_selector_module(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        if ctx.analysis.imports.contains(rid.name):
+                            let mod_ptr = ctx.analysis.imports.get(rid.name)
+                            if mod_ptr != null:
+                                return read(mod_ptr)
+                    _:
+                        pass
+            ast.Expr.expr_identifier as id:
+                # Bare selectors remain unqualified for module filtering.
+                return ""
+            _:
+                pass
+    return ""
+
+function attribute_apps_contain(apps: span[ast.AttributeApplication], name: str, sel_module: str) -> bool:
     var i: ptr_uint = 0
     while i < apps.len:
         var app: ast.AttributeApplication
         unsafe:
             app = read(apps.data + i)
         if lowering.attribute_application_name_is(app, name):
-            return true
+            if sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module:
+                return true
         i += 1
     return false
 
@@ -420,6 +453,7 @@ function comptime_attr_filter(args: span[ast.Argument]) -> str:
 function comptime_elements_for_attribute_apps(
     apps: span[ast.AttributeApplication],
     filter: str,
+    sel_module: str,
     owner: str,
     owner_module: str,
     field_name: str,
@@ -430,12 +464,14 @@ function comptime_elements_for_attribute_apps(
         var app: ast.AttributeApplication
         unsafe:
             app = read(apps.data + ai)
-        if filter.len == 0 or lowering.attribute_application_name_is(app, filter):
+        if (filter.len == 0 or lowering.attribute_application_name_is(app, filter)) and
+            (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module):
             elements.push(comptime_types.ComptimeElement.ce_attribute(
                 owner = owner,
                 owner_module = owner_module,
                 field_name = field_name,
                 app_index = ai,
+                selector_module = sel_module,
             ))
         ai += 1
     return Option[span[comptime_types.ComptimeElement]].some(value = elements.as_span())

@@ -468,8 +468,8 @@ public struct LoweringContext:
     event_error_emitted: bool
     # Active comptime element during inline for unrolling — used by lower_expr to
     # substitute loop variable member accesses (.type, .value) with known values.
-    inline_for_element: Option[comptime_types.ComptimeElement]
     reflection_scopes: vec.Vec[map_mod.Map[str, comptime_types.ComptimeElement]]
+    reflection_element_stack: vec.Vec[comptime_types.ComptimeElement]
     # Stack of pending `defer` cleanup groups, one per open lexical block during
     # function-body lowering.  `defer` appends its lowered cleanup to the top
     # group; block exit and `return` flush the groups (innermost-first, each in

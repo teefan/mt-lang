@@ -3540,11 +3540,32 @@ function record_field_attr_apps(ctx: ref[Context], type_name: str, fields: span[
             var ai: ptr_uint = 0
             while ai < f.attributes.len:
                 unsafe:
-                    v.push(read(f.attributes.data + ai))
+                    var app = read(f.attributes.data + ai)
+                    app.resolved_module = resolve_attr_app_module(ctx, app)
+                    v.push(app)
                 ai += 1
             ctx.field_attribute_apps.set(key, v)
         i += 1
 
+
+
+function resolve_attr_app_module(ctx: ref[Context], app: ast.AttributeApplication) -> str:
+    unsafe:
+        if app.name.parts.len >= 2:
+            let alias = read(app.name.parts.data + 0)
+            if ctx.import_aliases.contains(alias):
+                let mod_ptr = ctx.import_aliases.get(alias)
+                if mod_ptr != null:
+                    return read(mod_ptr)
+            if ctx.import_aliases.contains(alias):
+                let mod_ptr = ctx.import_aliases.get(alias)
+                if mod_ptr != null:
+                    return read(mod_ptr)
+        if app.name.parts.len > 0:
+            let attr_name = read(app.name.parts.data + (app.name.parts.len - 1))
+            if ctx.declared_attributes.contains(attr_name):
+                return ctx.module_name
+    return ""
 
 function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.AttributeApplication]) -> void:
     let existing_ptr = ctx.attribute_apps.get(name)
@@ -3553,7 +3574,9 @@ function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.Attribut
         var ai: ptr_uint = 0
         while ai < attrs.len:
             unsafe:
-                v.push(read(attrs.data + ai))
+                var app = read(attrs.data + ai)
+                app.resolved_module = resolve_attr_app_module(ctx, app)
+                v.push(app)
             ai += 1
         ctx.attribute_apps.set(name, v)
     else:
@@ -3561,7 +3584,10 @@ function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.Attribut
             var v = read(existing_ptr)
             var ai: ptr_uint = 0
             while ai < attrs.len:
-                v.push(read(attrs.data + ai))
+                unsafe:
+                    var app = read(attrs.data + ai)
+                    app.resolved_module = resolve_attr_app_module(ctx, app)
+                    v.push(app)
                 ai += 1
             ctx.attribute_apps.set(name, v)
 

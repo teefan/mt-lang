@@ -109,14 +109,13 @@ function lower_inline_for_iteration(
                 ty = types.primitive("int"),
                 pointer = Option[bool].some(value = false),
             ))
-            let previous_inline = ctx.inline_for_element
             ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
             unsafe:
                 read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
-            ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
+            ctx.reflection_element_stack.push(elem)
             lowering.lower_block_stmts(ctx, ref_of(iter_stmts), body_ptr)
+            ctx.reflection_element_stack.pop()
             ctx.reflection_scopes.pop()
-            ctx.inline_for_element = previous_inline
             ctx.locals.pop()
             if iter_stmts.len() > 0:
                 output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
@@ -139,11 +138,10 @@ function lower_inline_for_field_iter(
         owner = owner,
         owner_module = owner_module,
     )
-    let previous_inline = ctx.inline_for_element
     ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
     unsafe:
         read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
-    ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
+    ctx.reflection_element_stack.push(elem)
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
     # The host binds the field handle as a compile-time constant and declares no
@@ -157,8 +155,8 @@ function lower_inline_for_field_iter(
     ))
     lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr, field_ty)
     ctx.locals.pop()
+    ctx.reflection_element_stack.pop()
     ctx.reflection_scopes.pop()
-    ctx.inline_for_element = previous_inline
     if iter_stmts.len() > 0:
         output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
 
@@ -249,13 +247,13 @@ public function inline_for_member_subst(
     receiver: ptr[ast.Expr],
     member: str,
 ) -> Option[ptr[ir.Expr]]:
-    match ctx.inline_for_element:
-        Option.some as elem_val:
-            match elem_val.value:
-                comptime_types.ComptimeElement.ce_enum_member as m:
-                    unsafe:
-                        match read(receiver):
-                            ast.Expr.expr_identifier as id:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                match comptime.reflection_binding(ctx, id.name):
+                    Option.some as elem_val:
+                        match elem_val.value:
+                            comptime_types.ComptimeElement.ce_enum_member as m:
                                 if member == "value":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                         value = m.member_value,
@@ -267,12 +265,7 @@ public function inline_for_member_subst(
                                         ty = types.Type.ty_str,
                                         cstring = false,
                                     )))
-                            _:
-                                pass
-                comptime_types.ComptimeElement.ce_struct_field as f:
-                    unsafe:
-                        match read(receiver):
-                            ast.Expr.expr_identifier as id:
+                            comptime_types.ComptimeElement.ce_struct_field as f:
                                 if member == "type":
                                     lowering.fail_lowering_cstr(
                                         ctx,
@@ -287,10 +280,10 @@ public function inline_for_member_subst(
                                     )))
                             _:
                                 pass
-                _:
-                    pass
-        Option.none:
-            pass
+                    Option.none:
+                        pass
+            _:
+                pass
     return Option[ptr[ir.Expr]].none
 
 
@@ -298,14 +291,10 @@ public function inline_for_member_subst(
 ## current comptime element is a struct field and the binding name matches,
 ## return the field's concrete type.
 public function inline_for_type_subst(ctx: ref[lowering.LoweringContext], binding_name: str) -> types.Type:
-    match ctx.inline_for_element:
+    match comptime.reflection_binding(ctx, binding_name):
         Option.some as elem_val:
             match elem_val.value:
                 comptime_types.ComptimeElement.ce_struct_field as f:
-                    # Check if there's a local binding with this name.  We can't
-                    # directly check by name since the binding could be from
-                    # another scope.  Assume the binding_name matches the current
-                    # inline for element.
                     return f.field_type
                 _:
                     pass
@@ -344,8 +333,8 @@ function inline_for_eval_const(
                         pass
             ast.Expr.expr_member_access as ma:
                 match read(ma.receiver):
-                    ast.Expr.expr_identifier:
-                        match ctx.inline_for_element:
+                    ast.Expr.expr_identifier as rid:
+                        match comptime.reflection_binding(ctx, rid.name):
                             Option.some as elem_val:
                                 match elem_val.value:
                                     comptime_types.ComptimeElement.ce_enum_member as m:

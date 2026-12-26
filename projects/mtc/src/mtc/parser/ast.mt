@@ -177,6 +177,7 @@ public struct AttributeApplication:
     arguments: span[Argument]
     line: ptr_uint
     column: ptr_uint
+    resolved_module: str
 
 # =============================================================================
 #  Match / pattern types (value types)

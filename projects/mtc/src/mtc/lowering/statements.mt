@@ -1344,7 +1344,7 @@ public function lower_if_stmt(
                 # (`@bypass_sema_type_cache`): a condition over the comptime
                 # element (`member.name == "red"`, `field.type != float`) picks
                 # exactly one branch.
-                if ctx.inline_for_element.is_some():
+                if ctx.reflection_element_stack.len > 0:
                     inline_mod.lower_inline_for_if_fold(ctx, output, iff.branches, iff.else_body)
                     return
                 if iff.branches.len > 0:
