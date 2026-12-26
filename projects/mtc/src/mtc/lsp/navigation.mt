@@ -129,22 +129,39 @@ public function collect_module_value_occurrences(
     incomplete: ref[bool],
 ) -> vec.Vec[ModuleValueOccurrence]:
     var results = vec.Vec[ModuleValueOccurrence].create()
-    var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
-        return results
-    defer: provider_path.release()
-
     var provider_path_str: str = ""
     let open_paths = ws.open_paths_in_order()
-    var opi: ptr_uint = 0
-    while opi < open_paths.len:
-        let dp = unsafe: read(open_paths.data + opi).as_str()
-        if dp.equal(provider_path.as_str()):
-            provider_path_str = dp
-            break
-        opi += 1
+    # Prefer from_path when it is the provider (avoids disk module lookup).
+    match workspace.analysis_entry_for(ws, from_path):
+        Option.some as epfp:
+            let efp = unsafe: read(epfp.value)
+            if efp.analysis.module_name.equal(provider_module):
+                var opi: ptr_uint = 0
+                while opi < open_paths.len:
+                    let dp = unsafe: read(open_paths.data + opi).as_str()
+                    if dp.equal(from_path):
+                        provider_path_str = dp
+                        break
+                    opi += 1
+        Option.none:
+            pass
     if provider_path_str.len == 0:
-        # Provider document is not open; cannot produce stable borrowed path.
-        return results
+        var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
+            read(incomplete) = true
+            results.release()
+            return vec.Vec[ModuleValueOccurrence].create()
+        defer: provider_path.release()
+        var opi2: ptr_uint = 0
+        while opi2 < open_paths.len:
+            let dp = unsafe: read(open_paths.data + opi2).as_str()
+            if dp.equal(provider_path.as_str()):
+                provider_path_str = dp
+                break
+            opi2 += 1
+        if provider_path_str.len == 0:
+            read(incomplete) = true
+            results.release()
+            return vec.Vec[ModuleValueOccurrence].create()
 
     let provider_entry_ptr = workspace.analysis_entry_for(ws, provider_path_str) else:
         return results
