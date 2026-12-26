@@ -20,6 +20,9 @@ import mtc.lsp.uri as uri_ops
 import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
 import mtc.parser.ast as ast
+import mtc.parser.parser as parser
+import mtc.parser.state as pstate
+import mtc.lexer.token as token_mod
 import mtc.semantic.analyzer as analyzer
 
 ## Transport-independent rename result returned by the injected rename
@@ -570,21 +573,20 @@ function apply_edit_spans(source: str, spans: ref[vec.Vec[RenameEditSpan]], new_
         offs.push(off)
         lens.push(sp.length)
         i += 1
-    # Build candidate by scanning source; at each position check if any edit starts here.
+    # Forward pass: at each position, check if any edit starts here.
     var result = string.String.create()
     var pos: ptr_uint = 0
     while pos < source.len:
-        # find an edit starting at pos
         var ei: ptr_uint = 0
-        var found_edit: bool = false
         var found_len: ptr_uint = 0
+        var found: bool = false
         while ei < offs.len():
             if read(offs.data + ei) == pos:
-                found_edit = true
+                found = true
                 found_len = read(lens.data + ei)
                 break
             ei += 1
-        if found_edit:
+        if found:
             result.append(new_name)
             pos += found_len
         else:
@@ -593,7 +595,6 @@ function apply_edit_spans(source: str, spans: ref[vec.Vec[RenameEditSpan]], new_
     offs.release()
     lens.release()
     return result
-
 
 ## Convert a byte offset in `source` to 1-based (line, column).
 function byte_offset_to_position(source: str, offset: ptr_uint, out_line: ref[ptr_uint], out_col: ref[ptr_uint]) -> void:
@@ -610,6 +611,21 @@ function byte_offset_to_position(source: str, offset: ptr_uint, out_line: ref[pt
     read(out_line) = line
     read(out_col) = col + 1
 
+
+## Speculative single-file analysis that does not touch the live workspace cache.
+## Used for candidate (and original) binding facts during rename preview so the
+## live parse-cache entry for a participating document is never replaced.
+function speculative_analysis(source: str) -> Option[analyzer.Analysis]:
+    var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+    let owned = string.String.from_str(source)
+    let owned_str = owned.as_str()
+    let ast_file = parser.parse_source_reporting(owned_str, ref_of(parse_diags), ref_of(lex_diags))
+    let analysis = analyzer.check_source_file(ast_file)
+    # Keep `owned` alive for the lifetime of the analysis (do not release).
+    parse_diags.release()
+    lex_diags.release()
+    return Option[analyzer.Analysis].some(value = analysis)
 
 ## Candidate binding preservation check for same-file constant renames.
 ## Builds the candidate source in memory, analyzes it from scratch and compares
@@ -642,11 +658,10 @@ function candidate_binding_preserved(
         fsi += 1
     var cand_source_str = apply_edit_spans(original_source, ref_of(doc_spans), new_name)
     let cand_source = cand_source_str.as_str()
-    let cand_entry = workspace.parsed_analysis_for(ws, path, cand_source) else:
+    let cand_analysis = speculative_analysis(cand_source) else:
         doc_spans.release()
         cand_source_str.release()
         return false
-    let cand_analysis = cand_entry.analysis
     let cand_decl_id_ptr = cand_analysis.value_binding_ids.get(new_name) else:
         doc_spans.release()
         cand_source_str.release()
@@ -661,57 +676,79 @@ function candidate_binding_preserved(
     # Collect original target use positions.
     var orig_use_lines = vec.Vec[ptr_uint].create()
     var orig_use_cols = vec.Vec[ptr_uint].create()
+    var orig_use_offs = vec.Vec[ptr_uint].create()
     var oi: ptr_uint = 0
     while oi < orig_analysis.identifier_sites.len():
         let site = unsafe: read(orig_analysis.identifier_sites.data + oi)
         if site.id == orig_decl_id:
-            orig_use_lines.push(site_line(site.node))
-            orig_use_cols.push(site_column(site.node))
+            let ol = site_line(site.node)
+            let oc = site_column(site.node)
+            orig_use_lines.push(ol)
+            orig_use_cols.push(oc)
+            orig_use_offs.push(utils.position_to_byte_utf8(original_source, ol - 1, oc - 1))
         oi += 1
-    # Map each to candidate and check binding.
+    # Precompute doc_span byte offsets once.
+    var dsp_offs = vec.Vec[ptr_uint].create()
+    var dsp_ends = vec.Vec[ptr_uint].create()
+    var dsp_deltas = vec.Vec[int].create()
+    var dsi: ptr_uint = 0
+    while dsi < doc_spans.len():
+        let dsp = unsafe: read(doc_spans.data + dsi)
+        let dsp_off = utils.position_to_byte_utf8(original_source, dsp.line - 1, dsp.column - 1)
+        dsp_offs.push(dsp_off)
+        dsp_ends.push(dsp_off + dsp.length)
+        var d: int = 0
+        if new_name.len >= dsp.length:
+            d = new_name.len - dsp.length
+        else:
+            d = -(dsp.length - new_name.len)
+        dsp_deltas.push(d)
+        dsi += 1
+    # Map each to candidate and check binding (linear scan per use).
     var ui: ptr_uint = 0
     while ui < orig_use_lines.len():
         let oline = read(orig_use_lines.data + ui)
-        let ocol = read(orig_use_cols.data + ui)
         if oline == 0:
             orig_use_lines.release()
             orig_use_cols.release()
+            orig_use_offs.release()
             doc_spans.release()
             cand_source_str.release()
             return false
-        let off = utils.position_to_byte_utf8(original_source, oline - 1, ocol - 1)
-        # prefix delta over doc spans ending <= off (unsigned, split into add/sub)
-        var delta_add: ptr_uint = 0
-        var delta_sub: ptr_uint = 0
+        let off = read(orig_use_offs.data + ui)
+        # prefix delta over doc spans ending <= off (using precomputed arrays)
+        var delta: int = 0
         var si: ptr_uint = 0
-        while si < doc_spans.len():
-            let sp = unsafe: read(doc_spans.data + si)
-            let sp_off = utils.position_to_byte_utf8(original_source, sp.line - 1, sp.column - 1)
-            let sp_end = sp_off + sp.length
-            if sp_end <= off:
-                if new_name.len >= sp.length:
-                    delta_add += new_name.len - sp.length
-                else:
-                    delta_sub += sp.length - new_name.len
+        while si < dsp_offs.len():
+            if read(dsp_ends.data + si) <= off:
+                delta += read(dsp_deltas.data + si)
             si += 1
-        # underflow check
-        if delta_sub > off + delta_add:
-            orig_use_lines.release()
-            orig_use_cols.release()
-            doc_spans.release()
-            cand_source_str.release()
-            return false
-        let cand_off = off + delta_add - delta_sub
+        var cand_off: ptr_uint = off
+        if delta >= 0:
+            cand_off = off + delta
+        else:
+            let sub = 0 - delta
+            if sub > off:
+                orig_use_lines.release()
+                orig_use_cols.release()
+                orig_use_offs.release()
+                doc_spans.release()
+                dsp_offs.release()
+                dsp_ends.release()
+                dsp_deltas.release()
+                cand_source_str.release()
+                return false
+            cand_off = off - sub
         if cand_off > cand_source.len:
             orig_use_lines.release()
             orig_use_cols.release()
+            orig_use_offs.release()
             doc_spans.release()
             cand_source_str.release()
             return false
         var cline: ptr_uint = 0
         var ccol: ptr_uint = 0
         byte_offset_to_position(cand_source, cand_off, ref_of(cline), ref_of(ccol))
-        # find candidate site at (cline, ccol)
         var found_id: ptr_uint = 0
         var ci: ptr_uint = 0
         while ci < cand_analysis.identifier_sites.len():
@@ -723,10 +760,12 @@ function candidate_binding_preserved(
         if found_id != cand_decl_id:
             orig_use_lines.release()
             orig_use_cols.release()
+            orig_use_offs.release()
             doc_spans.release()
             cand_source_str.release()
             return false
         ui += 1
+
     # Reverse coverage: candidate target use count must equal original.
     var cand_target_count: ptr_uint = 0
     var ci2: ptr_uint = 0
