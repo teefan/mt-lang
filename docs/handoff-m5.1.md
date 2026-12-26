@@ -6,6 +6,24 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.13 correction — cache isolation and performance (2026-12-25)
+
+**Parent / candidate / pushed commits.** Parent `5687b59` (M5.1.12). Candidate worktree `m511`. One focused commit `a2496f6` (rename.mt). No merge/release/tag/version/seed; no M5.2.
+
+**Tested binaries.** Dev `tmp/mtc-dev` rebuilt `--no-cache`; `build/stage2/mtc` from bootstrap (fixed point). Working tree clean.
+
+**Cache isolation.** `speculative_analysis` (uncached parse+check) replaces `workspace.parsed_analysis_for` for candidate analysis; original uses cached entry (cache hit). Cache experiment exits 42 (original hash retained). Live cache entry, backing source, diagnostics and navigation unchanged.
+
+**Performance.** Precomputed doc_span byte offsets/ends/deltas (removed O(N^3) position_to_byte_utf8 per edit per use). apply_edit_spans single forward pass. Scale: 480 refs 0.36s (M5.1.12 4.93s, M5.1.11 0.38s). All returned N+1 edits.
+
+**Regression matrices.** Kit run.sh: 76/76 PASS (52 prior + 24 dirty). Permanent harness: 61/61 PASS. Refactor guard: ok. Dev self-tests 34/0. test/mt 250/0. Bootstrap passed.
+
+**Omissions.** Free functions/methods/fields remain unverified. Importer candidate verification (cross-document candidate analysis with module resolution) not yet implemented; only declaration document verified. LSP conformance/snapshots/Tier-2 goldens not re-run. No merge/release.
+
+**Next exact step.** Extend candidate verification to importer documents (isolated candidate dependency graph) and then free functions/methods.
+
+---
+
 ## M5.1.12 correction — document-aware plans and individual binding comparison (2026-12-25)
 
 **Parent / candidate / pushed commits.** Parent `b3eebd9` (M5.1.11). Candidate worktree `m511`. One focused commit `9726283` (rename.mt + tools/rename_lsp_check.py). No merge/release/tag/version/seed; no M5.2.
