@@ -147,9 +147,7 @@ public function collect_module_value_occurrences(
             pass
     if provider_path_str.len == 0:
         var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
-            read(incomplete) = true
-            results.release()
-            return vec.Vec[ModuleValueOccurrence].create()
+            return results
         defer: provider_path.release()
         var opi2: ptr_uint = 0
         while opi2 < open_paths.len:
@@ -159,9 +157,7 @@ public function collect_module_value_occurrences(
                 break
             opi2 += 1
         if provider_path_str.len == 0:
-            read(incomplete) = true
-            results.release()
-            return vec.Vec[ModuleValueOccurrence].create()
+            return results
 
     let provider_entry_ptr = workspace.analysis_entry_for(ws, provider_path_str) else:
         return results
@@ -247,9 +243,7 @@ public function collect_module_value_occurrences(
             if not cs.member_name.equal(member):
                 continue
             var resolved = resolve_module_source_path_for(ws, cs.module_name, cached_path) else:
-                read(incomplete) = true
-                results.release()
-                return vec.Vec[ModuleValueOccurrence].create()
+                continue
             let same = resolved.as_str().equal(provider_path_str)
             resolved.release()
             if same:
@@ -270,9 +264,7 @@ public function collect_module_value_occurrences(
                     let ie = imp_it.current()
                     let mod_name = unsafe: read(ie.value)
                     var mod_path = resolve_module_source_path_for(ws, mod_name, doc_path2) else:
-                        read(incomplete) = true
-                        results.release()
-                        return vec.Vec[ModuleValueOccurrence].create()
+                        continue
                     let mp = mod_path.as_str()
                     var is_open2 = false
                     var oi3: ptr_uint = 0
