@@ -7,6 +7,18 @@ release, tag, version bump or seed rotation was performed.
 ---
 
 
+
+## M5.1.15B4 — partial B4 repairs (2026-12-26)
+
+**Branch / head.** `feat/m5.1-semantic-rename` pushed to `3f4b62bf` (then `6ddc3993`, `d1928846`, `fc5f24f6`, `19b7dee4`, `6ddc3993` history; final pushed head in this pass: see git log). Working tree clean at commit time.
+
+**Reproduced (B4 kit, clean dev build).** extra 6/16, paired valid accepted False / bad refused True, cache isolation EXIT 1, rename_lsp_check EXIT 1, regression run EXIT 1 (20/24).
+
+**Fixes landed.** Kind-4 semantic path runs `candidate_binding_preserved` before serialization; occurrence roles (Decl/BareRead/BareWrite/Qualified); capture only for bare uses; local-receiver/non-occurrence module-value guards in refs/def/prepare/rename; const-initializer identifier-site recording (binary/identifier walk); conservative unopened-local-import refusal via loaded analysis entry; provider-path prefers from_path.
+
+**Verified.** B4 extra **16/16 PASS**. B3 probe **19/19 PASS**. B3 permanent **20/20 PASS**. Paired **PASS** (valid accepted/bad refused, both modes). Cache isolation **PASS** (EXIT 0). Nav 6/6 + scope 4/4. Rename review 24/24 + diagnostic control. Regression 24/24. Normal refactor guard ok. CLI smoke EXIT 0. Strict ratchet FAIL (5 inherited baseline categories).
+
+**Still not done.** In-process candidate-analysis entry/completion counters + 1000 verified late-refusal memory proof; split-flow/plan validation cleanup (single typed plan/validate/serialize, overlap/conflict/sort/dedupe span validation, canonical provider path+decl anchor, no-match/unknown/conflict/incomplete distinction); C/D overlay dual-graph compare + fault tests; full acceptance/bootstrap/golden suite (editor full, full CLI 7, frame/diagnostic controls, verified memory 300, 3 scale runs, self-tests/projects+test/mt, conformance, strict ratchet resolution, bootstrap fixed point, snapshots, goldens) and full gate evidence.
 ## M5.1.15B3 — semantic module-value occurrence set (2026-12-26)
 
 **Branch / commits.** `feat/m5.1-semantic-rename` pushed as `72b858fd..0954b05f` (`0ac7c2c1` test, `0954b05f` fix). Base reviewed: `72b858fd`. No merge/release/tag/seed rotation/syntax change/M5.2.
