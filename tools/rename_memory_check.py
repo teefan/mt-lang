@@ -31,6 +31,7 @@ Linux-only (VmRSS); skips cleanly elsewhere.
 Usage: python3 tools/rename_memory_check.py /absolute/path/to/mtc [count]
 """
 import sys, os, json, time, signal, tempfile, subprocess, statistics
+import threading
 from pathlib import Path
 
 if not sys.platform.startswith("linux"):
@@ -254,6 +255,101 @@ def check_collision_refusal_memory(count):
             srv.close()
 
 
+def check_refusal_after_candidate_rss(exe):
+    """In-process AFTER-candidate refusal loop (explicit inject entry point).
+
+    The early-collision loop refuses before candidate verification.  This
+    drives handle_rename_test_inject_bad_plan 1000 times: each request threads
+    a malformed edit span below the early filters, enters
+    candidate_binding_preserved's request-owned region, runs an isolated
+    speculative analysis, refuses post-candidate (rename/incomplete, zero
+    edits), and tears the region down via its deferred end/release_all.  The
+    env injection seam is gone (MTC_TEST_INJECT_BAD_PLAN is ignored in
+    production), so the trigger is the in-process --single-file probe; this
+    function builds it, drains its error frames, samples the child VmRSS, and
+    asserts bounded growth plus preserved live workspace (the probe's own exit
+    code encodes cache/source/binding/diagnostic preservation).
+    """
+    root = Path(__file__).resolve().parent.parent
+    tool = root / "tools" / "rename_refusal_rss.mt"
+    with tempfile.TemporaryDirectory() as td:
+        bin_path = Path(td) / "rename_refusal_rss"
+        build = [str(exe), "build", str(tool), "-I", ".", "-I", "projects/mtc/src",
+                 "--single-file", "--no-cache", "-o", str(bin_path)]
+        b = subprocess.run(build, cwd=root, capture_output=True, text=True, timeout=500)
+        if b.returncode != 0:
+            sys.stderr.write(b.stdout[-2000:] + "\n" + b.stderr[-3000:])
+            raise AssertionError("failed to build rename_refusal_rss.mt")
+
+        def cap_virtual_memory():
+            # mtc-built C binary: cap address space (~20 GiB) against runaway,
+            # matching the project sandbox convention.  Imported here so the
+            # module-level non-Linux skip above never needs `resource`.
+            try:
+                import resource
+                limit = 20 * 1024 * 1024 * 1024
+                resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+            except (ValueError, OSError, ImportError):
+                pass
+
+        proc = subprocess.Popen(
+            [str(bin_path)], cwd=root, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, preexec_fn=cap_virtual_memory)
+        out_chunks, err_chunks = [], []
+
+        def drain(stream, chunks):
+            while True:
+                data = stream.read(4096)
+                if not data:
+                    break
+                chunks.append(data)
+
+        t_out = threading.Thread(target=drain, args=(proc.stdout, out_chunks), daemon=True)
+        t_err = threading.Thread(target=drain, args=(proc.stderr, err_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        samples = []
+        while proc.poll() is None:
+            try:
+                for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        samples.append(int(line.split()[1]))
+                        break
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                break
+            time.sleep(0.05)
+        try:
+            proc.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise AssertionError("refusal-after-candidate probe timed out (possible hang)")
+        t_out.join(timeout=5)
+        t_err.join(timeout=5)
+        out = b"".join(out_chunks)
+        err = b"".join(err_chunks)
+        rc = proc.returncode
+
+    assert rc == 0, (
+        f"refusal-rss probe exit {rc}; stderr tail: "
+        f"{err.decode('utf-8', 'replace')[-800:]}")
+    frames = out.count(b"rename/incomplete")
+    assert frames == 1000, f"expected 1000 post-candidate refusal frames, got {frames}"
+    if len(samples) >= 6:
+        early = sorted(samples[2:5])[1]
+        late = max(samples[-3:])
+    elif len(samples) >= 2:
+        early, late = samples[0], samples[-1]
+    else:
+        early = late = samples[0] if samples else 0
+    growth = late - early
+    print(f"refusal-after-candidate: count=1000 rss_early={early} "
+          f"rss_late={late} growth={growth} KiB frames={frames}")
+    assert growth < MAX_GROWTH_KIB, (
+        f"after-candidate refusal RSS grew {growth} KiB (limit {MAX_GROWTH_KIB})")
+
+
 def check_definition_control(count):
     with tempfile.TemporaryDirectory() as td:
         f, src = open_const_doc(12, td)
@@ -287,6 +383,11 @@ def main():
     check_success_session(12, 300, "success-shorter-X", new_name="X")
     # Full-count seam-free early refusal (collision), no env injection.
     check_collision_refusal_memory(COUNT)
+    # After-candidate refusal loop: explicit in-process inject entry point,
+    # 1000 post-candidate refusals with region teardown + RSS bound.  Both
+    # refusal loops are intentionally kept (early local-collision AND
+    # post-candidate speculative-verification refusal).
+    check_refusal_after_candidate_rss(EXE)
     check_definition_control(min(COUNT, 300))
     # Realistic larger document, longer replacement, fewer requests.
     check_success_session(120, 300, "large-long-name", new_name="REWARDED_CONSTANT")
