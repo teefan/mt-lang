@@ -301,6 +301,20 @@ function inline_for_eval_const(
                                 pass
                     _:
                         pass
+            ast.Expr.expr_call as call:
+                unsafe:
+                    match read(call.callee):
+                        ast.Expr.expr_identifier as cid:
+                            if cid.name == "has_attribute":
+                                match comptime.comptime_has_attribute(ctx, call.args):
+                                    Option.some as present:
+                                        return Option[comptime_types.ConstValue].some(
+                                            value = comptime_types.ConstValue.cv_bool(value = present.value)
+                                        )
+                                    Option.none:
+                                        pass
+                        _:
+                            pass
             ast.Expr.expr_prefix_cast as pc:
                 match inline_for_eval_const(ctx, pc.expression):
                     Option.some as inner:
@@ -385,6 +399,16 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
                             return inline_for_eval_bool(ctx, bin.right)
                         Option.none:
                             pass
+            ast.Expr.expr_call:
+                match inline_for_eval_const(ctx, cond):
+                    Option.some as cv:
+                        match cv.value:
+                            comptime_types.ConstValue.cv_bool as b:
+                                return Option[bool].some(value = b.value)
+                            _:
+                                pass
+                    Option.none:
+                        pass
             ast.Expr.expr_identifier:
                 match inline_for_eval_const(ctx, cond):
                     Option.some as cv:
@@ -400,8 +424,19 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
     return Option[bool].none
 
 
-function alloc_inline_bool(value: bool) -> ptr[ast.Expr]:
-    async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = 0, column = 0))
+variant InlinePred:
+    ip_pure(value: bool)
+    ip_unknown(condition: ptr[ast.Expr])
+    ip_effects_false(condition: ptr[ast.Expr])
+    ip_effects_true(condition: ptr[ast.Expr])
+
+
+function alloc_inline_bool(value: bool, line: ptr_uint, column: ptr_uint) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = line, column = column))
+
+
+function alloc_inline_unary(operator: str, operand: ptr[ast.Expr]) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = operator, operand = operand))
 
 
 function alloc_inline_binary(
@@ -420,53 +455,248 @@ function alloc_inline_binary(
     ))
 
 
-## Partially simplify an inline-for condition.  Fully compile-time conditions
-## become bool literals; mixed conditions keep their runtime leaves and
-## short-circuit shape while compile-time-only reflection leaves are folded.
-## New AST nodes are allocated; the shared source AST is never mutated.
-function simplify_inline_condition(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
+function inline_expr_line(ep: ptr[ast.Expr]) -> ptr_uint:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_bool_literal as b:
+                return b.line
+            ast.Expr.expr_binary_op as bin:
+                return bin.line
+            ast.Expr.expr_prefix_cast as pc:
+                return pc.line
+            ast.Expr.expr_unary_op as u:
+                return inline_expr_line(u.operand)
+            _:
+                return 0
+
+
+function inline_expr_column(ep: ptr[ast.Expr]) -> ptr_uint:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_bool_literal as b:
+                return b.column
+            ast.Expr.expr_binary_op as bin:
+                return bin.column
+            ast.Expr.expr_prefix_cast as pc:
+                return pc.column
+            ast.Expr.expr_unary_op as u:
+                return inline_expr_column(u.operand)
+            _:
+                return 0
+
+
+function inline_empty_block() -> ptr[ast.Stmt]:
+    async_cps.alloc_ast_stmt(ast.Stmt.stmt_block(
+        statements = vec.Vec[ast.Stmt].create().as_span()
+    ))
+
+
+function simplify_inline_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
+    match classify_inline_pred(ctx, ep):
+        InlinePred.ip_pure as pure:
+            return alloc_inline_bool(pure.value, inline_expr_line(ep), inline_expr_column(ep))
+        InlinePred.ip_unknown as residual:
+            return residual.condition
+        InlinePred.ip_effects_false as residual:
+            return residual.condition
+        InlinePred.ip_effects_true as residual:
+            return residual.condition
+
+
+function simplify_inline_call(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call as call:
+                var args = vec.Vec[ast.Argument].create()
+                var i: ptr_uint = 0
+                while i < call.args.len:
+                    var arg = read(call.args.data + i)
+                    arg.arg_value = simplify_inline_expr(ctx, arg.arg_value)
+                    args.push(arg)
+                    i += 1
+                return async_cps.alloc_ast_expr(ast.Expr.expr_call(
+                    callee = call.callee,
+                    args = args.as_span(),
+                ))
+            _:
+                return ep
+
+
+public function simplify_inline_local_stmt(ctx: ref[lowering.LoweringContext], sp: ptr[ast.Stmt]) -> ptr[ast.Stmt]:
+    if ctx.reflection_depth == 0:
+        return sp
+    unsafe:
+        match read(sp):
+            ast.Stmt.stmt_local as loc:
+                var value_ptr = loc.value
+                if value_ptr == null:
+                    return sp
+                let simplified = simplify_inline_expr(ctx, value_ptr)
+                if simplified == value_ptr:
+                    return sp
+                return async_cps.alloc_ast_stmt(ast.Stmt.stmt_local(
+                    is_let = loc.is_let,
+                    name = loc.name,
+                    stmt_type = loc.stmt_type,
+                    value = simplified,
+                    else_binding = loc.else_binding,
+                    else_body = loc.else_body,
+                    destructure_bindings = loc.destructure_bindings,
+                    destructure_type_name = loc.destructure_type_name,
+                    line = loc.line,
+                    column = loc.column,
+                    else_binding_line = loc.else_binding_line,
+                    else_binding_column = loc.else_binding_column,
+                ))
+            _:
+                return sp
+
+
+function classify_inline_logical(
+    ctx: ref[lowering.LoweringContext],
+    operator: str,
+    left: ptr[ast.Expr],
+    right: ptr[ast.Expr],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> InlinePred:
+    let lp = classify_inline_pred(ctx, left)
+    match lp:
+        InlinePred.ip_pure as lpure:
+            if operator == "and":
+                if not lpure.value:
+                    return InlinePred.ip_pure(value = false)
+                return classify_inline_pred(ctx, right)
+            if lpure.value:
+                return InlinePred.ip_pure(value = true)
+            return classify_inline_pred(ctx, right)
+        InlinePred.ip_effects_false as lres:
+            if operator == "and":
+                return InlinePred.ip_effects_false(condition = lres.condition)
+            let rp = classify_inline_pred(ctx, right)
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if rpure.value:
+                        let true_lit = alloc_inline_bool(true, inline_expr_line(right), inline_expr_column(right))
+                        return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                            "or", lres.condition, true_lit, line, column
+                        ))
+                    return InlinePred.ip_effects_false(condition = lres.condition)
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+        InlinePred.ip_effects_true as lres:
+            if operator == "or":
+                return InlinePred.ip_effects_true(condition = lres.condition)
+            let rp = classify_inline_pred(ctx, right)
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if rpure.value:
+                        return InlinePred.ip_effects_true(condition = lres.condition)
+                    let false_lit = alloc_inline_bool(false, inline_expr_line(right), inline_expr_column(right))
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        "and", lres.condition, false_lit, line, column
+                    ))
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+        InlinePred.ip_unknown as lres:
+            let rp = classify_inline_pred(ctx, right)
+            if operator == "and":
+                match rp:
+                    InlinePred.ip_pure as rpure:
+                        if rpure.value:
+                            return InlinePred.ip_unknown(condition = lres.condition)
+                        let false_lit = alloc_inline_bool(false, inline_expr_line(right), inline_expr_column(right))
+                        return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                            operator, lres.condition, false_lit, line, column
+                        ))
+                    InlinePred.ip_unknown as rres:
+                        return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+                    InlinePred.ip_effects_false as rres:
+                        return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+                    InlinePred.ip_effects_true as rres:
+                        return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if not rpure.value:
+                        return InlinePred.ip_unknown(condition = lres.condition)
+                    let true_lit = alloc_inline_bool(true, inline_expr_line(right), inline_expr_column(right))
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, true_lit, line, column
+                    ))
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+
+
+function classify_inline_pred(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> InlinePred:
     match inline_for_eval_bool(ctx, ep):
         Option.some as known:
-            return alloc_inline_bool(known.value)
+            return InlinePred.ip_pure(value = known.value)
         Option.none:
             pass
     unsafe:
         match read(ep):
+            ast.Expr.expr_unary_op as u:
+                if u.operator == "not":
+                    let inner = classify_inline_pred(ctx, u.operand)
+                    match inner:
+                        InlinePred.ip_pure as pure:
+                            return InlinePred.ip_pure(value = not pure.value)
+                        InlinePred.ip_unknown as residual:
+                            return InlinePred.ip_unknown(condition = alloc_inline_unary(u.operator, residual.condition))
+                        InlinePred.ip_effects_false as residual:
+                            return InlinePred.ip_effects_true(condition = alloc_inline_unary(
+                                u.operator, residual.condition
+                            ))
+                        InlinePred.ip_effects_true as residual:
+                            return InlinePred.ip_effects_false(condition = alloc_inline_unary(
+                                u.operator, residual.condition
+                            ))
             ast.Expr.expr_binary_op as bin:
                 if bin.operator == "and" or bin.operator == "or":
-                    match inline_for_eval_bool(ctx, bin.left):
-                        Option.some as lv:
-                            if bin.operator == "and":
-                                if not lv.value:
-                                    return alloc_inline_bool(false)
-                                return simplify_inline_condition(ctx, bin.right)
-                            if lv.value:
-                                return alloc_inline_bool(true)
-                            return simplify_inline_condition(ctx, bin.right)
-                        Option.none:
-                            pass
-                    let left_s = simplify_inline_condition(ctx, bin.left)
-                    let right_s = simplify_inline_condition(ctx, bin.right)
-                    match inline_for_eval_bool(ctx, bin.right):
-                        Option.some as rv:
-                            if bin.operator == "and":
-                                if rv.value:
-                                    return left_s
-                                return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
-                            if not rv.value:
-                                return left_s
-                            return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
-                        Option.none:
-                            pass
-                    return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
-                let left_s = simplify_inline_condition(ctx, bin.left)
-                let right_s = simplify_inline_condition(ctx, bin.right)
-                return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
-            ast.Expr.expr_unary_op as u:
-                let operand_s = simplify_inline_condition(ctx, u.operand)
-                return async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = u.operator, operand = operand_s))
+                    return classify_inline_logical(
+                        ctx, bin.operator, bin.left, bin.right, bin.line, bin.column
+                    )
+            ast.Expr.expr_call:
+                return InlinePred.ip_unknown(condition = simplify_inline_call(ctx, ep))
             _:
-                return ep
+                pass
+    return InlinePred.ip_unknown(condition = ep)
 
 
 ## Fold an `if` chain inside an inline-for body: a constant-true branch lowers
@@ -493,14 +723,35 @@ public function lower_inline_for_if_fold(
                 bi += 1
             Option.none:
                 var remaining = vec.Vec[ast.IfBranch].create()
+                var specialized_else = else_body
                 var j = bi
-                while j < branches.len:
+                var stop_chain = false
+                while j < branches.len and not stop_chain:
                     var orig_branch: ast.IfBranch
                     unsafe:
                         orig_branch = read(branches.data + j)
-                    var simplified_branch = orig_branch
-                    simplified_branch.condition = simplify_inline_condition(ctx, orig_branch.condition)
-                    remaining.push(simplified_branch)
+                    var specialized_branch = orig_branch
+                    var keep_branch = true
+                    let pred = classify_inline_pred(ctx, orig_branch.condition)
+                    match pred:
+                        InlinePred.ip_pure as pure:
+                            if pure.value:
+                                specialized_else = specialized_branch.body
+                                keep_branch = false
+                                stop_chain = true
+                            else:
+                                keep_branch = false
+                        InlinePred.ip_effects_false as residual:
+                            specialized_branch.condition = residual.condition
+                            specialized_branch.body = inline_empty_block()
+                        InlinePred.ip_effects_true as residual:
+                            specialized_branch.condition = residual.condition
+                            specialized_else = inline_empty_block()
+                            stop_chain = true
+                        InlinePred.ip_unknown as residual:
+                            specialized_branch.condition = residual.condition
+                    if keep_branch:
+                        remaining.push(specialized_branch)
                     j += 1
                 var prior_false = map_mod.Map[str, types.Type].create()
                 control_flow.lower_if_chain_at(
@@ -508,7 +759,7 @@ public function lower_inline_for_if_fold(
                     output,
                     remaining.as_span(),
                     0,
-                    else_body,
+                    specialized_else,
                     ref_of(prior_false),
                     true,
                 )

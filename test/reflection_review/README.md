@@ -27,6 +27,11 @@ test/reflection_review/run_all.sh build/stage2/mtc
 - `round4/run.sh` — the fourth round: folded-branch lexical blocks, typed
   numeric casts, mixed compile-time/runtime condition chains, short-circuit
   effects, else/nested shadowing, and defer cleanup order.
+- `round5/run.sh` — the fifth round: dead conditional-chain pruning,
+  effectful predetermined conditions, else-if/else specialization, reflection
+  predicates in ordinary call/local expressions, and nested-call controls.
+- `round5/check-negative.sh` — the reachable unannotated field read remains a
+  lowering diagnostic.
 
 Each positive case compiles with `--no-cache`, runs under a timeout and virtual
 memory cap, and diffs exact stdout. Negative cases require a non-timeout
