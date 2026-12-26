@@ -50,6 +50,14 @@ public const IMPORTED_CURSOR_IMPORTED: ptr_uint = 1
 public const IMPORTED_CURSOR_LOCAL_FIELD: ptr_uint = 2
 public const IMPORTED_CURSOR_UNKNOWN: ptr_uint = 3
 
+public struct ModuleValueOccurrence:
+    path: str
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+    is_declaration: bool
+
+
 public struct ImportedValueCursor:
     kind: ptr_uint
     ## Provider module name for an imported site (borrowed from the analysis).
@@ -59,6 +67,141 @@ public struct ImportedValueCursor:
     ## Member token 1-based line/column (the post-dot identifier span).
     member_line: ptr_uint
     member_column: ptr_uint
+
+
+function module_value_decl_in_ast(ast_file: ast.SourceFile, name: str) -> Option[ModuleValueOccurrence]:
+    var i: ptr_uint = 0
+    while i < ast_file.declarations.len:
+        unsafe:
+            match read(ast_file.declarations.data + i):
+                ast.Decl.decl_const as c:
+                    if c.name.equal(name):
+                        return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
+                            path = "", line = c.line, column = c.column, length = name.len, is_declaration = true
+                        ))
+                ast.Decl.decl_var as v:
+                    if v.name.equal(name):
+                        return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
+                            path = "", line = v.line, column = v.column, length = name.len, is_declaration = true
+                        ))
+                _:
+                    pass
+        i += 1
+    return Option[ModuleValueOccurrence].none
+
+
+function push_module_value_occurrence(
+    results: ref[vec.Vec[ModuleValueOccurrence]],
+    path: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    is_declaration: bool,
+) -> void:
+    var i: ptr_uint = 0
+    while i < results.len():
+        let existing = unsafe: read(results.data + i)
+        if existing.path.equal(path) and existing.line == line and existing.column == column and existing.length == length:
+            return
+        i += 1
+    results.push(ModuleValueOccurrence(
+        path = path, line = line, column = column, length = length, is_declaration = is_declaration
+    ))
+
+
+## Collect exact semantic occurrences of a module-level value (const/var)
+## named `member` provided by module `provider_module`.  Uses actual import-edge
+## path resolution (from_path), provider binding ids and identifier sites for
+## bare uses, and importer imported_value_sites for qualified uses.  Only
+## module-level values with a provable value binding id are collected;
+## functions/types/statics return an empty set.
+public function collect_module_value_occurrences(
+    ws: ref[workspace.Workspace],
+    from_path: str,
+    provider_module: str,
+    member: str,
+    include_declaration: bool,
+) -> vec.Vec[ModuleValueOccurrence]:
+    var results = vec.Vec[ModuleValueOccurrence].create()
+    var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
+        return results
+    defer: provider_path.release()
+
+    var provider_path_str: str = ""
+    let open_paths = ws.open_paths_in_order()
+    var opi: ptr_uint = 0
+    while opi < open_paths.len:
+        let dp = unsafe: read(open_paths.data + opi).as_str()
+        if dp.equal(provider_path.as_str()):
+            provider_path_str = dp
+            break
+        opi += 1
+    if provider_path_str.len == 0:
+        # Provider document is not open; cannot produce stable borrowed path.
+        return results
+
+    let provider_entry_ptr = workspace.analysis_entry_for(ws, provider_path_str) else:
+        return results
+    let provider = unsafe: read(provider_entry_ptr)
+    let provider_analysis = provider.analysis
+    let provider_ast = provider_analysis.source_file
+
+    let decl_id_ptr = provider_analysis.value_binding_ids.get(member)
+    if decl_id_ptr == null:
+        return results
+    let decl_id = unsafe: read(decl_id_ptr)
+
+    var has_decl = false
+    match module_value_decl_in_ast(provider_ast, member):
+        Option.some as decl_occ:
+            has_decl = true
+            if include_declaration:
+                push_module_value_occurrence(ref_of(results), provider_path_str, decl_occ.value.line, decl_occ.value.column, member.len, true)
+        Option.none:
+            pass
+    if not has_decl:
+        return results
+
+    var si: ptr_uint = 0
+    while si < provider_analysis.identifier_sites.len():
+        let site = unsafe: read(provider_analysis.identifier_sites.data + si)
+        si += 1
+        if site.id != decl_id:
+            continue
+        unsafe:
+            let node = reinterpret[ptr[ast.Expr]](site.node)
+            match read(node):
+                ast.Expr.expr_identifier as ident:
+                    if ident.name.equal(member):
+                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, false)
+                _:
+                    pass
+
+    var pi: ptr_uint = 0
+    while pi < open_paths.len:
+        let doc_path = unsafe: read(open_paths.data + pi).as_str()
+        pi += 1
+        let entry_opt = workspace.analysis_entry_for(ws, doc_path)
+        match entry_opt:
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                let sites = entry.analysis.imported_value_sites
+                var vsi: ptr_uint = 0
+                while vsi < sites.len():
+                    let vsite = unsafe: read(sites.data + vsi)
+                    vsi += 1
+                    if not vsite.member_name.equal(member):
+                        continue
+                    var resolved = resolve_module_source_path_for(ws, vsite.module_name, doc_path) else:
+                        continue
+                    let same = resolved.as_str().equal(provider_path_str)
+                    resolved.release()
+                    if not same:
+                        continue
+                    push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, false)
+            Option.none:
+                pass
+    return results
 
 
 ## Classify the qualified value under the cursor.  Returns:
@@ -112,26 +255,23 @@ public function classify_imported_value(
         result.module_name = matched_module
         return result
 
-    # No imported value site: positively detect a nearer local that shadows an
-    # import-alias receiver.  A genuine imported value always has a site (sema
-    # records it only when no local shadows), so the two are mutually exclusive.
-    var shadowed = false
+    # No imported value site: a member access on a local receiver is a local
+    # field, not a module value.  This covers both a local shadowing an import
+    # alias and an ordinary local receiver (box.field), so module-global
+    # fallback never misclassifies a field by name.
     match cursor.dot_receiver_at(source, line, character):
         Option.some as recv:
-            let module_ptr = read(analysis).imports.get(recv.value)
-            if module_ptr != null:
-                var bindings = scope_mod.collect_bindings(source, ast_file)
-                match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
-                    Option.some:
-                        shadowed = true
-                    Option.none:
-                        pass
-                bindings.release()
+            var bindings = scope_mod.collect_bindings(source, ast_file)
+            let is_local = scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line)
+            bindings.release()
+            match is_local:
+                Option.some:
+                    result.kind = IMPORTED_CURSOR_LOCAL_FIELD
+                    return result
+                Option.none:
+                    pass
         Option.none:
             pass
-
-    if shadowed:
-        result.kind = IMPORTED_CURSOR_LOCAL_FIELD
     return result
 
 

@@ -361,7 +361,23 @@ public function dot_receiver_at(source: str, line: ptr_uint, character: ptr_uint
         pos -= 1
 
     if pos == 0 or line_text.byte_at(pos - 1) != 46:
-        return Option[str].none
+        # Newline continuation: `receiver.\n    member` puts the dot at the end
+        # of the previous source line.
+        if line == 0:
+            return Option[str].none
+        let prev = source_line(source, line)
+        var p = prev.len
+        while p > 0 and (prev.byte_at(p - 1) == 32 or prev.byte_at(p - 1) == 9 or prev.byte_at(p - 1) == 13):
+            p -= 1
+        if p == 0 or prev.byte_at(p - 1) != 46:
+            return Option[str].none
+        p -= 1
+        var start2 = p
+        while start2 > 0 and utils.is_word_byte(prev.byte_at(start2 - 1)):
+            start2 -= 1
+        if start2 == p:
+            return Option[str].none
+        return Option[str].some(value = prev.slice(start2, p - start2))
     pos -= 1
 
     var start = pos
@@ -473,7 +489,15 @@ public function member_dot_at(source: str, line: ptr_uint, character: ptr_uint) 
 
     while pos > 0 and utils.is_word_byte(line_text.byte_at(pos - 1)):
         pos -= 1
-    return pos > 0 and line_text.byte_at(pos - 1) == 46
+    if pos > 0 and line_text.byte_at(pos - 1) == 46:
+        return true
+    if line == 0:
+        return false
+    let prev = source_line(source, line)
+    var p = prev.len
+    while p > 0 and (prev.byte_at(p - 1) == 32 or prev.byte_at(p - 1) == 9 or prev.byte_at(p - 1) == 13):
+        p -= 1
+    return p > 0 and prev.byte_at(p - 1) == 46
 
 
 ## The full dot-receiver path at the cursor — the host's

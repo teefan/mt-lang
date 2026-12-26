@@ -96,6 +96,43 @@ public function handle_references(
         Option.none:
             pass
 
+    # Qualified imported-value / local-field classification runs before bare
+    # local lookup: a qualified `alias.BONUS` member must not be hijacked by an
+    # unrelated local named BONUS (local-name case), and a local shadow of an
+    # import alias is a field, not a module value.  NOT_APPLICABLE falls
+    # through to scoped-local / module-level routes.
+    let imported_class = navigation.classify_imported_value(source, file_ast, ref_of(analysis), line, character, target)
+    if imported_class.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
+        proto.write_response_raw(id, "[]")
+        return
+    if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+    var imported_provider: str = ""
+    if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
+        imported_provider = imported_class.module_name
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
+        let provider_module = analysis.module_name
+        var probe = navigation.collect_module_value_occurrences(
+            ws, file_path.as_str(), provider_module, target.text, true
+        )
+        let has = probe.len() > 0
+        probe.release()
+        if has:
+            imported_provider = provider_module
+    if imported_provider.len > 0:
+        var occs = navigation.collect_module_value_occurrences(
+            ws, file_path.as_str(), imported_provider, target.text, include_declaration
+        )
+        var oi: ptr_uint = 0
+        while oi < occs.len():
+            let occ = unsafe: read(occs.data + oi)
+            push_reference(ref_of(entries), occ.path, occ.line, occ.column, occ.length)
+            oi += 1
+        occs.release()
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+
     # A scoped local binding: the same-file, scope-aware occurrence list.
     var bindings = scope_mod.collect_bindings(source, file_ast)
     defer: bindings.release()
@@ -115,37 +152,6 @@ public function handle_references(
             return
         Option.none:
             pass
-
-    # M5.1.15B: an imported qualified value is enumerated by exact provider
-    # identity (the recorded imported_value_sites spans across open documents),
-    # not by member spelling.  A receiver shadowed by a nearer local is a local
-    # field and returns no module/global spelling hits.  The static, scoped
-    # local, module-level and global arms below still handle every other name.
-    let imported_class = navigation.classify_imported_value(source, file_ast, ref_of(analysis), line, character, target)
-    if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
-        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
-        return
-    var imported_provider: str = ""
-    var sites_already_collected = false
-    if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
-        imported_provider = imported_class.module_name
-    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
-        # Provider-side declaration cursor: take over the spelling-based module
-        # arm only when open importers have exact value sites for this
-        # provider+member.  Functions/types/statics (no value sites) and a
-        # provider with no importer fall through to the existing arms.
-        let provider_module = analysis.module_name
-        let probe = collect_importer_value_sites(ws, provider_module, target.text, ref_of(entries))
-        if probe > 0:
-            imported_provider = provider_module
-            sites_already_collected = true
-    if imported_provider.len > 0:
-        if not sites_already_collected:
-            collect_importer_value_sites(ws, imported_provider, target.text, ref_of(entries))
-        if include_declaration:
-            push_provider_value_decl(ws, imported_provider, target.text, ref_of(entries))
-        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
-        return
 
     # A name this document declares at module level.
     if module_level_name(ref_of(analysis), target.text):

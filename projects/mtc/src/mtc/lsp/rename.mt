@@ -354,6 +354,149 @@ function build_identity_edits_json(
         if navigation.module_declares_name(ws, identity.path.as_str(), new_name):
             read(collision) = true
             return string.String.create()
+    if kind == 4z:
+        var occs = vec.Vec[navigation.ModuleValueOccurrence].create()
+        match workspace.analysis_entry_for(ws, identity.path.as_str()):
+            Option.some as ep:
+                let entry = unsafe: read(ep.value)
+                let prov_mod = entry.analysis.module_name
+                occs = navigation.collect_module_value_occurrences(ws, identity.path.as_str(), prov_mod, name, true)
+            Option.none:
+                pass
+        var result4 = string.String.create()
+        result4.append("{\"changes\":{")
+        var first_doc4 = true
+        var def_included4 = false
+        var total4: ptr_uint = 0
+        var oi4: ptr_uint = 0
+        while oi4 < occs.len():
+            let occ4 = unsafe: read(occs.data + oi4)
+            oi4 += 1
+            let doc_content_opt = ws.document_source(occ4.path)
+            if doc_content_opt.is_none():
+                occs.release()
+                read(closed_def) = true
+                result4.release()
+                return string.String.create()
+            var doc_content = doc_content_opt.unwrap()
+            let doc_text = doc_content.as_str()
+            var lines4 = utils.split_lines(doc_text)
+            # validate source bytes match name
+            if occ4.line == 0 or occ4.line > lines4.len():
+                lines4.release()
+                doc_content.release()
+                occs.release()
+                read(partial) = true
+                result4.release()
+                return string.String.create()
+            let line_ptr4 = lines4.get(occ4.line - 1) else:
+                lines4.release()
+                doc_content.release()
+                occs.release()
+                read(partial) = true
+                result4.release()
+                return string.String.create()
+            let line_str4 = unsafe: read(line_ptr4)
+            if occ4.column == 0 or occ4.column - 1 + name.len > line_str4.len:
+                lines4.release()
+                doc_content.release()
+                occs.release()
+                read(partial) = true
+                result4.release()
+                return string.String.create()
+            let actual = line_str4.slice(occ4.column - 1, name.len)
+            if not actual.equal(name):
+                lines4.release()
+                doc_content.release()
+                occs.release()
+                read(partial) = true
+                result4.release()
+                return string.String.create()
+            # destination capture check for bare (non-declaration) uses
+            if not occ4.is_declaration:
+                if navigation.local_name_captures_at(ws, occ4.path, occ4.line, new_name):
+                    lines4.release()
+                    doc_content.release()
+                    occs.release()
+                    read(collision) = true
+                    result4.release()
+                    return string.String.create()
+            # append to JSON - group by path (simple: emit per occurrence, grouped)
+            # We'll build by scanning per unique path.
+            lines4.release()
+            doc_content.release()
+        # build grouped JSON by path
+        var pi4: ptr_uint = 0
+        # collect unique paths in order of first appearance
+        var seen_paths = vec.Vec[str].create()
+        var si4: ptr_uint = 0
+        while si4 < occs.len():
+            let o = unsafe: read(occs.data + si4)
+            var seen = false
+            var ck: ptr_uint = 0
+            while ck < seen_paths.len():
+                let sp = unsafe: read(seen_paths.data + ck)
+                if sp.equal(o.path):
+                    seen = true
+                    break
+                ck += 1
+            if not seen:
+                seen_paths.push(o.path)
+            si4 += 1
+        var spi4: ptr_uint = 0
+        while spi4 < seen_paths.len():
+            let pth = unsafe: read(seen_paths.data + spi4)
+            spi4 += 1
+            var edits4 = string.String.create()
+            var ej: ptr_uint = 0
+            while ej < occs.len():
+                let eo = unsafe: read(occs.data + ej)
+                ej += 1
+                if not eo.path.equal(pth):
+                    continue
+                var doc_content2 = ws.document_source(eo.path) else:
+                    edits4.release()
+                    seen_paths.release()
+                    occs.release()
+                    read(closed_def) = true
+                    result4.release()
+                    return string.String.create()
+                var lines2 = utils.split_lines(doc_content2.as_str())
+                if edits4.len() > 0:
+                    edits4.append(",")
+                let occ_tok = cursor.CursorToken(line = eo.line, column = eo.column, length = eo.length, text = name)
+                append_edit_span(ref_of(edits4), occ_tok, new_name, ref_of(lines2), ws.position_encoding_utf16)
+                lines2.release()
+                doc_content2.release()
+                total4 += 1
+                if eo.is_declaration and pth.equal(identity.path.as_str()) and eo.line == identity.line and eo.column == identity.column + 1z:
+                    def_included4 = true
+                # capture check (bare uses)
+                if not eo.is_declaration:
+                    if navigation.local_name_captures_at(ws, pth, eo.line, new_name):
+                        edits4.release()
+                        seen_paths.release()
+                        occs.release()
+                        read(collision) = true
+                        result4.release()
+                        return string.String.create()
+            if edits4.len() > 0:
+                var doc_uri4 = navigation.file_uri_for_path(pth)
+                append_document_changes(ref_of(result4), doc_uri4.as_str(), ref_of(edits4), ref_of(first_doc4))
+                doc_uri4.release()
+            edits4.release()
+        seen_paths.release()
+        occs.release()
+        if first_doc4:
+            result4.release()
+            return string.String.create()
+        if not def_included4:
+            read(partial) = true
+            result4.release()
+            return string.String.create()
+        result4.append("}}")
+        return result4
+
     var result = string.String.create()
     result.append("{\"changes\":{")
     var first_doc = true
@@ -511,6 +654,8 @@ function identity_document_edits(
             let occ = unsafe: read(op)
             let occ_role = occurrence_member_role(ref_of(lines), occ)
             var include_occ = true
+            let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
+            let is_def_decl = path.equal(identity.path.as_str()) and at_decl_span
             if exclude_bare and occ_role == 0z:
                 # For a method/field target a bare token is a competing local,
                 # parameter or label, never a receiver member reference; the
@@ -519,14 +664,17 @@ function identity_document_edits(
                 # and still identity-match below; free functions pass
                 # exclude_bare=false so proven intra-module bare calls match.
                 include_occ = false
+            # A declaration-name occurrence that is not the target declaration is
+            # a different symbol (e.g. a struct field sharing a module-const name).
+            if occ_role == 2z and not is_def_decl:
+                include_occ = false
             if include_occ and occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
                 if edits.len() > 0:
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
                 read(edit_count) += 1
                 spans.push(RenameEditSpan(doc_index = doc_index, line = occ.line, column = occ.column, length = occ.length))
-                let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
-                if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
+                if is_def_decl:
                     read(def_included) = true
                 # A bare included use that would be captured by an existing
                 # local/parameter of the destination name is unsafe (the rename
@@ -567,7 +715,11 @@ function count_resolved_identity_uses(
             let occ = unsafe: read(op)
             let occ_role = occurrence_member_role(ref_of(lines), occ)
             var include_occ = true
+            let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
+            let is_def_decl = path.equal(identity.path.as_str()) and at_decl_span
             if exclude_bare and occ_role == 0z:
+                include_occ = false
+            if occ_role == 2z and not is_def_decl:
                 include_occ = false
             if include_occ and occurrence_matches_identity(ws, path, doc_uri, content.as_str(), occ, identity):
                 count += 1
