@@ -112,7 +112,7 @@ only after compiler validation and safe-write preconditions pass.
   "schema": "mtc.query.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.46.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.47.0", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {
     "package": "inventory",
     "package_kind": "library",
@@ -815,7 +815,7 @@ A proposed preview document is deterministic and versioned:
   "schema": "mtc.repair.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.46.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.47.0", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {"package": "scorelib", "package_kind": "library", "entry": "src/score.mt",
     "root_module": "score", "source_root": "src", "platform": "linux",
     "target": "linux-x86_64", "dependencies": []},

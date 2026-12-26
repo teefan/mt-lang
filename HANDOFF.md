@@ -1,5 +1,16 @@
 # Milk Tea implementation handoff
 
+## 0.47.0 release
+
+- **Release:** version `0.47.0`, tag `v0.47.0`, pushed to `origin` and published as a GitHub release with `mtc-0.47.0-linux-x86_64.tar.gz` and its `.sha256` sidecar.
+- **Artifact:** `dist/mtc-0.47.0-linux-x86_64.tar.gz` (14,345,044 bytes, SHA-256 `a0d689a192aac9dbeb0ed84116008cc304aa5d52da3c56ef52d9a052a6720a76`, `mtc 0.47.0`, linux x86_64); clean-path release smoke and local install to `~/.local/opt/mtc/0.47.0` passed.
+- **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (10,131,816 bytes, SHA-256 `55d39d75cea94ff378abfe2e57b8afa1a9b9507aa4f9673230ce65489298c271`).
+- **Contents:** merged the vendored Clay layout library, `std.clay`, raylib/SDL3 renderers, examples and headless/visual gates; reflection target-identity and constructed-generic identity fixes; post-0.46 LSP leak and query-retry fixes; release hygiene commit `7f1ed26a` (canonical formatting, reviewed Clay CLI golden output, narrow lint suppressions/oracle exclusions, and reviewed strict ratchet baseline refresh).
+- **Verification:** format/lint 1064 clean; golden CLI 300/0; `refactor_guard --check --strict --ratchet` ok; compiler tests 33/0; reflection aggregate 114 checks (round 8 runner 26/26); bootstrap fixed point `stage2.c == stage3.c` and self-host suite 33/0; `test/mt` 265/0; examples 325/0; strict C rc=0; release smoke ok.
+- **Ratchet note:** baseline moved to duplicated_lines 11541 / total_code 207885 after the reviewed Clay/reflection growth; no layering, alias, dead-export, naming, marker, golden, format, or lint failure remains.
+
+## 0.46.0 release record
+
 - **Base:** `9f8aeba5` (`main`) plus merge commit `be3bcc04` merging
   `feat/ai-first-query-m4.2` (the linear M3 compiler services → M4.1 repair
   stabilization → M4.2 discovery stack through `ae2d9e7b`) with zero conflicts.

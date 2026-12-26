@@ -11,7 +11,7 @@ to C. There is no GC and no exceptions; memory and error handling are explicit.
 ## Retrieve before writing
 
 Do not guess syntax or stdlib APIs. The compiler ships the reference and
-compiler-backed services (`mtc 0.46.0`):
+compiler-backed services (`mtc 0.47.0`):
 
 ```sh
 mtc docs --list                 # topic slugs, byte sizes

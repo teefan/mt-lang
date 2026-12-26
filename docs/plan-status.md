@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.46.0, released** (`main`).  The newest tag is
-`v0.46.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.47.0, released** (`main`).  The newest tag is
+`v0.47.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,13 +10,16 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.46.0 section is current.
+  historical; the 0.46.0 ledger section is the latest full session record,
+  with 0.47.0 release notes in `HANDOFF.md`.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/plan-status.md` — this file; plan and roadmap status.
 
 ## Active work
+
+- **0.47.0 (released) — Clay layout/bindings and reflection target identity**: merged the vendored Clay layout library, `std.clay`/raylib/SDL3 renderers, examples and headless/visual gates, plus the reflection target-identity and constructed-generic identity fixes; post-0.46 LSP leak and query-retry fixes are also on `main`. Release hygiene formatted stale merged sources/fixtures, excluded external reflection review oracles from format/lint, added explicit inline returns, recorded the reviewed Clay CLI output, and refreshed the strict ratchet after reviewed growth. Verified bootstrap fixed point, `test/mt` 265/0, compiler tests 33/0, reflection 114 checks, examples 325/0, strict C, format/lint 1064 clean, golden CLI 300/0, strict refactor guard, release smoke and local install. Tag `v0.47.0`; see `HANDOFF.md` for artifact and seed checksums.
 
 - **Post-0.46.0 fix (session 385) — LSP valgrind leak**: scratch arenas in the formatter/interface digest and the LSP lint pass are now scoped and released, and `render_type` returns an owned `String` that callers release. `valgrind_lsp` passes with 0 memory errors and 1,720 bytes definitely lost against the unchanged 16 KiB budget (was 512,544). Verified with dev tests 33/0, bootstrap fixed point, strict C, `test/mt` 250/0, LSP conformance 40/40, soak and the strict/ratchet refactor guard (reviewed baseline refresh). See Session 385 in `docs/self-host-plan.md` and `HANDOFF.md`.
 - **0.46.0 (released, sessions 374–384) — AI-first compiler services, repair and discovery**: machine-readable `query` (`symbol`, `references`, `project`, `callers`, `callees`, `implementations`), `context`, `impact` and `verify` compiler services over one package snapshot with deterministic JSON/human contracts, bounded UTF-8 output, honest omission/coverage gaps and replayable structured retry `argv`; conservative single-edit `repair` preview/apply for `prefer-let` with analyzer binding evidence, stale-plan validation and safe atomic writes; canonical/tidy formatter stabilization (width-72 convergence, validated output) and normalized ancestor config discovery; shared safe-writer policy refusing symlinks/special files, multiply linked files and read-only targets across lint fix, repair and format. Release artifact `dist/mtc-0.46.0-linux-x86_64.tar.gz` (14,226,849 bytes, sha256 `964591f6ee2e830b69b69c2e2835b6fc7620e6da5520141b0e9cfbfa4fcdaa06`), seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (10,084,264 bytes, sha256 `8f249ebcf366a229013b0a32caed6bd64e3d8d478a571d682a6b7b90edc91c16`), tag `v0.46.0`, installed locally as `mtc 0.46.0`. Verified with bootstrap fixed point, `test/mt` 250/0, compiler tests 33/0, conformance 87/87, LSP conformance 40/40, strict-types 0, inspect smoke, golden CLI 300/300 (28 version rows re-recorded), golden diag/lint/format differ=0, format_lint 1046 clean, docs_smoke, services_smoke, split_build full, strict/ratchet refactor guard, soak, deterministic repackaging, and clean-path/Ubuntu 24.04/Arch container release smokes; `valgrind_lsp` remains the known pre-existing failing meter (512,544 bytes definitely lost, 0 memory errors). See Sessions 374–384 in `docs/self-host-plan.md` and `HANDOFF.md`.
