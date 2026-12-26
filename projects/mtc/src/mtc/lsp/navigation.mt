@@ -267,11 +267,33 @@ public function collect_module_value_occurrences(
                     if not is_open2:
                         let is_local = mp.starts_with(ws.root_path.as_str())
                         if is_local:
-                            # Conservative refusal: unopened local importer reachability is unknown.
-                            mod_path.release()
-                            read(incomplete) = true
-                            results.release()
-                            return vec.Vec[ModuleValueOccurrence].create()
+                            match workspace.analysis_entry_for(ws, mp):
+                                Option.some as epimp:
+                                    let e_imp = unsafe: read(epimp.value)
+                                    let csites2 = e_imp.analysis.imported_value_sites
+                                    var csi2: ptr_uint = 0
+                                    while csi2 < csites2.len():
+                                        let cs2 = unsafe: read(csites2.data + csi2)
+                                        csi2 += 1
+                                        if not cs2.member_name.equal(member):
+                                            continue
+                                        var resolved2 = resolve_module_source_path_for(ws, cs2.module_name, mp) else:
+                                            mod_path.release()
+                                            read(incomplete) = true
+                                            results.release()
+                                            return vec.Vec[ModuleValueOccurrence].create()
+                                        let same2 = resolved2.as_str().equal(provider_path_str)
+                                        resolved2.release()
+                                        if same2:
+                                            mod_path.release()
+                                            read(incomplete) = true
+                                            results.release()
+                                            return vec.Vec[ModuleValueOccurrence].create()
+                                Option.none:
+                                    mod_path.release()
+                                    read(incomplete) = true
+                                    results.release()
+                                    return vec.Vec[ModuleValueOccurrence].create()
                     mod_path.release()
             Option.none:
                 pass
@@ -773,7 +795,7 @@ public function handle_definition(
                                 var qi_lr: ptr_uint = 0
                                 while qi_lr < probe_lr.len():
                                     let po_lr = unsafe: read(probe_lr.data + qi_lr)
-                                    if po_lr.path.equal(def_path_lr.as_str()) and po_lr.line == t_lr.value.line and po_lr.column == t_lr.value.column:
+                                    if po_lr.line == t_lr.value.line and po_lr.column == t_lr.value.column:
                                         in_lr = true
                                         break
                                     qi_lr += 1
@@ -845,12 +867,12 @@ public function handle_definition(
                                     var qi_chk2: ptr_uint = 0
                                     while qi_chk2 < probe_chk2.len():
                                         let po_chk2 = unsafe: read(probe_chk2.data + qi_chk2)
-                                        if po_chk2.path.equal(dp_chk2.value.as_str()) and po_chk2.line == tchk2.value.line and po_chk2.column == tchk2.value.column:
+                                        if po_chk2.line == tchk2.value.line and po_chk2.column == tchk2.value.column:
                                             in_chk2 = true
                                             break
                                         qi_chk2 += 1
                                 probe_chk2.release()
-                                if not in_chk2:
+                                if not in_chk2 and not inc_chk2 and probe_chk2.len() > 0:
                                     s_chk2.release()
                                     dp_chk2.value.release()
                                     proto.write_response(id, json.null_value())

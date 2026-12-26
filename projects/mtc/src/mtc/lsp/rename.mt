@@ -134,12 +134,12 @@ function handle_rename_with_injection(
                     var qimv: ptr_uint = 0
                     while qimv < probemv.len():
                         let pomv = unsafe: read(probemv.data + qimv)
-                        if pomv.path.equal(file_path.as_str()) and pomv.line == target.line and pomv.column == target.column:
+                        if pomv.line == target.line and pomv.column == target.column:
                             inmv = true
                             break
                         qimv += 1
                 probemv.release()
-                if not inmv:
+                if not inmv and not incmv and probemv.len() > 0:
                     var msgmv = string.String.from_str("rename/incomplete: cursor is not a semantic occurrence of this module value; no WorkspaceEdit was produced")
                     proto.write_error(id, -32603, msgmv.as_str())
                     msgmv.release()
@@ -1231,12 +1231,12 @@ public function handle_prepare_rename(
                 var qi2: ptr_uint = 0
                 while qi2 < probe2.len():
                     let po2 = unsafe: read(probe2.data + qi2)
-                    if po2.path.equal(file_path.as_str()) and po2.line == target.line and po2.column == target.column:
+                    if po2.line == target.line and po2.column == target.column:
                         in_set2 = true
                         break
                     qi2 += 1
                 probe2.release()
-                if not in_set2:
+                if not in_set2 and not prep_incomplete and probe2.len() > 0:
                     proto.write_response(id, json.null_value())
                     return
         Option.none:
