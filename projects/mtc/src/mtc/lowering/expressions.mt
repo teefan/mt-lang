@@ -220,6 +220,12 @@ public function lower_short_circuit_binary(
 public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ir.Expr]:
     if lowering.lowering_failed(ctx):
         return lowering.poison_expr()
+    if ctx.reflection_depth > 0:
+        match inline_mod.inline_for_try_lower_pure_bool(ctx, ep):
+            Option.some as folded:
+                return folded.value
+            Option.none:
+                pass
     unsafe:
         match read(ep):
             ast.Expr.expr_integer_literal as lit:

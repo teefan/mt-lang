@@ -32,6 +32,12 @@ test/reflection_review/run_all.sh build/stage2/mtc
   predicates in ordinary call/local expressions, and nested-call controls.
 - `round5/check-negative.sh` — the reachable unannotated field read remains a
   lowering diagnostic.
+- `round6/run.sh` — the sixth round: shared typed reflection-bool lowering at
+  the expression boundary, reflection predicates in assignments, returns,
+  call arguments, locals and nested expressions, either comparison operand
+  order, inferred and typed locals, and effectful getter evaluation.
+- `round6/check-negative.sh` — a raw compile-time type handle in value position
+  remains a lowering diagnostic.
 
 Each positive case compiles with `--no-cache`, runs under a timeout and virtual
 memory cap, and diffs exact stdout. Negative cases require a non-timeout

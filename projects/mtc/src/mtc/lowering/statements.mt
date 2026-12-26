@@ -1558,16 +1558,13 @@ public function lower_local_stmt(
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
 ) -> void:
-    var lowered_sp = sp
-    if ctx.reflection_depth > 0:
-        lowered_sp = inline_mod.simplify_inline_local_stmt(ctx, sp)
     unsafe:
-        match read(lowered_sp):
+        match read(sp):
             ast.Stmt.stmt_local as loc:
                 # Async CPS: spill every `let`/`var` to a frame field and, when the
                 # initializer is a direct `await`, split into suspend/resume.
                 if ctx.async_cps_active and loc.destructure_bindings.is_none() and loc.else_body == null:
-                    async_cps.lower_async_local(ctx, output, loc.name, loc.value, loc.stmt_type, loc.line, lowered_sp)
+                    async_cps.lower_async_local(ctx, output, loc.name, loc.value, loc.stmt_type, loc.line, sp)
                     return
                 match loc.destructure_bindings:
                     Option.some as binds:
@@ -1679,7 +1676,7 @@ public function lower_local_stmt(
                                 return
                             _:
                                 pass
-                lower_plain_local_stmt(ctx, output, lowered_sp, c_name)
+                lower_plain_local_stmt(ctx, output, sp, c_name)
             _:
                 pass
 

@@ -424,6 +424,19 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
     return Option[bool].none
 
 
+public function inline_for_try_lower_pure_bool(
+    ctx: ref[lowering.LoweringContext],
+    ep: ptr[ast.Expr],
+) -> Option[ptr[ir.Expr]]:
+    match inline_for_eval_bool(ctx, ep):
+        Option.some as known:
+            return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(
+                ir.Expr.expr_boolean_literal(value = known.value, ty = ctx.bool_ty)
+            ))
+        Option.none:
+            return Option[ptr[ir.Expr]].none
+
+
 variant InlinePred:
     ip_pure(value: bool)
     ip_unknown(condition: ptr[ast.Expr])
@@ -489,67 +502,6 @@ function inline_empty_block() -> ptr[ast.Stmt]:
     async_cps.alloc_ast_stmt(ast.Stmt.stmt_block(
         statements = vec.Vec[ast.Stmt].create().as_span()
     ))
-
-
-function simplify_inline_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
-    match classify_inline_pred(ctx, ep):
-        InlinePred.ip_pure as pure:
-            return alloc_inline_bool(pure.value, inline_expr_line(ep), inline_expr_column(ep))
-        InlinePred.ip_unknown as residual:
-            return residual.condition
-        InlinePred.ip_effects_false as residual:
-            return residual.condition
-        InlinePred.ip_effects_true as residual:
-            return residual.condition
-
-
-function simplify_inline_call(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_call as call:
-                var args = vec.Vec[ast.Argument].create()
-                var i: ptr_uint = 0
-                while i < call.args.len:
-                    var arg = read(call.args.data + i)
-                    arg.arg_value = simplify_inline_expr(ctx, arg.arg_value)
-                    args.push(arg)
-                    i += 1
-                return async_cps.alloc_ast_expr(ast.Expr.expr_call(
-                    callee = call.callee,
-                    args = args.as_span(),
-                ))
-            _:
-                return ep
-
-
-public function simplify_inline_local_stmt(ctx: ref[lowering.LoweringContext], sp: ptr[ast.Stmt]) -> ptr[ast.Stmt]:
-    if ctx.reflection_depth == 0:
-        return sp
-    unsafe:
-        match read(sp):
-            ast.Stmt.stmt_local as loc:
-                var value_ptr = loc.value
-                if value_ptr == null:
-                    return sp
-                let simplified = simplify_inline_expr(ctx, value_ptr)
-                if simplified == value_ptr:
-                    return sp
-                return async_cps.alloc_ast_stmt(ast.Stmt.stmt_local(
-                    is_let = loc.is_let,
-                    name = loc.name,
-                    stmt_type = loc.stmt_type,
-                    value = simplified,
-                    else_binding = loc.else_binding,
-                    else_body = loc.else_body,
-                    destructure_bindings = loc.destructure_bindings,
-                    destructure_type_name = loc.destructure_type_name,
-                    line = loc.line,
-                    column = loc.column,
-                    else_binding_line = loc.else_binding_line,
-                    else_binding_column = loc.else_binding_column,
-                ))
-            _:
-                return sp
 
 
 function classify_inline_logical(
@@ -693,7 +645,7 @@ function classify_inline_pred(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Ex
                         ctx, bin.operator, bin.left, bin.right, bin.line, bin.column
                     )
             ast.Expr.expr_call:
-                return InlinePred.ip_unknown(condition = simplify_inline_call(ctx, ep))
+                return InlinePred.ip_unknown(condition = ep)
             _:
                 pass
     return InlinePred.ip_unknown(condition = ep)

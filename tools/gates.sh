@@ -183,7 +183,7 @@ gate_label() {
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
         test_mt)        echo "test/mt under stage2 (250 files / 0 failed, 4 workers)" ;;
-        reflection_review) echo "independent reflection review regressions (rounds 2-5)" ;;
+        reflection_review) echo "independent reflection review regressions (rounds 2-6)" ;;
         golden_cli)     echo "recorded CLI oracle (300 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
