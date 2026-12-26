@@ -78,7 +78,7 @@ public struct ImportedValueCursor:
     member_column: ptr_uint
 
 
-function module_value_decl_in_ast(ast_file: ast.SourceFile, name: str) -> Option[ModuleValueOccurrence]:
+public function module_value_decl_in_ast(ast_file: ast.SourceFile, name: str) -> Option[ModuleValueOccurrence]:
     var i: ptr_uint = 0
     while i < ast_file.declarations.len:
         unsafe:
@@ -147,6 +147,23 @@ public function collect_module_value_occurrences(
     include_declaration: bool,
     incomplete: ref[bool],
 ) -> vec.Vec[ModuleValueOccurrence]:
+    return collect_module_value_occurrences_with_snapshot(
+        ws, from_path, provider_module, member, include_declaration, incomplete, null
+    )
+
+
+## Shared semantic module-value occurrence collector.  When `existing_snapshot`
+## is provided (rename path), reuses that frozen snapshot for per-document root
+## resolution and closed-importer policy instead of building a second snapshot.
+public function collect_module_value_occurrences_with_snapshot(
+    ws: ref[workspace.Workspace],
+    from_path: str,
+    provider_module: str,
+    member: str,
+    include_declaration: bool,
+    incomplete: ref[bool],
+    existing_snapshot: ptr[FrozenProgramSnapshot]?,
+) -> vec.Vec[ModuleValueOccurrence]:
     var results = vec.Vec[ModuleValueOccurrence].create()
     var provider_path_str: str = ""
     let open_paths = ws.open_paths_in_order()
@@ -168,10 +185,15 @@ public function collect_module_value_occurrences(
         var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
             return results
         defer: provider_path.release()
+        var prov_canon = canonical_path_string(provider_path.as_str())
+        defer: prov_canon.release()
         var opi2: ptr_uint = 0
         while opi2 < open_paths.len:
             let dp = unsafe: read(open_paths.data + opi2).as_str()
-            if dp.equal(provider_path.as_str()):
+            var dp_canon = canonical_path_string(dp)
+            let is_same = dp.equal(provider_path.as_str()) or dp_canon.as_str().equal(prov_canon.as_str())
+            dp_canon.release()
+            if is_same:
                 provider_path_str = dp
                 break
             opi2 += 1
@@ -229,6 +251,8 @@ public function collect_module_value_occurrences(
         if tsite.binding_id == decl_id and tsite.name.equal(member):
             push_module_value_occurrence(ref_of(results), provider_path_str, tsite.line, tsite.column, member.len, MODULE_VALUE_BARE_READ)
 
+    var prov_canon_owned = canonical_path_string(provider_path_str)
+    defer: prov_canon_owned.release()
     var pi: ptr_uint = 0
     while pi < open_paths.len:
         let doc_path = unsafe: read(open_paths.data + pi).as_str()
@@ -238,113 +262,329 @@ public function collect_module_value_occurrences(
             Option.some as entry_payload:
                 let entry = unsafe: read(entry_payload.value)
                 let sites = entry.analysis.imported_value_sites
+                var doc_roots = ws.effective_module_roots_for(doc_path)
                 var vsi: ptr_uint = 0
                 while vsi < sites.len():
                     let vsite = unsafe: read(sites.data + vsi)
                     vsi += 1
                     if not vsite.member_name.equal(member):
                         continue
-                    var resolved = resolve_module_source_path_for(ws, vsite.module_name, doc_path) else:
-                        continue
-                    let same = resolved.as_str().equal(provider_path_str)
-                    resolved.release()
-                    if not same:
-                        continue
-                    push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
+                    match resolver.resolve_module_path(vsite.module_name, doc_roots.as_span(), ws.platform):
+                        Result.success as resolved:
+                            var res_canon = canonical_path_string(resolved.value.as_str())
+                            let same = resolved.value.as_str().equal(provider_path_str) or res_canon.as_str().equal(prov_canon_owned.as_str())
+                            res_canon.release()
+                            resolved.value.release()
+                            if same:
+                                push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
+                        Result.failure as failure_payload:
+                            var err = failure_payload.error
+                            err.release()
+                            read(incomplete) = true
+                            doc_roots.release()
+                            results.release()
+                            return vec.Vec[ModuleValueOccurrence].create()
+                doc_roots.release()
             Option.none:
                 pass
 
-    # C/D cycle-safe transitive document graph check: starting from all open
-    # documents and the provider, freeze reachable local sources and import
-    # edges (independent of cache contents), build the reverse dependency
-    # relation, and verify every transitively reachable closed importer using
-    # an isolated `cache=null` load with complete open-buffer overrides.
-    if has_affected_closed_importer_transitive(ws, provider_path_str, member, open_paths):
+    # Cycle-safe frozen snapshot & reverse-dependency closed-importer policy.
+    var blocked = false
+    if existing_snapshot != null:
+        blocked = snapshot_has_affected_closed_importer(unsafe: ref_of(read(existing_snapshot)), member)
+    else:
+        var snap = build_frozen_program_snapshot(ws, provider_path_str, open_paths)
+        blocked = snapshot_has_affected_closed_importer(ref_of(snap), member)
+        snap.release()
+    if blocked:
         read(incomplete) = true
         results.release()
         return vec.Vec[ModuleValueOccurrence].create()
     return results
 
 
-function str_vec_contains(v: ref[vec.Vec[string.String]], needle: str) -> bool:
+## Canonicalize `path` when possible, falling back to a copy of `path` for
+## buffer-only/virtual documents that do not yet exist on disk.
+public function canonical_path_string(path: str) -> string.String:
+    match fs_mod.canonicalize(path):
+        Result.success as cp:
+            return cp.value
+        Result.failure as fp:
+            var err = fp.error
+            err.release()
+            return string.String.from_str(path)
+
+
+function path_within_dir_exact(path: str, dir: str) -> bool:
+    if path.len == 0 or dir.len == 0:
+        return false
+    var dlen = dir.len
+    while dlen > 1 and dir.byte_at(dlen - 1) == 47:
+        dlen -= 1
+    let norm_dir = dir.slice(0, dlen)
+    if norm_dir.equal("/"):
+        return path.byte_at(0) == 47
+    if path.equal(norm_dir):
+        return true
+    return path.len > norm_dir.len and path.starts_with(norm_dir) and path.byte_at(norm_dir.len) == 47
+
+
+## True when `path` is inside directory `dir` at a real path-segment boundary
+## (never matching sibling prefixes like `/tmp/proj2` against `/tmp/proj`).
+public function path_within_dir(path: str, dir: str) -> bool:
+    var cpath = canonical_path_string(path)
+    defer: cpath.release()
+    var cdir = canonical_path_string(dir)
+    defer: cdir.release()
+    return path_within_dir_exact(cpath.as_str(), cdir.as_str()) or path_within_dir_exact(path, dir)
+
+
+## True when `path` lies within any configured workspace root at a path-segment boundary.
+public function path_within_workspace_roots(ws: ref[workspace.Workspace], path: str) -> bool:
+    if ws.roots.len() == 0:
+        return path_within_dir(path, ws.root_path.as_str())
     var i: ptr_uint = 0
-    while i < v.len():
-        if unsafe: read(v.data + i).as_str().equal(needle):
+    while i < ws.roots.len():
+        let rp = unsafe: read(ws.roots.data + i).as_str()
+        if path_within_dir(path, rp):
             return true
         i += 1
     return false
 
 
-function str_span_contains(s: span[string.String], needle: str) -> bool:
+## Request-owned immutable snapshot of one reachable document.
+public struct FrozenDoc:
+    path: string.String
+    canonical_path: string.String
+    is_open: bool
+    has_source: bool
+    source: string.String
+    content_hash: uint
+    has_version: bool
+    version: ptr_int
+    roots: vec.Vec[string.String]
+    has_unresolved_import: bool
+
+
+## One resolved import edge between frozen snapshot document indices.
+public struct FrozenEdge:
+    from_index: ptr_uint
+    to_index: ptr_uint
+    module_name: string.String
+
+
+## Request-owned frozen snapshot of reachable local documents, actual resolved
+## import edges, reverse dependency closure from the provider, and owned open
+## buffer overrides.
+public struct FrozenProgramSnapshot:
+    docs: vec.Vec[FrozenDoc]
+    edges: vec.Vec[FrozenEdge]
+    rev_indices: vec.Vec[ptr_uint]
+    open_overrides: map_mod.Map[string.String, string.String]
+    platform: resolver.Platform
+    dependency_resolution_mode: string.String
+    position_encoding_utf16: bool
+    provider_index: ptr_uint
+    has_provider: bool
+    incomplete: bool
+
+
+extending FrozenDoc:
+    public editable function release() -> void:
+        this.path.release()
+        this.canonical_path.release()
+        this.source.release()
+        var ri: ptr_uint = 0
+        while ri < this.roots.len():
+            let r = unsafe: read(this.roots.data + ri)
+            r.release()
+            ri += 1
+        this.roots.release()
+
+
+extending FrozenEdge:
+    public editable function release() -> void:
+        this.module_name.release()
+
+
+extending FrozenProgramSnapshot:
+    public editable function release() -> void:
+        var di: ptr_uint = 0
+        while di < this.docs.len():
+            var d = unsafe: read(this.docs.data + di)
+            d.release()
+            di += 1
+        this.docs.release()
+        var ei: ptr_uint = 0
+        while ei < this.edges.len():
+            var e = unsafe: read(this.edges.data + ei)
+            e.release()
+            ei += 1
+        this.edges.release()
+        this.rev_indices.release()
+        workspace.release_string_string_map(ref_of(this.open_overrides))
+        this.dependency_resolution_mode.release()
+
+
+## Resolve `module_name` strictly against a document's frozen roots and platform.
+public function resolve_module_with_roots(
+    module_name: str,
+    roots: ref[vec.Vec[string.String]],
+    platform: resolver.Platform,
+) -> Option[string.String]:
+    var views = vec.Vec[str].create()
+    defer: views.release()
     var i: ptr_uint = 0
-    while i < s.len:
-        if unsafe: read(s.data + i).as_str().equal(needle):
+    while i < roots.len():
+        views.push(unsafe: read(roots.data + i).as_str())
+        i += 1
+    match resolver.resolve_module_path(module_name, views.as_span(), platform):
+        Result.success as resolved:
+            return Option[string.String].some(value = resolved.value)
+        Result.failure as failure_payload:
+            var err = failure_payload.error
+            err.release()
+            return Option[string.String].none
+
+
+## Locate a document in `snap` by canonical or exact path.
+public function snapshot_find_doc_index(snap: ref[FrozenProgramSnapshot], path: str) -> Option[ptr_uint]:
+    var cpath = canonical_path_string(path)
+    defer: cpath.release()
+    var i: ptr_uint = 0
+    while i < snap.docs.len():
+        let d = unsafe: read(snap.docs.data + i)
+        if d.canonical_path.as_str().equal(cpath.as_str()) or d.path.as_str().equal(path):
+            return Option[ptr_uint].some(value = i)
+        i += 1
+    return Option[ptr_uint].none
+
+
+function index_vec_contains(v: ref[vec.Vec[ptr_uint]], needle: ptr_uint) -> bool:
+    var i: ptr_uint = 0
+    while i < v.len():
+        if unsafe: read(v.data + i) == needle:
             return true
         i += 1
     return false
 
 
-function release_str_vec(v: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < v.len():
-        let s = unsafe: read(v.data + i)
-        s.release()
-        i += 1
-    v.release()
-
-
-function has_affected_closed_importer_transitive(
+function snapshot_add_doc(
     ws: ref[workspace.Workspace],
-    provider_path_str: str,
-    member: str,
-    open_paths: span[string.String],
-) -> bool:
-    let root_prefix = ws.root_path.as_str()
-    var worklist = vec.Vec[string.String].create()
-    var seen = vec.Vec[string.String].create()
-    var edge_from = vec.Vec[string.String].create()
-    var edge_to = vec.Vec[string.String].create()
-    var open_docs = map_mod.Map[string.String, string.String].create()
-    defer:
-        release_str_vec(ref_of(worklist))
-        release_str_vec(ref_of(seen))
-        release_str_vec(ref_of(edge_from))
-        release_str_vec(ref_of(edge_to))
-        workspace.release_string_string_map(ref_of(open_docs))
+    snap: ref[FrozenProgramSnapshot],
+    path: str,
+    is_open: bool,
+) -> ptr_uint:
+    match snapshot_find_doc_index(snap, path):
+        Option.some as existing:
+            return existing.value
+        Option.none:
+            pass
+    var cpath = canonical_path_string(path)
+    var eff = ws.effective_module_roots_for(path)
+    var owned_roots = vec.Vec[string.String].create()
+    var ri: ptr_uint = 0
+    while ri < eff.len():
+        let rv = unsafe: read(eff.views.data + ri)
+        owned_roots.push(string.String.from_str(rv))
+        ri += 1
+    eff.release()
+    var has_source = false
+    var source = string.String.create()
+    var content_hash: uint = 0
+    match ws.document_source(path):
+        Option.some as src:
+            has_source = true
+            source.release()
+            source = src.value
+            content_hash = workspace.source_content_hash(source.as_str())
+        Option.none:
+            pass
+    var has_version = false
+    var version: ptr_int = 0
+    match ws.document_version(path):
+        Option.some as ver:
+            has_version = true
+            version = ver.value
+        Option.none:
+            pass
+    if is_open and has_source:
+        workspace.set_owned_string_map_entry(
+            ref_of(snap.open_overrides),
+            string.String.from_str(path),
+            string.String.from_str(source.as_str()),
+        )
+        if not cpath.as_str().equal(path):
+            workspace.set_owned_string_map_entry(
+                ref_of(snap.open_overrides),
+                string.String.from_str(cpath.as_str()),
+                string.String.from_str(source.as_str()),
+            )
+    let idx = snap.docs.len()
+    snap.docs.push(FrozenDoc(
+        path = string.String.from_str(path),
+        canonical_path = cpath,
+        is_open = is_open,
+        has_source = has_source,
+        source = source,
+        content_hash = content_hash,
+        has_version = has_version,
+        version = version,
+        roots = owned_roots,
+        has_unresolved_import = false,
+    ))
+    return idx
 
-    # Seed worklist with provider + every open document, and snapshot open buffers.
-    if provider_path_str.len > 0:
-        seen.push(string.String.from_str(provider_path_str))
-        worklist.push(string.String.from_str(provider_path_str))
+
+## Build a request-owned frozen snapshot of the provider, all open documents,
+## every transitively reachable workspace-local dependency, actual resolved
+## import edges (per-document roots + workspace platform), and the reverse
+## dependency closure from the provider.
+public function build_frozen_program_snapshot(
+    ws: ref[workspace.Workspace],
+    provider_path: str,
+    open_paths: span[string.String],
+) -> FrozenProgramSnapshot:
+    var snap = FrozenProgramSnapshot(
+        docs = vec.Vec[FrozenDoc].create(),
+        edges = vec.Vec[FrozenEdge].create(),
+        rev_indices = vec.Vec[ptr_uint].create(),
+        open_overrides = map_mod.Map[string.String, string.String].create(),
+        platform = ws.platform,
+        dependency_resolution_mode = string.String.from_str(ws.dependency_resolution_mode.as_str()),
+        position_encoding_utf16 = ws.position_encoding_utf16,
+        provider_index = 0,
+        has_provider = false,
+        incomplete = false,
+    )
     var oi: ptr_uint = 0
     while oi < open_paths.len:
         let op = unsafe: read(open_paths.data + oi).as_str()
         oi += 1
-        match ws.document_source(op):
-            Option.some as src:
-                workspace.set_owned_string_map_entry(ref_of(open_docs), string.String.from_str(op), src.value)
-            Option.none:
-                pass
-        if not str_vec_contains(ref_of(seen), op):
-            seen.push(string.String.from_str(op))
-            worklist.push(string.String.from_str(op))
+        let _ = snapshot_add_doc(ws, ref_of(snap), op, true)
+    if provider_path.len > 0:
+        let pidx = snapshot_add_doc(ws, ref_of(snap), provider_path, ws.is_open_path(provider_path))
+        snap.provider_index = pidx
+        snap.has_provider = true
 
-    # Forward cycle-safe worklist: parse each reachable local source directly
-    # (independent of ws.analysis_cache) and record import edges.
-    var wi: ptr_uint = 0
-    while wi < worklist.len():
-        let cur_path = unsafe: read(worklist.data + wi).as_str()
-        wi += 1
-        var cur_src = ws.document_source(cur_path) else:
+    # Forward cycle-safe BFS over reachable local documents using each doc's
+    # own frozen roots and workspace platform (independent of analysis_cache).
+    var di: ptr_uint = 0
+    while di < snap.docs.len():
+        let cur_has_source = unsafe: read(snap.docs.data + di).has_source
+        if not cur_has_source:
+            di += 1
             continue
+        var pending_mods = vec.Vec[string.String].create()
+        var pending_deps = vec.Vec[string.String].create()
+        var doc_unresolved = false
         var region = heap.create_region()
         let prev = heap.begin_region(ptr_of(region))
         var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
         var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
-        let owned_src = string.String.from_str(cur_src.as_str())
+        let src_view = unsafe: read(snap.docs.data + di).source.as_str()
+        let owned_src = string.String.from_str(src_view)
         let cur_ast = parser.parse_source_reporting(owned_src.as_str(), ref_of(parse_diags), ref_of(lex_diags))
-        # Temporarily leave the parse region before mutating outer vectors so
-        # no outer-owned String/Vec buffer is allocated in the transient region.
         heap.end_region(prev)
         var ii: ptr_uint = 0
         while ii < cur_ast.imports.len:
@@ -353,71 +593,110 @@ function has_affected_closed_importer_transitive(
             match imp_decl:
                 ast.Decl.decl_import as imp:
                     var mod_name = analyzer.qname_to_string(imp.path)
-                    match resolve_module_source_path_for(ws, mod_name.as_str(), cur_path):
+                    let doc_ptr = unsafe: snap.docs.data + di
+                    match resolve_module_with_roots(mod_name.as_str(), unsafe: ref_of(read(doc_ptr).roots), snap.platform):
                         Option.some as dep_path:
-                            let dp = dep_path.value.as_str()
-                            edge_from.push(string.String.from_str(cur_path))
-                            edge_to.push(string.String.from_str(dp))
-                            if dp.starts_with(root_prefix) and not str_vec_contains(ref_of(seen), dp):
-                                seen.push(string.String.from_str(dp))
-                                worklist.push(string.String.from_str(dp))
-                            dep_path.value.release()
+                            pending_mods.push(mod_name)
+                            pending_deps.push(dep_path.value)
                         Option.none:
-                            pass
-                    mod_name.release()
+                            doc_unresolved = true
+                            mod_name.release()
                 _:
                     pass
         region.release_all()
-        cur_src.release()
+        if doc_unresolved:
+            unsafe: read(snap.docs.data + di).has_unresolved_import = true
+        var pi2: ptr_uint = 0
+        while pi2 < pending_deps.len():
+            let dp = unsafe: read(pending_deps.data + pi2).as_str()
+            let mn = unsafe: read(pending_mods.data + pi2).as_str()
+            var target_idx_opt = snapshot_find_doc_index(ref_of(snap), dp)
+            if target_idx_opt.is_none() and path_within_workspace_roots(ws, dp):
+                let new_idx = snapshot_add_doc(ws, ref_of(snap), dp, ws.is_open_path(dp))
+                target_idx_opt = Option[ptr_uint].some(value = new_idx)
+            match target_idx_opt:
+                Option.some as tidx:
+                    snap.edges.push(FrozenEdge(
+                        from_index = di,
+                        to_index = tidx.value,
+                        module_name = string.String.from_str(mn),
+                    ))
+                Option.none:
+                    pass
+            unsafe:
+                read(pending_deps.data + pi2).release()
+                read(pending_mods.data + pi2).release()
+            pi2 += 1
+        pending_deps.release()
+        pending_mods.release()
+        di += 1
 
-    # Reverse-dependency BFS from provider_path_str: find every transitive importer.
-    var rev_queue = vec.Vec[string.String].create()
-    var rev_seen = vec.Vec[string.String].create()
-    defer:
-        release_str_vec(ref_of(rev_queue))
-        release_str_vec(ref_of(rev_seen))
-    rev_seen.push(string.String.from_str(provider_path_str))
-    rev_queue.push(string.String.from_str(provider_path_str))
+    # Reverse-dependency BFS from provider_index.
+    if snap.has_provider:
+        snap.rev_indices.push(snap.provider_index)
+        var ri: ptr_uint = 0
+        while ri < snap.rev_indices.len():
+            let target_idx = unsafe: read(snap.rev_indices.data + ri)
+            ri += 1
+            var ei: ptr_uint = 0
+            while ei < snap.edges.len():
+                let edge = unsafe: read(snap.edges.data + ei)
+                ei += 1
+                if edge.to_index == target_idx and not index_vec_contains(ref_of(snap.rev_indices), edge.from_index):
+                    snap.rev_indices.push(edge.from_index)
+        var ci: ptr_uint = 0
+        while ci < snap.rev_indices.len():
+            let idx = unsafe: read(snap.rev_indices.data + ci)
+            ci += 1
+            let d = unsafe: read(snap.docs.data + idx)
+            if not d.has_source or d.has_unresolved_import:
+                snap.incomplete = true
+    else:
+        snap.incomplete = true
+    return snap
+
+
+## True when any transitively reachable closed importer in `snap` references
+## `member` from the provider (or cannot be cleanly analyzed/resolved).
+public function snapshot_has_affected_closed_importer(
+    snap: ref[FrozenProgramSnapshot],
+    member: str,
+) -> bool:
+    if snap.incomplete or not snap.has_provider:
+        return true
+    let prov_canon = unsafe: read(snap.docs.data + snap.provider_index).canonical_path.as_str()
     var ri: ptr_uint = 0
-    while ri < rev_queue.len():
-        let target_dep = unsafe: read(rev_queue.data + ri).as_str()
+    while ri < snap.rev_indices.len():
+        let doc_idx = unsafe: read(snap.rev_indices.data + ri)
         ri += 1
-        var ei: ptr_uint = 0
-        while ei < edge_to.len():
-            if unsafe: read(edge_to.data + ei).as_str().equal(target_dep):
-                let importer = unsafe: read(edge_from.data + ei).as_str()
-                if not str_vec_contains(ref_of(rev_seen), importer):
-                    rev_seen.push(string.String.from_str(importer))
-                    rev_queue.push(string.String.from_str(importer))
-            ei += 1
-
-    # Check every transitively reachable closed importer with an isolated
-    # `cache=null` program load using complete open-document overrides.
-    var ci: ptr_uint = 1
-    while ci < rev_seen.len():
-        let imp_path = unsafe: read(rev_seen.data + ci).as_str()
-        ci += 1
-        if str_span_contains(open_paths, imp_path):
+        if doc_idx == snap.provider_index:
             continue
-        var imp_src = ws.document_source(imp_path) else:
+        let doc = unsafe: read(snap.docs.data + doc_idx)
+        if doc.is_open:
+            continue
+        if not doc.has_source:
             return true
-        var imp_roots = ws.effective_module_roots_for(imp_path)
+        var root_views = vec.Vec[str].create()
+        var rvi: ptr_uint = 0
+        while rvi < doc.roots.len():
+            root_views.push(unsafe: read(doc.roots.data + rvi).as_str())
+            rvi += 1
         var imp_region = heap.create_region()
         let prev_imp = heap.begin_region(ptr_of(imp_region))
         var imp_prog = loader.check_program_with_source(
-            imp_path,
-            imp_roots.as_span(),
-            ws.platform,
-            imp_src.as_str(),
+            doc.path.as_str(),
+            root_views.as_span(),
+            snap.platform,
+            doc.source.as_str(),
             true,
             null,
-            ptr_of(open_docs),
+            ptr_of(snap.open_overrides),
         )
         var affected = false
         var candidate_mods = vec.Vec[string.String].create()
-        if imp_prog.unresolved_import_paths.len() > 0:
+        if imp_prog.unresolved_import_paths.len() > 0 or imp_prog.root_index >= imp_prog.analyses.len():
             affected = true
-        else if imp_prog.root_index < imp_prog.analyses.len():
+        else:
             let imp_analysis = unsafe: read(imp_prog.analyses.data + imp_prog.root_index)
             var vsi: ptr_uint = 0
             while vsi < imp_analysis.imported_value_sites.len():
@@ -431,17 +710,19 @@ function has_affected_closed_importer_transitive(
         while not affected and cmi < candidate_mods.len():
             let mod_s = unsafe: read(candidate_mods.data + cmi).as_str()
             cmi += 1
-            match resolve_module_source_path_for(ws, mod_s, imp_path):
+            let doc_ptr = unsafe: snap.docs.data + doc_idx
+            match resolve_module_with_roots(mod_s, unsafe: ref_of(read(doc_ptr).roots), snap.platform):
                 Option.some as resolved_mod:
-                    let same = resolved_mod.value.as_str().equal(provider_path_str)
+                    var res_canon = canonical_path_string(resolved_mod.value.as_str())
+                    let same = res_canon.as_str().equal(prov_canon)
+                    res_canon.release()
                     resolved_mod.value.release()
                     if same:
                         affected = true
                 Option.none:
                     affected = true
         imp_region.release_all()
-        imp_roots.release()
-        imp_src.release()
+        root_views.release()
         if affected:
             return true
     return false

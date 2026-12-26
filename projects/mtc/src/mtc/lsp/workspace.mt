@@ -1325,6 +1325,11 @@ function module_root_view_contains(views: ref[vec.Vec[str]], candidate: str) -> 
     return false
 
 
+## Compute the canonical FNV-1a content fingerprint of a source buffer.
+public function source_content_hash(source: str) -> uint:
+    return strings.fnv1a_hash(source)
+
+
 ## Insert or replace an owned (String, String) pair in a map without leaking
 ## the previous value or a duplicate key (`Map.set` retains the existing key on
 ## overwrite and returns the previous value).
