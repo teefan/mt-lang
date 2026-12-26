@@ -7,7 +7,6 @@
 ## and rename each occurrence whose own definition resolves to the same
 ## declaration, across every open document.  A name with no resolvable
 ## definition falls back to the host's lexical same-file scan.
-import std.env as env
 import std.fmt
 import std.mem.heap as heap
 import std.json as json
@@ -63,7 +62,7 @@ struct RenameEditSpan:
     length: ptr_uint
 
 
-## Handle textDocument/rename.
+## Handle textDocument/rename (production entry; no test injection).
 public function handle_rename(
     ws: ref[workspace.Workspace],
     uri: str,
@@ -74,6 +73,37 @@ public function handle_rename(
     service: proc(
         src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
     ) -> RenameServiceResult,
+) -> void:
+    handle_rename_with_injection(ws, uri, line, character, new_name, id, service, false)
+
+## Test-only entry point: the real rename handler with a malformed-plan injection
+## flag threaded below the early filters, so permanent service tests exercise the
+## candidate-verification refusal and its JSON response without an env var.
+## Not called in production.
+public function handle_rename_test_inject_bad_plan(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    new_name: str,
+    id: json.Value,
+    service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> RenameServiceResult,
+) -> void:
+    handle_rename_with_injection(ws, uri, line, character, new_name, id, service, true)
+
+function handle_rename_with_injection(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    new_name: str,
+    id: json.Value,
+    service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> RenameServiceResult,
+    inject_bad_plan: bool,
 ) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         proto.write_response(id, json.null_value())
@@ -143,6 +173,7 @@ public function handle_rename(
                     ref_of(closed_def),
                     ref_of(partial),
                     ref_of(collision),
+                    inject_bad_plan,
                 )
                 if not incomplete and not closed_def and not partial and not collision and identity_json.len() > 0:
                     proto.write_response_raw(id, identity_json.as_str())
@@ -236,6 +267,7 @@ function build_identity_edits_json(
     closed_def: ref[bool],
     partial: ref[bool],
     collision: ref[bool],
+    inject_bad_plan: bool,
 ) -> string.String:
     # The outer occurrence scan cannot see inside f-string interpolations.
     # If the seed or any open document references `name` in an interpolation
@@ -408,19 +440,10 @@ function build_identity_edits_json(
             read(partial) = true
             result.release()
             return string.String.create()
-        # Test seam (M5.1.14): inject a malformed edit plan below the early
-        # rejection filters to exercise the candidate-verification refusal
-        # path through speculative analysis.  Active only when
-        # MTC_TEST_INJECT_BAD_PLAN=1; never set in production.  The bad span
-        # corrupts the first source byte so the candidate fails to bind the
-        # new name, forcing candidate_binding_preserved to refuse after an
-        # isolated candidate analysis.  Used by the permanent service test.
-        var inject_bad_plan = false
-        match env.get("MTC_TEST_INJECT_BAD_PLAN"):
-            Option.some as payload:
-                inject_bad_plan = payload.value.equal("1")
-            Option.none:
-                pass
+        # Test-only malformed-plan injection, threaded from the explicit
+        # handle_rename_test_inject_bad_plan entry point (never an env var).
+        # The bad span corrupts the first source byte so candidate verification
+        # refuses after an isolated candidate analysis.
         if inject_bad_plan:
             all_spans.push(RenameEditSpan(doc_index = decl_doc_index, line = 1z, column = 1z, length = 1z))
         let preserved = candidate_binding_preserved(ws, decl_path, decl_text, name, new_name, ref_of(all_spans), decl_doc_index)
@@ -645,14 +668,10 @@ function speculative_analysis(source: str) -> Option[analyzer.Analysis]:
     let analysis = analyzer.check_source_file(ast_file)
     return Option[analyzer.Analysis].some(value = analysis)
 
-## Candidate binding preservation check for same-file constant renames.
-## Builds the candidate source in memory, analyzes it from scratch in an
-## isolated request-owned region, and maps each original target use to its
-## candidate site via prefix deltas, requiring it to bind to the candidate
-## declaration.  Reverse coverage requires equal target-use counts.  Missing
-## evidence fails closed.  The original analysis is borrowed from the live
-## cache and is never freed here; all candidate allocations are released by the
-## region's defer on every exit.
+## Region owner for candidate binding verification.  The live cache lookup and
+## the borrowed original analysis happen OUTSIDE the candidate region; the region
+## owns only speculative candidate allocations and is released on every exit.
+## The original analysis pointers belong to the live parse cache and are not freed.
 function candidate_binding_preserved(
     ws: ref[workspace.Workspace],
     path: str,
@@ -673,6 +692,23 @@ function candidate_binding_preserved(
     defer:
         heap.end_region(previous)
         region.release_all()
+    return candidate_verify_in_region(
+        original_source, name, new_name, spans, decl_doc_index, orig_analysis, orig_decl_id)
+
+
+## Consumes borrowed original facts and region-allocated candidate facts.  Runs
+## entirely inside the owner's active region: no manual per-return release of
+## region allocations.  Returns true only when every original target use maps to
+## the candidate declaration and reverse target-use coverage matches.
+function candidate_verify_in_region(
+    original_source: str,
+    name: str,
+    new_name: str,
+    spans: ref[vec.Vec[RenameEditSpan]],
+    decl_doc_index: ptr_uint,
+    orig_analysis: analyzer.Analysis,
+    orig_decl_id: ptr_uint,
+) -> bool:
     # Filter spans to this document.
     var doc_spans = vec.Vec[RenameEditSpan].create()
     var fsi: ptr_uint = 0
@@ -684,20 +720,10 @@ function candidate_binding_preserved(
     var cand_source_str = apply_edit_spans(original_source, ref_of(doc_spans), new_name)
     let cand_source = cand_source_str.as_str()
     let cand_analysis = speculative_analysis(cand_source) else:
-        doc_spans.release()
-        cand_source_str.release()
         return false
     let cand_decl_id_ptr = cand_analysis.value_binding_ids.get(new_name) else:
-        doc_spans.release()
-        cand_source_str.release()
         return false
     let cand_decl_id = unsafe: read(cand_decl_id_ptr)
-    # Individual reference comparison: enumerate original target uses (binding id
-    # == orig_decl_id) with their source positions, map each to the candidate
-    # via the per-document prefix-delta, and require the candidate site at the
-    # mapped position to bind to cand_decl_id.  Also require the same count of
-    # candidate target uses (reverse coverage) and preservation of unedited
-    # destination-name uses.
     # Collect original target use positions.
     var orig_use_lines = vec.Vec[ptr_uint].create()
     var orig_use_cols = vec.Vec[ptr_uint].create()
@@ -729,19 +755,13 @@ function candidate_binding_preserved(
             d = -(dsp.length - new_name.len)
         dsp_deltas.push(d)
         dsi += 1
-    # Map each to candidate and check binding (linear scan per use).
+    # Map each original use to its candidate site and require the candidate id.
     var ui: ptr_uint = 0
     while ui < orig_use_lines.len():
         let oline = read(orig_use_lines.data + ui)
         if oline == 0:
-            orig_use_lines.release()
-            orig_use_cols.release()
-            orig_use_offs.release()
-            doc_spans.release()
-            cand_source_str.release()
             return false
         let off = read(orig_use_offs.data + ui)
-        # prefix delta over doc spans ending <= off (using precomputed arrays)
         var delta: int = 0
         var si: ptr_uint = 0
         while si < dsp_offs.len():
@@ -754,22 +774,9 @@ function candidate_binding_preserved(
         else:
             let sub = 0 - delta
             if sub > off:
-                orig_use_lines.release()
-                orig_use_cols.release()
-                orig_use_offs.release()
-                doc_spans.release()
-                dsp_offs.release()
-                dsp_ends.release()
-                dsp_deltas.release()
-                cand_source_str.release()
                 return false
             cand_off = off - sub
         if cand_off > cand_source.len:
-            orig_use_lines.release()
-            orig_use_cols.release()
-            orig_use_offs.release()
-            doc_spans.release()
-            cand_source_str.release()
             return false
         var cline: ptr_uint = 0
         var ccol: ptr_uint = 0
@@ -783,14 +790,8 @@ function candidate_binding_preserved(
                 break
             ci += 1
         if found_id != cand_decl_id:
-            orig_use_lines.release()
-            orig_use_cols.release()
-            orig_use_offs.release()
-            doc_spans.release()
-            cand_source_str.release()
             return false
         ui += 1
-
     # Reverse coverage: candidate target use count must equal original.
     var cand_target_count: ptr_uint = 0
     var ci2: ptr_uint = 0
@@ -800,15 +801,7 @@ function candidate_binding_preserved(
             cand_target_count += 1
         ci2 += 1
     if cand_target_count != orig_use_lines.len():
-        orig_use_lines.release()
-        orig_use_cols.release()
-        doc_spans.release()
-        cand_source_str.release()
         return false
-    orig_use_lines.release()
-    orig_use_cols.release()
-    doc_spans.release()
-    cand_source_str.release()
     return true
 
 

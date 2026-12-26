@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Permanent rename memory/ownership regression test (M5.1.14).
+"""Permanent rename memory/ownership regression test (M5.1.14, hardened M5.1.15).
 
 Drives the real `mtc lsp --stdio` server and hammers textDocument/rename
 previews that are never applied, sampling VmRSS from /proc.  The M5.1.13
@@ -9,16 +9,24 @@ The request-owned candidate region (M5.1.14) bounds that lifetime.
 
 Scenarios, each in a fresh server process:
   * success memory: unchanged const-document previews, N+1 edits every time,
-    with definition + diagnostics interspersed;
-  * refusal-after-candidate memory: MTC_TEST_INJECT_BAD_PLAN=1 forces the
-    test seam below the early filters so every preview runs an isolated
-    candidate analysis and then refuses (rename/incomplete, no edits);
+    with definition + diagnostics interspersed; every response is asserted to
+    carry the exact BONUS->newName ranges and newText, and no error;
+  * shorter replacement: BONUS -> X (negative prefix deltas), exact edits;
+  * early-refusal (collision) memory: a local renamed onto an in-scope binding
+    is refused by the validated engine with rename/incomplete, no result and
+    zero edits, for the full request count.  This is seam-free: it uses a normal
+    source-level collision, not the removed MTC_TEST_INJECT_BAD_PLAN env var.
+    The injected candidate-analysis refusal + live cache isolation is covered
+    in-process by tools/rename_cache_isolation.mt via the explicit
+    handle_rename_test_inject_bad_plan entry point;
   * definition control: textDocument/definition only (no candidate work);
   * larger document: n=120 uses, longer replacement name.
 
-Asserts RSS growth between request 100 and the final sample stays under a
-measured platform limit.  Exits non-zero on any edit-count, refusal or RSS
-failure.  Linux-only (VmRSS); skips cleanly elsewhere.
+The RSS ceiling is tight (2 MiB) and the refusal window runs the full count, so
+the pre-fix leak rate (~38.5 KiB/req, ~34 MiB over 900 requests on the success
+path that enters the same candidate region) cannot pass silently.
+
+Linux-only (VmRSS); skips cleanly elsewhere.
 
 Usage: python3 tools/rename_memory_check.py /absolute/path/to/mtc [count]
 """
@@ -31,19 +39,30 @@ if not sys.platform.startswith("linux"):
 
 EXE = Path(sys.argv[1]).resolve()
 COUNT = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
-# Debug-build control: pre-fix growth was ~35,000 KiB over 1000 requests;
-# post-fix growth is ~0-200 KiB.  12 MiB headroom catches the regression
-# without flaking on allocator/page noise.
-MAX_GROWTH_KIB = 12000
+# Post-fix measured growth is ~12-44 KiB over 1000 requests.  A 2 MiB ceiling
+# is tight enough that the pre-fix ~38.5 KiB/req candidate-region leak would
+# fail loudly even on a partial window, while tolerating allocator/page noise.
+MAX_GROWTH_KIB = 2048
 SESSIONS = 3
+
+ORIGINAL_NAME = "BONUS"
+
+# A local `x` renamed to `bonus` collides with the in-scope parameter `bonus`.
+# The validated engine refuses this before any identity/candidate work; the
+# LSP handler surfaces it as a rename/incomplete error with no WorkspaceEdit.
+COLLISION_SRC = (
+    "function f(bonus: int) -> int:\n"
+    "    let x = 1\n"
+    "    return bonus + x\n"
+)
+# Cursor is the `x` in `    let x = 1` (line 1, 0-based; char 8 = the identifier).
+COLLISION_POS = dict(line=1, character=8)
 
 
 class Server:
-    def __init__(self, td, env_extra=None):
+    def __init__(self, td):
         self.td = td
         env = os.environ.copy()
-        if env_extra:
-            env.update(env_extra)
         self.p = subprocess.Popen(
             [str(EXE), "lsp", "--stdio"], cwd=td,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
@@ -90,7 +109,7 @@ class Server:
             self.p.kill()
 
 
-def open_const_doc(n, td, new_name="REWARD"):
+def open_const_doc(n, td):
     f = Path(td) / "main.mt"
     src = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
            "    var total: int = 0\n" + "    total += BONUS\n" * n +
@@ -109,9 +128,60 @@ def initialize(srv, f, src):
     return doc
 
 
+def expected_name_ranges(src, name=ORIGINAL_NAME):
+    """Exact (line, start_char, end_char) of every whole-word `name` occurrence."""
+    out = []
+    for li, line in enumerate(src.splitlines()):
+        start = 0
+        while True:
+            idx = line.find(name, start)
+            if idx < 0:
+                break
+            before = line[idx - 1] if idx > 0 else ""
+            after_idx = idx + len(name)
+            after = line[after_idx] if after_idx < len(line) else ""
+            if not (before.isalnum() or before == "_") and not (
+                after.isalnum() or after == "_"
+            ):
+                out.append((li, idx, idx + len(name)))
+            start = idx + 1
+    return sorted(out)
+
+
+def assert_exact_edits(r, uri, expected_ranges, new_name, n_edits, label, j):
+    assert "error" not in r, (label, j, r.get("error"))
+    result = r.get("result")
+    assert result is not None, (label, j, "missing result", r)
+    changes = result["changes"][uri]
+    assert len(changes) == n_edits, (label, j, len(changes), n_edits)
+    actual = []
+    for e in changes:
+        rng = e["range"]
+        start = rng["start"]
+        end = rng["end"]
+        assert start["line"] == end["line"], (label, j, "multiline edit", e)
+        assert e["newText"] == new_name, (label, j, "newText", e)
+        actual.append((start["line"], start["character"], end["character"]))
+    assert sorted(actual) == expected_ranges, (
+        label, j, "ranges mismatch", sorted(actual), expected_ranges)
+
+
+def assert_no_error_diagnostics(srv, doc, label, j):
+    diag = srv.send("textDocument/diagnostic", dict(textDocument=doc))
+    # Pull diagnostics may be unsupported by an older server; only assert when
+    # the method returns a diagnostic list.  A supported response must have no
+    # Error-severity items after a successful, unapplied preview.
+    if isinstance(diag, dict) and diag.get("result") is not None:
+        items = diag["result"].get("diagnostics", []) or []
+        errors = [d for d in items if d.get("severity") == 1]
+        assert not errors, (label, j, "error diagnostics", errors)
+
+
 def check_success_session(n, count, label, new_name="REWARD", intersperse=False):
     with tempfile.TemporaryDirectory() as td:
-        f, src = open_const_doc(n, td, new_name)
+        f, src = open_const_doc(n, td)
+        expected = expected_name_ranges(src)
+        assert len(expected) == n + 1, (label, len(expected), n + 1)
         srv = Server(td)
         try:
             doc = initialize(srv, f, src)
@@ -125,22 +195,20 @@ def check_success_session(n, count, label, new_name="REWARD", intersperse=False)
                     position=dict(line=0, character=6),
                     newName=new_name))
                 times.append((time.monotonic() - t) * 1000)
-                assert "error" not in r, (label, j, r.get("error"))
-                changes = r["result"]["changes"][f.as_uri()]
-                assert len(changes) == n + 1, (label, j, len(changes), n + 1)
+                assert_exact_edits(
+                    r, f.as_uri(), expected, new_name, n + 1, label, j)
                 if intersperse and j == 50:
                     d = srv.send("textDocument/definition", dict(
                         textDocument=doc,
                         position=dict(line=4, character=14)))
                     assert d.get("result"), d
-                    diag = srv.send("textDocument/diagnostic", dict(
-                        textDocument=doc))
-                    assert diag is not None
+                    assert_no_error_diagnostics(srv, doc, label, j)
                     r2 = srv.send("textDocument/rename", dict(
                         textDocument=doc,
                         position=dict(line=0, character=6),
                         newName=new_name))
-                    assert "error" not in r2, r2
+                    assert_exact_edits(
+                        r2, f.as_uri(), expected, new_name, n + 1, label, j)
                 if j in positions:
                     samples[j] = srv.rss_kib()
             growth = samples[count] - samples[100]
@@ -156,28 +224,32 @@ def check_success_session(n, count, label, new_name="REWARD", intersperse=False)
             srv.close()
 
 
-def check_refusal_memory(count):
+def check_collision_refusal_memory(count):
+    """Seam-free early engine refusal: local x -> bonus collides with a param."""
     with tempfile.TemporaryDirectory() as td:
-        f, src = open_const_doc(12, td)
-        srv = Server(td, env_extra={"MTC_TEST_INJECT_BAD_PLAN": "1"})
+        f = Path(td) / "main.mt"
+        f.write_text(COLLISION_SRC)
+        srv = Server(td)
         try:
-            doc = initialize(srv, f, src)
+            doc = initialize(srv, f, COLLISION_SRC)
             samples = {}
             for j in range(1, count + 1):
                 r = srv.send("textDocument/rename", dict(
                     textDocument=doc,
-                    position=dict(line=0, character=6),
-                    newName="REWARD"))
-                # Injected malformed plan -> candidate analysis runs, refuses.
-                assert r.get("error") or r.get("result") is None, (j, r)
+                    position=COLLISION_POS,
+                    newName="bonus"))
+                assert "error" in r, (j, "expected refusal error", r)
+                message = r["error"].get("message", "")
+                assert "rename/incomplete" in message, (j, message)
+                assert "result" not in r, (j, "refusal must carry no result", r)
                 if j in (100, 300, count):
                     samples[j] = srv.rss_kib()
             growth = samples[count] - samples[100]
-            print(f"refusal-after-candidate: count={count} "
-                  f"rss100={samples[100]} rss{count}={samples[count]} "
-                  f"growth={growth} KiB")
+            print(f"early-refusal-collision: count={count} "
+                  f"rss100={samples[100]} rss300={samples.get(300)} "
+                  f"rss{count}={samples[count]} growth={growth} KiB")
             assert growth < MAX_GROWTH_KIB, (
-                f"refusal: RSS grew {growth} KiB (limit {MAX_GROWTH_KIB})")
+                f"collision refusal: RSS grew {growth} KiB (limit {MAX_GROWTH_KIB})")
         finally:
             srv.close()
 
@@ -206,12 +278,15 @@ def check_definition_control(count):
 
 
 def main():
-    signal.alarm(600)
+    signal.alarm(900)
     print(f"exe={EXE} count={COUNT} sessions={SESSIONS} "
           f"max_growth={MAX_GROWTH_KIB} KiB")
     for s in range(1, SESSIONS + 1):
         check_success_session(12, COUNT, f"success-s{s}", intersperse=True)
-    check_refusal_memory(min(COUNT, 300))
+    # Shorter replacement exercises negative prefix deltas and exact newText.
+    check_success_session(12, 300, "success-shorter-X", new_name="X")
+    # Full-count seam-free early refusal (collision), no env injection.
+    check_collision_refusal_memory(COUNT)
     check_definition_control(min(COUNT, 300))
     # Realistic larger document, longer replacement, fewer requests.
     check_success_session(120, 300, "large-long-name", new_name="REWARDED_CONSTANT")

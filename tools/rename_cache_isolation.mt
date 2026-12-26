@@ -6,11 +6,18 @@
 ##   1. Success path: a normal preview emits WorkspaceEdit edits while the live
 ##      parse-cache entry, backing source, binding table and diagnostics are
 ##      unchanged.
-##   2. Refusal path: with MTC_TEST_INJECT_BAD_PLAN=1 the test seam injects a
-##      malformed edit plan below the early filters, so candidate verification
-##      runs an isolated speculative analysis and then refuses.  The live cache
-##      entry, source, bindings and diagnostics are still unchanged, and the
-##      response is a rename/incomplete error with no edits.
+##   2. Refusal path: the explicit test entry point
+##      `rename.handle_rename_test_inject_bad_plan` threads a malformed edit
+##      plan below the early filters, so candidate verification runs an
+##      isolated speculative analysis and then refuses.  The live cache entry,
+##      source, bindings and diagnostics are still unchanged, and the emitted
+##      response is a rename/incomplete error with zero edits.  No env var is
+##      read by production request handling.
+##
+## The two framed JSON-RPC responses (success WorkspaceEdit, then error) are
+## emitted on stdout and asserted by tools/rename_cache_isolation_check.py,
+## which runs this binary and parses the wire output; exit code alone only
+## encodes the live-cache preservation checks below.
 ##
 ## Exit codes:
 ##   0  both paths preserved the live workspace
@@ -30,7 +37,6 @@
 ## for a path.  The production rename preview never uses that API for the
 ## candidate; it uses speculative_analysis in a request-owned region, which is
 ## what this binary exercises.
-import std.env as env
 import std.string as string
 import std.json as json
 import mtc.lsp.workspace as workspace
@@ -66,17 +72,16 @@ function main() -> int:
     defer: src1.release()
     if not src1.as_str().equal(src):
         return 44
-    if not live1.analysis.value_binding_ids.get("BONUS") != null:
+    if live1.analysis.value_binding_ids.get("BONUS") == null:
         return 45
     let diag1 = live1.parse_diagnostics.len() + live1.lex_diagnostics.len()
     if diag1 != old_diag:
         return 47
 
-    # --- Refusal path: inject a malformed plan; candidate analysis runs in an
-    #     isolated region and refuses; live workspace still untouched. ---
-    env.set("MTC_TEST_INJECT_BAD_PLAN", "1", 1)
-    rename.handle_rename(ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
-    env.remove("MTC_TEST_INJECT_BAD_PLAN")
+    # --- Refusal path: malformed plan injected via the explicit test entry
+    #     point; candidate analysis runs in an isolated region and refuses;
+    #     the live workspace is still untouched. ---
+    rename.handle_rename_test_inject_bad_plan(ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
 
     let entry2 = ws.parse_cache.get(key) else:
         return 48
@@ -88,7 +93,7 @@ function main() -> int:
     defer: src2.release()
     if not src2.as_str().equal(src):
         return 44
-    if not live2.analysis.value_binding_ids.get("BONUS") != null:
+    if live2.analysis.value_binding_ids.get("BONUS") == null:
         return 46
     let diag2 = live2.parse_diagnostics.len() + live2.lex_diagnostics.len()
     if diag2 != old_diag:
