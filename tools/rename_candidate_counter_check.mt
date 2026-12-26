@@ -1,11 +1,13 @@
-## In-process candidate-analysis entry/completion counter proof (B5 item 6).
+## In-process candidate-analysis entry/completion counter proof (B5/B6).
 ##
-## Drives the real rename handler in-process (no env var):
+## Drives the real rename handler in-process via a caller-owned, test-scoped
+## `rename.RenameTestHook` (no env var, no global production counter writes):
 ##   1. Early refusal control (same-name rename): zero candidate entries and
 ##      zero candidate completions.
-##   2. 1000 late refusals via handle_rename_test_inject_bad_plan: proves
-##      EXACTLY 1000 candidate-analysis entries and 1000 completions, no edits
-##      and stable live parse cache (hash, source, binding table, diagnostics).
+##   2. 1000 late refusals via FAULT_EXTRA_EDIT: proves EXACTLY 1000
+##      candidate-analysis entries and 1000 completions, zero edits on every
+##      emitted JSON-RPC frame, and stable live parse cache (hash, source,
+##      binding table, diagnostics).
 import std.json as json
 import std.stdio as stdio
 import std.string as string
@@ -29,21 +31,33 @@ function main() -> int:
     let old_diag = original.parse_diagnostics.len() + original.lex_diagnostics.len()
 
     # 1. Early refusal control (same-name): 0 candidate entries/completions.
-    rename.reset_candidate_analysis_counters()
-    rename.handle_rename(ref_of(ws), uri, 0, 6, "BONUS", json.null_value(), query_rename.lsp_rename_service_proc())
-    if rename.candidate_analysis_entries() != 0z:
+    var early_hook = rename.RenameTestHook(
+        fault_kind = rename.FAULT_NONE,
+        candidate_entries = 0,
+        candidate_completions = 0,
+    )
+    rename.handle_rename_test_hook(
+        ref_of(ws), uri, 0, 6, "BONUS", json.null_value(), query_rename.lsp_rename_service_proc(), ptr_of(early_hook)
+    )
+    if early_hook.candidate_entries != 0z:
         return 21
-    if rename.candidate_analysis_completions() != 0z:
+    if early_hook.candidate_completions != 0z:
         return 22
 
-    # 2. 1000 late refusals via explicit test entry point.
-    rename.reset_candidate_analysis_counters()
+    # 2. 1000 late refusals via test-scoped hook (FAULT_EXTRA_EDIT).
+    var late_hook = rename.RenameTestHook(
+        fault_kind = rename.FAULT_EXTRA_EDIT,
+        candidate_entries = 0,
+        candidate_completions = 0,
+    )
     var i: ptr_uint = 0
     while i < 1000z:
-        rename.handle_rename_test_inject_bad_plan(ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
+        rename.handle_rename_test_hook(
+            ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc(), ptr_of(late_hook)
+        )
         i += 1
-    let entries = rename.candidate_analysis_entries()
-    let completions = rename.candidate_analysis_completions()
+    let entries = late_hook.candidate_entries
+    let completions = late_hook.candidate_completions
     if entries != 1000z:
         stdio.print_format(f"FAIL entries=#{entries} expected=1000\n")
         return 31

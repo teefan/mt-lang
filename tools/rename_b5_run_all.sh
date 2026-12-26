@@ -33,6 +33,9 @@ bash tools/rename_review/run.sh "$EXE" "$REPO" || rc=1
 echo "=== Regression suite (76) ==="
 bash tools/rename_review/regression/run.sh "$EXE" || rc=1
 
+echo "=== B6 fault injection (18 faults + 2 controls) & counter frame check (1001 frames) ==="
+python3 tools/rename_b6_fault_injection_check.py "$EXE" || rc=1
+
 echo "=== Cache isolation ==="
 CACHE_DIR="$(mktemp -d)"
 sed "s|/tmp|$CACHE_DIR|g" tools/rename_cache_isolation.mt > "$CACHE_DIR/control.mt"
