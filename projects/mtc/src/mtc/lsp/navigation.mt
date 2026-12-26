@@ -799,8 +799,9 @@ public function handle_definition(
                                         in_lr = true
                                         break
                                     qi_lr += 1
+                                let probe_lr_len = probe_lr.len()
                                 probe_lr.release()
-                                if not in_lr:
+                                if not in_lr and not lr_incomplete and probe_lr_len > 0:
                                     def_source_lr.release()
                                     proto.write_response(id, json.null_value())
                                     return
@@ -871,8 +872,9 @@ public function handle_definition(
                                             in_chk2 = true
                                             break
                                         qi_chk2 += 1
+                                let probe_chk2_len = probe_chk2.len()
                                 probe_chk2.release()
-                                if not in_chk2 and not inc_chk2 and probe_chk2.len() > 0:
+                                if not in_chk2 and not inc_chk2 and probe_chk2_len > 0:
                                     s_chk2.release()
                                     dp_chk2.value.release()
                                     proto.write_response(id, json.null_value())
