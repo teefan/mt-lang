@@ -308,6 +308,9 @@ report `differ=0`.
   (`AGENT-PROMPT.md`, `observed.txt`, `run.sh`, 12 cases).
 - **Reviewed commit:** `8ac0eb3b2192822795c9bf4ee44d777d1e2cbae9` on
   `fix/reflection-target-identity`.
+- **Implementation commit:** `02f9c61fdb67d61a741c4b66e2a0fadeec34ea4f`
+  (parent `8ac0eb3b`), pushed to `origin/fix/reflection-target-identity`;
+  not merged, tagged, or released.
 - **Merge base with `main`:** `3977a74b5f66afe6b8251103f8858cbdaba91dbe`.
 
 ### Reproduction before implementation
