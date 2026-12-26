@@ -52,6 +52,7 @@ struct RenameIdentity:
     column: ptr_uint
 
 struct RenameEditSpan:
+    doc_index: ptr_uint
     line: ptr_uint
     column: ptr_uint
     length: ptr_uint
@@ -239,6 +240,24 @@ function build_identity_edits_json(
         read(incomplete) = true
         return string.String.create()
     let open_paths = ws.open_paths_in_order()
+    # Frozen document list for this request: seed first, then open documents in
+    # order (excluding the seed).  Each document gets a stable index used by
+    # edit spans and candidate analysis.
+    var doc_paths = vec.Vec[string.String].create()
+    doc_paths.push(string.String.from_str(seed_path))
+    var dpi: ptr_uint = 0
+    while dpi < open_paths.len:
+        let dp = unsafe: read(open_paths.data + dpi).as_str()
+        if not dp.equal(seed_path):
+            doc_paths.push(string.String.from_str(dp))
+        dpi += 1
+    defer:
+        var rdpi: ptr_uint = 0
+        while rdpi < doc_paths.len():
+            let rds = unsafe: read(doc_paths.data + rdpi)
+            rds.release()
+            rdpi += 1
+        doc_paths.release()
     var spi: ptr_uint = 0
     while spi < open_paths.len:
         let scan_path = unsafe: read(open_paths.data + spi).as_str()
@@ -306,9 +325,11 @@ function build_identity_edits_json(
     var total_uses: ptr_uint = 0
     total_uses += count_resolved_identity_uses(ws, seed_path, seed_uri, name, identity, exclude_bare)
     var all_spans = vec.Vec[RenameEditSpan].create()
+    defer:
+        all_spans.release()
     var seed_edit_count: ptr_uint = 0
     var seed_json = identity_document_edits(
-        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(seed_edit_count), ref_of(all_spans)
+        ws, seed_path, seed_uri, name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(seed_edit_count), ref_of(all_spans), 0z
     )
     total_edits += seed_edit_count
     if seed_json.len() > 0:
@@ -322,9 +343,18 @@ function build_identity_edits_json(
         if not path.equal(seed_path):
             var doc_uri = navigation.file_uri_for_path(path)
             total_uses += count_resolved_identity_uses(ws, path, doc_uri.as_str(), name, identity, exclude_bare)
+            # find doc_index for this path
+            var doc_index: ptr_uint = 0
+            var di: ptr_uint = 0
+            while di < doc_paths.len():
+                let dpp = unsafe: read(doc_paths.data + di).as_str()
+                if dpp.equal(path):
+                    doc_index = di
+                    break
+                di += 1
             var doc_edit_count: ptr_uint = 0
             var doc_json = identity_document_edits(
-                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(doc_edit_count), ref_of(all_spans)
+                ws, path, doc_uri.as_str(), name, new_name, identity, exclude_bare, ref_of(def_included), collision, ref_of(doc_edit_count), ref_of(all_spans), doc_index
             )
             total_edits += doc_edit_count
             if doc_json.len() > 0:
@@ -346,18 +376,35 @@ function build_identity_edits_json(
         read(partial) = true
         result.release()
         return string.String.create()
-    # Independent candidate binding verification (same-file constants): build
-    # the candidate source in memory, analyze it from scratch and compare
-    # binding identities at mapped positions.  Refuse on any mismatch.
-    if kind == 4z and seed_path.equal(identity.path.as_str()):
-        let orig_source = ws.document_source(seed_path) else:
+    # Independent candidate binding verification (constants): verify the
+    # declaration document's candidate.  Works for same-file and cross-document.
+    if kind == 4z:
+        let decl_path = identity.path.as_str()
+        let decl_source_opt = ws.document_source(decl_path)
+        if decl_source_opt.is_none():
+            read(closed_def) = true
+            result.release()
+            return string.String.create()
+        var decl_content = decl_source_opt.unwrap()
+        let decl_text = decl_content.as_str()
+        # find decl_doc_index
+        var decl_doc_index: ptr_uint = 0
+        var ddi: ptr_uint = 0
+        var found_ddi: bool = false
+        while ddi < doc_paths.len():
+            let dpp = unsafe: read(doc_paths.data + ddi).as_str()
+            if dpp.equal(decl_path):
+                decl_doc_index = ddi
+                found_ddi = true
+                break
+            ddi += 1
+        if not found_ddi:
+            decl_content.release()
             read(partial) = true
             result.release()
             return string.String.create()
-        var content = orig_source
-        let orig_text = content.as_str()
-        let preserved = candidate_binding_preserved(ws, seed_path, orig_text, name, new_name, ref_of(all_spans))
-        content.release()
+        let preserved = candidate_binding_preserved(ws, decl_path, decl_text, name, new_name, ref_of(all_spans), decl_doc_index)
+        decl_content.release()
         if not preserved:
             read(partial) = true
             result.release()
@@ -406,6 +453,7 @@ function identity_document_edits(
     dest_conflict: ref[bool],
     edit_count: ref[ptr_uint],
     spans: ref[vec.Vec[RenameEditSpan]],
+    doc_index: ptr_uint,
 ) -> string.String:
     var edits = string.String.create()
     let content_opt = ws.document_source(path)
@@ -433,7 +481,7 @@ function identity_document_edits(
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
                 read(edit_count) += 1
-                spans.push(RenameEditSpan(line = occ.line, column = occ.column, length = occ.length))
+                spans.push(RenameEditSpan(doc_index = doc_index, line = occ.line, column = occ.column, length = occ.length))
                 let at_decl_span = occ.line == identity.line and occ.column == identity.column + 1z
                 if path.equal(identity.path.as_str()) and (at_decl_span or occ_role == 2z):
                     read(def_included) = true
@@ -487,8 +535,25 @@ function count_resolved_identity_uses(
     return count
 
 
-## (site_line/site_column removed: binding-site positions are not needed for the
-## multiset comparison; only binding ids are compared.)
+## Read an identifier site's 1-based line/column by reinterpreting its node
+## pointer.  Returns (0,0)-equivalent 0 when the node is not an expr_identifier.
+function site_line(node: ptr_uint) -> ptr_uint:
+    let ep = unsafe: reinterpret[ptr[ast.Expr]](node)
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                return id.line
+            _:
+                return 0
+
+function site_column(node: ptr_uint) -> ptr_uint:
+    let ep = unsafe: reinterpret[ptr[ast.Expr]](node)
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                return id.column
+            _:
+                return 0
 
 
 ## Build candidate source by applying the planned edit spans (1-based line/col,
@@ -559,82 +624,126 @@ function candidate_binding_preserved(
     name: str,
     new_name: str,
     spans: ref[vec.Vec[RenameEditSpan]],
+    decl_doc_index: ptr_uint,
 ) -> bool:
     let orig_entry = workspace.parsed_analysis_for(ws, path, original_source) else:
         return false
     let orig_analysis = orig_entry.analysis
-    let orig_decl_id = orig_analysis.value_binding_ids.get(name) else:
+    let orig_decl_id_ptr = orig_analysis.value_binding_ids.get(name) else:
         return false
-    var cand_source_str = apply_edit_spans(original_source, spans, new_name)
+    let orig_decl_id = unsafe: read(orig_decl_id_ptr)
+    # Filter spans to this document.
+    var doc_spans = vec.Vec[RenameEditSpan].create()
+    var fsi: ptr_uint = 0
+    while fsi < spans.len():
+        let sp = unsafe: read(spans.data + fsi)
+        if sp.doc_index == decl_doc_index:
+            doc_spans.push(sp)
+        fsi += 1
+    var cand_source_str = apply_edit_spans(original_source, ref_of(doc_spans), new_name)
     let cand_source = cand_source_str.as_str()
     let cand_entry = workspace.parsed_analysis_for(ws, path, cand_source) else:
+        doc_spans.release()
         cand_source_str.release()
         return false
     let cand_analysis = cand_entry.analysis
-    let cand_decl_id = cand_analysis.value_binding_ids.get(new_name) else:
+    let cand_decl_id_ptr = cand_analysis.value_binding_ids.get(new_name) else:
+        doc_spans.release()
         cand_source_str.release()
         return false
-    # Count original target uses.
-    var target_use_count: ptr_uint = 0
+    let cand_decl_id = unsafe: read(cand_decl_id_ptr)
+    # Individual reference comparison: enumerate original target uses (binding id
+    # == orig_decl_id) with their source positions, map each to the candidate
+    # via the per-document prefix-delta, and require the candidate site at the
+    # mapped position to bind to cand_decl_id.  Also require the same count of
+    # candidate target uses (reverse coverage) and preservation of unedited
+    # destination-name uses.
+    # Collect original target use positions.
+    var orig_use_lines = vec.Vec[ptr_uint].create()
+    var orig_use_cols = vec.Vec[ptr_uint].create()
     var oi: ptr_uint = 0
     while oi < orig_analysis.identifier_sites.len():
         let site = unsafe: read(orig_analysis.identifier_sites.data + oi)
         if site.id == orig_decl_id:
-            target_use_count += 1
+            orig_use_lines.push(site_line(site.node))
+            orig_use_cols.push(site_column(site.node))
         oi += 1
-    # Collect distinct binding ids from original.
-    var ids = vec.Vec[ptr_uint].create()
-    oi = 0
-    while oi < orig_analysis.identifier_sites.len():
-        let site = unsafe: read(orig_analysis.identifier_sites.data + oi)
-        var found: bool = false
-        var ki: ptr_uint = 0
-        while ki < ids.len():
-            if read(ids.data + ki) == site.id:
-                found = true
-                break
-            ki += 1
-        if not found:
-            ids.push(site.id)
-        oi += 1
-    var found_cd: bool = false
-    var ki: ptr_uint = 0
-    while ki < ids.len():
-        if read(ids.data + ki) == cand_decl_id:
-            found_cd = true
-            break
-        ki += 1
-    if not found_cd:
-        ids.push(cand_decl_id)
-    # For each distinct id, candidate count must equal expected.
-    var ik: ptr_uint = 0
-    while ik < ids.len():
-        let idv = read(ids.data + ik)
-        var orig_count: ptr_uint = 0
-        var cand_count: ptr_uint = 0
-        var oj: ptr_uint = 0
-        while oj < orig_analysis.identifier_sites.len():
-            let s = unsafe: read(orig_analysis.identifier_sites.data + oj)
-            if s.id == idv:
-                orig_count += 1
-            oj += 1
-        var cj: ptr_uint = 0
-        while cj < cand_analysis.identifier_sites.len():
-            let s = unsafe: read(cand_analysis.identifier_sites.data + cj)
-            if s.id == idv:
-                cand_count += 1
-            cj += 1
-        var expected: ptr_uint = orig_count
-        if idv == orig_decl_id:
-            expected -= target_use_count
-        if idv == cand_decl_id:
-            expected += target_use_count
-        if cand_count != expected:
-            ids.release()
+    # Map each to candidate and check binding.
+    var ui: ptr_uint = 0
+    while ui < orig_use_lines.len():
+        let oline = read(orig_use_lines.data + ui)
+        let ocol = read(orig_use_cols.data + ui)
+        if oline == 0:
+            orig_use_lines.release()
+            orig_use_cols.release()
+            doc_spans.release()
             cand_source_str.release()
             return false
-        ik += 1
-    ids.release()
+        let off = utils.position_to_byte_utf8(original_source, oline - 1, ocol - 1)
+        # prefix delta over doc spans ending <= off (unsigned, split into add/sub)
+        var delta_add: ptr_uint = 0
+        var delta_sub: ptr_uint = 0
+        var si: ptr_uint = 0
+        while si < doc_spans.len():
+            let sp = unsafe: read(doc_spans.data + si)
+            let sp_off = utils.position_to_byte_utf8(original_source, sp.line - 1, sp.column - 1)
+            let sp_end = sp_off + sp.length
+            if sp_end <= off:
+                if new_name.len >= sp.length:
+                    delta_add += new_name.len - sp.length
+                else:
+                    delta_sub += sp.length - new_name.len
+            si += 1
+        # underflow check
+        if delta_sub > off + delta_add:
+            orig_use_lines.release()
+            orig_use_cols.release()
+            doc_spans.release()
+            cand_source_str.release()
+            return false
+        let cand_off = off + delta_add - delta_sub
+        if cand_off > cand_source.len:
+            orig_use_lines.release()
+            orig_use_cols.release()
+            doc_spans.release()
+            cand_source_str.release()
+            return false
+        var cline: ptr_uint = 0
+        var ccol: ptr_uint = 0
+        byte_offset_to_position(cand_source, cand_off, ref_of(cline), ref_of(ccol))
+        # find candidate site at (cline, ccol)
+        var found_id: ptr_uint = 0
+        var ci: ptr_uint = 0
+        while ci < cand_analysis.identifier_sites.len():
+            let csite = unsafe: read(cand_analysis.identifier_sites.data + ci)
+            if site_line(csite.node) == cline and site_column(csite.node) == ccol:
+                found_id = csite.id
+                break
+            ci += 1
+        if found_id != cand_decl_id:
+            orig_use_lines.release()
+            orig_use_cols.release()
+            doc_spans.release()
+            cand_source_str.release()
+            return false
+        ui += 1
+    # Reverse coverage: candidate target use count must equal original.
+    var cand_target_count: ptr_uint = 0
+    var ci2: ptr_uint = 0
+    while ci2 < cand_analysis.identifier_sites.len():
+        let csite = unsafe: read(cand_analysis.identifier_sites.data + ci2)
+        if csite.id == cand_decl_id:
+            cand_target_count += 1
+        ci2 += 1
+    if cand_target_count != orig_use_lines.len():
+        orig_use_lines.release()
+        orig_use_cols.release()
+        doc_spans.release()
+        cand_source_str.release()
+        return false
+    orig_use_lines.release()
+    orig_use_cols.release()
+    doc_spans.release()
     cand_source_str.release()
     return true
 

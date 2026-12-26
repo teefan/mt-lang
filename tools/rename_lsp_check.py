@@ -1076,3 +1076,93 @@ if FAILURES:
     sys.exit(1)
 
 print("\nAll LSP rename safety checks passed.")
+
+
+# --- M5.1.12 cross-document (imports) cases ---
+import tempfile as _tmpmod
+def _imports_drive(files, entry, position, new_name, exe):
+    import json as _j, subprocess as _sp, re as _re
+    root = None
+    with _tmpmod.TemporaryDirectory() as td:
+        root = __import__('pathlib').Path(td)
+        for name, text in files.items():
+            (root / name).write_text(text)
+        frames = []
+        rid = [0]
+        def add(method, params, request=True):
+            obj = dict(jsonrpc="2.0", method=method, params=params)
+            if request:
+                rid[0] += 1
+                obj["id"] = rid[0]
+            body = _j.dumps(obj).encode()
+            frames.append(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        add("initialize", dict(processId=None, rootUri=root.as_uri(), capabilities={}))
+        add("initialized", {}, False)
+        for name, text in files.items():
+            add("textDocument/didOpen", dict(textDocument=dict(
+                uri=(root / name).as_uri(), languageId="milktea", version=1, text=text)), False)
+        line, character = position
+        add("textDocument/rename", dict(
+            textDocument=dict(uri=(root / entry).as_uri()),
+            position=dict(line=line, character=character), newName=new_name))
+        add("shutdown", None)
+        add("exit", None, False)
+        result = _sp.run([exe, "lsp", "--stdio"], cwd=root, input=b"".join(frames),
+                         capture_output=True, timeout=30)
+        responses = [_j.loads(c) for c in _re.split(rb"Content-Length: \d+\r\n\r\n", result.stdout) if c.strip()]
+        reply = None
+        for response in responses:
+            if "method" in response or response.get("id") != 2:
+                continue
+            res = response.get("result")
+            if "error" in response or (isinstance(res, dict) and "changes" in res):
+                reply = response
+                break
+        changes = {}
+        error = (reply or {}).get("error")
+        res = (reply or {}).get("result")
+        if isinstance(res, dict) and "changes" in res:
+            changes = res["changes"]
+        def run_entry(e):
+            r = _sp.run([exe, "run", "-I", ".", e], cwd=root, capture_output=True, timeout=90)
+            return [r.returncode, r.stdout.decode(), r.stderr.decode()[:80]]
+        before = run_entry('main.mt')
+        applied = {}
+        if changes:
+            for uri, edits in changes.items():
+                path = __import__('pathlib').Path(uri[7:]) if uri.startswith("file://") else __import__('pathlib').Path(uri)
+                lines = path.read_text().splitlines(True)
+                for e in sorted(edits, key=lambda x: (x["range"]["start"]["line"], x["range"]["start"]["character"]), reverse=True):
+                    s, en = e["range"]["start"], e["range"]["end"]
+                    i = s["line"]
+                    b = lines[i].encode("utf-16-le")
+                    lines[i] = (b[:2*s["character"]] + e["newText"].encode("utf-16-le") + b[2*en["character"]:]).decode("utf-16-le")
+                path.write_text("".join(lines))
+                applied[path.name] = path.read_text()
+        after = run_entry('main.mt') if changes else before
+        return dict(reply=reply, error=error, changes=changes, before=before, after=after, applied=applied)
+
+def _m515_pos(text, frag, token):
+    for i, line in enumerate(text.splitlines()):
+        if frag in line:
+            return (i, line.index(token))
+    raise AssertionError(frag)
+
+_ok = True
+for pad in [0,6,8,9,10]:
+    for cursor in ['decl','use']:
+        main='import flat_mod\n\nfunction main() -> int:\n    return flat_mod.BONUS\n'
+        provider='public const BONUS: int = 3\n\npublic function internal() -> int:\n    return '+' '*pad+'BONUS + 1\n'
+        files={'main.mt':main,'flat_mod.mt':provider}
+        entry='flat_mod.mt' if cursor=='decl' else 'main.mt'
+        pos=_m515_pos(files[entry],'const BONUS' if cursor=='decl' else 'flat_mod.BONUS','BONUS')
+        r=_imports_drive(files, entry, pos, 'REWARD', str(EXE))
+        # exe not available here; skip if no exe
+        if r is None:
+            continue
+        ok = r['before']==r['after']==[3,'',''] and r['applied']=={k:v.replace('BONUS','REWARD') for k,v in files.items()}
+        print('PASS' if ok else 'FAIL', 'import-pad%d-%s' % (pad, cursor))
+        if not ok:
+            _ok = False
+if not _ok:
+    sys.exit(1)
