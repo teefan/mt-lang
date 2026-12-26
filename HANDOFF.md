@@ -451,3 +451,166 @@ Clay doctor/list entries therefore reproduce on unchanged `main` base
   diffs pre-exist this reflection work.
 - Selector diagnostics remain use-site/call-span located rather than
   exact-identifier sub-span located.
+
+## Fifth independent review rework (round 5)
+
+- **Review archive:** `/home/teefan/Downloads/Milk-Tea-Reflection-Review-86293c34.zip`
+  (`AGENT-PROMPT.md`, `results.txt`, `previous.txt`, `run.sh`, 12 cases).
+- **Reviewed base:** `86293c34` on `fix/reflection-target-identity`.
+- **Implementation commit:** `f37801ecb437ddf96d421d5ebab3dcded377e501`,
+  pushed to `origin/fix/reflection-target-identity` for independent review.
+  The branch was not merged, tagged, or released.
+
+### Reproduction before implementation
+
+```sh
+KIT=/tmp/review5/round5
+bash "$KIT/run.sh" tmp/mtc-dev
+# 7 / 12 checks failed
+```
+
+The failing cases were `dead`, `tail`, `rhs`, `wrapped`, `by_name`,
+`by_doc`, and `tick_dead`. `control`, `lhs`, `effect`, `skip`, and `negate`
+already passed. The failures were lowering errors from dead attribute-read
+bodies and compile-time-only `field.type` nested inside an ordinary call
+argument.
+
+### Architectural repairs
+
+1. **Conditional-chain specialization.**
+   `lower_inline_for_if_fold` no longer hands the remaining source chain to
+   ordinary lowering with only simplified conditions. Each predicate is
+   classified as pure known, runtime-unknown, effectful-known-false, or
+   effectful-known-true:
+   - a pure false arm is skipped and its dead source body is not lowered;
+   - a pure true arm supplies its scoped body as the final continuation and
+     later arms/else are not lowered;
+   - an effectful false residual such as `x AND false` keeps the runtime
+     condition so `x` and its short-circuit effects evaluate once, while the
+     impossible then-body is replaced by an empty block;
+   - an effectful true residual such as `x OR true` keeps the reachable then
+     body and replaces the impossible false continuation with an empty block;
+   - unknown runtime arms retain normal `lower_if_chain_at` lowering, including
+     setup, cleanup, defer ordering, lexical blocks, flow refinements, and the
+     recursively specialized false continuation.
+
+2. **Reflection predicates and nested runtime expressions.**
+   Direct `has_attribute(target, selector)` calls now fold through the shared
+   `comptime_has_attribute` resolver in `inline_for_eval_const`; resolver
+   absence is not converted into a default result. A reachable invalid
+   `attribute_arg` read still fails lowering. `field.name`, `field.type`,
+   equality, negation, `and`, and `or` use the same predicate path. Ordinary
+   call arguments are recursively rewritten by `simplify_inline_call`, and
+   bool local initializers under an inline-for body use the same expression
+   simplifier before normal typed lowering. This fixes `accept(f.type == int)`
+   without an `accept`-specific case, a full AST rescan, or materializing a
+   runtime type value.
+
+3. **Permanent coverage.**
+   The supplied 12 cases are committed under
+   `test/reflection_review/round5/cases/`, plus `local_init` and
+   `nested_call` controls and `negative/missing_doc.mt`. The round runner
+   reports `0 / 14 checks failed`; `check-negative.sh` requires the reachable
+   unannotated `Pair.h` read to fail with `cannot fold attribute_arg` and a
+   located diagnostic. `run_all.sh` and the `tools/gates.sh` reflection label
+   now include round 5.
+
+### Verification on the final formatted tree
+
+```sh
+# Fresh no-cache compiler build
+"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
+
+# Supplied fifth kit after the fix
+bash /tmp/review5/round5/run.sh tmp/mtc-dev
+# 0 / 12 checks failed
+
+# All permanent reflection rounds, dev and stage2 compilers
+test/reflection_review/run_all.sh tmp/mtc-dev
+test/reflection_review/run_all.sh build/stage2/mtc
+# round 1: 0 / 11; round 2: 0 failures + negative PASS;
+# round 3: 0 / 8 output failures + 2 ambiguity policy failures;
+# round 4: 0 / 16; round 5: 0 / 14 + missing_doc negative PASS
+
+# Compiler self-host suite
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+
+# Bootstrap fixed point and language suite
+tools/bootstrap.sh
+# rc=0; stage1/stage2/stage3 artifacts emitted; 33 test file(s), 0 failed
+cmp build/stage2.c build/stage3.c
+cmp build/stage2/mtc build/stage3/mtc
+sha256sum build/stage2.c build/stage3.c
+# 83e2c173c4e2604aa9957bc249366215e8f75ae7791b480ec9ef1555cb38f9b9 both C files
+sha256sum build/stage2/mtc build/stage3/mtc
+# 0a2a6d5d7611e4facf97e3a265d0ea3a261d53f853f5d9d797934aac68e1ddea both binaries
+build/stage2/mtc test test/mt -I .
+# 265 test file(s), 0 failed
+
+# Later repository gates reached by id after the unrelated ratchet stop
+tools/gates.sh --only tools_check,guard_tests --run
+# rc=0; tools syntax ok; refactor_guard tests: 15 runs, 0 failures
+tools/gates.sh --only strict_c --run
+# rc=0; strict-c compiler self-build under -Werror ok
+```
+
+The 17 `.mt` files changed or added by this round were formatted with
+`build/stage2/mtc format --write`; the targeted `format --check` rerun reports
+all 17 already formatted. No unrelated Clay or older reflection files were
+mass-formatted.
+
+### Strict ratchet baseline mismatch
+
+`tools/gates.sh --run` selected `codegen tests tools`. It passed
+`dev_build` (`rc=0`) and `dev_tests` (`33/0`), then stopped at the hard
+`refactor_guard` gate:
+
+```text
+tools/mtc-tools refactor_guard --check --strict --ratchet
+# refactor_guard: FAIL (2)
+#   ratchet: duplicated lines 11541 > baseline 11471
+#   ratchet: total code lines 207817 > baseline 206505 + 0
+```
+
+The non-strict invariant remains green:
+
+```text
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+```
+
+To check whether this was caused by round 5, I ran the strict guard in a clean
+detached worktree at the pushed parent `86293c34`:
+
+```sh
+git worktree add --detach /tmp/mtl-head-86293c34 86293c34
+(cd /tmp/mtl-head-86293c34 && \
+  /home/teefan/Projects/MilkTea/MTLang/tools/mtc-tools \
+  refactor_guard --check --strict --ratchet)
+# refactor_guard: FAIL (2)
+#   duplicated lines 11541 > baseline 11471
+#   total code lines 207577 > baseline 206505 + 0
+git worktree remove --force /tmp/mtl-head-86293c34
+```
+
+Thus the duplication count was already identical at `86293c34`, and total code
+was already `1072` lines over the December 23 baseline (`e9fe0d24`, before the
+reflection rounds and Clay merge). Round 5 adds `240` counted code lines but no
+new duplication against that already-stale strict baseline. I did not run
+`refactor_guard --write-baseline` or re-record any golden oracle; a reviewed
+repo-wide ratchet baseline refresh should be a separate snapshot change. The
+round-4 merge-base evidence for the three unrelated `golden_cli` differences
+(`std-list`, `std-list-json`, `toolchain-doctor`) at unchanged base
+`3977a74b` remains valid; this round does not touch CLI output.
+
+### Remaining limitations
+
+- The strict ratchet baseline needs a separate reviewed refresh; it was not
+  silently updated in this reflection fix.
+- Whole-repository formatting/lint still has pre-existing unrelated stale
+  files; only this round's changed files were formatted.
+- Attribute selector diagnostics remain use-site/call-span located rather
+  than exact-identifier sub-span located.
+- The branch is pushed for independent review only; it was not merged, tagged,
+  or released.
