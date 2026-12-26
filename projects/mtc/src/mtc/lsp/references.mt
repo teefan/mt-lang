@@ -125,6 +125,22 @@ public function handle_references(
             Option.none:
                 pass
 
+    # A member access on a local receiver is not a module/global name.
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(source, line, character):
+        match cursor.dot_receiver_at(source, line, character):
+            Option.some as recv_name:
+                var recv_bindings = scope_mod.collect_bindings(source, file_ast)
+                let recv_local = scope_mod.local_binding_line(ref_of(recv_bindings), recv_name.value, target.line)
+                recv_bindings.release()
+                match recv_local:
+                    Option.some:
+                        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+                        return
+                    Option.none:
+                        pass
+            Option.none:
+                pass
+
     var imported_provider: str = ""
     if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
         imported_provider = imported_class.module_name

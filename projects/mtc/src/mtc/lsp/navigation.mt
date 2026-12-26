@@ -684,6 +684,33 @@ public function handle_definition(
                                     pass
                     Option.none:
                         pass
+            let target_lr = cursor.identifier_at(def_source_lr.as_str(), line, character)
+            match target_lr:
+                Option.some as t_lr:
+                    let doc_lr2 = workspace.document_analysis_for(ws, def_path_lr.as_str())
+                    match doc_lr2:
+                        Option.some as da_lr2p:
+                            var da_lr2 = da_lr2p.value
+                            let vb_lr = da_lr2.analysis.value_binding_ids.get(t_lr.value.text)
+                            if vb_lr != null:
+                                var probe_lr = collect_module_value_occurrences(ws, def_path_lr.as_str(), da_lr2.analysis.module_name, t_lr.value.text, true)
+                                var in_lr = false
+                                var qi_lr: ptr_uint = 0
+                                while qi_lr < probe_lr.len():
+                                    let po_lr = unsafe: read(probe_lr.data + qi_lr)
+                                    if po_lr.path.equal(def_path_lr.as_str()) and po_lr.line == t_lr.value.line and po_lr.column == t_lr.value.column:
+                                        in_lr = true
+                                        break
+                                    qi_lr += 1
+                                probe_lr.release()
+                                if not in_lr:
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                        Option.none:
+                            pass
+                Option.none:
+                    pass
             def_source_lr.release()
 
         match alias_member_module_path(ws, uri, line, character):
