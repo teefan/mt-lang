@@ -361,7 +361,12 @@ function build_identity_edits_json(
             Option.some as ep:
                 let entry = unsafe: read(ep.value)
                 let prov_mod = entry.analysis.module_name
-                occs = navigation.collect_module_value_occurrences(ws, identity.path.as_str(), prov_mod, name, true)
+                var occs_incomplete = false
+                occs = navigation.collect_module_value_occurrences(ws, identity.path.as_str(), prov_mod, name, true, ref_of(occs_incomplete))
+                if occs_incomplete:
+                    read(incomplete) = true
+                    occs.release()
+                    return string.String.create()
             Option.none:
                 pass
         var result4 = string.String.create()
@@ -1190,7 +1195,12 @@ public function handle_prepare_rename(
             let epr2 = unsafe: read(doc_pr2.value)
             let vb2 = epr2.analysis.value_binding_ids.get(target.text)
             if vb2 != null:
-                var probe2 = navigation.collect_module_value_occurrences(ws, file_path.as_str(), epr2.analysis.module_name, target.text, true)
+                var prep_incomplete = false
+                var probe2 = navigation.collect_module_value_occurrences(ws, file_path.as_str(), epr2.analysis.module_name, target.text, true, ref_of(prep_incomplete))
+                if prep_incomplete:
+                    probe2.release()
+                    proto.write_response(id, json.null_value())
+                    return
                 var in_set2 = false
                 var qi2: ptr_uint = 0
                 while qi2 < probe2.len():

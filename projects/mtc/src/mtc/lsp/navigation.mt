@@ -126,6 +126,7 @@ public function collect_module_value_occurrences(
     provider_module: str,
     member: str,
     include_declaration: bool,
+    incomplete: ref[bool],
 ) -> vec.Vec[ModuleValueOccurrence]:
     var results = vec.Vec[ModuleValueOccurrence].create()
     var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
@@ -206,6 +207,38 @@ public function collect_module_value_occurrences(
                     push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
             Option.none:
                 pass
+
+    # Affected importer not open => incomplete (cannot safely rename).
+    var cache_it = ws.analysis_cache.entries()
+    while cache_it.next():
+        let ce = cache_it.current()
+        let cached_path = unsafe: read(ce.key).as_str()
+        var is_open = false
+        var oi: ptr_uint = 0
+        while oi < open_paths.len:
+            if unsafe: read(open_paths.data + oi).as_str().equal(cached_path):
+                is_open = true
+                break
+            oi += 1
+        if is_open:
+            continue
+        let csites = unsafe: read(ce.value).analysis.imported_value_sites
+        var csi: ptr_uint = 0
+        while csi < csites.len():
+            let cs = unsafe: read(csites.data + csi)
+            csi += 1
+            if not cs.member_name.equal(member):
+                continue
+            var resolved = resolve_module_source_path_for(ws, cs.module_name, cached_path) else:
+                read(incomplete) = true
+                results.release()
+                return vec.Vec[ModuleValueOccurrence].create()
+            let same = resolved.as_str().equal(provider_path_str)
+            resolved.release()
+            if same:
+                read(incomplete) = true
+                results.release()
+                return vec.Vec[ModuleValueOccurrence].create()
     return results
 
 
@@ -693,7 +726,13 @@ public function handle_definition(
                             var da_lr2 = da_lr2p.value
                             let vb_lr = da_lr2.analysis.value_binding_ids.get(t_lr.value.text)
                             if vb_lr != null:
-                                var probe_lr = collect_module_value_occurrences(ws, def_path_lr.as_str(), da_lr2.analysis.module_name, t_lr.value.text, true)
+                                var lr_incomplete = false
+                                var probe_lr = collect_module_value_occurrences(ws, def_path_lr.as_str(), da_lr2.analysis.module_name, t_lr.value.text, true, ref_of(lr_incomplete))
+                                if lr_incomplete:
+                                    probe_lr.release()
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
                                 var in_lr = false
                                 var qi_lr: ptr_uint = 0
                                 while qi_lr < probe_lr.len():

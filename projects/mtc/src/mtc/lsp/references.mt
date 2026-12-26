@@ -146,9 +146,14 @@ public function handle_references(
         imported_provider = imported_class.module_name
     if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
         let provider_module = analysis.module_name
+        var probe_incomplete = false
         var probe = navigation.collect_module_value_occurrences(
-            ws, file_path.as_str(), provider_module, target.text, true
+            ws, file_path.as_str(), provider_module, target.text, true, ref_of(probe_incomplete)
         )
+        if probe_incomplete:
+            probe.release()
+            proto.write_response_raw(id, "[]")
+            return
         var cursor_in_set = false
         var pi2: ptr_uint = 0
         while pi2 < probe.len():
@@ -161,9 +166,14 @@ public function handle_references(
         if cursor_in_set:
             imported_provider = provider_module
     if imported_provider.len > 0:
+        var occs_incomplete = false
         var occs = navigation.collect_module_value_occurrences(
-            ws, file_path.as_str(), imported_provider, target.text, include_declaration
+            ws, file_path.as_str(), imported_provider, target.text, include_declaration, ref_of(occs_incomplete)
         )
+        if occs_incomplete:
+            occs.release()
+            proto.write_response_raw(id, "[]")
+            return
         var oi: ptr_uint = 0
         while oi < occs.len():
             let occ = unsafe: read(occs.data + oi)
@@ -198,9 +208,14 @@ public function handle_references(
         let vb_ml = analysis.value_binding_ids.get(target.text)
         var allow_ml = vb_ml == null
         if not allow_ml:
+            var ml_incomplete = false
             var probe_ml = navigation.collect_module_value_occurrences(
-                ws, file_path.as_str(), analysis.module_name, target.text, true
+                ws, file_path.as_str(), analysis.module_name, target.text, true, ref_of(ml_incomplete)
             )
+            if ml_incomplete:
+                probe_ml.release()
+                proto.write_response_raw(id, "[]")
+                return
             var in_ml = false
             var mi2: ptr_uint = 0
             while mi2 < probe_ml.len():
