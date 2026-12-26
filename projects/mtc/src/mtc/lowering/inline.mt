@@ -11,6 +11,7 @@ import mtc.semantic.types as types
 
 import mtc.lowering.async_cps as async_cps
 import mtc.lowering.comptime as comptime
+import mtc.lowering.comptime_type_resolution as type_resolve
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.const_eval as const_eval
 import mtc.lowering.control_flow as control_flow
@@ -274,7 +275,7 @@ function inline_for_eval_const(
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = true))
                 if id.name == "false":
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = false))
-                match comptime.comptime_identifier_type(ctx, ep, id.name):
+                match type_resolve.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as ty:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
                     Option.none:
@@ -301,7 +302,13 @@ function inline_for_eval_const(
                                 pass
                     _:
                         pass
-                match comptime.comptime_type_expr(ctx, ep):
+                match type_resolve.comptime_type_expr(ctx, ep):
+                    Option.some as ty:
+                        return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
+                    Option.none:
+                        pass
+            ast.Expr.expr_specialization:
+                match type_resolve.comptime_type_expr(ctx, ep):
                     Option.some as ty:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
                     Option.none:

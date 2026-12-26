@@ -44,6 +44,9 @@ test/reflection_review/run_all.sh build/stage2/mtc
   identity with an unrelated same-name type in another module.
 - `round7/check-negative.sh` — reserved built-in type names remain illegal
   value bindings.
+- `round8/run.sh` — the eighth round: constructed generic type identity,
+  specialized field handles, nested and cross-module generics, imported
+  qualified types, runtime indexing, and generic function-call controls.
 
 Each positive case compiles with `--no-cache`, runs under a timeout and virtual
 memory cap, and diffs exact stdout. Negative cases require a non-timeout

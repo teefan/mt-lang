@@ -13,6 +13,7 @@ import mtc.semantic.diagnostics as diag
 import mtc.semantic.types as types
 
 import mtc.lowering.comptime as comptime
+import mtc.lowering.comptime_type_resolution as type_resolve
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.layout as layout_mod
 import mtc.lowering.type_helpers as type_helpers
@@ -1926,7 +1927,7 @@ public function try_evaluate_const_expr(
                 # A bare type name or an in-scope generic type parameter evaluates
                 # to a compile-time type value, enabling `when T == int` and
                 # `field.type == float` dispatch.
-                match comptime.comptime_identifier_type(ctx, ep, id.name):
+                match type_resolve.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as tv:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = tv.value))
                     Option.none:
@@ -2003,7 +2004,7 @@ public function try_evaluate_const_expr(
                                     pass
                     _:
                         pass
-                let member_ty = comptime.comptime_expr_to_type(ctx, ep)
+                let member_ty = type_resolve.comptime_expr_to_type(ctx, ep)
                 if not types.is_error(member_ty):
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = member_ty))
                 match try_evaluate_const_expr(ctx, ma.receiver):
@@ -2013,7 +2014,7 @@ public function try_evaluate_const_expr(
                         pass
                 return Option[comptime_types.ConstValue].none
             ast.Expr.expr_specialization:
-                let spec_ty = comptime.comptime_expr_to_type(ctx, ep)
+                let spec_ty = type_resolve.comptime_expr_to_type(ctx, ep)
                 if not types.is_error(spec_ty):
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = spec_ty))
                 return Option[comptime_types.ConstValue].none

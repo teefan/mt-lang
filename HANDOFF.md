@@ -1016,3 +1016,171 @@ tools/mtc-tools refactor_guard --check
 The baseline was not updated, and no unrelated snapshot was rewritten. The
 branch is pushed for independent review only; it was not merged, tagged, or
 released.
+
+## Round 8 — constructed generic type identity
+
+Review archive:
+`/home/teefan/Downloads/Milk-Tea-Reflection-Review-8e2474df.zip`, extracted to
+`/tmp/review8/round8`. The archive accepted the round-7 lexical/value checks and
+reported 88 permanent reflection checks plus 16 targeted repository files
+passing, with eight remaining failures. `previous.txt` records 11/22 passing at
+parent `d670b051`; `current.txt` records 14/22 at `8e2474df`.
+
+### Reproduction and candidate audit
+
+A fresh no-cache dev compiler reproduced the current result before patching:
+
+```text
+special_ne, special_reverse, special_when, specialized, vec_specialized,
+ordinary, direct_inside, no_field: FAIL
+8 / 22 checks failed
+```
+
+The six wrong-result cases selected the `other` branch instead of `int`;
+`specialized` and `vec_specialized` also reached the compile-time-only
+`field.type` lowering diagnostic. `git apply --check` succeeded, and after
+applying `candidate.patch` the supplied kit reported `0 / 22 checks failed`.
+
+The candidate is a two-hunk shared-boundary fix:
+
+- `comptime_type_expr` returns `lowering.qualify_type(ctx, ty)`, putting
+  resolved generic type expressions in the same canonical module/argument
+  representation as reflected field types and generic substitutions.
+- `inline_for_eval_const` recognizes `ast.Expr.expr_specialization` and resolves
+  it through that same type-expression path. Generic function calls, runtime
+  indexing, ordinary values, and unresolved/unknown expressions do not produce
+  a type value and continue through normal lowering.
+
+I audited the qualification side effects. `qualify_type` can ensure generic
+struct/variant declarations and instance metadata, but this is the same
+canonicalization already used for field handles and ordinary generic lowering;
+concrete instance/name checks make repeated qualification idempotent. The new
+specialization arm only runs after the existing local-binding, value-kind, and
+known-type-name gates, so a generic function specialization such as
+`check[T]` or a runtime index such as `values[0]` is not speculative
+monomorphization. The round-7 lexical/shadowing and cross-kind comparison
+rules remain unchanged.
+
+### Permanent coverage and extraction
+
+The supplied 22 positive cases are committed under
+`test/reflection_review/round8/` (`values/`, `types/`, and the supplied
+`model.mt`/`other.mt` dependencies). The prompt, patch, and review logs were not
+copied into the repository.
+
+Four permanent controls were added in `round8/extra/`:
+
+- `nested_generic.mt` — `Wrap[Box[int]]` versus `Wrap[Box[ubyte]]`, including
+  nested generic argument qualification.
+- `generic_identity.mt` plus `gmodel.mt`/`gother.mt` — same-spelled generic
+  `Box[int]` from two modules must retain distinct canonical identities.
+- `runtime_index.mt` — array indexing in a reflection predicate remains runtime
+  evaluation and short-circuiting.
+- `generic_call.mt` — an explicit generic function call in a runtime predicate
+  is not folded as a type specialization.
+
+The supplied suite already covers same-constructor/different-argument
+specialization, imported `vec.Vec[int]`, both operand orders, `==`/`!=`, and
+`if`/`when`. The permanent runner now reports `0 / 26 checks failed`;
+`run_all.sh` and the reflection README include round 8. The existing
+unannotated-metadata, raw-type-handle, and reserved-name negatives remain in
+place and pass.
+
+To resolve the newly crossed large-file threshold, the compile-time type
+resolution helpers moved from `comptime.mt` into a cohesive leaf module,
+`projects/mtc/src/mtc/lowering/comptime_type_resolution.mt`. `inline.mt` and
+`const_eval.mt` call that module directly; no expression-location-specific
+fallback was added. `comptime.mt` dropped from 2336 to 2095 total lines, and the
+strict guard no longer reports the large-file threshold. The non-strict
+structural guard remains green.
+
+### Verification
+
+```sh
+# Unpatched reproduction, then candidate
+"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
+bash /tmp/review8/round8/run.sh tmp/mtc-dev
+# 8 / 22 checks failed
+git apply --check /tmp/review8/round8/candidate.patch
+git apply /tmp/review8/round8/candidate.patch
+bash /tmp/review8/round8/run.sh tmp/mtc-dev
+# 0 / 22 checks failed
+
+# Permanent round 8 and all reflection rounds, dev and stage2
+bash test/reflection_review/round8/run.sh tmp/mtc-dev
+# 0 / 26 checks failed
+bash test/reflection_review/run_all.sh tmp/mtc-dev
+# rc=0; rounds 2-8 and all negative runners pass
+bash test/reflection_review/run_all.sh build/stage2/mtc
+# rc=0 on the bootstrapped compiler
+
+# Compiler and language suites
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+tmp/mtc-dev test test/mt/type_comparison_test.mt -I . --timeout 120
+# 2/2 passed
+build/stage2/mtc test test/mt -I .
+# 265 test file(s), 0 failed
+
+# Bootstrap fixed point
+tools/bootstrap.sh
+# rc=0; bootstrap self-host suite 33/0
+sha256sum build/stage2.c build/stage3.c
+# bcb77508befd0910ea70529afb2fd2d48e706e63cd295f537fa5985f4136853c both C files
+sha256sum build/stage2/mtc build/stage3/mtc
+# 931bf87b93c978a65012520ab5103484e399c04275eaaa228b028b4826b7dce9 both binaries
+```
+
+Repository gates:
+
+```text
+refactor_guard --check rc=0
+strict_c               rc=0  compiler self-build under -Werror ok
+split_build            rc=0  split_build: ok (full)
+watch_smoke            rc=0  initial + leaf + core + no-op + 100 rebuilds OK
+examples               rc=0  examples ok=325 failed=0
+golden_diag            differ=0
+golden_lint            differ=0
+golden_format          differ=0
+golden_cli             differ=3
+format_lint            rc=1  inherited stale files; no round8/changed path match
+```
+
+The three CLI differences are the same pre-existing Clay/list/doctor snapshot
+drift documented in round 7. `format_lint` remains red on older round2/round3
+fixtures and unrelated repository hygiene; the log contains no `round8`,
+`comptime_type_resolution.mt`, `comptime.mt`, `inline.mt`, or `const_eval.mt`
+match. I did not mass-format unrelated files or re-record any oracle.
+
+### Strict ratchet
+
+The same guard binary and baseline were used. Baseline thresholds remain total
+code `206505`, duplicated lines `11471`, and large files `21`; the baseline was
+not refreshed.
+
+| root | total code | duplicated lines | code vs baseline | dup vs baseline |
+| --- | ---: | ---: | ---: | ---: |
+| merge base `3977a74b` (round-7 measurement) | 206838 | 11494 | +333 | +23 |
+| `8e2474df` / round-7 measured tree | 207858 | 11541 | +1353 | +70 |
+| round-8 working tree | 207871 | 11541 | +1366 | +70 |
+
+Strict output is still:
+
+```text
+refactor_guard: FAIL (2)
+  ratchet: duplicated lines 11541 > baseline 11471
+  ratchet: total code lines 207871 > baseline 206505 + 0
+```
+
+The merge base already carried `+333` code and `+23` duplication of inherited
+drift. Round 8 adds `+13` counted code lines versus the round-7 measured tree,
+adds no duplication, and removes the large-file threshold failure through the
+type-resolution extraction. The non-strict invariant is green:
+
+```sh
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+```
+
+The branch is pushed for independent review only; it was not merged, tagged, or
+released.
