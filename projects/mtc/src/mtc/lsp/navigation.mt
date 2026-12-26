@@ -50,12 +50,17 @@ public const IMPORTED_CURSOR_IMPORTED: ptr_uint = 1
 public const IMPORTED_CURSOR_LOCAL_FIELD: ptr_uint = 2
 public const IMPORTED_CURSOR_UNKNOWN: ptr_uint = 3
 
+public const MODULE_VALUE_DECL: ptr_uint = 0
+public const MODULE_VALUE_BARE_READ: ptr_uint = 1
+public const MODULE_VALUE_BARE_WRITE: ptr_uint = 2
+public const MODULE_VALUE_QUALIFIED: ptr_uint = 3
+
 public struct ModuleValueOccurrence:
     path: str
     line: ptr_uint
     column: ptr_uint
     length: ptr_uint
-    is_declaration: bool
+    role: ptr_uint
 
 
 public struct ImportedValueCursor:
@@ -77,12 +82,12 @@ function module_value_decl_in_ast(ast_file: ast.SourceFile, name: str) -> Option
                 ast.Decl.decl_const as c:
                     if c.name.equal(name):
                         return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
-                            path = "", line = c.line, column = c.column, length = name.len, is_declaration = true
+                            path = "", line = c.line, column = c.column, length = name.len, role = MODULE_VALUE_DECL
                         ))
                 ast.Decl.decl_var as v:
                     if v.name.equal(name):
                         return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
-                            path = "", line = v.line, column = v.column, length = name.len, is_declaration = true
+                            path = "", line = v.line, column = v.column, length = name.len, role = MODULE_VALUE_DECL
                         ))
                 _:
                     pass
@@ -96,7 +101,7 @@ function push_module_value_occurrence(
     line: ptr_uint,
     column: ptr_uint,
     length: ptr_uint,
-    is_declaration: bool,
+    role: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < results.len():
@@ -105,7 +110,7 @@ function push_module_value_occurrence(
             return
         i += 1
     results.push(ModuleValueOccurrence(
-        path = path, line = line, column = column, length = length, is_declaration = is_declaration
+        path = path, line = line, column = column, length = length, role = role
     ))
 
 
@@ -156,7 +161,7 @@ public function collect_module_value_occurrences(
         Option.some as decl_occ:
             has_decl = true
             if include_declaration:
-                push_module_value_occurrence(ref_of(results), provider_path_str, decl_occ.value.line, decl_occ.value.column, member.len, true)
+                push_module_value_occurrence(ref_of(results), provider_path_str, decl_occ.value.line, decl_occ.value.column, member.len, MODULE_VALUE_DECL)
         Option.none:
             pass
     if not has_decl:
@@ -173,7 +178,7 @@ public function collect_module_value_occurrences(
             match read(node):
                 ast.Expr.expr_identifier as ident:
                     if ident.name.equal(member):
-                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, false)
+                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, MODULE_VALUE_BARE_READ)
                 _:
                     pass
 
@@ -198,7 +203,7 @@ public function collect_module_value_occurrences(
                     resolved.release()
                     if not same:
                         continue
-                    push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, false)
+                    push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
             Option.none:
                 pass
     return results
@@ -255,23 +260,25 @@ public function classify_imported_value(
         result.module_name = matched_module
         return result
 
-    # No imported value site: a member access on a local receiver is a local
-    # field, not a module value.  This covers both a local shadowing an import
-    # alias and an ordinary local receiver (box.field), so module-global
-    # fallback never misclassifies a field by name.
+    # No imported value site: a local that shadows an import alias means the
+    # member is a local field, not the imported module value.
+    var shadowed = false
     match cursor.dot_receiver_at(source, line, character):
         Option.some as recv:
-            var bindings = scope_mod.collect_bindings(source, ast_file)
-            let is_local = scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line)
-            bindings.release()
-            match is_local:
-                Option.some:
-                    result.kind = IMPORTED_CURSOR_LOCAL_FIELD
-                    return result
-                Option.none:
-                    pass
+            let module_ptr = read(analysis).imports.get(recv.value)
+            if module_ptr != null:
+                var bindings = scope_mod.collect_bindings(source, ast_file)
+                match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
+                    Option.some:
+                        shadowed = true
+                    Option.none:
+                        pass
+                bindings.release()
         Option.none:
             pass
+
+    if shadowed:
+        result.kind = IMPORTED_CURSOR_LOCAL_FIELD
     return result
 
 
@@ -648,6 +655,36 @@ public function handle_definition(
         if local_shadow_field_at(ws, uri, line, character):
             proto.write_response(id, json.null_value())
             return
+
+        # Local-receiver member access with no resolved cursor result: do not
+        # fall through to module/global spelling fallbacks.
+        var def_path_lr = uri_ops.file_uri_to_path(uri) else:
+            proto.write_response(id, json.null_value())
+            return
+        defer: def_path_lr.release()
+        let def_content_lr = ws.document_source(def_path_lr.as_str())
+        if def_content_lr.is_some():
+            var def_source_lr = def_content_lr.unwrap()
+            let is_mem_lr = cursor.member_dot_at(def_source_lr.as_str(), line, character)
+            if is_mem_lr:
+                match cursor.dot_receiver_at(def_source_lr.as_str(), line, character):
+                    Option.some as recv_lr:
+                        let doc_lr = workspace.document_analysis_for(ws, def_path_lr.as_str())
+                        if doc_lr.is_some():
+                            var da_lr = doc_lr.unwrap()
+                            var b_lr = scope_mod.collect_bindings(def_source_lr.as_str(), da_lr.ast_file)
+                            let ilr = scope_mod.local_binding_line(ref_of(b_lr), recv_lr.value, line)
+                            b_lr.release()
+                            match ilr:
+                                Option.some:
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                                Option.none:
+                                    pass
+                    Option.none:
+                        pass
+            def_source_lr.release()
 
         match alias_member_module_path(ws, uri, line, character):
             Option.some as member_module_path:

@@ -108,6 +108,23 @@ public function handle_references(
     if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
+    # A member access on a local receiver is not a module/global name.  Do not
+    # fall through to spelling-based module/global fallback.
+    if cursor.member_dot_at(source, line, character):
+        match cursor.dot_receiver_at(source, line, character):
+            Option.some as recv_name:
+                var recv_bindings = scope_mod.collect_bindings(source, file_ast)
+                let recv_local = scope_mod.local_binding_line(ref_of(recv_bindings), recv_name.value, target.line)
+                recv_bindings.release()
+                match recv_local:
+                    Option.some:
+                        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+                        return
+                    Option.none:
+                        pass
+            Option.none:
+                pass
+
     var imported_provider: str = ""
     if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
         imported_provider = imported_class.module_name
@@ -116,9 +133,16 @@ public function handle_references(
         var probe = navigation.collect_module_value_occurrences(
             ws, file_path.as_str(), provider_module, target.text, true
         )
-        let has = probe.len() > 0
+        var cursor_in_set = false
+        var pi2: ptr_uint = 0
+        while pi2 < probe.len():
+            let po = unsafe: read(probe.data + pi2)
+            if po.path.equal(file_path.as_str()) and po.line == target.line and po.column == target.column:
+                cursor_in_set = true
+                break
+            pi2 += 1
         probe.release()
-        if has:
+        if cursor_in_set:
             imported_provider = provider_module
     if imported_provider.len > 0:
         var occs = navigation.collect_module_value_occurrences(
@@ -155,17 +179,34 @@ public function handle_references(
 
     # A name this document declares at module level.
     if module_level_name(ref_of(analysis), target.text):
-        collect_module_level_references(
-            ws,
-            file_path.as_str(),
-            source,
-            file_ast,
-            ref_of(analysis),
-            ref_of(bindings),
-            target.text,
-            include_declaration,
-            ref_of(entries),
-        )
+        let vb_ml = analysis.value_binding_ids.get(target.text)
+        var allow_ml = vb_ml == null
+        if not allow_ml:
+            var probe_ml = navigation.collect_module_value_occurrences(
+                ws, file_path.as_str(), analysis.module_name, target.text, true
+            )
+            var in_ml = false
+            var mi2: ptr_uint = 0
+            while mi2 < probe_ml.len():
+                let mo2 = unsafe: read(probe_ml.data + mi2)
+                if mo2.path.equal(file_path.as_str()) and mo2.line == target.line and mo2.column == target.column:
+                    in_ml = true
+                    break
+                mi2 += 1
+            probe_ml.release()
+            allow_ml = in_ml
+        if allow_ml:
+            collect_module_level_references(
+                ws,
+                file_path.as_str(),
+                source,
+                file_ast,
+                ref_of(analysis),
+                ref_of(bindings),
+                target.text,
+                include_declaration,
+                ref_of(entries),
+            )
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
 

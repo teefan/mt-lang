@@ -16,6 +16,7 @@ import std.vec as vec
 import mtc.loader.path_resolver as resolver
 import mtc.lsp.cursor as cursor
 import mtc.lsp.navigation as navigation
+import mtc.lsp.scope as scope_mod
 import mtc.lsp.protocol as proto
 import mtc.lsp.uri as uri_ops
 import mtc.lsp.utils as utils
@@ -412,8 +413,9 @@ function build_identity_edits_json(
                 read(partial) = true
                 result4.release()
                 return string.String.create()
-            # destination capture check for bare (non-declaration) uses
-            if not occ4.is_declaration:
+            # Destination capture check: lexical capture applies to bare uses only.
+            let is_bare4 = occ4.role == navigation.MODULE_VALUE_BARE_READ or occ4.role == navigation.MODULE_VALUE_BARE_WRITE
+            if is_bare4:
                 if navigation.local_name_captures_at(ws, occ4.path, occ4.line, new_name):
                     lines4.release()
                     doc_content.release()
@@ -425,6 +427,63 @@ function build_identity_edits_json(
             # We'll build by scanning per unique path.
             lines4.release()
             doc_content.release()
+        # Candidate verification boundary (must run before any serialization).
+        var all_spans4 = vec.Vec[RenameEditSpan].create()
+        defer:
+            all_spans4.release()
+        var vi4: ptr_uint = 0
+        while vi4 < occs.len():
+            let vo = unsafe: read(occs.data + vi4)
+            vi4 += 1
+            var di4: ptr_uint = 0
+            var found_di4 = false
+            var doc_index4: ptr_uint = 0
+            while di4 < doc_paths.len():
+                let dp4 = unsafe: read(doc_paths.data + di4).as_str()
+                if dp4.equal(vo.path):
+                    doc_index4 = di4
+                    found_di4 = true
+                    break
+                di4 += 1
+            if not found_di4:
+                occs.release()
+                read(partial) = true
+                result4.release()
+                return string.String.create()
+            all_spans4.push(RenameEditSpan(doc_index = doc_index4, line = vo.line, column = vo.column, length = vo.length))
+        let decl_path4 = identity.path.as_str()
+        let decl_source_opt4 = ws.document_source(decl_path4)
+        if decl_source_opt4.is_none():
+            occs.release()
+            read(closed_def) = true
+            result4.release()
+            return string.String.create()
+        var decl_content4 = decl_source_opt4.unwrap()
+        var decl_doc_index4: ptr_uint = 0
+        var ddi4: ptr_uint = 0
+        var found_ddi4 = false
+        while ddi4 < doc_paths.len():
+            let dpp4 = unsafe: read(doc_paths.data + ddi4).as_str()
+            if dpp4.equal(decl_path4):
+                decl_doc_index4 = ddi4
+                found_ddi4 = true
+                break
+            ddi4 += 1
+        if not found_ddi4:
+            decl_content4.release()
+            occs.release()
+            read(partial) = true
+            result4.release()
+            return string.String.create()
+        if inject_bad_plan:
+            all_spans4.push(RenameEditSpan(doc_index = decl_doc_index4, line = 1z, column = 1z, length = 1z))
+        let preserved4 = candidate_binding_preserved(ws, decl_path4, decl_content4.as_str(), name, new_name, ref_of(all_spans4), decl_doc_index4)
+        decl_content4.release()
+        if not preserved4:
+            occs.release()
+            read(partial) = true
+            result4.release()
+            return string.String.create()
         # build grouped JSON by path
         var pi4: ptr_uint = 0
         # collect unique paths in order of first appearance
@@ -469,17 +528,9 @@ function build_identity_edits_json(
                 lines2.release()
                 doc_content2.release()
                 total4 += 1
-                if eo.is_declaration and pth.equal(identity.path.as_str()) and eo.line == identity.line and eo.column == identity.column + 1z:
+                let is_decl_eo = eo.role == navigation.MODULE_VALUE_DECL
+                if is_decl_eo and pth.equal(identity.path.as_str()) and eo.line == identity.line and eo.column == identity.column + 1z:
                     def_included4 = true
-                # capture check (bare uses)
-                if not eo.is_declaration:
-                    if navigation.local_name_captures_at(ws, pth, eo.line, new_name):
-                        edits4.release()
-                        seen_paths.release()
-                        occs.release()
-                        read(collision) = true
-                        result4.release()
-                        return string.String.create()
             if edits4.len() > 0:
                 var doc_uri4 = navigation.file_uri_for_path(pth)
                 append_document_changes(ref_of(result4), doc_uri4.as_str(), ref_of(edits4), ref_of(first_doc4))
@@ -1096,6 +1147,65 @@ public function handle_prepare_rename(
     if navigation.local_shadow_field_at(ws, uri, line, character):
         proto.write_response(id, json.null_value())
         return
+    # Local-receiver member access colliding with a module-level value name:
+    # block module-global fallback for prepare.
+    if cursor.member_dot_at(content.as_str(), line, character):
+        match cursor.dot_receiver_at(content.as_str(), line, character):
+            Option.some as recv_pr:
+                match workspace.analysis_entry_for(ws, file_path.as_str()):
+                    Option.some as doc_pr:
+                        let epr = unsafe: read(doc_pr.value)
+                        var bpr = scope_mod.collect_bindings(content.as_str(), epr.analysis.source_file)
+                        let ilpr = scope_mod.local_binding_line(ref_of(bpr), recv_pr.value, target.line)
+                        bpr.release()
+                        match ilpr:
+                            Option.some:
+                                let cls = navigation.classify_imported_value(content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target)
+                                if cls.kind != navigation.IMPORTED_CURSOR_IMPORTED:
+                                    let line_text_pr = utils.source_line(content.as_str(), target.line)
+                                    let after_pr = target.column - 1 + target.length
+                                    var is_call_pr = false
+                                    var ai_pr: ptr_uint = after_pr
+                                    while ai_pr < line_text_pr.len:
+                                        let bpr2 = line_text_pr.byte_at(ai_pr)
+                                        if bpr2 == 32 or bpr2 == 9:
+                                            ai_pr += 1
+                                            continue
+                                        if bpr2 == 40:
+                                            is_call_pr = true
+                                        break
+                                    if not is_call_pr:
+                                        proto.write_response(id, json.null_value())
+                                        return
+                            Option.none:
+                                pass
+                    Option.none:
+                        pass
+            Option.none:
+                pass
+    # A module-value name at a non-occurrence position (field decl/label etc.)
+    # must not be prepared as the module value.
+    match workspace.analysis_entry_for(ws, file_path.as_str()):
+        Option.some as doc_pr2:
+            let epr2 = unsafe: read(doc_pr2.value)
+            let vb2 = epr2.analysis.value_binding_ids.get(target.text)
+            if vb2 != null:
+                var probe2 = navigation.collect_module_value_occurrences(ws, file_path.as_str(), epr2.analysis.module_name, target.text, true)
+                var in_set2 = false
+                var qi2: ptr_uint = 0
+                while qi2 < probe2.len():
+                    let po2 = unsafe: read(probe2.data + qi2)
+                    if po2.path.equal(file_path.as_str()) and po2.line == target.line and po2.column == target.column:
+                        in_set2 = true
+                        break
+                    qi2 += 1
+                probe2.release()
+                if not in_set2:
+                    proto.write_response(id, json.null_value())
+                    return
+        Option.none:
+            pass
+
     let lz = if target.line > 0: target.line - 1 else: 0z
     var col = if target.column > 0: target.column - 1 else: 0z
     var end_col = col + target.length

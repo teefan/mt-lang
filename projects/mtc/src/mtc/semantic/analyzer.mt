@@ -4953,6 +4953,48 @@ function check_top_level_static_asserts(ctx: ref[Context], file: ast.SourceFile)
         i += 1
 
 
+function record_const_ident_sites_in_expr(ctx: ref[Context], ep: ptr[ast.Expr]) -> void:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                let global_id = ctx.value_binding_ids.get(id.name)
+                if global_id != null:
+                    record_identifier_site(ctx, reinterpret[ptr_uint](ep), unsafe: read(global_id))
+            ast.Expr.expr_binary as b:
+                record_const_ident_sites_in_expr(ctx, b.left)
+                record_const_ident_sites_in_expr(ctx, b.right)
+            ast.Expr.expr_unary as u:
+                record_const_ident_sites_in_expr(ctx, u.operand)
+            ast.Expr.expr_group as g:
+                record_const_ident_sites_in_expr(ctx, g.inner)
+            ast.Expr.expr_call as c:
+                record_const_ident_sites_in_expr(ctx, c.callee)
+                var i: ptr_uint = 0
+                while i < c.args.len:
+                    record_const_ident_sites_in_expr(ctx, unsafe: read(c.args.data + i))
+                    i += 1
+            ast.Expr.expr_member_access as ma:
+                record_const_ident_sites_in_expr(ctx, ma.receiver)
+            ast.Expr.expr_index as ix:
+                record_const_ident_sites_in_expr(ctx, ix.receiver)
+                record_const_ident_sites_in_expr(ctx, ix.index)
+            _:
+                pass
+
+function record_const_initializer_identifier_sites_in_decls(ctx: ref[Context], decls: span[ast.Decl]) -> void:
+    var i: ptr_uint = 0
+    while i < decls.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(decls.data + i)
+        match d:
+            ast.Decl.decl_const as c:
+                if c.value != null:
+                    record_const_ident_sites_in_expr(ctx, unsafe: ptr[ast.Expr]<-c.value)
+            _:
+                pass
+        i += 1
+
 ## Validate compile-time `attribute_arg` calls in top-level `const`
 ## initializers.  Their initializers are folded during lowering rather than
 ## checked as function bodies, so without this pass a bogus parameter name
@@ -4967,6 +5009,8 @@ function check_top_level_const_initializers(
     check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), decls)
     check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), extra)
     scope_leave(ref_of(empty_scope))
+    record_const_initializer_identifier_sites_in_decls(ctx, decls)
+    record_const_initializer_identifier_sites_in_decls(ctx, extra)
 
 
 function check_const_attribute_args_in_decls(
