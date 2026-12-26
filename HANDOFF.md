@@ -614,3 +614,235 @@ round-4 merge-base evidence for the three unrelated `golden_cli` differences
   than exact-identifier sub-span located.
 - The branch is pushed for independent review only; it was not merged, tagged,
   or released.
+
+## Sixth independent review rework (round 6)
+
+- **Review archive:** `/home/teefan/Downloads/Milk-Tea-Reflection-Review-2bcc6f30.zip`
+  (`AGENT-PROMPT.md`, `current.txt`, `previous.txt`, `run.sh`, 12 cases).
+- **Reviewed parent:** `2bcc6f30` on `fix/reflection-target-identity`.
+- **Actual main merge base:** `3977a74b5f66afe6b8251103f8858cbdaba91dbe`.
+- **Implementation commit:** `b4c739e5`; this docs follow-up records the
+  verification evidence. The branch is pushed for independent review only; it
+  was not merged, tagged, or released.
+
+### Reproduction and target behavior
+
+The archived `current.txt` for `2bcc6f30` records `8 / 12 checks failed`:
+
+- `init`, `control`, `not`, and `effects` already passed.
+- `assign`, `call`, `compare`, `reverse`, `unequal`, `compare_call`,
+  `compare_local`, and `return` failed with
+  `lowering: field.type is compile-time only`.
+
+`previous.txt` at `86293c34` shows that `compare`, `reverse`, and `unequal`
+previously passed while `init`, `control`, and `effects` failed. Round 6
+restores the three comparison/operand-order regressions without losing the
+round-5 improvements to initializers, effectful short-circuit pruning, or
+missing-attribute diagnostics.
+
+After the implementation, the supplied kit reports:
+
+```sh
+bash /tmp/review6/round6/run.sh tmp/mtc-dev
+# 0 / 12 checks failed
+```
+
+### Shared expression-boundary evaluation
+
+The fix is not another location-specific AST rewrite. `inline.mt` now exposes
+`inline_for_try_lower_pure_bool`, and `lower_expr` calls it at the common
+expression-lowering boundary only while `ctx.reflection_depth > 0`.
+
+- It reuses `inline_for_eval_bool`, the same side-effect-free lexical binding,
+  substitution, type, equality, `has_attribute`, logical, and negation
+  evaluator used by inline-for branch selection.
+- A proven compile-time bool is emitted as an IR boolean literal with the
+  normal `ctx.bool_ty`; the original AST expression remains the source of the
+  result. There is no fabricated runtime `field.type`, default `false`,
+  textual substitution, or evaluator-to-lowering cycle.
+- Unknown or runtime-dependent expressions return no folded IR and continue
+  through ordinary typed lowering, preserving evaluation order, conversions,
+  diagnostics, cleanup, and short-circuit behavior. Runtime children are
+  lowered by the normal recursive descent; each enclosing expression is tried
+  once, and nested static comparisons are folded when ordinary lowering
+  reaches them.
+- Reachability and required effects remain with the inline-if specializer.
+  `classify_inline_pred`, `classify_inline_logical`, and
+  `lower_inline_for_if_fold` still decide which arms are unreachable, which
+  residual runtime conditions/effects must execute, and how `else if`/`else`
+  continuations are lowered through `lower_if_chain_at`.
+
+The superseded expression-location rewrites were removed:
+
+- `simplify_inline_expr`
+- `simplify_inline_call`
+- `simplify_inline_local_stmt`
+- the local-statement pre-rewrite hook in `lower_local_stmt`
+
+The call arm of `classify_inline_pred` now leaves the original call expression
+as its unknown residual; ordinary call-argument lowering reaches the shared
+fold hook. This covers assignments, returns, standalone call arguments, local
+initialisers, nested calls/comparisons, and either comparison operand order.
+
+### Permanent round-6 coverage
+
+The supplied 12 cases are committed under
+`test/reflection_review/round6/cases/`. Two general controls and one negative
+runner were added:
+
+- `cases/typed_init.mt`: explicit `let expected: bool = f.type == int`, plus
+  the existing inferred `init` and assigned-local `assign` controls.
+- `cases/flag_getter.mt`: an effectful `get_flag(value)` used in the outer
+  comparison for both `true` and `false` flags. Expected output is
+  `flag,A,flag,B,flag,B,flag,A`, proving one getter evaluation per
+  field/flag combination and normal comparison/branch lowering.
+- `negative/raw_type.mt` plus `check-negative.sh`: a reachable raw
+  `let handle = f.type` value position must fail with
+  `field.type is compile-time only`, a source location, and a non-timeout
+  exit status.
+
+`test/reflection_review/round6/run.sh` reports `0 / 14 checks failed`;
+`run_all.sh` includes round 6 and its negative runner, and
+`tools/gates.sh` now labels the reflection gate as rounds 2-6. The full
+permanent gate remains green on both `tmp/mtc-dev` and `build/stage2/mtc`,
+including rounds 2-5, their negatives, round 4's 16 checks, round 5's 14
+checks, and round 6's 14 checks plus raw-type negative.
+
+### Verification on the final tree
+
+```sh
+# Fresh no-cache dev compiler
+"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
+
+# Supplied sixth kit and full permanent reflection gate
+bash /tmp/review6/round6/run.sh tmp/mtc-dev
+# 0 / 12 checks failed
+bash test/reflection_review/run_all.sh tmp/mtc-dev
+# rc=0; all rounds and negative runners pass
+
+# Compiler self-host suite
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+
+# Bootstrap fixed point
+tools/bootstrap.sh
+# rc=0; stage1/stage2/stage3 artifacts emitted; self-host suite 33/0
+sha256sum build/stage2.c build/stage3.c
+# 1edff6cb23181918892a03b4167e54e3a94d08b556d1ace4a81a1f5a0b1ab1cb  both C files
+sha256sum build/stage2/mtc build/stage3/mtc
+# c61a7b4631ef9703e1ab653d5e1abb043e9a13d209cd8b9850a8dc68d906bc18  both binaries
+
+# Language suite and reflection replay with stage2
+build/stage2/mtc test test/mt -I .
+# 265 test file(s), 0 failed
+bash test/reflection_review/run_all.sh build/stage2/mtc
+# rc=0; round 6 0 / 14 + raw-type negative PASS; all earlier rounds pass
+
+# Codegen/repository gates
+JOBS=4 tools/gates.sh --only strict_c,reflection_review,split_build,watch_smoke,examples --run
+# rc=0
+# strict_c: compiler self-build under -Werror ok
+# reflection_review: rc=0
+# split_build: ok (full)
+# watch_smoke: initial + leaf + core + no-op + 100 rebuilds OK
+# examples: ok=325 failed=0
+
+tools/gates.sh --only tools_check,guard_tests --run
+# rc=0; tools syntax ok; refactor_guard tests: 15 runs, 0 failures
+
+# Recorded oracles against stage2
+tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
+# files=415 changed=111 unrecorded=38 differ=0
+tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
+# files=519 changed=211 unrecorded=84 differ=0
+tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
+# modes=3 files=727 changed=233 unrecorded=283 differ=0
+tools/mtc-tools golden_cli --expect tools/golden/cli.json -q
+# cases=300 golden=300 differ=3
+```
+
+The three CLI oracle differences are the same pre-existing base-`main`
+`std-list`, `std-list-json`, and `toolchain-doctor` Clay/list/doctor outputs
+documented in the round-4 merge-base replay at unchanged `3977a74b`. No CLI
+oracle was re-recorded.
+
+Running the whole oracle wrapper under an outer `ulimit -v 20000000` produced
+two extra `test-sanitize.rc` / `test-sanitize.stdout` differences because ASan
+could not reserve its large shadow region under `RLIMIT_AS`. Re-running the
+standard `golden_cli` gate with a timeout but without that outer virtual-memory
+cap returned to `differ=3`; the sanitizer cases then matched. The extra pair
+was therefore an ASan/resource-cap harness conflict, not a compiler or oracle
+regression.
+
+### Strict ratchet at merge base, parent, and final tree
+
+The same current guard binary and baseline were used for all three roots:
+
+- tool: `build/tools/mtc-tools`, sha256
+  `f5e416606ea41dd46c437078a022a63c6a48b82718f1e4c47e9529d7ee0628a1`
+- baseline: `tools/refactor_baseline.json`, sha256
+  `4f47b8fa0773c84b7624af4948271d724f4cf5a8314c50a2cfe376202829fd1e`
+- baseline thresholds: total code `206505`, duplicated lines `11471`
+
+| root | total code | duplicated lines | code vs baseline | dup vs baseline | code vs merge base |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| merge base `3977a74b` | 206838 | 11494 | +333 | +23 | 0 |
+| parent `2bcc6f30` | 207817 | 11541 | +1312 | +70 | +979 |
+| final code tree `b4c739e5` | 207776 | 11541 | +1271 | +70 | +938 |
+
+Each strict command was:
+
+```sh
+tools/mtc-tools refactor_guard \
+  --root <root> \
+  --baseline /home/teefan/Projects/MilkTea/MTLang/tools/refactor_baseline.json \
+  --check --strict --ratchet
+```
+
+All three report the same two ratchet failures, so the strict baseline was
+already red at the actual branch merge base:
+
+```text
+refactor_guard: FAIL (2)
+  ratchet: duplicated lines 11494 > baseline 11471
+  ratchet: total code lines 206838 > baseline 206505 + 0
+```
+
+At parent `2bcc6f30` the counts are `207817` / `11541`; the reflection branch
+had added `979` code lines and `47` duplicated lines over the already-drifty
+merge base. Round 6 reduces counted compiler code by `41` lines versus parent
+and adds no duplication: final counts are `207776` / `11541`. The non-strict
+invariant remains green:
+
+```sh
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+```
+
+The baseline was not updated or re-recorded. A reviewed repository-wide
+ratchet refresh remains a separate snapshot change.
+
+### Formatting and unrelated hygiene debt
+
+The 18 `.mt` files changed or added by round 6 pass:
+
+```sh
+build/stage2/mtc format --check \
+  projects/mtc/src/mtc/lowering/expressions.mt \
+  projects/mtc/src/mtc/lowering/inline.mt \
+  projects/mtc/src/mtc/lowering/statements.mt \
+  test/reflection_review/round6/cases/*.mt \
+  test/reflection_review/round6/negative/*.mt
+# all 18 file(s) already formatted
+```
+
+`tools/gates.sh --only format_lint --run` remains red on pre-existing stale
+paths outside this round, including Clay examples/std, parser/semantic
+sources, older reflection probes, and round2/round3 review fixtures. The log
+contains no round6 path and none of the three changed lowering sources. I did
+not mass-format unrelated files or weaken the hygiene gate.
+
+No reflection diagnostic or regression assertion was weakened: the reachable
+missing-attribute negative from round 5 and the raw type-handle negative from
+round 6 both still fail with located lowering diagnostics. The branch is
+pushed for independent review only; it was not merged, tagged, or released.
