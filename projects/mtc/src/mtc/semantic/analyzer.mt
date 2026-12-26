@@ -143,6 +143,17 @@ public struct BindingSite:
     node: ptr_uint
     id: ptr_uint
 
+## A qualified imported-value use (`alias.MEMBER`) whose member resolved to an
+## exported value of another module.  Records the importer-side join key
+## (`module_name`, `member_name`) and the member-access receiver node so the
+## rename overlay can prove the use binds to the provider declaration in the
+## same whole-program analysis.  `module_name` borrows the import-alias map and
+## `member_name`/the node borrow the AST/Program; all share the Analysis lifetime.
+public struct ImportedValueSite:
+    node: ptr_uint
+    module_name: str
+    member_name: str
+
 ## One binding id's type, in allocation order (the host's
 ## `binding_resolution.binding_types`).
 public struct BindingTypeEntry:
@@ -507,6 +518,9 @@ public struct Context:
     ## Declaration nodes (params, locals, match arms, for/else bindings) with
     ## their binding ids, in declaration order.
     declaration_sites: vec.Vec[BindingSite]
+    ## Qualified imported-value uses (`alias.MEMBER` that resolved to an
+    ## exported module value), in resolution order.
+    imported_value_sites: vec.Vec[ImportedValueSite]
     ## Every binding's type, keyed by id (the host's `@binding_type_by_id`);
     ## the debug dump materializes the entries in id order.
     binding_type_by_id: map_mod.Map[ptr_uint, types.Type]
@@ -682,6 +696,9 @@ public struct Analysis:
     identifier_sites: vec.Vec[BindingSite]
     ## See `BindingSite`: declaration nodes → binding id, in declaration order.
     declaration_sites: vec.Vec[BindingSite]
+    ## See `ImportedValueSite`: qualified imported-value uses for cross-module
+    ## rename verification.
+    imported_value_sites: vec.Vec[ImportedValueSite]
     ## See `BindingTypeEntry`: every binding's type, in allocation order.
     binding_types: vec.Vec[BindingTypeEntry]
     ## See `Context.value_binding_ids`: module values → binding ids.
@@ -1599,6 +1616,7 @@ public function check_module_opts(
         source_path = source_path,
         identifier_sites = ctx.identifier_sites,
         declaration_sites = ctx.declaration_sites,
+        imported_value_sites = ctx.imported_value_sites,
         binding_types = materialize_binding_types(ref_of(ctx)),
         value_binding_ids = ctx.value_binding_ids,
         param_id_base = ctx.param_id_base,
@@ -1704,6 +1722,7 @@ function create_context(
         next_binding_id = 1,
         identifier_sites = vec.Vec[BindingSite].create(),
         declaration_sites = vec.Vec[BindingSite].create(),
+        imported_value_sites = vec.Vec[ImportedValueSite].create(),
         binding_type_by_id = map_mod.Map[ptr_uint, types.Type].create(),
         preassigned_ids = map_mod.Map[ptr_uint, ptr_uint].create(),
         param_id_base = map_mod.Map[ptr_uint, ptr_uint].create(),
@@ -12533,6 +12552,11 @@ public function try_imported_member(
                     return Option[types.Type].none
                 let value_ptr = read(binding_ptr).value_types.get(member)
                 if value_ptr != null:
+                    ctx.imported_value_sites.push(ImportedValueSite(
+                        node = reinterpret[ptr_uint](receiver),
+                        module_name = read(module_name_ptr),
+                        member_name = member,
+                    ))
                     return Option[types.Type].some(value = read(value_ptr))
                 # A function referenced as a *value* (`rl.is_key_down` passed as a
                 # callback, or bound to a `fn(...)` local).  The binding holds the
