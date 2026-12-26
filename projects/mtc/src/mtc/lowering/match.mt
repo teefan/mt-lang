@@ -22,6 +22,7 @@ import mtc.lowering.const_eval as const_eval
 import mtc.lowering.lowering as lowering
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 import mtc.strings
 
 
@@ -549,7 +550,9 @@ public function lower_match_expression_local(
         c_name = c_name,
         ty = ty,
         pointer = Option[bool].some(value = false),
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
 
 ## Lower a match expression so each arm assigns its value to `result_ref`, using
@@ -1080,7 +1083,9 @@ function lower_variant_match_expr(
                         c_name = bc,
                         ty = binding_ty,
                         pointer = Option[bool].some(value = false),
-                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                 Option.none:
                     pass
         lower_match_arm_value_isolated(ctx, ref_of(body), result_ref, arm.value)
@@ -1243,7 +1248,9 @@ function lower_variant_match_expr_goto(
                             c_name = payload_c,
                             ty = payload_ty,
                             pointer = Option[bool].some(value = false),
-                        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                         lower_variant_field_bindings(
                             ctx,
                             ref_of(blk),
@@ -1278,7 +1285,9 @@ function lower_variant_match_expr_goto(
                                     c_name = bc,
                                     ty = payload_ty,
                                     pointer = Option[bool].some(value = false),
-                                ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                             Option.none:
                                 pass
                 Option.none:
@@ -1508,7 +1517,9 @@ function lower_variant_match_switch(
                         c_name = bc,
                         ty = binding_ty,
                         pointer = Option[bool].some(value = false),
-                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                 Option.none:
                     pass
             let body = lower_switch_arm_body(ctx, arm.body)
@@ -1675,7 +1686,9 @@ function lower_variant_match_goto(
                                 c_name = payload_c,
                                 ty = payload_ty,
                                 pointer = Option[bool].some(value = false),
-                            ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                         lower_variant_field_bindings(
                             ctx,
                             ref_of(blk),
@@ -1735,7 +1748,9 @@ function lower_variant_match_goto(
                                         c_name = bc,
                                         ty = payload_ty,
                                         pointer = Option[bool].some(value = false),
-                                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                                 if transfer_own and pattern_is_alias_only(pattern):
                                     var afi: ptr_uint = 0
                                     while afi < ai.value.field_names.len:
@@ -2173,7 +2188,9 @@ function lower_variant_field_bindings(
                                         c_name = vcname,
                                         ty = field_ty,
                                         pointer = Option[bool].some(value = false),
-                                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                                     if owned:
                                         let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = payload_ref_name,
@@ -2221,7 +2238,9 @@ function lower_variant_field_bindings(
                                         c_name = bc,
                                         ty = field_ty,
                                         pointer = Option[bool].some(value = false),
-                                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                                     if owned:
                                         let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = payload_ref_name,

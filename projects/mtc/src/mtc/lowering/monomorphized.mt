@@ -98,7 +98,9 @@ public function lower_specialized_function(
             c_name = p_c,
             ty = p_ty,
             pointer = Option[bool].some(value = p_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
     var ret_ty = ctx.void_ty
     if return_type != null:
@@ -345,8 +347,7 @@ function create_lowering_context(
         pending_tuple_linkages = map_mod.Map[str, bool].create(),
         subscription_emitted = false,
         event_error_emitted = false,
-        reflection_scopes = vec.Vec[map_mod.Map[str, comptime_types.ComptimeElement]].create(),
-        reflection_element_stack = vec.Vec[comptime_types.ComptimeElement].create(),
+        reflection_depth = 0,
         defer_stack = vec.Vec[lowering.DeferGroup].create(),
         mapping_replacements = map_mod.Map[str, ptr[ir.Expr]].create(),
         inside_async = false,

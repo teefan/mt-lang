@@ -415,14 +415,15 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 ))
             ast.Expr.expr_offsetof as off:
                 var field_name = off.field
-                if ctx.reflection_element_stack.len > 0:
-                    unsafe:
-                        let ce = read(ctx.reflection_element_stack.data + (ctx.reflection_element_stack.len - 1))
-                        match ce:
+                match comptime.reflection_binding(ctx, off.field):
+                    Option.some as elem_val:
+                        match elem_val.value:
                             comptime_types.ComptimeElement.ce_struct_field as sf:
                                 field_name = sf.name
                             _:
                                 pass
+                    Option.none:
+                        pass
                 return lowering.alloc_expr(ir.Expr.expr_offsetof(
                     target_type = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, off.target_type)),
                     field = field_name,

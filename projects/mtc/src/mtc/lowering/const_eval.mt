@@ -4,6 +4,7 @@
 import std.vec as vec
 import std.map as map_mod
 import std.str
+import std.string as string
 
 import mtc.ir as ir
 import mtc.parser.ast as ast
@@ -1105,9 +1106,15 @@ public function try_const_attribute_arg_ir(
                                     comptime.comptime_attr_apps(ctx, ca.owner, ca.owner_module)
                                 if ca.app_index < apps.len:
                                     let app = unsafe: read(apps.data + ca.app_index)
-                                    if ca.selector_module.len > 0 and app.resolved_module.len > 0 and app.resolved_module != ca.selector_module:
+                                    if (
+                                        ca.selector_module.len > 0
+                                        and app.resolved_module.len > 0
+                                        and app.resolved_module != ca.selector_module
+                                    ):
                                         return Option[ptr[ir.Expr]].none
-                                    return attribute_single_app_arg_literal(ctx, app, arg_name, type_ty, ca.owner_module)
+                                    return attribute_single_app_arg_literal(
+                                        ctx, app, arg_name, type_ty, ca.owner_module
+                                    )
                             _:
                                 pass
                     Option.none:
@@ -1219,6 +1226,34 @@ public function try_const_attribute_arg_ir(
         comptime.comptime_field_attr_apps(ctx, type_name, field_name, type_module)
     else:
         comptime.comptime_attr_apps(ctx, type_name, type_module)
+    if sel_module.len == 0 and attr_ident.len > 0:
+        var first_mod = ""
+        var second_mod = ""
+        var ai: ptr_uint = 0
+        while ai < apps.len:
+            unsafe:
+                let app = read(apps.data + ai)
+                if lowering.attribute_application_name_is(app, attr_ident):
+                    let m = app.resolved_module
+                    if m.len > 0:
+                        if first_mod.len == 0:
+                            first_mod = m
+                        else if m != first_mod and second_mod.len == 0:
+                            second_mod = m
+            ai += 1
+        if second_mod.len > 0:
+            var msg = string.String.from_str("ambiguous attribute selector `")
+            msg.append(attr_ident)
+            msg.append("`: matches ")
+            msg.append(first_mod)
+            msg.append(".")
+            msg.append(attr_ident)
+            msg.append(" and ")
+            msg.append(second_mod)
+            msg.append(".")
+            msg.append(attr_ident)
+            lowering.fail_lowering(ctx, msg.as_str())
+            return Option[ptr[ir.Expr]].none
     return attribute_apps_arg_literal(ctx, apps, attr_ident, arg_name, type_ty, type_module, sel_module)
 
 
@@ -1274,7 +1309,10 @@ function attribute_apps_arg_literal(
             app = read(apps.data + ai)
         if app.name.parts.len >= 1:
             let app_name = unsafe: read(app.name.parts.data + (app.name.parts.len - 1))
-            if app_name == attr_name and (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module):
+            if (
+                app_name == attr_name
+                and (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module)
+            ):
                 # Explicitly named arguments take precedence.
                 var argi: ptr_uint = 0
                 while argi < app.arguments.len:
@@ -1305,6 +1343,13 @@ function attribute_apps_arg_literal(
                     Option.none:
                         pass
         ai += 1
+    if sel_module.len > 0:
+        var msg = string.String.from_str("attribute selector `")
+        msg.append(sel_module)
+        msg.append(".")
+        msg.append(attr_name)
+        msg.append("` matched no application on the reflection target")
+        lowering.fail_lowering(ctx, msg.as_str())
     return Option[ptr[ir.Expr]].none
 
 
@@ -1353,7 +1398,12 @@ function attribute_single_app_arg_literal(
 
 ## The positional index of parameter `param_name` in the attribute declaration
 ## `attribute[...] <attr_name>(<params>)`, or none.
-function attribute_param_index(ctx: ref[lowering.LoweringContext], attr_name: str, param_name: str, attr_module: str) -> Option[ptr_uint]:
+function attribute_param_index(
+    ctx: ref[lowering.LoweringContext],
+    attr_name: str,
+    param_name: str,
+    attr_module: str,
+) -> Option[ptr_uint]:
     # Resolve the module that declares this attribute, then read its parameter
     # list.  Do not scan every module: a bare name may be declared in several
     # modules with different parameter orders.
@@ -1423,7 +1473,9 @@ function attribute_arg_value_to_ir(
                     _:
                         pass
                 if not is_str_target:
-                    lowering.fail_lowering(ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch")
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
                     return Option[ptr[ir.Expr]].none()
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                     value = s.value,
@@ -1433,7 +1485,9 @@ function attribute_arg_value_to_ir(
             ast.Expr.expr_integer_literal as lit:
                 var is_numeric_target = types.is_integer_type(result_ty) or types.is_float_type(result_ty)
                 if not is_numeric_target:
-                    lowering.fail_lowering(ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch")
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
                     return Option[ptr[ir.Expr]].none()
                 match result_ty:
                     types.Type.ty_primitive as p:
@@ -1460,7 +1514,9 @@ function attribute_arg_value_to_ir(
                 )))
             ast.Expr.expr_bool_literal as b:
                 if not types.is_bool(result_ty):
-                    lowering.fail_lowering(ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch")
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
                     return Option[ptr[ir.Expr]].none()
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                     value = b.value,

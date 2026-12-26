@@ -164,7 +164,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|services_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|clay_smoke|clay_visual|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|services_smoke|android_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|clay_smoke|clay_visual|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke|reflection_review) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -183,6 +183,7 @@ gate_label() {
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
         test_mt)        echo "test/mt under stage2 (250 files / 0 failed, 4 workers)" ;;
+        reflection_review) echo "independent reflection review regressions (rounds 2-3)" ;;
         golden_cli)     echo "recorded CLI oracle (300 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -229,6 +230,7 @@ gate_cmd() {
         dev_tests)     echo "gates_dev_tests" ;;
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
         test_mt)       echo "build/stage2/mtc test test/mt -I . --jobs 4" ;;
+        reflection_review) echo "test/reflection_review/run_all.sh build/stage2/mtc" ;;
         golden_cli)    echo "tools/mtc-tools golden_cli --expect tools/golden/cli.json -q" ;;
         golden_diag)   echo "tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q" ;;
         golden_lint)   echo "tools/mtc-tools golden_lint --expect tools/golden/lint.json -q" ;;
@@ -776,7 +778,7 @@ gates_for_area() {
         ## A top-level compiler file with no narrower home (`ir.mt`, `strings.mt`,
         ## `debug_map.mt`, `sexpr.mt`, …) feeds every stage, so it earns the full
         ## behaviour set rather than silently planning nothing.
-        compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
+        compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt reflection_review strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
         formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
         hygiene)   echo "format_lint" ;;
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke clay_smoke sdcpp_smoke gen_editor_smoke" ;;

@@ -401,8 +401,9 @@ public function comptime_has_attribute(
                 pass
         let type_name = comptime_resolve_type_arg_name(ctx, args.data + 0)
         let type_module = comptime_resolve_type_arg_module(ctx, args.data + 0)
-        return Option[bool].some(value = attribute_apps_contain(comptime_attr_apps(ctx, type_name, type_module), attr_name, sel_module))
-
+        return Option[bool].some(value = attribute_apps_contain(
+            comptime_attr_apps(ctx, type_name, type_module), attr_name, sel_module
+        ))
 
 
 ## Resolve the defining module of an attribute selector expression.
@@ -424,6 +425,7 @@ public function comptime_selector_module(ctx: ref[lowering.LoweringContext], ep:
             _:
                 pass
     return ""
+
 
 function attribute_apps_contain(apps: span[ast.AttributeApplication], name: str, sel_module: str) -> bool:
     var i: ptr_uint = 0
@@ -479,7 +481,11 @@ function comptime_elements_for_attribute_apps(
 
 ## The attribute applications recorded for the declaration `type_name`,
 ## searching the current module first and then every program analysis.
-public function comptime_attr_apps(ctx: ref[lowering.LoweringContext], type_name: str, owner_module: str) -> span[ast.AttributeApplication]:
+public function comptime_attr_apps(
+    ctx: ref[lowering.LoweringContext],
+    type_name: str,
+    owner_module: str,
+) -> span[ast.AttributeApplication]:
     if type_name.len == 0:
         return span[ast.AttributeApplication]()
     if owner_module.len > 0:
@@ -2232,21 +2238,20 @@ public function const_values_eq(a: comptime_types.ConstValue, b: comptime_types.
             return false
 
 
-## Look up a lexically scoped reflection binding by binder name.  Frames are
-## searched innermost-first, so nested inline-for binders shadow correctly and
-## an unrelated identifier never resolves to an active binder.
+## Look up the nearest lexical binding named `name`.  A reflection binder
+## carries its comptime element; an ordinary local shadowing the same spelling
+## carries `none` and stops the search so callers use normal lowering.
 public function reflection_binding(
     ctx: ref[lowering.LoweringContext],
     name: str,
 ) -> Option[comptime_types.ComptimeElement]:
     if name.len == 0:
         return Option[comptime_types.ComptimeElement].none
-    var i = ctx.reflection_scopes.len
+    var i = ctx.locals.len
     while i > 0:
         i -= 1
         unsafe:
-            let frame = read(ctx.reflection_scopes.data + i)
-            let ptr = frame.get(name)
-            if ptr != null:
-                return Option[comptime_types.ComptimeElement].some(value = unsafe: read(ptr))
+            let binding = read(ctx.locals.data + i)
+            if binding.name == name:
+                return binding.reflection
     return Option[comptime_types.ComptimeElement].none

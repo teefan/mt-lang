@@ -148,6 +148,7 @@ public struct LocalBinding:
     # leaves unset (frame_builder.rb's `async_resume_env_for`).
     pointer: Option[bool]
     projection: BindingProjection
+    reflection: Option[comptime_types.ComptimeElement]
 
 ## One lexical block's pending `defer` cleanups, in the order they were
 ## encountered.  Each `cleanups` entry is one already-lowered defer's statement
@@ -468,8 +469,7 @@ public struct LoweringContext:
     event_error_emitted: bool
     # Active comptime element during inline for unrolling — used by lower_expr to
     # substitute loop variable member accesses (.type, .value) with known values.
-    reflection_scopes: vec.Vec[map_mod.Map[str, comptime_types.ComptimeElement]]
-    reflection_element_stack: vec.Vec[comptime_types.ComptimeElement]
+    reflection_depth: ptr_uint
     # Stack of pending `defer` cleanup groups, one per open lexical block during
     # function-body lowering.  `defer` appends its lowered cleanup to the top
     # group; block exit and `return` flush the groups (innermost-first, each in
@@ -1991,6 +1991,7 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                     c_name = pc,
                     ty = p_ty,
                     pointer = Option[bool].some(value = false),
+                    reflection = Option[comptime_types.ComptimeElement].none,
                 ))
                 pi += 1
             let saved_ret = ctx.current_fn_return_type
@@ -2414,6 +2415,7 @@ public function lower_propagate_let(
         c_name = c_name,
         ty = success_ty,
         pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].none,
     ))
 
 
@@ -2795,6 +2797,7 @@ public function register_result_failure_binding(
         ty = error_ty,
         pointer = Option[bool].some(value = false),
         projection = BindingProjection.result_failure_error(storage_ty = storage_ty),
+        reflection = Option[comptime_types.ComptimeElement].none,
     ))
 
 
@@ -10512,7 +10515,13 @@ public function prepare_foreign_in_argument_mt(
         line = 0,
         source_path = "",
     ))
-    ctx.locals.push(LocalBinding(name = tc, c_name = tc, ty = declared_ty, pointer = Option[bool].some(value = false)))
+    ctx.locals.push(LocalBinding(
+        name = tc,
+        c_name = tc,
+        ty = declared_ty,
+        pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].none,
+    ))
     let id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(name = tc, line = 0, column = 0))
     return ast.Argument(arg_name = arg.arg_name, arg_value = id)
 

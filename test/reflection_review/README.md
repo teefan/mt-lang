@@ -1,0 +1,30 @@
+# Reflection review regressions
+
+These are permanent runtime and diagnostic regressions from independent
+reflection target-identity reviews. They live outside `test/mt` because each
+case is a small multi-file program compiled and executed by a shell runner.
+
+Run from the repository root with a built compiler:
+
+```sh
+test/reflection_review/run_all.sh tmp/mtc-dev
+# or, after bootstrap:
+test/reflection_review/run_all.sh build/stage2/mtc
+```
+
+`run_all.sh` executes:
+
+- `round2/previous/run.sh` — the first independent review round: lexical
+  reflection bindings, canonical owners, imported attributes, and attribute
+  arguments.
+- `round2/run.sh` — the second round: imported alias resolution, generic
+  owners, selector resolution, and ordinary local shadowing.
+- `round2/check-negative.sh` — the missing qualified selector diagnostic,
+  including use-site location and the missing application identity.
+- `round3/run.sh` — the third round: literal/nested/outer offset resolution,
+  conditional folding with `else`, field-type comparison, local shadowing, and
+  ambiguous bare attribute selectors.
+
+Each positive case compiles with `--no-cache`, runs under a timeout and virtual
+memory cap, and diffs exact stdout. Negative cases require a non-timeout
+compiler rejection and assert the diagnostic cause and location.

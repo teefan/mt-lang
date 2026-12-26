@@ -11,6 +11,7 @@ import mtc.semantic.types as types
 import mtc.lowering.control_flow as control_flow
 import mtc.lowering.lowering as lowering
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 import mtc.strings
 
 
@@ -104,7 +105,9 @@ function push_multi_for_binding_locals(
             c_name = utils.c_local_name(bname_reg),
             ty = unsafe: read(elem_ptr_reg),
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         lbi += 1
 
 

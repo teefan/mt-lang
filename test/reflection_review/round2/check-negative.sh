@@ -13,5 +13,8 @@ if [ "$rc" -eq 0 ]; then
     timeout 10 "$tmpdir/app"
     exit 1
 fi
-[ "$rc" -lt 124 ] && grep -Ei 'attribute|blue.tool' "$tmpdir/build" || exit 1
-echo 'Check the diagnostic manually for missing blue.tool on Draw and a valid use-site span.'
+[ "$rc" -lt 124 ] || exit 1
+grep -q 'blue.tool' "$tmpdir/build" || exit 1
+grep -Eq 'direct\.mt:[0-9]+:[0-9]+' "$tmpdir/build" || exit 1
+grep -Eiq 'matched no application|no application' "$tmpdir/build" || exit 1
+echo 'PASS: missing qualified selector rejected with use-site location and missing application identity.'

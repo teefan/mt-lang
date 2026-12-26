@@ -18,6 +18,7 @@ import mtc.lowering.control_flow as control_flow
 import mtc.lowering.lowering as lowering
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 import mtc.strings
 
 ## Archived host behavior for the parallel constructs (`loops.rb`):
@@ -585,7 +586,9 @@ public function lower_parallel_for(
         c_name = index_c,
         ty = loop_type,
         pointer = Option[bool].some(value = false),
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
     let body_span = lowering.lower_block(ctx, bd)
     while ctx.locals.len() > saved_locals_len:
         let _popped = ctx.locals.pop()

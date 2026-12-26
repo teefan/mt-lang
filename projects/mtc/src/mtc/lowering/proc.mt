@@ -14,6 +14,7 @@ import mtc.c_naming as naming
 import mtc.lowering.lowering as lowering
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 
 
 public function lower_fn_to_proc(
@@ -335,8 +336,9 @@ public function build_capturing_invoke(
         let pc = utils.c_local_name(p.name)
         params.push(ir.Param(name = p.name, linkage_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
         ctx.locals.push(lowering.LocalBinding(
-            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)
-        ))
+            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false),
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
 
     # Build body: first cast env to typed pointer, then unpack captures.
@@ -385,7 +387,9 @@ public function build_capturing_invoke(
             c_name = bc,
             ty = cap.ty,
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         ci += 1
 
     # Append the original body.
@@ -872,8 +876,9 @@ public function build_proc_invoke_fn(
         let pc = utils.c_local_name(p.name)
         params.push(ir.Param(name = p.name, linkage_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
         ctx.locals.push(lowering.LocalBinding(
-            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)
-        ))
+            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false),
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
 
     let body_stmts = lowering.lower_function_body(ctx, body)

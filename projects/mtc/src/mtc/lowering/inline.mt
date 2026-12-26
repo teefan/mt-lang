@@ -96,7 +96,9 @@ function lower_inline_for_iteration(
 ) -> void:
     match elem:
         comptime_types.ComptimeElement.ce_struct_field as f:
-            lower_inline_for_field_iter(ctx, output, binding_name, f.name, f.field_type, f.owner, f.owner_module, body_ptr)
+            lower_inline_for_field_iter(
+                ctx, output, binding_name, f.name, f.field_type, f.owner, f.owner_module, body_ptr
+            )
         _:
             var iter_stmts = vec.Vec[ir.Stmt].create()
             let binding_c = utils.c_local_name(binding_name)
@@ -108,14 +110,11 @@ function lower_inline_for_iteration(
                 c_name = binding_c,
                 ty = types.primitive("int"),
                 pointer = Option[bool].some(value = false),
+                reflection = Option[comptime_types.ComptimeElement].some(value = elem),
             ))
-            ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
-            unsafe:
-                read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
-            ctx.reflection_element_stack.push(elem)
+            ctx.reflection_depth += 1
             lowering.lower_block_stmts(ctx, ref_of(iter_stmts), body_ptr)
-            ctx.reflection_element_stack.pop()
-            ctx.reflection_scopes.pop()
+            ctx.reflection_depth -= 1
             ctx.locals.pop()
             if iter_stmts.len() > 0:
                 output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
@@ -138,10 +137,6 @@ function lower_inline_for_field_iter(
         owner = owner,
         owner_module = owner_module,
     )
-    ctx.reflection_scopes.push(map_mod.Map[str, comptime_types.ComptimeElement].create())
-    unsafe:
-        read(ctx.reflection_scopes.data + (ctx.reflection_scopes.len - 1)).set(binding_name, elem)
-    ctx.reflection_element_stack.push(elem)
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
     # The host binds the field handle as a compile-time constant and declares no
@@ -152,11 +147,12 @@ function lower_inline_for_field_iter(
         c_name = binding_c,
         ty = field_ty,
         pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].some(value = elem),
     ))
-    lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr, field_ty)
+    ctx.reflection_depth += 1
+    lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr)
+    ctx.reflection_depth -= 1
     ctx.locals.pop()
-    ctx.reflection_element_stack.pop()
-    ctx.reflection_scopes.pop()
     if iter_stmts.len() > 0:
         output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
 
@@ -165,78 +161,29 @@ function lower_inline_for_field_body(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     body: ptr[ast.Stmt],
-    field_ty: types.Type,
 ) -> void:
     var processed = false
     unsafe:
         match read(body):
             ast.Stmt.stmt_block as blk:
-                lower_inline_for_field_stmts(ctx, output, blk.statements, field_ty)
+                lower_inline_for_field_stmts(ctx, output, blk.statements)
                 processed = true
             _:
                 pass
     if not processed:
-        if not lower_inline_field_type_guard(ctx, output, body, field_ty):
-            lowering.lower_stmt(ctx, output, body)
+        lowering.lower_stmt(ctx, output, body)
 
 
 function lower_inline_for_field_stmts(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     stmts: span[ast.Stmt],
-    field_ty: types.Type,
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
         unsafe:
-            lower_inline_for_field_body(ctx, output, stmts.data + i, field_ty)
+            lower_inline_for_field_body(ctx, output, stmts.data + i)
         i += 1
-
-
-## Try to lower `if field.type != X: return false` at comptime.
-function lower_inline_field_type_guard(
-    ctx: ref[lowering.LoweringContext],
-    output: ref[vec.Vec[ir.Stmt]],
-    sp: ptr[ast.Stmt],
-    field_ty: types.Type,
-) -> bool:
-    var br: ast.IfBranch
-    var body: ptr[ast.Stmt]?
-    unsafe:
-        match read(sp):
-            ast.Stmt.stmt_if as iff:
-                if iff.branches.len != 1:
-                    return false
-                br = read(iff.branches.data + 0)
-            _:
-                return false
-    match extract_field_type_compare(ctx, br.condition, field_ty):
-        Option.some as matches:
-            if matches.value:
-                lowering.lower_block_stmts(ctx, output, br.body)
-            return true
-        Option.none:
-            return false
-
-
-function extract_field_type_compare(
-    ctx: ref[lowering.LoweringContext],
-    cond: ptr[ast.Expr],
-    field_ty: types.Type,
-) -> Option[bool]:
-    unsafe:
-        match read(cond):
-            ast.Expr.expr_binary_op as bin:
-                if bin.operator == "==" or bin.operator == "!=":
-                    let rhs_ty = comptime.comptime_expr_to_type(ctx, bin.right)
-                    if not types.is_error(rhs_ty):
-                        let equal = lowering.types_are_equal(field_ty, rhs_ty)
-                        if bin.operator == "==":
-                            return Option[bool].some(value = equal)
-                        return Option[bool].some(value = not equal)
-            _:
-                pass
-    return Option[bool].none
 
 
 ## While lowering an inline for body, detect member access on the loop variable

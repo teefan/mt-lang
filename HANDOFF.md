@@ -166,3 +166,139 @@ tools/inspect_smoke.sh
 ### Remaining limitations
 - Bare attribute selectors are intentionally not module-qualified; explicit qualification is required to disambiguate same-spelled imported attributes.
 - The negative diagnostic span is the attribute-arg call site (`10:0`), not the exact selector sub-span; precise sub-expression spans remain a separate diagnostic-quality task.
+
+## Third independent review rework (round 3)
+
+### Before
+
+Review archive `/home/teefan/Downloads/Milk-Tea-Reflection-Review-26603c6c.zip`
+reported 5 runtime output failures and 2 ambiguity-policy failures at
+`26603c6c`. Reproduced before implementation with:
+
+```sh
+KIT=/tmp/review3/round3
+bash "$KIT/run.sh" tmp/mtc-dev
+# scope/literal, scope/nested, scope/guard, scope/otherwise, scope/shadow failed
+# both/reversed were incorrectly accepted as ambiguous bare selectors
+```
+
+### Architecture changes
+
+1. **Lexical binding identity is now stored on the local.**
+   `lowering.LocalBinding` has an optional `reflection: ComptimeElement` field.
+   Inline-for binders push `Some(element)`; every ordinary local constructor
+   pushes `none`. `comptime.reflection_binding` scans `ctx.locals` from the
+   nearest binding outward and returns that binding's reflection element. An
+   ordinary local with the same spelling as a reflection binder returns
+   `none` and stops the search, so normal lowering/shadowing applies instead
+   of finding an older reflection frame.
+
+2. **Removed the old reflection-only stacks.**
+   `reflection_scopes` and `reflection_element_stack` were deleted; a tree-wide
+   grep finds no remaining uses. `reflection_depth` is only an inline-for
+   enable flag for statement if-folding; it carries no element metadata and no
+   consumer reads the "innermost element" by default. All reflection metadata
+   comes from the resolved lexical local.
+
+3. **Offset handles resolve by binder name.**
+   `expr_offsetof` resolves `off.field` through `reflection_binding`. When the
+   operand is a field binder it uses that handle's canonical field name; a
+   literal field such as `a` has no reflection binding and is preserved. This
+   fixes constant operands plus outer/inner nested binders without comparing
+   loop-variable spellings.
+
+4. **One condition evaluator and real branch preservation.**
+   The field-specific `lower_inline_field_type_guard` /
+   `extract_field_type_compare` shortcut was removed. Inline-for `if` chains
+   all go through `inline_for_eval_bool` /
+   `lower_inline_for_if_fold`, which resolves the actual receiver handle,
+   evaluates `==`/`!=`, `size_of`, `and`/`or`/`not`, and lowers only the
+   selected branch. Unknown conditions preserve runtime control flow, and
+   `else`/`elif` bodies and branch-local scopes are retained.
+
+5. **Ambiguous bare attribute selectors are rejected.**
+   Singular bare lookup collects matching applications on the resolved target
+   and compares distinct `resolved_module` declaration identities. Multiple
+   identities fail with both qualified alternatives and the use-site
+   location. A unique bare application still works; qualified selectors and
+   `attributes_of(T, module.name)` filters remain unchanged. Missing qualified
+   selectors now fail with the selector/application name instead of only the
+   generic cannot-fold message.
+
+### Permanent coverage and gate integration
+
+- Round 3 cases are committed under `test/reflection_review/round3/`
+  (`scope/`, `selectors/`, `run.sh`).
+- `test/reflection_review/run_all.sh` runs round 1 (`round2/previous`),
+  round 2, the round-2 negative selector check, and round 3 against one
+  compiler path.
+- `tools/gates.sh` has a hard `reflection_review` gate
+  (`test/reflection_review/run_all.sh build/stage2/mtc`) and includes it in
+  the `compiler_core` area.
+- `test/reflection_review/README.md` replaces the historical agent prompt
+  and stale failure transcript; the old `round2/AGENT-PROMPT.md` and
+  `round2/observed.txt` were removed.
+- Negative scripts assert both cause and location:
+  `direct.mt:10:<col>` for the missing qualified application, and
+  `both.mt`/`reversed.mt` plus `red.tool`/`blue.tool` for ambiguity.
+- The language manual now documents the accepted ambiguity rule and a
+  compiled qualified-selector example.
+
+### Verification
+
+Commands and observed results on the final tree:
+
+```sh
+# Focused independent reviews, dev compiler
+test/reflection_review/run_all.sh tmp/mtc-dev
+# round 1: 0 / 11 checks failed
+# round 2: 0 failures; negative direct.mt rejected at 10:0
+# round 3: 0 / 8 output failures; both/reversed rejected as ambiguous
+
+# Compiler self-host tests
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+
+# Language suite, dev compiler
+tmp/mtc-dev test test/mt -I . --jobs 4
+# 265 test file(s), 0 failed
+
+# Bootstrap fixed point and self-host suite
+tools/bootstrap.sh
+# BOOTSTRAP_EXIT=0; stage2.c == stage3.c; 33 test file(s), 0 failed
+
+# Language suite and review gate with bootstrapped stage2
+build/stage2/mtc test test/mt -I . --jobs 4
+# 265 test file(s), 0 failed
+test/reflection_review/run_all.sh build/stage2/mtc
+# 11/11, round2 7/7 + negative, round3 8/8 + 2/2 policy
+
+# Structural guard
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+
+# Recorded oracles
+tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
+# files=415 changed=111 unrecorded=38 differ=0
+tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
+# files=519 changed=211 unrecorded=84 differ=0
+tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
+# modes=3 files=727 changed=233 unrecorded=237 differ=0
+```
+
+`tools/gates.sh --areas oracles --run` also rebuilt the dev compiler and
+passed `tools_check`, but stopped at the pre-existing unrelated
+`golden_cli` mismatch: 3 `toolchain-doctor.stdout` rows differ only because
+the current tree includes the already-merged Clay source/binding entries
+(`third_party/clay-upstream`, `std.c.clay` / `mt_clay.h`) that the recorded
+CLI snapshot lacks. No reflection, selector, offset, or control-flow output
+appears in that diff; the reflection-related diag/lint/format oracles all
+report `differ=0`.
+
+### Remaining limitations
+
+- Diagnostics point at the attribute-arg/use-site call span (for example
+  `both.mt:11:0`), not the exact selector identifier sub-span.
+- The golden CLI snapshot needs an unrelated Clay toolchain-doctor refresh
+  from the base `main` commits; it was not re-recorded in this reflection
+  change.
