@@ -288,7 +288,7 @@ function has_affected_closed_importer_transitive(
         release_str_vec(ref_of(seen))
         release_str_vec(ref_of(edge_from))
         release_str_vec(ref_of(edge_to))
-        open_docs.release()
+        workspace.release_string_string_map(ref_of(open_docs))
 
     # Seed worklist with provider + every open document, and snapshot open buffers.
     if provider_path_str.len > 0:
@@ -300,7 +300,7 @@ function has_affected_closed_importer_transitive(
         oi += 1
         match ws.document_source(op):
             Option.some as src:
-                open_docs.set(string.String.from_str(op), src.value)
+                workspace.set_owned_string_map_entry(ref_of(open_docs), string.String.from_str(op), src.value)
             Option.none:
                 pass
         if not str_vec_contains(ref_of(seen), op):
@@ -371,8 +371,6 @@ function has_affected_closed_importer_transitive(
 
     # Check every transitively reachable closed importer with an isolated
     # `cache=null` program load using complete open-document overrides.
-    var roots = ws.effective_module_roots_for(provider_path_str)
-    defer: roots.release()
     var ci: ptr_uint = 1
     while ci < rev_seen.len():
         let imp_path = unsafe: read(rev_seen.data + ci).as_str()
@@ -381,11 +379,12 @@ function has_affected_closed_importer_transitive(
             continue
         var imp_src = ws.document_source(imp_path) else:
             return true
+        var imp_roots = ws.effective_module_roots_for(imp_path)
         var imp_region = heap.create_region()
         let prev_imp = heap.begin_region(ptr_of(imp_region))
         var imp_prog = loader.check_program_with_source(
             imp_path,
-            roots.as_span(),
+            imp_roots.as_span(),
             ws.platform,
             imp_src.as_str(),
             true,
@@ -393,6 +392,7 @@ function has_affected_closed_importer_transitive(
             ptr_of(open_docs),
         )
         var affected = false
+        var candidate_mods = vec.Vec[string.String].create()
         if imp_prog.unresolved_import_paths.len() > 0:
             affected = true
         else if imp_prog.root_index < imp_prog.analyses.len():
@@ -401,20 +401,24 @@ function has_affected_closed_importer_transitive(
             while vsi < imp_analysis.imported_value_sites.len():
                 let vsite = unsafe: read(imp_analysis.imported_value_sites.data + vsi)
                 vsi += 1
-                if not vsite.member_name.equal(member):
-                    continue
-                match resolve_module_source_path_for(ws, vsite.module_name, imp_path):
-                    Option.some as resolved_mod:
-                        let same = resolved_mod.value.as_str().equal(provider_path_str)
-                        resolved_mod.value.release()
-                        if same:
-                            affected = true
-                            break
-                    Option.none:
-                        affected = true
-                        break
+                if vsite.member_name.equal(member):
+                    candidate_mods.push(string.String.from_str(vsite.module_name))
+        imp_prog.release()
         heap.end_region(prev_imp)
+        var cmi: ptr_uint = 0
+        while not affected and cmi < candidate_mods.len():
+            let mod_s = unsafe: read(candidate_mods.data + cmi).as_str()
+            cmi += 1
+            match resolve_module_source_path_for(ws, mod_s, imp_path):
+                Option.some as resolved_mod:
+                    let same = resolved_mod.value.as_str().equal(provider_path_str)
+                    resolved_mod.value.release()
+                    if same:
+                        affected = true
+                Option.none:
+                    affected = true
         imp_region.release_all()
+        imp_roots.release()
         imp_src.release()
         if affected:
             return true

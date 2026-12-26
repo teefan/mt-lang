@@ -471,16 +471,11 @@ extending Workspace:
     ## the previous value on an existing key and drops it otherwise).
     public editable function set_open_doc(path: str, text: str) -> void:
         this.forget_document_text(path)
-        var path_key = string.String.from_str(path)
-        let previous = this.open_docs.set(path_key, string.String.from_str(text))
-        match previous:
-            Option.some as old:
-                var old_text = old.value
-                old_text.release()
-                # `set` keeps the existing map key; the new one is not stored.
-                path_key.release()
-            Option.none:
-                pass
+        set_owned_string_map_entry(
+            ref_of(this.open_docs),
+            string.String.from_str(path),
+            string.String.from_str(text),
+        )
 
     ## Register a document's declaration names for the host's cross-file
     ## definition lookup (`warm_definition_candidates_for_uri`).
@@ -1294,7 +1289,6 @@ extending Workspace:
         defidx.release(ref_of(this.definition_index))
         refidx.release(ref_of(this.reference_index))
         release_string_string_map(ref_of(this.open_docs))
-        this.open_docs.release()
         var oi: ptr_uint = 0
         while oi < this.open_doc_order.len():
             let op = this.open_doc_order.get(oi) else:
@@ -1304,7 +1298,6 @@ extending Workspace:
             oi += 1
         this.open_doc_order.release()
         release_string_string_map(ref_of(this.document_contexts))
-        this.document_contexts.release()
         release_dirty_paths(ref_of(this.index_dirty))
         this.index_dirty.release()
         release_document_versions(ref_of(this.document_versions))
@@ -1332,13 +1325,35 @@ function module_root_view_contains(views: ref[vec.Vec[str]], candidate: str) -> 
     return false
 
 
-function release_string_string_map(cache: ref[map_mod.Map[string.String, string.String]]) -> void:
+## Insert or replace an owned (String, String) pair in a map without leaking
+## the previous value or a duplicate key (`Map.set` retains the existing key on
+## overwrite and returns the previous value).
+public function set_owned_string_map_entry(
+    cache: ref[map_mod.Map[string.String, string.String]],
+    key: string.String,
+    value: string.String,
+) -> void:
+    var owned_key = key
+    let previous = cache.set(owned_key, value)
+    match previous:
+        Option.some as old:
+            var old_value = old.value
+            old_value.release()
+            owned_key.release()
+        Option.none:
+            pass
+
+
+## Destroy every owned key and value in a Map[String, String] exactly once,
+## then release the map's bucket/node storage.
+public function release_string_string_map(cache: ref[map_mod.Map[string.String, string.String]]) -> void:
     var entries_iter = cache.entries()
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
             read(ptr[string.String]<-entry.key).release()
             read(entry.value).release()
+    cache.release()
 
 
 function release_dirty_paths(paths: ref[vec.Vec[string.String]]) -> void:
