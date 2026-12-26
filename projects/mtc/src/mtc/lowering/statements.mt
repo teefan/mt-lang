@@ -21,6 +21,7 @@ import mtc.lowering.match as match_mod
 import mtc.lowering.parallel as parallel_mod
 import mtc.lowering.tasks as tasks
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 import mtc.strings
 
 
@@ -736,7 +737,9 @@ public function lower_plain_local_stmt(
                         c_name = c_name,
                         ty = ty,
                         pointer = Option[bool].some(value = false),
-                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                     if format.cstr_backed_binding(ctx, ty, init, value_expr):
                         ctx.format_state.cstr_backed.set(c_name, true)
                     # A proc-containing local owns a reference: its release runs as a
@@ -1344,7 +1347,7 @@ public function lower_if_stmt(
                 # (`@bypass_sema_type_cache`): a condition over the comptime
                 # element (`member.name == "red"`, `field.type != float`) picks
                 # exactly one branch.
-                if ctx.inline_for_element.is_some():
+                if ctx.reflection_depth > 0:
                     inline_mod.lower_inline_for_if_fold(ctx, output, iff.branches, iff.else_body)
                     return
                 if iff.branches.len > 0:
@@ -1651,7 +1654,9 @@ public function lower_local_stmt(
                                                 c_name = bc,
                                                 ty = target_ty,
                                                 pointer = Option[bool].some(value = false),
-                                            ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                                             return
                                     _:
                                         pass
@@ -1849,7 +1854,9 @@ public function lower_guard_local(
             ty = success_ty,
             pointer = Option[bool].some(value = false),
             projection = lowering.guard_binding_projection(kind, storage_ty),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         return
     # No second local: reads project the success value out of the storage local.
     ctx.locals.push(lowering.LocalBinding(
@@ -1858,7 +1865,9 @@ public function lower_guard_local(
         ty = success_ty,
         pointer = Option[bool].some(value = false),
         projection = lowering.guard_binding_projection(kind, storage_ty),
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
 
 public function lower_destructure(
@@ -1936,5 +1945,7 @@ public function lower_destructure(
             c_name = binding_c,
             ty = member_ty,
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         i += 1

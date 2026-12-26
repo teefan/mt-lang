@@ -1192,7 +1192,7 @@ function parse_attribute_application(s: ref[pstate.ParserState]) -> ast.Attribut
     if match_kind(s, tk.TokenKind.lparen):
         arguments = call_args.parse_call_args(s)
         consume(s, tk.TokenKind.rparen, c"expected ')' after attribute arguments")
-    return ast.AttributeApplication(name = name, arguments = arguments, line = ln, column = cn)
+    return ast.AttributeApplication(name = name, arguments = arguments, line = ln, column = cn, resolved_module = "")
 
 
 public function parse_attribute_applications(s: ref[pstate.ParserState]) -> span[ast.AttributeApplication]:

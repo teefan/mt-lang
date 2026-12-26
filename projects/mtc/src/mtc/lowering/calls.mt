@@ -483,7 +483,9 @@ public function lower_plain_identifier_call(
             c_name = c_name,
             ty = callee_ty,
             pointer = Option[bool].some(value = false),
-        )
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            )
         return lowering.lower_proc_call(ctx, lb, args, call_ep)
     # Compile-time builtins: evaluate to constant literals rather than
     # emitting runtime function calls.  has_attribute returns a bool;

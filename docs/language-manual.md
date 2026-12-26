@@ -1425,6 +1425,24 @@ Compile-time reflection builtins return handle values that represent type struct
 
 Handle field access: `field_handle` exposes `.name` (`str`) and `.type` (the field's type). `member_handle` exposes `.name` (`str`) and, for enum members with explicit values, `.value` (an integer). `attribute_handle` provides access to attribute arguments via `attribute_arg[T]`.
 
+An attribute selector is resolved against its defining declaration identity. A bare selector such as `tool` is accepted only when the target has a unique matching declaration. If applications from two distinct imported declarations match, singular lookup is rejected as ambiguous and the diagnostic names both qualified alternatives. Qualify the selector (`blue.tool`) or iterate the filtered handle set (`attributes_of(T, blue.tool)`) to choose one. Repeatable applications of the same declaration identity remain governed by the existing repeatable-attribute rules.
+
+```mt
+import std.stdio as io
+import red as red
+import blue as blue
+
+@[red.tool("red")]
+@[blue.tool("blue")]
+struct Draw:
+    w: int
+
+function main() -> void:
+    # Prints "blue".  attribute_of(Draw, tool) alone is ambiguous because both
+    # red.tool and blue.tool are applied to Draw.
+    io.print_line(attribute_arg[str](attribute_of(Draw, blue.tool), name))
+```
+
 A field handle's `.type` is also usable directly **in type position** inside a compile-time context (e.g. within `inline for field in fields_of(T)`): it resolves to the field's concrete type in type-argument and type-constructor positions such as `const_ptr[field.type]`, `equal[field.type](...)`, and `Vec[field.type]`. This powers reflective generics like `std.hash`'s `equal_struct`/`hash_struct`/`order_struct`, which dispatch each field through its canonical hook, and `std.fmt.format_value[T]`, which recursively renders a struct's fields. The `inline for` body is type-checked once **per element**, so dispatch on each field — including recursion into a nested-struct field's type — is validated at check time.
 
 `read(r)` still explicitly projects a `ref[T]` to its referent value, but ordinary member access and method calls auto-dereference `ref[T]` receivers. That means `handle.field`, `handle.edit_method()`, and `handle.read()` are accepted without writing `read(handle)` first. Calls in the other direction are also lighter now: if a function expects `ref[T]`, passing an addressable `T` whose storage is not `const` and does not pass through a `const_span` view borrows it implicitly.

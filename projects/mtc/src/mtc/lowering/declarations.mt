@@ -23,6 +23,7 @@ import mtc.lowering.driver as driver_mod
 import mtc.lowering.tasks as tasks
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
+import mtc.lowering.comptime_types as comptime_types
 
 
 public function lower_extending_block(
@@ -157,7 +158,9 @@ function lower_method(
             c_name = utils.c_local_name("this"),
             ty = receiver_ty,
             pointer = Option[bool].some(value = recv_is_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
     var pi: ptr_uint = 0
     while pi < m.method_params.len:
         var p: ast.Param
@@ -180,7 +183,9 @@ function lower_method(
             c_name = c_pname,
             ty = param_ty,
             pointer = Option[bool].some(value = is_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
 
     let ret_ty = type_helpers.resolve_return_type(ctx, sig, m.return_type)
@@ -249,7 +254,9 @@ public function lower_function(
             c_name = c_name,
             ty = param_ty,
             pointer = Option[bool].some(value = f_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
 
     var ret_ty = type_helpers.resolve_return_type(ctx, sig, return_type)
@@ -352,7 +359,9 @@ public function lower_specialized_method(
             c_name = utils.c_local_name("this"),
             ty = recv_struct_ty,
             pointer = Option[bool].some(value = recv_is_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
     var pi: ptr_uint = 0
     while pi < m.method_params.len:
@@ -377,7 +386,9 @@ public function lower_specialized_method(
             c_name = c_pname,
             ty = p_ty,
             pointer = Option[bool].some(value = is_ptr),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pi += 1
 
     var ret_ty = ctx.void_ty

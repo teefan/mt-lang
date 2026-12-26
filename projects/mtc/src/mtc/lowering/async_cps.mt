@@ -24,6 +24,7 @@ import mtc.lowering.lowering as lowering
 import mtc.lowering.proc as proc_mod
 import mtc.lowering.monomorphized as monomorphized
 import mtc.lowering.tasks as tasks
+import mtc.lowering.comptime_types as comptime_types
 import mtc.strings
 
 
@@ -566,7 +567,9 @@ function build_async_resume_body(
             c_name = strings.join_two("__mt_frame->param_", pname),
             ty = pty,
             pointer = binding_ptr,
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         pib += 1
 
     if has_await:
@@ -1559,7 +1562,9 @@ public function async_register_local_field(
         c_name = frame_cname,
         ty = ty,
         pointer = Option[bool].some(value = false),
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
 
 ## Register a frame field the host's async analysis recorded but its lowering
@@ -2721,7 +2726,9 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             c_name = an,
             ty = pty,
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         arg_names.push(an)
         ai += 1
 

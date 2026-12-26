@@ -9,7 +9,9 @@ import mtc.ir as ir
 import mtc.parser.ast as ast
 import mtc.semantic.types as types
 
+import mtc.lowering.async_cps as async_cps
 import mtc.lowering.comptime as comptime
+import mtc.lowering.comptime_type_resolution as type_resolve
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.const_eval as const_eval
 import mtc.lowering.control_flow as control_flow
@@ -96,7 +98,9 @@ function lower_inline_for_iteration(
 ) -> void:
     match elem:
         comptime_types.ComptimeElement.ce_struct_field as f:
-            lower_inline_for_field_iter(ctx, output, binding_name, f.name, f.field_type, body_ptr)
+            lower_inline_for_field_iter(
+                ctx, output, binding_name, f.name, f.field_type, f.owner, f.owner_module, body_ptr
+            )
         _:
             var iter_stmts = vec.Vec[ir.Stmt].create()
             let binding_c = utils.c_local_name(binding_name)
@@ -108,10 +112,11 @@ function lower_inline_for_iteration(
                 c_name = binding_c,
                 ty = types.primitive("int"),
                 pointer = Option[bool].some(value = false),
+                reflection = Option[comptime_types.ComptimeElement].some(value = elem),
             ))
-            ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
+            ctx.reflection_depth += 1
             lowering.lower_block_stmts(ctx, ref_of(iter_stmts), body_ptr)
-            ctx.inline_for_element = Option[comptime_types.ComptimeElement].none
+            ctx.reflection_depth -= 1
             ctx.locals.pop()
             if iter_stmts.len() > 0:
                 output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
@@ -124,12 +129,16 @@ function lower_inline_for_field_iter(
     binding_name: str,
     field_name: str,
     field_ty: types.Type,
+    owner: str,
+    owner_module: str,
     body_ptr: ptr[ast.Stmt],
 ) -> void:
-    ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = comptime_types.ComptimeElement.ce_struct_field(
+    let elem = comptime_types.ComptimeElement.ce_struct_field(
         name = field_name,
         field_type = field_ty,
-    ))
+        owner = owner,
+        owner_module = owner_module,
+    )
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
     # The host binds the field handle as a compile-time constant and declares no
@@ -140,10 +149,12 @@ function lower_inline_for_field_iter(
         c_name = binding_c,
         ty = field_ty,
         pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].some(value = elem),
     ))
-    lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr, field_ty)
+    ctx.reflection_depth += 1
+    lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr)
+    ctx.reflection_depth -= 1
     ctx.locals.pop()
-    ctx.inline_for_element = Option[comptime_types.ComptimeElement].none
     if iter_stmts.len() > 0:
         output.push(ir.Stmt.stmt_block(body = iter_stmts.as_span()))
 
@@ -152,78 +163,29 @@ function lower_inline_for_field_body(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     body: ptr[ast.Stmt],
-    field_ty: types.Type,
 ) -> void:
     var processed = false
     unsafe:
         match read(body):
             ast.Stmt.stmt_block as blk:
-                lower_inline_for_field_stmts(ctx, output, blk.statements, field_ty)
+                lower_inline_for_field_stmts(ctx, output, blk.statements)
                 processed = true
             _:
                 pass
     if not processed:
-        if not lower_inline_field_type_guard(ctx, output, body, field_ty):
-            lowering.lower_stmt(ctx, output, body)
+        lowering.lower_stmt(ctx, output, body)
 
 
 function lower_inline_for_field_stmts(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     stmts: span[ast.Stmt],
-    field_ty: types.Type,
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
         unsafe:
-            lower_inline_for_field_body(ctx, output, stmts.data + i, field_ty)
+            lower_inline_for_field_body(ctx, output, stmts.data + i)
         i += 1
-
-
-## Try to lower `if field.type != X: return false` at comptime.
-function lower_inline_field_type_guard(
-    ctx: ref[lowering.LoweringContext],
-    output: ref[vec.Vec[ir.Stmt]],
-    sp: ptr[ast.Stmt],
-    field_ty: types.Type,
-) -> bool:
-    var br: ast.IfBranch
-    var body: ptr[ast.Stmt]?
-    unsafe:
-        match read(sp):
-            ast.Stmt.stmt_if as iff:
-                if iff.branches.len != 1:
-                    return false
-                br = read(iff.branches.data + 0)
-            _:
-                return false
-    match extract_field_type_compare(ctx, br.condition, field_ty):
-        Option.some as matches:
-            if matches.value:
-                lowering.lower_block_stmts(ctx, output, br.body)
-            return true
-        Option.none:
-            return false
-
-
-function extract_field_type_compare(
-    ctx: ref[lowering.LoweringContext],
-    cond: ptr[ast.Expr],
-    field_ty: types.Type,
-) -> Option[bool]:
-    unsafe:
-        match read(cond):
-            ast.Expr.expr_binary_op as bin:
-                if bin.operator == "==" or bin.operator == "!=":
-                    let rhs_ty = comptime.comptime_expr_to_type(ctx, bin.right)
-                    if not types.is_error(rhs_ty):
-                        let equal = lowering.types_are_equal(field_ty, rhs_ty)
-                        if bin.operator == "==":
-                            return Option[bool].some(value = equal)
-                        return Option[bool].some(value = not equal)
-            _:
-                pass
-    return Option[bool].none
 
 
 ## While lowering an inline for body, detect member access on the loop variable
@@ -234,13 +196,13 @@ public function inline_for_member_subst(
     receiver: ptr[ast.Expr],
     member: str,
 ) -> Option[ptr[ir.Expr]]:
-    match ctx.inline_for_element:
-        Option.some as elem_val:
-            match elem_val.value:
-                comptime_types.ComptimeElement.ce_enum_member as m:
-                    unsafe:
-                        match read(receiver):
-                            ast.Expr.expr_identifier as id:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                match comptime.reflection_binding(ctx, id.name):
+                    Option.some as elem_val:
+                        match elem_val.value:
+                            comptime_types.ComptimeElement.ce_enum_member as m:
                                 if member == "value":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                         value = m.member_value,
@@ -252,12 +214,7 @@ public function inline_for_member_subst(
                                         ty = types.Type.ty_str,
                                         cstring = false,
                                     )))
-                            _:
-                                pass
-                comptime_types.ComptimeElement.ce_struct_field as f:
-                    unsafe:
-                        match read(receiver):
-                            ast.Expr.expr_identifier as id:
+                            comptime_types.ComptimeElement.ce_struct_field as f:
                                 if member == "type":
                                     lowering.fail_lowering_cstr(
                                         ctx,
@@ -272,10 +229,10 @@ public function inline_for_member_subst(
                                     )))
                             _:
                                 pass
-                _:
-                    pass
-        Option.none:
-            pass
+                    Option.none:
+                        pass
+            _:
+                pass
     return Option[ptr[ir.Expr]].none
 
 
@@ -283,14 +240,10 @@ public function inline_for_member_subst(
 ## current comptime element is a struct field and the binding name matches,
 ## return the field's concrete type.
 public function inline_for_type_subst(ctx: ref[lowering.LoweringContext], binding_name: str) -> types.Type:
-    match ctx.inline_for_element:
+    match comptime.reflection_binding(ctx, binding_name):
         Option.some as elem_val:
             match elem_val.value:
                 comptime_types.ComptimeElement.ce_struct_field as f:
-                    # Check if there's a local binding with this name.  We can't
-                    # directly check by name since the binding could be from
-                    # another scope.  Assume the binding_name matches the current
-                    # inline for element.
                     return f.field_type
                 _:
                     pass
@@ -322,15 +275,15 @@ function inline_for_eval_const(
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = true))
                 if id.name == "false":
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = false))
-                match comptime.comptime_identifier_type(ctx, id.name):
+                match type_resolve.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as ty:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
                     Option.none:
                         pass
             ast.Expr.expr_member_access as ma:
                 match read(ma.receiver):
-                    ast.Expr.expr_identifier:
-                        match ctx.inline_for_element:
+                    ast.Expr.expr_identifier as rid:
+                        match comptime.reflection_binding(ctx, rid.name):
                             Option.some as elem_val:
                                 match elem_val.value:
                                     comptime_types.ComptimeElement.ce_enum_member as m:
@@ -349,8 +302,65 @@ function inline_for_eval_const(
                                 pass
                     _:
                         pass
+                match type_resolve.comptime_type_expr(ctx, ep):
+                    Option.some as ty:
+                        return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
+                    Option.none:
+                        pass
+            ast.Expr.expr_specialization:
+                match type_resolve.comptime_type_expr(ctx, ep):
+                    Option.some as ty:
+                        return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
+                    Option.none:
+                        pass
+            ast.Expr.expr_call as call:
+                unsafe:
+                    match read(call.callee):
+                        ast.Expr.expr_identifier as cid:
+                            if cid.name == "has_attribute":
+                                match comptime.comptime_has_attribute(ctx, call.args):
+                                    Option.some as present:
+                                        return Option[comptime_types.ConstValue].some(
+                                            value = comptime_types.ConstValue.cv_bool(value = present.value)
+                                        )
+                                    Option.none:
+                                        pass
+                        _:
+                            pass
             ast.Expr.expr_prefix_cast as pc:
-                return inline_for_eval_const(ctx, pc.expression)
+                match inline_for_eval_const(ctx, pc.expression):
+                    Option.some as inner:
+                        let target_ty = lowering.resolve_type_ref(ctx, pc.target_type)
+                        match inner.value:
+                            comptime_types.ConstValue.cv_int as iv:
+                                match target_ty:
+                                    types.Type.ty_primitive as p:
+                                        if p.name == "bool":
+                                            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = iv.value != 0))
+                                        if types.is_integer_type(target_ty):
+                                            let width = types.integer_width(p.name)
+                                            if width > 0:
+                                                let wrapped = lowering.wrap_int_value(
+                                                    iv.value,
+                                                    width,
+                                                    types.is_signed_integer_name(p.name),
+                                                )
+                                                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = wrapped))
+                                    _:
+                                        pass
+                            comptime_types.ConstValue.cv_bool as bv:
+                                match target_ty:
+                                    types.Type.ty_primitive as p:
+                                        if p.name == "bool":
+                                            return Option[comptime_types.ConstValue].some(value = inner.value)
+                                        if types.is_integer_type(target_ty):
+                                            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = if bv.value: 1 else: 0))
+                                    _:
+                                        pass
+                            _:
+                                pass
+                    Option.none:
+                        pass
             _:
                 pass
     return Option[comptime_types.ConstValue].none
@@ -377,6 +387,8 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
                         Option.some as lv:
                             match inline_for_eval_const(ctx, bin.right):
                                 Option.some as rv:
+                                    if not comptime.const_values_comparable(lv.value, rv.value):
+                                        return Option[bool].none
                                     let eq = comptime.const_values_equal(lv.value, rv.value)
                                     if bin.operator == "==":
                                         return Option[bool].some(value = eq)
@@ -401,6 +413,16 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
                             return inline_for_eval_bool(ctx, bin.right)
                         Option.none:
                             pass
+            ast.Expr.expr_call:
+                match inline_for_eval_const(ctx, cond):
+                    Option.some as cv:
+                        match cv.value:
+                            comptime_types.ConstValue.cv_bool as b:
+                                return Option[bool].some(value = b.value)
+                            _:
+                                pass
+                    Option.none:
+                        pass
             ast.Expr.expr_identifier:
                 match inline_for_eval_const(ctx, cond):
                     Option.some as cv:
@@ -414,6 +436,233 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
             _:
                 pass
     return Option[bool].none
+
+
+public function inline_for_try_lower_pure_bool(
+    ctx: ref[lowering.LoweringContext],
+    ep: ptr[ast.Expr],
+) -> Option[ptr[ir.Expr]]:
+    match inline_for_eval_bool(ctx, ep):
+        Option.some as known:
+            return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(
+                ir.Expr.expr_boolean_literal(value = known.value, ty = ctx.bool_ty)
+            ))
+        Option.none:
+            return Option[ptr[ir.Expr]].none
+
+
+variant InlinePred:
+    ip_pure(value: bool)
+    ip_unknown(condition: ptr[ast.Expr])
+    ip_effects_false(condition: ptr[ast.Expr])
+    ip_effects_true(condition: ptr[ast.Expr])
+
+
+function alloc_inline_bool(value: bool, line: ptr_uint, column: ptr_uint) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = line, column = column))
+
+
+function alloc_inline_unary(operator: str, operand: ptr[ast.Expr]) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = operator, operand = operand))
+
+
+function alloc_inline_binary(
+    operator: str,
+    left: ptr[ast.Expr],
+    right: ptr[ast.Expr],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_binary_op(
+        operator = operator,
+        left = left,
+        right = right,
+        line = line,
+        column = column,
+    ))
+
+
+function inline_expr_line(ep: ptr[ast.Expr]) -> ptr_uint:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_bool_literal as b:
+                return b.line
+            ast.Expr.expr_binary_op as bin:
+                return bin.line
+            ast.Expr.expr_prefix_cast as pc:
+                return pc.line
+            ast.Expr.expr_unary_op as u:
+                return inline_expr_line(u.operand)
+            _:
+                return 0
+
+
+function inline_expr_column(ep: ptr[ast.Expr]) -> ptr_uint:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_bool_literal as b:
+                return b.column
+            ast.Expr.expr_binary_op as bin:
+                return bin.column
+            ast.Expr.expr_prefix_cast as pc:
+                return pc.column
+            ast.Expr.expr_unary_op as u:
+                return inline_expr_column(u.operand)
+            _:
+                return 0
+
+
+function inline_empty_block() -> ptr[ast.Stmt]:
+    async_cps.alloc_ast_stmt(ast.Stmt.stmt_block(
+        statements = vec.Vec[ast.Stmt].create().as_span()
+    ))
+
+
+function classify_inline_logical(
+    ctx: ref[lowering.LoweringContext],
+    operator: str,
+    left: ptr[ast.Expr],
+    right: ptr[ast.Expr],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> InlinePred:
+    let lp = classify_inline_pred(ctx, left)
+    match lp:
+        InlinePred.ip_pure as lpure:
+            if operator == "and":
+                if not lpure.value:
+                    return InlinePred.ip_pure(value = false)
+                return classify_inline_pred(ctx, right)
+            if lpure.value:
+                return InlinePred.ip_pure(value = true)
+            return classify_inline_pred(ctx, right)
+        InlinePred.ip_effects_false as lres:
+            if operator == "and":
+                return InlinePred.ip_effects_false(condition = lres.condition)
+            let rp = classify_inline_pred(ctx, right)
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if rpure.value:
+                        let true_lit = alloc_inline_bool(true, inline_expr_line(right), inline_expr_column(right))
+                        return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                            "or", lres.condition, true_lit, line, column
+                        ))
+                    return InlinePred.ip_effects_false(condition = lres.condition)
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+        InlinePred.ip_effects_true as lres:
+            if operator == "or":
+                return InlinePred.ip_effects_true(condition = lres.condition)
+            let rp = classify_inline_pred(ctx, right)
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if rpure.value:
+                        return InlinePred.ip_effects_true(condition = lres.condition)
+                    let false_lit = alloc_inline_bool(false, inline_expr_line(right), inline_expr_column(right))
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        "and", lres.condition, false_lit, line, column
+                    ))
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+        InlinePred.ip_unknown as lres:
+            let rp = classify_inline_pred(ctx, right)
+            if operator == "and":
+                match rp:
+                    InlinePred.ip_pure as rpure:
+                        if rpure.value:
+                            return InlinePred.ip_unknown(condition = lres.condition)
+                        let false_lit = alloc_inline_bool(false, inline_expr_line(right), inline_expr_column(right))
+                        return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                            operator, lres.condition, false_lit, line, column
+                        ))
+                    InlinePred.ip_unknown as rres:
+                        return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+                    InlinePred.ip_effects_false as rres:
+                        return InlinePred.ip_effects_false(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+                    InlinePred.ip_effects_true as rres:
+                        return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                            operator, lres.condition, rres.condition, line, column
+                        ))
+            match rp:
+                InlinePred.ip_pure as rpure:
+                    if not rpure.value:
+                        return InlinePred.ip_unknown(condition = lres.condition)
+                    let true_lit = alloc_inline_bool(true, inline_expr_line(right), inline_expr_column(right))
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, true_lit, line, column
+                    ))
+                InlinePred.ip_unknown as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_true as rres:
+                    return InlinePred.ip_effects_true(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+                InlinePred.ip_effects_false as rres:
+                    return InlinePred.ip_unknown(condition = alloc_inline_binary(
+                        operator, lres.condition, rres.condition, line, column
+                    ))
+
+
+function classify_inline_pred(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> InlinePred:
+    match inline_for_eval_bool(ctx, ep):
+        Option.some as known:
+            return InlinePred.ip_pure(value = known.value)
+        Option.none:
+            pass
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_unary_op as u:
+                if u.operator == "not":
+                    let inner = classify_inline_pred(ctx, u.operand)
+                    match inner:
+                        InlinePred.ip_pure as pure:
+                            return InlinePred.ip_pure(value = not pure.value)
+                        InlinePred.ip_unknown as residual:
+                            return InlinePred.ip_unknown(condition = alloc_inline_unary(u.operator, residual.condition))
+                        InlinePred.ip_effects_false as residual:
+                            return InlinePred.ip_effects_true(condition = alloc_inline_unary(
+                                u.operator, residual.condition
+                            ))
+                        InlinePred.ip_effects_true as residual:
+                            return InlinePred.ip_effects_false(condition = alloc_inline_unary(
+                                u.operator, residual.condition
+                            ))
+            ast.Expr.expr_binary_op as bin:
+                if bin.operator == "and" or bin.operator == "or":
+                    return classify_inline_logical(
+                        ctx, bin.operator, bin.left, bin.right, bin.line, bin.column
+                    )
+            ast.Expr.expr_call:
+                return InlinePred.ip_unknown(condition = ep)
+            _:
+                pass
+    return InlinePred.ip_unknown(condition = ep)
 
 
 ## Fold an `if` chain inside an inline-for body: a constant-true branch lowers
@@ -433,11 +682,54 @@ public function lower_inline_for_if_fold(
         match inline_for_eval_bool(ctx, br.condition):
             Option.some as cv:
                 if cv.value:
-                    lowering.append_span_stmts(output, lowering.lower_block(ctx, br.body))
+                    let selected = lowering.lower_block(ctx, br.body)
+                    if selected.len > 0:
+                        output.push(ir.Stmt.stmt_block(body = selected))
                     return
                 bi += 1
             Option.none:
+                var remaining = vec.Vec[ast.IfBranch].create()
+                var specialized_else = else_body
+                var j = bi
+                var stop_chain = false
+                while j < branches.len and not stop_chain:
+                    var orig_branch: ast.IfBranch
+                    unsafe:
+                        orig_branch = read(branches.data + j)
+                    var specialized_branch = orig_branch
+                    var keep_branch = true
+                    let pred = classify_inline_pred(ctx, orig_branch.condition)
+                    match pred:
+                        InlinePred.ip_pure as pure:
+                            if pure.value:
+                                specialized_else = specialized_branch.body
+                                keep_branch = false
+                                stop_chain = true
+                            else:
+                                keep_branch = false
+                        InlinePred.ip_effects_false as residual:
+                            specialized_branch.condition = residual.condition
+                            specialized_branch.body = inline_empty_block()
+                        InlinePred.ip_effects_true as residual:
+                            specialized_branch.condition = residual.condition
+                            specialized_else = inline_empty_block()
+                            stop_chain = true
+                        InlinePred.ip_unknown as residual:
+                            specialized_branch.condition = residual.condition
+                    if keep_branch:
+                        remaining.push(specialized_branch)
+                    j += 1
                 var prior_false = map_mod.Map[str, types.Type].create()
-                control_flow.lower_if_chain_at(ctx, output, branches, bi, else_body, ref_of(prior_false), true)
+                control_flow.lower_if_chain_at(
+                    ctx,
+                    output,
+                    remaining.as_span(),
+                    0,
+                    specialized_else,
+                    ref_of(prior_false),
+                    true,
+                )
                 return
-    lowering.append_span_stmts(output, lowering.lower_block(ctx, else_body))
+    let else_stmts = lowering.lower_block(ctx, else_body)
+    if else_stmts.len > 0:
+        output.push(ir.Stmt.stmt_block(body = else_stmts))

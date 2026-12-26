@@ -151,7 +151,8 @@ function comptime_fields_of(
     let type_name: str = comptime_resolve_type_arg_name(ctx, args_data)
     if type_name.len == 0:
         return Option[span[comptime_types.ComptimeElement]].none
-    let entries = comptime_lookup_struct_fields(ctx, type_name) else:
+    let owner_module = comptime_resolve_type_arg_module(ctx, args_data)
+    let entries = comptime_lookup_struct_fields(ctx, type_name, owner_module) else:
         return Option[span[comptime_types.ComptimeElement]].none
     var elements = vec.Vec[comptime_types.ComptimeElement].create()
     var ei: ptr_uint = 0
@@ -162,6 +163,8 @@ function comptime_fields_of(
         elements.push(comptime_types.ComptimeElement.ce_struct_field(
             name = entry.name,
             field_type = lowering.qualify_type(ctx, entry.ty),
+            owner = type_name,
+            owner_module = owner_module,
         ))
         ei += 1
     return Option[span[comptime_types.ComptimeElement]].some(value = elements.as_span())
@@ -174,19 +177,36 @@ function comptime_fields_of(
 public function comptime_lookup_struct_fields(
     ctx: ref[lowering.LoweringContext],
     type_name: str,
+    owner_module: str,
 ) -> Option[span[analyzer.FieldEntry]]:
+    if owner_module.len > 0:
+        if owner_module == ctx.module_name:
+            let local = ctx.analysis.structs.get(type_name)
+            if local != null:
+                return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(local))
+        var i: ptr_uint = 0
+        while i < ctx.program_analyses.len:
+            var a: analyzer.Analysis
+            unsafe:
+                a = read(ctx.program_analyses.data + i)
+            if a.module_name == owner_module:
+                let p = a.structs.get(type_name)
+                if p != null:
+                    return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(p))
+            i += 1
+        return Option[span[analyzer.FieldEntry]].none
     let local = ctx.analysis.structs.get(type_name)
     if local != null:
         return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(local))
-    var i: ptr_uint = 0
-    while i < ctx.program_analyses.len:
+    var i2: ptr_uint = 0
+    while i2 < ctx.program_analyses.len:
         var a: analyzer.Analysis
         unsafe:
-            a = read(ctx.program_analyses.data + i)
+            a = read(ctx.program_analyses.data + i2)
         let p = a.structs.get(type_name)
         if p != null:
             return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(p))
-        i += 1
+        i2 += 1
     return Option[span[analyzer.FieldEntry]].none
 
 
@@ -257,29 +277,67 @@ function comptime_attributes_of(
 ) -> Option[span[comptime_types.ComptimeElement]]:
     if args.len == 0:
         return Option[span[comptime_types.ComptimeElement]].none
+    var sel_module = ""
+    if args.len >= 2:
+        unsafe:
+            sel_module = comptime_selector_module(ctx, read(args.data + 1).arg_value)
     # `attributes_of(field_of(Type, field)[, name])` reflects the field's
     # attributes; `attributes_of(Type[, name])` the declaration's.
     unsafe:
         let first = read(args.data + 0)
         match read(first.arg_value):
+            ast.Expr.expr_identifier as id:
+                match reflection_binding(ctx, id.name):
+                    Option.some as elem_val:
+                        match elem_val.value:
+                            comptime_types.ComptimeElement.ce_struct_field as sf:
+                                return comptime_elements_for_attribute_apps(
+                                    comptime_field_attr_apps(ctx, sf.owner, sf.name, sf.owner_module),
+                                    comptime_attr_filter(args),
+                                    sel_module,
+                                    sf.owner,
+                                    sf.owner_module,
+                                    sf.name,
+                                )
+                            _:
+                                pass
+                    Option.none:
+                        pass
+            _:
+                pass
+        match read(first.arg_value):
             ast.Expr.expr_call as call:
                 match read(call.callee):
                     ast.Expr.expr_identifier as cid:
                         if cid.name == "field_of" and call.args.len == 2:
-                            let type_name = comptime_type_arg_name(call.args.data + 0)
+                            let type_name = comptime_resolve_type_arg_name(ctx, call.args.data + 0)
+                            let type_module = comptime_resolve_type_arg_module(ctx, call.args.data + 0)
                             let field_name = comptime_arg_name(call.args.data + 1)
                             return comptime_elements_for_attribute_apps(
-                                comptime_field_attr_apps(ctx, type_name, field_name),
+                                comptime_field_attr_apps(ctx, type_name, field_name, type_module),
                                 comptime_attr_filter(args),
+                                sel_module,
+                                type_name,
+                                type_module,
+                                field_name,
                             )
                     _:
                         pass
             _:
                 pass
     var type_name = ""
+    var type_module = ""
     unsafe:
         type_name = comptime_resolve_type_arg_name(ctx, args.data + 0)
-    return comptime_elements_for_attribute_apps(comptime_attr_apps(ctx, type_name), comptime_attr_filter(args))
+        type_module = comptime_resolve_type_arg_module(ctx, args.data + 0)
+    return comptime_elements_for_attribute_apps(
+        comptime_attr_apps(ctx, type_name, type_module),
+        comptime_attr_filter(args),
+        sel_module,
+        type_name,
+        type_module,
+        "",
+    )
 
 
 ## Resolve `has_attribute(target, name)` against a type, `field_of`, or
@@ -295,39 +353,89 @@ public function comptime_has_attribute(
         let attr_name = comptime_arg_name(args.data + 1)
         if attr_name.len == 0:
             return Option[bool].none
-        let first = read(args.data + 0)
-        match read(first.arg_value):
+        let sel_module = comptime_selector_module(ctx, read(args.data + 1).arg_value)
+        # When the target is the current inline-for loop variable, resolve through
+        # the element identity captured for this iteration rather than a name.
+        unsafe:
+            let first = read(args.data + 0)
+            match read(first.arg_value):
+                ast.Expr.expr_identifier as id:
+                    match reflection_binding(ctx, id.name):
+                        Option.some as elem_val:
+                            match elem_val.value:
+                                comptime_types.ComptimeElement.ce_struct_field as sf:
+                                    return Option[bool].some(value = attribute_apps_contain(
+                                        comptime_field_attr_apps(ctx, sf.owner, sf.name, sf.owner_module),
+                                        attr_name,
+                                        sel_module,
+                                    ))
+                                _:
+                                    pass
+                        Option.none:
+                            pass
+                _:
+                    pass
+        let first2 = read(args.data + 0)
+        match read(first2.arg_value):
             ast.Expr.expr_call as call:
                 match read(call.callee):
                     ast.Expr.expr_identifier as cid:
                         if (cid.name == "field_of" or cid.name == "callable_of") and call.args.len == 2:
                             let target_name = comptime_resolve_type_arg_name(ctx, call.args.data + 0)
+                            let target_module = comptime_resolve_type_arg_module(ctx, call.args.data + 0)
                             if cid.name == "field_of":
                                 let field_name = comptime_arg_name(call.args.data + 1)
                                 return Option[bool].some(value = attribute_apps_contain(
-                                    comptime_field_attr_apps(ctx, target_name, field_name),
+                                    comptime_field_attr_apps(ctx, target_name, field_name, target_module),
                                     attr_name,
+                                    sel_module,
                                 ))
                             return Option[bool].some(value = attribute_apps_contain(
-                                comptime_attr_apps(ctx, target_name),
+                                comptime_attr_apps(ctx, target_name, target_module),
                                 attr_name,
+                                sel_module,
                             ))
                     _:
                         pass
             _:
                 pass
         let type_name = comptime_resolve_type_arg_name(ctx, args.data + 0)
-        return Option[bool].some(value = attribute_apps_contain(comptime_attr_apps(ctx, type_name), attr_name))
+        let type_module = comptime_resolve_type_arg_module(ctx, args.data + 0)
+        return Option[bool].some(value = attribute_apps_contain(
+            comptime_attr_apps(ctx, type_name, type_module), attr_name, sel_module
+        ))
 
 
-function attribute_apps_contain(apps: span[ast.AttributeApplication], name: str) -> bool:
+## Resolve the defining module of an attribute selector expression.
+public function comptime_selector_module(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        if ctx.analysis.imports.contains(rid.name):
+                            let mod_ptr = ctx.analysis.imports.get(rid.name)
+                            if mod_ptr != null:
+                                return read(mod_ptr)
+                    _:
+                        pass
+            ast.Expr.expr_identifier as id:
+                # Bare selectors remain unqualified for module filtering.
+                return ""
+            _:
+                pass
+    return ""
+
+
+function attribute_apps_contain(apps: span[ast.AttributeApplication], name: str, sel_module: str) -> bool:
     var i: ptr_uint = 0
     while i < apps.len:
         var app: ast.AttributeApplication
         unsafe:
             app = read(apps.data + i)
         if lowering.attribute_application_name_is(app, name):
-            return true
+            if sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module:
+                return true
         i += 1
     return false
 
@@ -342,10 +450,15 @@ function comptime_attr_filter(args: span[ast.Argument]) -> str:
 
 
 ## Build one element per attribute application matching `filter` (all of them
-## when the filter is empty).
+## when the filter is empty).  Preserve the original application index so a
+## filtered handle can still resolve its own arguments.
 function comptime_elements_for_attribute_apps(
     apps: span[ast.AttributeApplication],
     filter: str,
+    sel_module: str,
+    owner: str,
+    owner_module: str,
+    field_name: str,
 ) -> Option[span[comptime_types.ComptimeElement]]:
     var elements = vec.Vec[comptime_types.ComptimeElement].create()
     var ai: ptr_uint = 0
@@ -353,38 +466,66 @@ function comptime_elements_for_attribute_apps(
         var app: ast.AttributeApplication
         unsafe:
             app = read(apps.data + ai)
-        if filter.len == 0 or lowering.attribute_application_name_is(app, filter):
-            elements.push(comptime_types.ComptimeElement.ce_attribute)
+        if (filter.len == 0 or lowering.attribute_application_name_is(app, filter)) and
+            (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module):
+            elements.push(comptime_types.ComptimeElement.ce_attribute(
+                owner = owner,
+                owner_module = owner_module,
+                field_name = field_name,
+                app_index = ai,
+                selector_module = sel_module,
+            ))
         ai += 1
     return Option[span[comptime_types.ComptimeElement]].some(value = elements.as_span())
 
 
 ## The attribute applications recorded for the declaration `type_name`,
 ## searching the current module first and then every program analysis.
-function comptime_attr_apps(ctx: ref[lowering.LoweringContext], type_name: str) -> span[ast.AttributeApplication]:
+public function comptime_attr_apps(
+    ctx: ref[lowering.LoweringContext],
+    type_name: str,
+    owner_module: str,
+) -> span[ast.AttributeApplication]:
     if type_name.len == 0:
+        return span[ast.AttributeApplication]()
+    if owner_module.len > 0:
+        if owner_module == ctx.module_name:
+            let local = ctx.analysis.attribute_applications.get(type_name)
+            if local != null:
+                return unsafe: read(local)
+        var i: ptr_uint = 0
+        while i < ctx.program_analyses.len:
+            var a: analyzer.Analysis
+            unsafe:
+                a = read(ctx.program_analyses.data + i)
+            if a.module_name == owner_module:
+                let p = a.attribute_applications.get(type_name)
+                if p != null:
+                    return unsafe: read(p)
+            i += 1
         return span[ast.AttributeApplication]()
     let local = ctx.analysis.attribute_applications.get(type_name)
     if local != null:
         return unsafe: read(local)
-    var i: ptr_uint = 0
-    while i < ctx.program_analyses.len:
+    var i2: ptr_uint = 0
+    while i2 < ctx.program_analyses.len:
         var a: analyzer.Analysis
         unsafe:
-            a = read(ctx.program_analyses.data + i)
+            a = read(ctx.program_analyses.data + i2)
         let p = a.attribute_applications.get(type_name)
         if p != null:
             return unsafe: read(p)
-        i += 1
+        i2 += 1
     return span[ast.AttributeApplication]()
 
 
 ## The attribute applications recorded for `Type.field`, searching the current
 ## module first and then every program analysis.
-function comptime_field_attr_apps(
+public function comptime_field_attr_apps(
     ctx: ref[lowering.LoweringContext],
     type_name: str,
     field_name: str,
+    owner_module: str,
 ) -> span[ast.AttributeApplication]:
     if type_name.len == 0 or field_name.len == 0:
         return span[ast.AttributeApplication]()
@@ -393,210 +534,35 @@ function comptime_field_attr_apps(
     key_buf.append(".")
     key_buf.append(field_name)
     let key = key_buf.as_str()
+    if owner_module.len > 0:
+        if owner_module == ctx.module_name:
+            let local = ctx.analysis.field_attribute_applications.get(key)
+            if local != null:
+                return unsafe: read(local)
+        var i: ptr_uint = 0
+        while i < ctx.program_analyses.len:
+            var a: analyzer.Analysis
+            unsafe:
+                a = read(ctx.program_analyses.data + i)
+            if a.module_name == owner_module:
+                let p = a.field_attribute_applications.get(key)
+                if p != null:
+                    return unsafe: read(p)
+            i += 1
+        return span[ast.AttributeApplication]()
     let local = ctx.analysis.field_attribute_applications.get(key)
     if local != null:
         return unsafe: read(local)
-    var i: ptr_uint = 0
-    while i < ctx.program_analyses.len:
+    var i2: ptr_uint = 0
+    while i2 < ctx.program_analyses.len:
         var a: analyzer.Analysis
         unsafe:
-            a = read(ctx.program_analyses.data + i)
+            a = read(ctx.program_analyses.data + i2)
         let p = a.field_attribute_applications.get(key)
         if p != null:
             return unsafe: read(p)
-        i += 1
+        i2 += 1
     return span[ast.AttributeApplication]()
-
-
-function comptime_generic_constructor_name(name: str) -> bool:
-    return (
-        name == "ptr" or name == "const_ptr" or name == "own" or name == "ref" or name == "span"
-        or name == "const_span" or name == "array" or name == "str_buffer" or name == "atomic"
-        or name == "Task" or name == "Option" or name == "Result" or name == "SoA" or name == "simd"
-    )
-
-
-function comptime_identifier_is_type_name(ctx: ref[lowering.LoweringContext], name: str) -> bool:
-    if ctx.type_substitution.contains(name):
-        return true
-    if name == "str" or name == "type" or name == "dyn":
-        return true
-    if lowering.is_builtin_type_name(name):
-        return true
-    if comptime_generic_constructor_name(name):
-        return true
-    return (
-        ctx.analysis.type_names.contains(name)
-        or ctx.analysis.type_aliases.contains(name)
-        or ctx.analysis.type_const_values.contains(name)
-    )
-
-
-function comptime_qualified_type_name_is_known(ctx: ref[lowering.LoweringContext], parts: span[str]) -> bool:
-    if parts.len == 0:
-        return false
-    if parts.len == 1:
-        return comptime_identifier_is_type_name(ctx, unsafe: read(parts.data + 0))
-    if parts.len == 2:
-        let alias = unsafe: read(parts.data + 0)
-        let member = unsafe: read(parts.data + 1)
-        let mod_ptr = ctx.analysis.imports.get(alias)
-        if mod_ptr != null:
-            match lowering.find_imported_analysis(ctx, unsafe: read(mod_ptr)):
-                Option.some as owner:
-                    let imported = owner.value
-                    return (
-                        imported.type_names.contains(member)
-                        or imported.type_aliases.contains(member)
-                        or imported.type_alias_types.contains(member)
-                        or imported.type_const_values.contains(member)
-                    )
-                Option.none:
-                    return false
-        return lowering.local_nested_type(ctx, parts).is_some()
-    return lowering.local_nested_type(ctx, parts).is_some()
-
-
-function comptime_collect_member_parts(ep: ptr[ast.Expr], parts: ref[vec.Vec[str]]) -> bool:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_identifier as id:
-                parts.push(id.name)
-                return true
-            ast.Expr.expr_member_access as ma:
-                if comptime_collect_member_parts(ma.receiver, parts):
-                    parts.push(ma.member_name)
-                    return true
-                return false
-            _:
-                return false
-
-
-function comptime_make_named_type_ref(
-    parts: span[str],
-    arguments: span[ast.TypeRef],
-    line: ptr_uint,
-    column: ptr_uint,
-) -> ast.TypeRef:
-    return ast.TypeRef(
-        name = ast.QualifiedName(
-            parts = parts,
-            type_arguments = span[ast.TypeRef](),
-            line = line,
-            column = column,
-        ),
-        arguments = arguments,
-        nullable = false,
-        lifetime = Option[str].none,
-        line = line,
-        column = column,
-        length = 0,
-        lifetime_line = 0,
-        lifetime_column = 0,
-        fn_params = span[ast.Param](),
-        fn_return = null,
-        is_proc = false,
-        is_fn = false,
-        dyn_interface = ast.QualifiedName(
-            parts = span[str](),
-            type_arguments = span[ast.TypeRef](),
-            line = 0,
-            column = 0,
-        ),
-        is_dyn = false,
-        is_tuple = false,
-        tuple_field_names = span[str](),
-    )
-
-
-## Resolve a compile-time type expression (`Box`, `string.String`,
-## `vec.Vec[int]`, or a primitive/type parameter) to its resolved type.
-## Returns none for value expressions.
-function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> Option[types.Type]:
-    var parts = vec.Vec[str].create()
-    var arguments = span[ast.TypeRef]()
-    var line: ptr_uint = 0
-    var column: ptr_uint = 0
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_identifier as id:
-                parts.push(id.name)
-                line = id.line
-                column = id.column
-            ast.Expr.expr_member_access as ma:
-                if not comptime_collect_member_parts(ep, ref_of(parts)):
-                    return Option[types.Type].none
-                line = ma.line
-                column = ma.column
-            ast.Expr.expr_specialization as sp:
-                if not comptime_collect_member_parts(sp.callee, ref_of(parts)):
-                    return Option[types.Type].none
-                var args_vec = vec.Vec[ast.TypeRef].create()
-                var ai: ptr_uint = 0
-                while ai < sp.arguments.len:
-                    let arg = read(sp.arguments.data + ai)
-                    args_vec.push(read(arg.value))
-                    ai += 1
-                arguments = args_vec.as_span()
-                match read(sp.callee):
-                    ast.Expr.expr_member_access as callee_ma:
-                        line = callee_ma.line
-                        column = callee_ma.column
-                    ast.Expr.expr_identifier as callee_id:
-                        line = callee_id.line
-                        column = callee_id.column
-                    _:
-                        pass
-            _:
-                return Option[types.Type].none
-    let parts_span = parts.as_span()
-    if not comptime_qualified_type_name_is_known(ctx, parts_span):
-        return Option[types.Type].none
-    var tref = comptime_make_named_type_ref(parts_span, arguments, line, column)
-    let ty = lowering.resolve_type_ref(ctx, ptr_of(tref))
-    if types.is_error(ty):
-        return Option[types.Type].none
-    return Option[types.Type].some(value = ty)
-
-
-## Resolve a bare identifier to a compile-time type value: an in-scope generic
-## type parameter (via the active substitution), a primitive/`str` type name,
-## or a declared/imported type name.  Returns none for ordinary value
-## identifiers.
-public function comptime_identifier_type(ctx: ref[lowering.LoweringContext], name: str) -> Option[types.Type]:
-    let subst = ctx.type_substitution.get(name)
-    if subst != null:
-        return Option[types.Type].some(value = unsafe: read(subst))
-    if name == "str":
-        return Option[types.Type].some(value = types.Type.ty_str)
-    if (
-        types.is_numeric_name(name)
-        or types.is_integer_name(name)
-        or name == "float"
-        or name == "double"
-        or name == "bool"
-        or name == "char"
-        or name == "void"
-        or name == "cstr"
-    ):
-        return Option[types.Type].some(value = types.primitive(name))
-    if not comptime_identifier_is_type_name(ctx, name):
-        return Option[types.Type].none
-    var parts = vec.Vec[str].create()
-    parts.push(name)
-    var tref = comptime_make_named_type_ref(parts.as_span(), span[ast.TypeRef](), 0, 0)
-    let ty = lowering.resolve_type_ref(ctx, ptr_of(tref))
-    if types.is_error(ty):
-        return Option[types.Type].none
-    return Option[types.Type].some(value = ty)
-
-
-public function comptime_expr_to_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> types.Type:
-    match comptime_type_expr(ctx, ep):
-        Option.some as ty:
-            return ty.value
-        Option.none:
-            return types.Type.ty_error
 
 
 function comptime_element_type(ctx: ref[lowering.LoweringContext], elem: comptime_types.ComptimeElement) -> types.Type:
@@ -639,6 +605,43 @@ function comptime_resolve_type_arg_name(ctx: ref[lowering.LoweringContext], arg_
     return raw
 
 
+function comptime_resolve_type_arg_module(ctx: ref[lowering.LoweringContext], arg_ptr: ptr[ast.Argument]) -> str:
+    let raw = comptime_type_arg_name(arg_ptr)
+    let subst = ctx.type_substitution.get(raw)
+    if subst != null:
+        let t = unsafe: read(subst)
+        match t:
+            types.Type.ty_named as n:
+                let np = unsafe: read(n.payload)
+                return np.module_name
+            types.Type.ty_imported as im:
+                let ip = unsafe: read(im.payload)
+                return ip.module_name
+            types.Type.ty_generic as g:
+                pass
+            _:
+                pass
+    # Direct qualified type argument: `L.Box` style via member access.
+    unsafe:
+        let arg2 = read(arg_ptr)
+        match read(arg2.arg_value):
+            ast.Expr.expr_member_access as ma2:
+                match read(ma2.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        let mod_ptr = ctx.analysis.imports.get(rid.name)
+                        if mod_ptr != null:
+                            match lowering.find_imported_analysis(ctx, unsafe: read(mod_ptr)):
+                                Option.some as owner:
+                                    return owner.value.module_name
+                                Option.none:
+                                    pass
+                    _:
+                        pass
+            _:
+                pass
+    return ""
+
+
 ## Extract a string argument value from a comptime argument.
 public function comptime_arg_name(arg_ptr: ptr[ast.Argument]) -> str:
     unsafe:
@@ -646,6 +649,8 @@ public function comptime_arg_name(arg_ptr: ptr[ast.Argument]) -> str:
         match read(arg.arg_value):
             ast.Expr.expr_identifier as id:
                 return id.name
+            ast.Expr.expr_member_access as ma:
+                return ma.member_name
             ast.Expr.expr_string_literal as s:
                 return s.value
             _:
@@ -681,6 +686,35 @@ public function const_values_equal(l: comptime_types.ConstValue, r: comptime_typ
                     return lowering.types_are_equal(lt.ty, rt.ty)
                 _:
                     return false
+
+
+public function const_values_comparable(l: comptime_types.ConstValue, r: comptime_types.ConstValue) -> bool:
+    match l:
+        comptime_types.ConstValue.cv_int as _:
+            match r:
+                comptime_types.ConstValue.cv_int as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_bool as _:
+            match r:
+                comptime_types.ConstValue.cv_bool as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_str as _:
+            match r:
+                comptime_types.ConstValue.cv_str as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_type as _:
+            match r:
+                comptime_types.ConstValue.cv_type as _:
+                    return true
+                _:
+                    return false
+    return false
 
 
 ## Integer width used when folding a prefix cast: the fixed-width primitives
@@ -1003,6 +1037,8 @@ public function comptime_inner_arg_name(ep: ptr[ast.Expr], callee_name: str, ind
                             match read(val):
                                 ast.Expr.expr_identifier as v:
                                     return v.name
+                                ast.Expr.expr_member_access as ma:
+                                    return ma.member_name
                                 ast.Expr.expr_string_literal as s:
                                     return s.value
                                 _:
@@ -2038,3 +2074,22 @@ public function const_values_eq(a: comptime_types.ConstValue, b: comptime_types.
                     return false
         _:
             return false
+
+
+## Look up the nearest lexical binding named `name`.  A reflection binder
+## carries its comptime element; an ordinary local shadowing the same spelling
+## carries `none` and stops the search so callers use normal lowering.
+public function reflection_binding(
+    ctx: ref[lowering.LoweringContext],
+    name: str,
+) -> Option[comptime_types.ComptimeElement]:
+    if name.len == 0:
+        return Option[comptime_types.ComptimeElement].none
+    var i = ctx.locals.len
+    while i > 0:
+        i -= 1
+        unsafe:
+            let binding = read(ctx.locals.data + i)
+            if binding.name == name:
+                return binding.reflection
+    return Option[comptime_types.ComptimeElement].none

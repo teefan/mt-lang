@@ -349,7 +349,9 @@ function bind_foreign_public_aliases(
                             c_name = nm.name,
                             ty = declared_ty,
                             pointer = Option[bool].some(value = false),
-                        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                     _:
                         if lowering.is_str_buffer_char_ptr_boundary(param) and lowering.ir_is_addressable(public_ir):
                             ctx.mapping_replacements.set(pub_alias, public_ir)
@@ -358,7 +360,9 @@ function bind_foreign_public_aliases(
                                 c_name = pub_alias,
                                 ty = declared_ty,
                                 pointer = Option[bool].some(value = false),
-                            ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                         else:
                             let tcp = lowering.fresh_c_temp_name(ctx, "foreign_arg_public")
                             setup.push(ir.Stmt.stmt_local(
@@ -374,7 +378,9 @@ function bind_foreign_public_aliases(
                                 c_name = tcp,
                                 ty = declared_ty,
                                 pointer = Option[bool].some(value = false),
-                            ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
         i += 1
 
 ## The host's consuming-argument rule (`consuming_foreign_release_assignments`):
@@ -508,7 +514,9 @@ public function lower_inline_foreign_mapping(
                         c_name = tc,
                         ty = temp_ty,
                         pointer = Option[bool].some(value = false),
-                    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
                     if lowering.is_foreign_cstr_temp_call(value4):
                         cstr_temps.push(tc)
                 else:

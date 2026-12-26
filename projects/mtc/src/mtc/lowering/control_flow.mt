@@ -238,7 +238,9 @@ public function lower_for_range(
             c_name = index_c,
             ty = loop_type,
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
@@ -420,13 +422,17 @@ function lower_collection_for(
                 c_name = index_c,
                 ty = ptr_uint_ty,
                 pointer = Option[bool].some(value = false),
+
+                reflection = Option[comptime_types.ComptimeElement].none,
             ))
         ctx.locals.push(lowering.LocalBinding(
             name = binding_name,
             c_name = binding_c,
             ty = element_type,
             pointer = Option[bool].some(value = false),
-        ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
     let body_span = lowering.lower_block(ctx, body_ptr)
@@ -628,7 +634,9 @@ function lower_custom_iter_for(
         c_name = it_c,
         ty = iter_ty,
         pointer = Option[bool].some(value = false),
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
 
     let it_id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(name = it_c, line = 0, column = 0))
     let next_callee = async_cps.alloc_ast_expr(ast.Expr.expr_member_access(
@@ -691,7 +699,9 @@ function lower_custom_iter_for(
         ty = binding_ty,
         pointer = Option[bool].some(value = false),
         projection = binding_projection,
-    ))
+
+                reflection = Option[comptime_types.ComptimeElement].none,
+            ))
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
     let body_span = lowering.lower_block(ctx, body_ptr)

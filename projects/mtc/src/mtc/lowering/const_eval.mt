@@ -4,6 +4,7 @@
 import std.vec as vec
 import std.map as map_mod
 import std.str
+import std.string as string
 
 import mtc.ir as ir
 import mtc.parser.ast as ast
@@ -12,6 +13,7 @@ import mtc.semantic.diagnostics as diag
 import mtc.semantic.types as types
 
 import mtc.lowering.comptime as comptime
+import mtc.lowering.comptime_type_resolution as type_resolve
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.layout as layout_mod
 import mtc.lowering.type_helpers as type_helpers
@@ -1089,7 +1091,39 @@ public function try_const_attribute_arg_ir(
     let arg_name = comptime.comptime_arg_name(unsafe: args.data + 1)
     if arg_name.len == 0:
         return Option[ptr[ir.Expr]].none
-    # Unwrap `attribute_of(field_of(Type, field), attr)` to (type, field, attr).
+    # When the handle is the current inline-for loop variable, resolve through
+    # the captured element identity instead of an `attribute_of(...)` call.
+    unsafe:
+        let handle_arg = read(args.data + 0)
+        match read(handle_arg.arg_value):
+            ast.Expr.expr_identifier as id:
+                match comptime.reflection_binding(ctx, id.name):
+                    Option.some as elem_val:
+                        match elem_val.value:
+                            comptime_types.ComptimeElement.ce_attribute as ca:
+                                let apps = if ca.field_name.len > 0:
+                                    comptime.comptime_field_attr_apps(ctx, ca.owner, ca.field_name, ca.owner_module)
+                                else:
+                                    comptime.comptime_attr_apps(ctx, ca.owner, ca.owner_module)
+                                if ca.app_index < apps.len:
+                                    let app = unsafe: read(apps.data + ca.app_index)
+                                    if (
+                                        ca.selector_module.len > 0
+                                        and app.resolved_module.len > 0
+                                        and app.resolved_module != ca.selector_module
+                                    ):
+                                        return Option[ptr[ir.Expr]].none
+                                    return attribute_single_app_arg_literal(
+                                        ctx, app, arg_name, type_ty, ca.owner_module
+                                    )
+                            _:
+                                pass
+                    Option.none:
+                        pass
+            _:
+                pass
+    # Unwrap `attribute_of(field_of(Type, field), attr)` or
+    # `attribute_of(Type, attr)` to (type, field?, attr).
     let attr_call = unsafe: read(args.data + 0).arg_value
     let attr_ident = comptime.comptime_inner_arg_name(attr_call, "attribute_of", 1)
     if attr_ident.len == 0:
@@ -1098,11 +1132,130 @@ public function try_const_attribute_arg_ir(
     if field_call == null:
         return Option[ptr[ir.Expr]].none
     let field_call_ptr = field_call
-    let type_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 0)
-    let field_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 1)
-    if type_name.len == 0 or field_name.len == 0:
+    var type_name = ""
+    var type_module = ""
+    var field_name = ""
+    # Resolve through the current inline-for element when the target is the
+    # loop variable (e.g. `attribute_of(field, doc)` inside fields_of(T)).
+    unsafe:
+        match read(field_call_ptr):
+            ast.Expr.expr_identifier as id2:
+                match comptime.reflection_binding(ctx, id2.name):
+                    Option.some as elem_val2:
+                        match elem_val2.value:
+                            comptime_types.ComptimeElement.ce_struct_field as sf:
+                                type_name = sf.owner
+                                type_module = sf.owner_module
+                                field_name = sf.name
+                            _:
+                                pass
+                    Option.none:
+                        pass
+            _:
+                pass
+    if type_name.len == 0:
+        unsafe:
+            match read(field_call_ptr):
+                ast.Expr.expr_call as fc:
+                    match read(fc.callee):
+                        ast.Expr.expr_identifier as fcid:
+                            if fcid.name == "field_of" and fc.args.len == 2:
+                                type_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 0)
+                                field_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 1)
+                                unsafe:
+                                    let first_arg = read(fc.args.data + 0)
+                                    type_module = reflection_type_expr_module(ctx, first_arg.arg_value)
+                        _:
+                            pass
+                _:
+                    pass
+    if type_name.len == 0:
+        # Declaration-level target.
+        unsafe:
+            match read(field_call_ptr):
+                ast.Expr.expr_identifier as id:
+                    type_name = id.name
+                ast.Expr.expr_member_access as ma:
+                    type_name = ma.member_name
+                    type_module = reflection_type_expr_module(ctx, field_call_ptr)
+                _:
+                    pass
+        # Resolve generic type parameters through the active substitution.
+        let subst = ctx.type_substitution.get(type_name)
+        if subst != null:
+            unsafe:
+                let st = read(subst)
+                type_name = lowering.type_simple_name(st)
+                match st:
+                    types.Type.ty_named as n:
+                        let np = unsafe: read(n.payload)
+                        type_module = np.module_name
+                    types.Type.ty_imported as im:
+                        let ip = unsafe: read(im.payload)
+                        type_module = ip.module_name
+                    types.Type.ty_generic as g:
+                        pass
+                    _:
+                        pass
+        field_name = ""
+    if type_name.len == 0:
         return Option[ptr[ir.Expr]].none
-    return find_attribute_arg_literal(ctx, type_name, field_name, attr_ident, arg_name, type_ty)
+    # Resolve type name for generic parameters when field-level.
+    if field_name.len > 0:
+        let subst2 = ctx.type_substitution.get(type_name)
+        if subst2 != null:
+            unsafe:
+                let st2 = read(subst2)
+                type_name = lowering.type_simple_name(st2)
+                match st2:
+                    types.Type.ty_named as n:
+                        let np = unsafe: read(n.payload)
+                        type_module = np.module_name
+                    types.Type.ty_imported as im:
+                        let ip = unsafe: read(im.payload)
+                        type_module = ip.module_name
+                    types.Type.ty_generic as g:
+                        pass
+                    _:
+                        pass
+    var sel_module = ""
+    let sel_expr = comptime.comptime_inner_arg_expr(attr_call, "attribute_of", 1)
+    if sel_expr != null:
+        unsafe:
+            sel_module = comptime.comptime_selector_module(ctx, sel_expr)
+    let apps = if field_name.len > 0:
+        comptime.comptime_field_attr_apps(ctx, type_name, field_name, type_module)
+    else:
+        comptime.comptime_attr_apps(ctx, type_name, type_module)
+    if sel_module.len == 0 and attr_ident.len > 0:
+        var first_mod = ""
+        var second_mod = ""
+        var ai: ptr_uint = 0
+        while ai < apps.len:
+            unsafe:
+                let app = read(apps.data + ai)
+                if lowering.attribute_application_name_is(app, attr_ident):
+                    let m = app.resolved_module
+                    if m.len > 0:
+                        if first_mod.len == 0:
+                            first_mod = m
+                        else if m != first_mod and second_mod.len == 0:
+                            second_mod = m
+            ai += 1
+        if second_mod.len > 0:
+            var msg = string.String.from_str("ambiguous attribute selector `")
+            msg.append(attr_ident)
+            msg.append("`: matches ")
+            msg.append(first_mod)
+            msg.append(".")
+            msg.append(attr_ident)
+            msg.append(" and ")
+            msg.append(second_mod)
+            msg.append(".")
+            msg.append(attr_ident)
+            lowering.fail_lowering(ctx, msg.as_str())
+            return Option[ptr[ir.Expr]].none
+    return attribute_apps_arg_literal(ctx, apps, attr_ident, arg_name, type_ty, type_module, sel_module)
 
 
 ## The IR literal for attribute argument `arg_name` of `@[attr(...)]` applied to
@@ -1129,7 +1282,7 @@ function find_attribute_arg_literal(
                         unsafe:
                             f = read(s.struct_fields.data + fi)
                         if f.name == field_name:
-                            let found = attribute_apps_arg_literal(ctx, f.attributes, attr_name, arg_name, ty)
+                            let found = attribute_apps_arg_literal(ctx, f.attributes, attr_name, arg_name, ty, "", "")
                             if found.is_some():
                                 return found
                         fi += 1
@@ -1147,15 +1300,20 @@ function attribute_apps_arg_literal(
     attr_name: str,
     arg_name: str,
     ty: types.Type,
+    target_module: str,
+    sel_module: str,
 ) -> Option[ptr[ir.Expr]]:
     var ai: ptr_uint = 0
     while ai < apps.len:
         var app: ast.AttributeApplication
         unsafe:
             app = read(apps.data + ai)
-        if app.name.parts.len == 1:
-            let app_name = unsafe: read(app.name.parts.data + 0)
-            if app_name == attr_name:
+        if app.name.parts.len >= 1:
+            let app_name = unsafe: read(app.name.parts.data + (app.name.parts.len - 1))
+            if (
+                app_name == attr_name
+                and (sel_module.len == 0 or app.resolved_module.len == 0 or app.resolved_module == sel_module)
+            ):
                 # Explicitly named arguments take precedence.
                 var argi: ptr_uint = 0
                 while argi < app.arguments.len:
@@ -1173,7 +1331,10 @@ function attribute_apps_arg_literal(
                     argi += 1
                 # Positional argument: match against the attribute declaration's
                 # parameter list to find the parameter named `arg_name`.
-                match attribute_param_index(ctx, attr_name, arg_name):
+                var attr_module = app.resolved_module
+                if attr_module.len == 0:
+                    attr_module = target_module
+                match attribute_param_index(ctx, attr_name, arg_name, attr_module):
                     Option.some as idx:
                         if idx.value < app.arguments.len:
                             let app_arg = unsafe: read(app.arguments.data + idx.value)
@@ -1183,31 +1344,114 @@ function attribute_apps_arg_literal(
                     Option.none:
                         pass
         ai += 1
+    if sel_module.len > 0:
+        var msg = string.String.from_str("attribute selector `")
+        msg.append(sel_module)
+        msg.append(".")
+        msg.append(attr_name)
+        msg.append("` matched no application on the reflection target")
+        lowering.fail_lowering(ctx, msg.as_str())
+    return Option[ptr[ir.Expr]].none
+
+
+## Resolve one argument from a single already-selected attribute application.
+function attribute_single_app_arg_literal(
+    ctx: ref[lowering.LoweringContext],
+    app: ast.AttributeApplication,
+    arg_name: str,
+    ty: types.Type,
+    target_module: str,
+) -> Option[ptr[ir.Expr]]:
+    var attr_name = ""
+    if app.name.parts.len > 0:
+        unsafe:
+            attr_name = read(app.name.parts.data + (app.name.parts.len - 1))
+    # Explicitly named arguments take precedence.
+    var argi: ptr_uint = 0
+    while argi < app.arguments.len:
+        var app_arg: ast.Argument
+        unsafe:
+            app_arg = read(app.arguments.data + argi)
+        match app_arg.arg_name:
+            Option.some as an:
+                if an.value == arg_name:
+                    return attribute_arg_value_to_ir(
+                        ctx, app_arg.arg_value, ty, attr_name, arg_name
+                    )
+            Option.none:
+                pass
+        argi += 1
+    # Positional argument: match against the attribute declaration's parameter list.
+    var attr_module2 = app.resolved_module
+    if attr_module2.len == 0:
+        attr_module2 = target_module
+    match attribute_param_index(ctx, attr_name, arg_name, attr_module2):
+        Option.some as idx:
+            if idx.value < app.arguments.len:
+                let app_arg = unsafe: read(app.arguments.data + idx.value)
+                return attribute_arg_value_to_ir(
+                    ctx, app_arg.arg_value, ty, attr_name, arg_name
+                )
+        Option.none:
+            pass
     return Option[ptr[ir.Expr]].none
 
 
 ## The positional index of parameter `param_name` in the attribute declaration
 ## `attribute[...] <attr_name>(<params>)`, or none.
-function attribute_param_index(ctx: ref[lowering.LoweringContext], attr_name: str, param_name: str) -> Option[ptr_uint]:
-    var di: ptr_uint = 0
-    while di < ctx.analysis.source_file.declarations.len:
-        var d: ast.Decl
+function attribute_param_index(
+    ctx: ref[lowering.LoweringContext],
+    attr_name: str,
+    param_name: str,
+    attr_module: str,
+) -> Option[ptr_uint]:
+    # Resolve the module that declares this attribute, then read its parameter
+    # list.  Do not scan every module: a bare name may be declared in several
+    # modules with different parameter orders.
+    var analyses = vec.Vec[analyzer.Analysis].create()
+    if attr_module.len > 0:
+        if attr_module == ctx.module_name:
+            analyses.push(ctx.analysis)
+        else:
+            var ai: ptr_uint = 0
+            while ai < ctx.program_analyses.len:
+                unsafe:
+                    let a = read(ctx.program_analyses.data + ai)
+                    if a.module_name == attr_module:
+                        analyses.push(a)
+                ai += 1
+    else:
+        analyses.push(ctx.analysis)
+        var ai2: ptr_uint = 0
+        while ai2 < ctx.program_analyses.len:
+            unsafe:
+                analyses.push(read(ctx.program_analyses.data + ai2))
+            ai2 += 1
+    var aii: ptr_uint = 0
+    while aii < analyses.len:
+        var a: analyzer.Analysis
         unsafe:
-            d = read(ctx.analysis.source_file.declarations.data + di)
-        match d:
-            ast.Decl.decl_attribute as a:
-                if a.name == attr_name:
-                    var pi: ptr_uint = 0
-                    while pi < a.attr_params.len:
-                        var p: ast.Param
-                        unsafe:
-                            p = read(a.attr_params.data + pi)
-                        if p.name == param_name:
-                            return Option[ptr_uint].some(value = pi)
-                        pi += 1
-            _:
-                pass
-        di += 1
+            a = read(analyses.data + aii)
+        var di: ptr_uint = 0
+        while di < a.source_file.declarations.len:
+            var d: ast.Decl
+            unsafe:
+                d = read(a.source_file.declarations.data + di)
+            match d:
+                ast.Decl.decl_attribute as attr:
+                    if attr.name == attr_name:
+                        var pi: ptr_uint = 0
+                        while pi < attr.attr_params.len:
+                            var p: ast.Param
+                            unsafe:
+                                p = read(attr.attr_params.data + pi)
+                            if p.name == param_name:
+                                return Option[ptr_uint].some(value = pi)
+                            pi += 1
+                _:
+                    pass
+            di += 1
+        aii += 1
     return Option[ptr_uint].none
 
 
@@ -1222,12 +1466,30 @@ function attribute_arg_value_to_ir(
     unsafe:
         match read(ep):
             ast.Expr.expr_string_literal as s:
+                var is_str_target = types.is_str(result_ty)
+                match result_ty:
+                    types.Type.ty_primitive as p:
+                        if p.name == "str" or p.name == "cstr":
+                            is_str_target = true
+                    _:
+                        pass
+                if not is_str_target:
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
+                    return Option[ptr[ir.Expr]].none()
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                     value = s.value,
                     ty = result_ty,
                     cstring = s.is_cstring,
                 )))
             ast.Expr.expr_integer_literal as lit:
+                var is_numeric_target = types.is_integer_type(result_ty) or types.is_float_type(result_ty)
+                if not is_numeric_target:
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
+                    return Option[ptr[ir.Expr]].none()
                 match result_ty:
                     types.Type.ty_primitive as p:
                         if types.is_fixed_width_integer_name(p.name) and not types.integer_constant_fits(
@@ -1252,6 +1514,11 @@ function attribute_arg_value_to_ir(
                     result_ty,
                 )))
             ast.Expr.expr_bool_literal as b:
+                if not types.is_bool(result_ty):
+                    lowering.fail_lowering(
+                        ctx, "attribute '" + attr_name + "' argument '" + arg_name + "' type mismatch"
+                    )
+                    return Option[ptr[ir.Expr]].none()
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                     value = b.value,
                     ty = result_ty,
@@ -1660,7 +1927,7 @@ public function try_evaluate_const_expr(
                 # A bare type name or an in-scope generic type parameter evaluates
                 # to a compile-time type value, enabling `when T == int` and
                 # `field.type == float` dispatch.
-                match comptime.comptime_identifier_type(ctx, id.name):
+                match type_resolve.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as tv:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = tv.value))
                     Option.none:
@@ -1679,15 +1946,20 @@ public function try_evaluate_const_expr(
                 # `field.type` inside an `inline for` over `fields_of(T)` resolves
                 # to the current field's type as a compile-time type value.
                 if ma.member_name == "type":
-                    match ctx.inline_for_element:
-                        Option.some as elem_val:
-                            match elem_val.value:
-                                comptime_types.ComptimeElement.ce_struct_field as sf:
-                                    return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = sf.field_type))
-                                _:
-                                    pass
-                        Option.none:
-                            pass
+                    unsafe:
+                        match read(ma.receiver):
+                            ast.Expr.expr_identifier as rid:
+                                match comptime.reflection_binding(ctx, rid.name):
+                                    Option.some as elem_val:
+                                        match elem_val.value:
+                                            comptime_types.ComptimeElement.ce_struct_field as sf:
+                                                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = sf.field_type))
+                                            _:
+                                                pass
+                                    Option.none:
+                                        pass
+                            _:
+                                pass
                 # If the receiver is an enum type, look up the member value
                 # from the enum's backing integer.
                 let enum_val = try_lookup_enum_value(ctx, ma.receiver, ma.member_name)
@@ -1732,7 +2004,7 @@ public function try_evaluate_const_expr(
                                     pass
                     _:
                         pass
-                let member_ty = comptime.comptime_expr_to_type(ctx, ep)
+                let member_ty = type_resolve.comptime_expr_to_type(ctx, ep)
                 if not types.is_error(member_ty):
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = member_ty))
                 match try_evaluate_const_expr(ctx, ma.receiver):
@@ -1742,7 +2014,7 @@ public function try_evaluate_const_expr(
                         pass
                 return Option[comptime_types.ConstValue].none
             ast.Expr.expr_specialization:
-                let spec_ty = comptime.comptime_expr_to_type(ctx, ep)
+                let spec_ty = type_resolve.comptime_expr_to_type(ctx, ep)
                 if not types.is_error(spec_ty):
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = spec_ty))
                 return Option[comptime_types.ConstValue].none
@@ -2340,3 +2612,87 @@ function evaluate_const_unary_ir(op: str, operand: ptr[ir.Expr]) -> Option[ptr[i
             _:
                 pass
     return Option[ptr[ir.Expr]].none
+
+
+## Resolve the defining module for a type expression used as a reflection target.
+## Handles imported qualified names (`left.Box`) and generic type parameters.
+function reflection_type_expr_module(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        let mod_ptr = ctx.analysis.imports.get(rid.name)
+                        if mod_ptr != null:
+                            return unsafe: read(mod_ptr)
+                    _:
+                        pass
+            ast.Expr.expr_identifier as id:
+                let subst = ctx.type_substitution.get(id.name)
+                if subst != null:
+                    let t = unsafe: read(subst)
+                    match t:
+                        types.Type.ty_named as n:
+                            let np = unsafe: read(n.payload)
+                            if np.module_name.len > 0:
+                                return np.module_name
+                        types.Type.ty_imported as im:
+                            let ip = unsafe: read(im.payload)
+                            if ip.module_name.len > 0:
+                                return ip.module_name
+                        _:
+                            pass
+            _:
+                pass
+    return ""
+
+
+## Resolve the module that declares the attribute named by `app`.
+function reflection_attr_module(ctx: ref[lowering.LoweringContext], app: ast.AttributeApplication) -> str:
+    unsafe:
+        if app.name.parts.len >= 2:
+            let alias = read(app.name.parts.data + 0)
+            let mod_ptr = ctx.analysis.imports.get(alias)
+            if mod_ptr != null:
+                return unsafe: read(mod_ptr)
+        let attr_name = if app.name.parts.len > 0:
+            unsafe: read(app.name.parts.data + (app.name.parts.len - 1))
+        else:
+            ""
+        if attr_name.len == 0:
+            return ""
+        if ctx.analysis.declared_attribute_params.contains(attr_name):
+            return ctx.module_name
+        var ai: ptr_uint = 0
+        while ai < ctx.program_analyses.len:
+            unsafe:
+                let a = read(ctx.program_analyses.data + ai)
+                if a.declared_attribute_params.contains(attr_name):
+                    return a.module_name
+            ai += 1
+    return ""
+
+
+## True when `module_name` declares an attribute named `attr_name`.
+function module_declares_attribute(ctx: ref[lowering.LoweringContext], module_name: str, attr_name: str) -> bool:
+    if module_name.len == 0 or attr_name.len == 0:
+        return false
+    var analyses = vec.Vec[analyzer.Analysis].create()
+    if module_name == ctx.module_name:
+        analyses.push(ctx.analysis)
+    else:
+        var ai: ptr_uint = 0
+        while ai < ctx.program_analyses.len:
+            unsafe:
+                let a = read(ctx.program_analyses.data + ai)
+                if a.module_name == module_name:
+                    analyses.push(a)
+            ai += 1
+    var aii: ptr_uint = 0
+    while aii < analyses.len:
+        unsafe:
+            let a = read(analyses.data + aii)
+            if a.declared_attribute_params.contains(attr_name):
+                return true
+        aii += 1
+    return false

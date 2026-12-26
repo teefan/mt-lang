@@ -148,6 +148,7 @@ public struct LocalBinding:
     # leaves unset (frame_builder.rb's `async_resume_env_for`).
     pointer: Option[bool]
     projection: BindingProjection
+    reflection: Option[comptime_types.ComptimeElement]
 
 ## One lexical block's pending `defer` cleanups, in the order they were
 ## encountered.  Each `cleanups` entry is one already-lowered defer's statement
@@ -468,7 +469,7 @@ public struct LoweringContext:
     event_error_emitted: bool
     # Active comptime element during inline for unrolling — used by lower_expr to
     # substitute loop variable member accesses (.type, .value) with known values.
-    inline_for_element: Option[comptime_types.ComptimeElement]
+    reflection_depth: ptr_uint
     # Stack of pending `defer` cleanup groups, one per open lexical block during
     # function-body lowering.  `defer` appends its lowered cleanup to the top
     # group; block exit and `return` flush the groups (innermost-first, each in
@@ -1990,6 +1991,7 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                     c_name = pc,
                     ty = p_ty,
                     pointer = Option[bool].some(value = false),
+                    reflection = Option[comptime_types.ComptimeElement].none,
                 ))
                 pi += 1
             let saved_ret = ctx.current_fn_return_type
@@ -2029,6 +2031,8 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                 source_module = Option[str].none,
             ))
         ast.Decl.decl_const as c:
+            ctx.current_line = c.line
+            ctx.current_column = c.column
             let c_ty = resolve_type_ref(ctx, c.const_type)
             var c_val = alloc_expr(ir.Expr.expr_zero_init(ty = c_ty))
             let c_value = c.value
@@ -2411,6 +2415,7 @@ public function lower_propagate_let(
         c_name = c_name,
         ty = success_ty,
         pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].none,
     ))
 
 
@@ -2792,6 +2797,7 @@ public function register_result_failure_binding(
         ty = error_ty,
         pointer = Option[bool].some(value = false),
         projection = BindingProjection.result_failure_error(storage_ty = storage_ty),
+        reflection = Option[comptime_types.ComptimeElement].none,
     ))
 
 
@@ -4508,7 +4514,7 @@ public function soa_member_array_type(
                 let count_ty = unsafe: read(g_bp.args.data + 1)
                 match count_ty:
                     types.Type.ty_literal_int as lit:
-                        match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty)):
+                        match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty), ""):
                             Option.some as fields:
                                 var fi: ptr_uint = 0
                                 while fi < fields.value.len:
@@ -4542,7 +4548,7 @@ public function soa_field_type(ctx: ref[LoweringContext], soa_ty: types.Type, fi
                 let elem_ty = unsafe: read(g_bp.args.data + 0)
                 # The element may be module-qualified (`ty_imported`) or a bare
                 # named struct; search the current module and the program.
-                match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty)):
+                match comptime.comptime_lookup_struct_fields(ctx, type_helpers.nominal_type_name(elem_ty), ""):
                     Option.some as fields:
                         var fi: ptr_uint = 0
                         while fi < fields.value.len:
@@ -10509,7 +10515,13 @@ public function prepare_foreign_in_argument_mt(
         line = 0,
         source_path = "",
     ))
-    ctx.locals.push(LocalBinding(name = tc, c_name = tc, ty = declared_ty, pointer = Option[bool].some(value = false)))
+    ctx.locals.push(LocalBinding(
+        name = tc,
+        c_name = tc,
+        ty = declared_ty,
+        pointer = Option[bool].some(value = false),
+        reflection = Option[comptime_types.ComptimeElement].none,
+    ))
     let id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(name = tc, line = 0, column = 0))
     return ast.Argument(arg_name = arg.arg_name, arg_value = id)
 
