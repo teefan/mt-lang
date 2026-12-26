@@ -188,6 +188,8 @@ def pull_diagnostic_report(srv, doc, label, j):
     assert "error" not in diag, (label, j, "diagnostic request failed", diag.get("error"))
     result = diag.get("result")
     assert isinstance(result, dict), (label, j, "missing diagnostic result", diag)
+    assert result.get("kind") == "full", (
+        label, j, "expected a full pull-diagnostics report (result.kind=full)", result)
     items = result.get("items")
     assert isinstance(items, list), (
         label, j, "expected a full pull-diagnostics report with an items array", result)
@@ -442,12 +444,9 @@ def check_refusal_after_candidate_rss(exe):
         fr_err = fr.get("error")
         assert isinstance(fr_err, dict) and "rename/incomplete" in fr_err.get("message", ""), (
             "frame is not a rename/incomplete post-candidate refusal", fr)
-        result = fr.get("result")
-        edits = None
-        if isinstance(result, dict):
-            edits = result.get("changes") or result.get("edits")
-        assert not edits and "changes" not in fr and "edits" not in fr, (
-            "post-candidate refusal must publish no WorkspaceEdit/result", fr)
+        assert "result" not in fr, (
+            "post-candidate refusal must be an error frame with no result key "
+            "(no changes, edits, documentChanges, {} or null result)", fr)
     if len(samples) >= 6:
         early = sorted(samples[2:5])[1]
         late = max(samples[-3:])
