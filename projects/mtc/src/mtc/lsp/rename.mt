@@ -7,7 +7,9 @@
 ## and rename each occurrence whose own definition resolves to the same
 ## declaration, across every open document.  A name with no resolvable
 ## definition falls back to the host's lexical same-file scan.
+import std.env as env
 import std.fmt
+import std.mem.heap as heap
 import std.json as json
 import std.str
 import std.string as string
@@ -406,6 +408,21 @@ function build_identity_edits_json(
             read(partial) = true
             result.release()
             return string.String.create()
+        # Test seam (M5.1.14): inject a malformed edit plan below the early
+        # rejection filters to exercise the candidate-verification refusal
+        # path through speculative analysis.  Active only when
+        # MTC_TEST_INJECT_BAD_PLAN=1; never set in production.  The bad span
+        # corrupts the first source byte so the candidate fails to bind the
+        # new name, forcing candidate_binding_preserved to refuse after an
+        # isolated candidate analysis.  Used by the permanent service test.
+        var inject_bad_plan = false
+        match env.get("MTC_TEST_INJECT_BAD_PLAN"):
+            Option.some as payload:
+                inject_bad_plan = payload.value.equal("1")
+            Option.none:
+                pass
+        if inject_bad_plan:
+            all_spans.push(RenameEditSpan(doc_index = decl_doc_index, line = 1z, column = 1z, length = 1z))
         let preserved = candidate_binding_preserved(ws, decl_path, decl_text, name, new_name, ref_of(all_spans), decl_doc_index)
         decl_content.release()
         if not preserved:
@@ -613,8 +630,12 @@ function byte_offset_to_position(source: str, offset: ptr_uint, out_line: ref[pt
 
 
 ## Speculative single-file analysis that does not touch the live workspace cache.
-## Used for candidate (and original) binding facts during rename preview so the
-## live parse-cache entry for a participating document is never replaced.
+## Used for candidate binding facts during rename preview so the live parse-cache
+## entry for a participating document is never replaced.  Caller must have an
+## active request-owned region: the returned Analysis, its AST, the owned source
+## copy and diagnostic vectors all allocate in that region and are freed when
+## the region ends.  `owned` must outlive the analysis because AST/token slices
+## may borrow from it.
 function speculative_analysis(source: str) -> Option[analyzer.Analysis]:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
@@ -622,17 +643,16 @@ function speculative_analysis(source: str) -> Option[analyzer.Analysis]:
     let owned_str = owned.as_str()
     let ast_file = parser.parse_source_reporting(owned_str, ref_of(parse_diags), ref_of(lex_diags))
     let analysis = analyzer.check_source_file(ast_file)
-    # Keep `owned` alive for the lifetime of the analysis (do not release).
-    parse_diags.release()
-    lex_diags.release()
     return Option[analyzer.Analysis].some(value = analysis)
 
 ## Candidate binding preservation check for same-file constant renames.
-## Builds the candidate source in memory, analyzes it from scratch and compares
-## binding-id multisets: the candidate must be the original multiset with every
-## occurrence of the original declaration id replaced by the candidate
-## declaration id, and all other binding ids preserved exactly.  Missing
-## evidence fails closed.
+## Builds the candidate source in memory, analyzes it from scratch in an
+## isolated request-owned region, and maps each original target use to its
+## candidate site via prefix deltas, requiring it to bind to the candidate
+## declaration.  Reverse coverage requires equal target-use counts.  Missing
+## evidence fails closed.  The original analysis is borrowed from the live
+## cache and is never freed here; all candidate allocations are released by the
+## region's defer on every exit.
 function candidate_binding_preserved(
     ws: ref[workspace.Workspace],
     path: str,
@@ -648,6 +668,11 @@ function candidate_binding_preserved(
     let orig_decl_id_ptr = orig_analysis.value_binding_ids.get(name) else:
         return false
     let orig_decl_id = unsafe: read(orig_decl_id_ptr)
+    var region = heap.create_region()
+    let previous = heap.begin_region(ptr_of(region))
+    defer:
+        heap.end_region(previous)
+        region.release_all()
     # Filter spans to this document.
     var doc_spans = vec.Vec[RenameEditSpan].create()
     var fsi: ptr_uint = 0
