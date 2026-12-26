@@ -239,6 +239,42 @@ public function collect_module_value_occurrences(
                 read(incomplete) = true
                 results.release()
                 return vec.Vec[ModuleValueOccurrence].create()
+
+    # Non-open imports reachable from open docs are unknown unless proven safe.
+    var pi2: ptr_uint = 0
+    while pi2 < open_paths.len:
+        let doc_path2 = unsafe: read(open_paths.data + pi2).as_str()
+        pi2 += 1
+        match workspace.analysis_entry_for(ws, doc_path2):
+            Option.some as ep2:
+                let e2 = unsafe: read(ep2.value)
+                var imp_it = e2.analysis.imports.entries()
+                while imp_it.next():
+                    let ie = imp_it.current()
+                    let mod_name = unsafe: read(ie.value)
+                    var mod_path = resolve_module_source_path_for(ws, mod_name, doc_path2) else:
+                        read(incomplete) = true
+                        results.release()
+                        return vec.Vec[ModuleValueOccurrence].create()
+                    let mp = mod_path.as_str()
+                    var is_open2 = false
+                    var oi3: ptr_uint = 0
+                    while oi3 < open_paths.len:
+                        if unsafe: read(open_paths.data + oi3).as_str().equal(mp):
+                            is_open2 = true
+                            break
+                        oi3 += 1
+                    if not is_open2:
+                        let is_local = mp.starts_with(ws.root_path.as_str())
+                        if is_local:
+                            # Conservative refusal: unopened local importer reachability is unknown.
+                            mod_path.release()
+                            read(incomplete) = true
+                            results.release()
+                            return vec.Vec[ModuleValueOccurrence].create()
+                    mod_path.release()
+            Option.none:
+                pass
     return results
 
 
@@ -789,6 +825,42 @@ public function handle_definition(
                 def_path.value.release()
             Option.none:
                 pass
+
+    match uri_ops.file_uri_to_path(uri):
+        Option.some as dp_chk2:
+            let src_chk2 = ws.document_source(dp_chk2.value.as_str())
+            if src_chk2.is_some():
+                var s_chk2 = src_chk2.unwrap()
+                match cursor.identifier_at(s_chk2.as_str(), line, character):
+                    Option.some as tchk2:
+                        let doc_chk2 = workspace.document_analysis_for(ws, dp_chk2.value.as_str())
+                        if doc_chk2.is_some():
+                            var da_chk2 = doc_chk2.unwrap()
+                            let vb_chk2 = da_chk2.analysis.value_binding_ids.get(tchk2.value.text)
+                            if vb_chk2 != null:
+                                var inc_chk2 = false
+                                var probe_chk2 = collect_module_value_occurrences(ws, dp_chk2.value.as_str(), da_chk2.analysis.module_name, tchk2.value.text, true, ref_of(inc_chk2))
+                                var in_chk2 = false
+                                if not inc_chk2:
+                                    var qi_chk2: ptr_uint = 0
+                                    while qi_chk2 < probe_chk2.len():
+                                        let po_chk2 = unsafe: read(probe_chk2.data + qi_chk2)
+                                        if po_chk2.path.equal(dp_chk2.value.as_str()) and po_chk2.line == tchk2.value.line and po_chk2.column == tchk2.value.column:
+                                            in_chk2 = true
+                                            break
+                                        qi_chk2 += 1
+                                probe_chk2.release()
+                                if not in_chk2:
+                                    s_chk2.release()
+                                    dp_chk2.value.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                    Option.none:
+                        pass
+                s_chk2.release()
+            dp_chk2.value.release()
+        Option.none:
+            pass
 
     var target_uri = string.String.create()
     defer: target_uri.release()

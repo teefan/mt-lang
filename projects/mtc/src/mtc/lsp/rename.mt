@@ -120,6 +120,32 @@ function handle_rename_with_injection(
     let target = cursor.identifier_at(source, line, character) else:
         proto.write_response(id, json.null_value())
         return
+    # Module-value name at a non-occurrence position (field decl/label etc.)
+    # must not be renamed as the module value.
+    match workspace.analysis_entry_for(ws, file_path.as_str()):
+        Option.some as epmv:
+            let emv = unsafe: read(epmv.value)
+            let vbmv = emv.analysis.value_binding_ids.get(target.text)
+            if vbmv != null:
+                var incmv = false
+                var probemv = navigation.collect_module_value_occurrences(ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv))
+                var inmv = false
+                if not incmv:
+                    var qimv: ptr_uint = 0
+                    while qimv < probemv.len():
+                        let pomv = unsafe: read(probemv.data + qimv)
+                        if pomv.path.equal(file_path.as_str()) and pomv.line == target.line and pomv.column == target.column:
+                            inmv = true
+                            break
+                        qimv += 1
+                probemv.release()
+                if not inmv:
+                    var msgmv = string.String.from_str("rename/incomplete: cursor is not a semantic occurrence of this module value; no WorkspaceEdit was produced")
+                    proto.write_error(id, -32603, msgmv.as_str())
+                    msgmv.release()
+                    return
+        Option.none:
+            pass
     # One authoritative local-binding resolution for both declaration and
     # reference cursors, including multiline continuations: the shared,
     # validated in-memory engine (`query.rename.inspect_source`).  The old
