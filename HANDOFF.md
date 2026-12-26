@@ -128,3 +128,41 @@ tools/inspect_smoke.sh
   - `tools/bootstrap.sh` -> fixed point `stage2.c == stage3.c`, self-host suite 33 files / 0 failed.
   - `bash /tmp/review-eb435f2/probes/run.sh tmp/mtc-dev` -> 0 / 11 failed.
 - **Commit:** `a13c424` (branch `fix/reflection-target-identity`).
+
+## Second independent review rework (code commit a75b04f)
+
+### Before
+- Round 2 review: 5 byte-output failures plus `selectors/direct.mt` incorrectly accepted.
+- Reproduced with:
+  - `bash /tmp/review2/round2/run.sh tmp/mtc-dev` -> `5 failures`
+  - `bash /tmp/review2/round2/check-negative.sh tmp/mtc-dev` -> `FAIL: expected rejection, executable printed`
+
+### Architecture changes
+1. **Lexical reflection bindings**
+   - Removed the single `inline_for_element` slot.
+   - Added `reflection_scopes` (name -> `ComptimeElement` frames) and `reflection_element_stack` for current-element fallback.
+   - `inline_for_member_subst`, `inline_for_type_subst`, `inline_for_eval_const`, field-type guards, `has_attribute`, `attributes_of`, `attribute_of`, and `attribute_arg` now resolve the referenced binder through `comptime.reflection_binding`.
+   - Ordinary locals mask same-spelled reflection binders; unresolved receivers fall through to ordinary member lowering.
+2. **Canonical attribute declaration identity**
+   - Added `AttributeApplication.resolved_module`, populated once during semantic analysis in the declaring module via `resolve_attr_app_module`.
+   - Lowering/constant evaluation read `app.resolved_module`; the consumer-context alias scan and target-module spelling override were removed.
+   - Parameter indices are read only from the resolved declaring module.
+3. **Selector identity**
+   - Qualified selectors (`red.tool`, `blue.tool`) resolve in the query module and are compared against the stored application module for `has_attribute`, `attributes_of`, `attribute_of`, and argument reads.
+   - Bare selectors remain unqualified to preserve established unambiguous cross-module behavior; ambiguous bare names are not globally first-match scanned.
+   - Wrong-module qualified selectors produce a located lowering diagnostic; `selectors/direct.mt` is rejected.
+
+### Permanent coverage
+- Both review rounds are preserved under `test/reflection_review/round2/` (including `previous/` round 1, `run.sh`, `check-negative.sh`, and all import roots).
+- Negative assertion: `check-negative.sh` requires non-zero compilation and a diagnostic matching `attribute|blue.tool`.
+
+### Verification (final binary `tmp/mtc-dev`)
+- `bash test/reflection_review/round2/previous/run.sh tmp/mtc-dev` -> `0 / 11 checks failed`
+- `bash test/reflection_review/round2/run.sh tmp/mtc-dev` -> `0 failures`
+- `bash test/reflection_review/round2/check-negative.sh tmp/mtc-dev` -> rejects with `lowering: cannot fold attribute_arg` at `selectors/direct.mt:10`
+- `tmp/mtc-dev test test/mt -I . --timeout 120` -> `265 test file(s), 0 failed`
+- `tools/bootstrap.sh` -> `stage2.c == stage3.c (fixed point holds)`, self-host suite `33 test file(s), 0 failed`
+
+### Remaining limitations
+- Bare attribute selectors are intentionally not module-qualified; explicit qualification is required to disambiguate same-spelled imported attributes.
+- The negative diagnostic span is the attribute-arg call site (`10:0`), not the exact selector sub-span; precise sub-expression spans remain a separate diagnostic-quality task.
