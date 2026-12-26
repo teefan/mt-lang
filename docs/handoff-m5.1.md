@@ -6,7 +6,68 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.15B6 — snapshot ownership, declaration/type semantic sites, and DESIGN C/D dual-program verification (2026-12-27)
 
+**Branch / commits.** `feat/m5.1-semantic-rename` starting from `615184aa12edfb2901d8cd0be1e8537d54f06892`. No merge, release, tag, version bump, seed rotation, syntax change, `MAX_GROWTH_KIB` change, baseline loosening, or M5.2.
+- `25e57c0c` `test(lsp)`: permanent B6 red regressions — `tools/rename_b6_sites_check.py` (24 kit sites + 33 extended) and `tools/rename_b6_memory_stress_check.py` (`MAX_GROWTH_KIB = 2048`, 120×1200 extended + multi-open transitive success/refusal).
+- `1d4aa850` `fix(lsp)`: snapshot map ownership and isolated program release in closed-importer graph (`workspace.set_owned_string_map_entry`, `workspace.release_string_string_map`, releasing `imp_prog` inside active `imp_region` before `end_region` + `release_all`).
+- `ba4aed85` `lsp(rename)`: declaration/type semantic value sites (`ast.TypeRef.last_part_line`/`last_part_column`, `analyzer.TypeValueSite`, `resolve_type_at_mode`, value-vs-type arg distinction, parameter defaults, array lengths, generic value args, UTF-8 boundary fix in `query/rename.mt` and `lsp/rename.mt`, shared `navigation.occurrence_set_contains`).
+- `876ddfe1` `lsp(rename)`: complete DESIGN C/D architecture — request-owned `FrozenProgramSnapshot`, real path-segment boundaries (`canonical_path_string`/`path_within_dir`), single immutable validated `RenamePlan` (`build_module_value_plan` → `validate_rename_plan` → `apply_plan_edits_to_source` → `verify_rename_plan_original_vs_candidate` → `snapshot_is_fresh` → `serialize_validated_plan`), multi-root isolated original-vs-candidate verification (`cache = null`, `require_resolved_imports = true`, complete source overrides, diagnostic/anchor/occurrence/capture comparison), O(log L) `byte_offset_to_line_col_fast`, `realpath` non-region temporary release, and test-scoped `RenameTestHook` (removed all global mutable production counters).
+- `64213e69` `test(rename)`: 9-class fault-injection suite (`tools/rename_b6_fault_injection_check.mt`/`.py`) and test-scoped 1001-frame counter validator (`tools/rename_candidate_counter_check.mt`), wired into `tools/rename_b5_run_all.sh`.
+
+**Base `615184aa` reproduction (before fixes, clean `--no-cache` build).**
+- Kit `sites.py` + `check_sites.py`: **12/24 PASS, 12 FAIL** (missed `default`, `nested-default`, `array`, `double-array`, `imp-default`, `imp-array` × `use`/`decl`; exit 1).
+- Kit `long.py` (120 uses × 1200 reqs, ceiling 2048 KiB): **FAIL** (`rss100=18824 rss300=20308 rss1200=27696 growth=8872 KiB median=32.02 ms`; exit 1).
+- `git apply --check ownership.patch`: exit 0 (applies cleanly).
+
+**Snapshot ownership & B4 / B5 / B6 memory comparison (120 uses × 1200 requests, `MAX_GROWTH_KIB = 2048`).**
+- Root causes fixed: (1) open-document snapshot map keys and values were owned `String`s leaked on map teardown or duplicate insertion — fixed via shared `workspace.set_owned_string_map_entry` and `workspace.release_string_string_map`; (2) `imp_prog` in `has_affected_closed_importer_transitive` was released outside its allocation region; (3) `fs_mod.canonicalize` (`realpath`) allocates outside `heap.Region` — releasing the 6 canonicalization temporaries in `compare_module_imported_sites` eliminated a 748 KiB multi-file leak (`149.6` → `0.0 KiB/100req`).
+
+| Build / Scenario | Window | RSS 100 → Final (KiB) | Growth (KiB) | Slope / 100 req | Median (ms) | Result |
+|---|---|---:|---:|---:|---:|---|
+| B4 (kit `long-b4`) | 120 × 1200 | — | 0 | — | — | PASS |
+| B5 `615184aa` (kit `long-b5` / repro) | 120 × 1200 | 18824 → 27696 | 8872 (kit: 9044) | ~806.5 | 32.02 | **FAIL** |
+| B5 + trial `ownership.patch` (kit `long-trial`) | 120 × 1200 | — | 16 | — | — | PASS |
+| B6 `876ddfe1` (kit `long.py`) | 120 × 1200 | 17696 → 17748 | **52** | ~4.7 | **21.11** | **PASS** |
+| B6 `876ddfe1` (`b6_memory_stress`: `large-extended`) | 120 × 1200 | — | **0** | **0.0** | **21.15** | **PASS** |
+| B6 `876ddfe1` (`b6_memory_stress`: `multi-open-closed-transitive-success`) | 600 reqs | — | **0** | **0.0** | **21.10** | **PASS** |
+| B6 `876ddfe1` (`b6_memory_stress`: `multi-open-closed-transitive-refusal`) | 600 reqs | — | **8** | **1.6** | **2.61** | **PASS** |
+
+**AST inventory of binding-bearing fields outside `Expr` & language acceptance.**
+- Inventoried and semantically recorded (exact original token span + binding ID / provider edge before folding or specialization, exposed via the single semantic occurrence set to definition, references, prepareRename, and rename):
+  - `ast.Param.default_value` (free function and method parameter defaults, including nested/unary/binary expressions and `a.BONUS`).
+  - `ast.TypeRef` array length expressions (`array[T, BONUS]`, `array[T, a.BONUS]`, nested arrays) across struct fields, union fields, variant arm fields, function/method parameter types, return types, local/module `var`/`const` types, and `array[T, N](...)` constructors.
+  - `ast.TypeRef` / generic call value arguments vs type arguments (distinguished via resolved generic parameter kind: `Fixed[BONUS]`, `a.Fixed[a.BONUS]`, `size_of_n[BONUS]()`, `a.size_of_n[a.BONUS]()`).
+  - `decl_static_assert` (`static_assert(BONUS > 0)`), `decl_const` / `decl_var` initializers, and `size_of`/`align_of`/`offset_of` type arguments.
+- Forms not accepted by the compiler today (verified directly; not LSP gaps):
+  - `type Buf = array[int, BONUS]` with an unqualified local const fails compilation with `unknown type BONUS` (`declare_named_types` runs before `declare_values_and_functions`; qualified `type Buf = array[int, a.BONUS]` is accepted and covered).
+  - `enum Code: int` with `base = BONUS` fails generated C compilation (`left_BONUS undeclared`).
+  - `sizeof(...)` is a parse error (language syntax is `size_of(...)`, which is accepted and covered).
+
+**Qualification verified on clean `--no-cache` build `tmp/mtc-dev` (282 objects, exit 0; compiler source identical across `876ddfe1` and `64213e69`).**
+- Kit `sites.py` + `check_sites.py`: **24/24 PASS** (`fail=0`). After-edit compile & run exit-code evidence across all 22 positive rows (`use` & `decl`): `assert` 3→3 (3 edits), `default` 6→6 (3 edits), `nested-default` 8→8 (3 edits), `array` 3→3 (3 edits), `double-array` 3→3 (4 edits), `imp-default` 6→6 (3 edits), `imp-assert` 3→3 (3 edits), `imp-init` 7→7 (3 edits), `imp-array` 3→3 (3 edits), `diamond-safe` 11→11 (2 edits), `local` 8→8 (2 edits). Both `diamond` rows (`use` & `decl`, before=9) refuse with `-32603` `rename/incomplete` and zero edits.
+- Kit `probe.py`/`check.py`: **19/19 PASS**. Kit `extra.py`/`check_extra.py`: **16/16 PASS**. Kit `new.py`/`check_new.py`: **18/18 PASS**. Kit `long.py`: **PASS** (growth 52 KiB, median 21.11 ms).
+- Aggregate runner `bash tools/rename_b5_run_all.sh tmp/mtc-dev`: **ALL PASS** — `rename_b5_regressions_check.py all` (**18/18 new**, **16/16 extra**), `rename_b6_sites_check.py all` (**24/24 sites**, **33/33 extended** with compile/run exit checks), `rename_semantic_identity_check.py` (**20/20**), `navigation.py` (**6/6**), `navigation_scope.py` (**4/4**), `tools/rename_review/run.sh` (**24/24** + verify + CLI + diagnostic control), `tools/rename_review/regression/run.sh` (**76/76**: 52 prior + 24 dirty), paired cache isolation (**PASS** virtual + disk), `rename_b6_fault_injection_check.py` (**18/18 faults refused with zero edits across all 9 classes + 2/2 valid controls + cache=stable**, plus counter check **1001/1001 frames validated, `early=0/0`, `late=1000/1000`, `cache=stable`**).
+- `tools/rename_lsp_check.py tmp/mtc-dev`: **61/61 PASS** (51 safety + 10 imports).
+- `tools/rename_frame_control.py`: **PASS**.
+- `tools/rename_e2e_check.py tmp/mtc-dev`: **7/7 PASS**.
+- `tools/rename_memory_check.py tmp/mtc-dev 300`: **PASS** (`success-s1/s2/s3` 0/0/0 KiB, medians 6.34/6.31/6.33 ms; `shorter-X` 12 KiB; `early-refusal-collision` 0 KiB; `refusal-after-candidate` 1000 frames / 0 KiB; `definition-control` 0 KiB; `large-long-name` 120×300 0 KiB, median 21.01 ms).
+- `tools/rename_b6_memory_stress_check.py tmp/mtc-dev`: **PASS** (see table above).
+- Three cold 480-use scale runs (`n=480`, `BONUS` → `REWARDED_CONSTANT`, 481 edits asserted each): run 1 `rename=0.220s cold_total=0.237s rss=19612 KiB`; run 2 `rename=0.219s cold_total=0.223s rss=19856 KiB`; run 3 `rename=0.217s cold_total=0.220s rss=19720 KiB` (median rename `0.219s`, median cold total `0.223s`, down from M5.1.14 `~0.352s`).
+- `tools/mtc-tools lsp_conformance --bin tmp/mtc-dev`: **40 passed, 0 failed**.
+- `tmp/mtc-dev test projects/mtc -I . --timeout 120`: **34 test file(s), 0 failed**.
+- `tools/mtc-tools refactor_guard --check`: **ok** (exit 0).
+- `tools/mtc-tools refactor_guard --check --strict --ratchet`: **FAIL (6)** (down from B5's FAIL (8); `tools/refactor_baseline.json` untouched):
+  - Removed 3 B5 global counter dead-export failures (`reset_candidate_analysis_counters`, `candidate_analysis_entries`, `candidate_analysis_completions`); added 1 test-scoped hook dead-export (`lsp/rename.mt:140 handle_rename_test_hook`) alongside inherited `query/rename.mt:809 edits_preserve_argument_roles` (`test_only`) and `lsp/rename.mt:157 handle_rename_test_inject_bad_plan` (`unused`).
+  - Ratchet deltas vs B5 (`615184aa`) / baseline: `duplicated lines` `11620` (B5 `11596`, baseline `11471`, +24 vs B5); `functions >= 200 lines` `77` (B5 `76`, baseline `74`, +1 vs B5 — `build_identity_edits_json` shrank 340→184 while `analyzer.mt` gained 1); `total code lines` `212135` (B5 `209983`, baseline `206505`, +2152 vs B5).
+
+**Skipped pre-merge Tier-2 gates (required before merge, not run in this pass).**
+- `tools/bootstrap.sh` (stage1/2/3 fixed point).
+- `build/stage2/mtc test test/mt -I .`.
+- `tools/mtc-tools lsp_snapshot`.
+- Recorded `tools/golden/*.json` sweeps (`golden_cli`, `golden_diag`, `golden_lint`, `golden_format`).
+
+---
 
 ## M5.1.15B5 — B5 correctness repairs, C/D transitive graph, and candidate counters (2026-12-26)
 
