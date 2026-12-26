@@ -6,13 +6,39 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+## M5.1.14 correction — candidate analysis lifetime and permanent tests (2026-12-26)
+
+**Parent / candidate / pushed commits.** Parent `c7132b5` (M5.1.13). Candidate worktree `m511`. Focused commit `5c49c81` (rename.mt + tools/rename_cache_isolation.mt + tools/rename_memory_check.py). No merge/release/tag/version/seed; no M5.2; no feature expansion.
+
+**Reproduced regression (before fix).** `python3 warm.py <mtc> 12 1000 rename`: RSS 15,124 KiB at request 1 → 53,604 KiB at 1000 (growth ~38.5 MiB). Definition-only control stable at 12,892 KiB. Cause: `speculative_analysis` allocated candidate source/AST/analysis outside any owned region; the owned source copy and several offset vectors had no bounded lifetime.
+
+**Ownership fix (production version of the reviewed experiment.patch).** `candidate_binding_preserved` creates a request-owned `heap.create_region()` AFTER the live `parsed_analysis_for` lookup; `begin_region`/`defer end_region(previous); region.release_all()` restores the previous allocator and frees every candidate allocation on every exit (success and all refusals). The original analysis is borrowed from the live cache and is not freed; no live workspace/cache operation runs inside the region. `speculative_analysis` no longer releases parse/lex diags individually (region-owned). Stale multiset comments corrected. The manual per-vector releases inside the function are region no-ops and were left to match the verified experiment; the region is the single owner.
+
+**Test seam.** `MTC_TEST_INJECT_BAD_PLAN=1` pushes a malformed `RenameEditSpan` (line 1 col 1 length 1) into the plan below the early filters, so the refusal path runs an isolated candidate analysis and then refuses. Env-gated; off in production.
+
+**Permanent tests.**
+- `tools/rename_memory_check.py` (Linux VmRSS): 3 sessions × 1000 unchanged success previews (N+1 edits asserted, definition+diagnostics interspersed), refusal-after-candidate memory (injection), definition control, and a 120-use/long-name document. Asserts RSS growth 100→final < 12 MiB. Post-fix: success growth 12/140/12 KiB; refusal 0 KiB/300; definition 0 KiB/300; large 0 KiB/300. Pre-fix success growth ~35,000 KiB.
+- `tools/rename_cache_isolation.mt`: real `rename.handle_rename` + query-engine service against a warmed in-memory workspace. Success emits 2 REWARD edits; injected malformed plan returns `rename/incomplete` error with no edits; live content hash, backing source, BONUS binding and diagnostics unchanged after both paths. Exit 0. Build: `<mtc> build --single-file -I projects/mtc/src tools/rename_cache_isolation.mt -o tmp/v514/cache_isolation && tmp/v514/cache_isolation`.
+
+**Cache.mt interpretation corrected.** `cache.mt` exit 42 is the raw `parsed_analysis_for` API replacing a path-keyed entry when called twice with different source — expected API behavior, not rename-service isolation. The production preview uses `speculative_analysis` outside that caching API; `rename_cache_isolation.mt` exit 0 is the service-boundary proof. Live workspace cache semantics unchanged.
+
+**Performance.** scale.py 3 cold runs, 480 refs median ~0.352 s (M5.1.13 0.36 s, M5.1.12 4.87 s); all N+1 edits. Warm median ~4.2 ms/preview at 12 uses, ~31.5 ms at 120 uses.
+
+**Qualification.** Kit `regression/run.sh` 76/76 PASS (52 prior + 24 dirty). Permanent `tools/rename_lsp_check.py` 61/61 PASS. `tools/mtc-tools refactor_guard --check` ok. `tools/bootstrap.sh` fixed point; `build/stage2/mtc test test/mt` 250/0. Dev self-tests `tmp/mtc-dev test projects/mtc` 34/0. LSP conformance/snapshots/Tier-2 goldens not re-run independently this milestone.
+
+**Remaining limitations / open work.** Only the declaring document is candidate-verified; unchanged references in affected importers are not independently analyzed (importer candidate verification with an isolated immutable provider/importer overlay is the next phase, tracked open). `speculative_analysis` discards parse/lex diagnostics and always returns Some; Unknown/Conflicting evidence and new relevant errors need explicit rejection with baseline comparison. A vector of paths is not yet an immutable source/version snapshot; JSON is still built during discovery; per-byte edit scan and per-use candidate-site scan remain (the major speedup came from hoisting offset math). Free functions/methods/fields remain unverified. No merge/release/seed/M5.2.
+
+**Next exact step.** Isolated immutable provider/importer overlay + checked document-indexed typed edits; validate every affected reference including unchanged ones; freshness check before rendering; then free functions/methods.
+
+---
+
 ## M5.1.13 correction — cache isolation and performance (2026-12-25)
 
 **Parent / candidate / pushed commits.** Parent `5687b59` (M5.1.12). Candidate worktree `m511`. One focused commit `a2496f6` (rename.mt). No merge/release/tag/version/seed; no M5.2.
 
 **Tested binaries.** Dev `tmp/mtc-dev` rebuilt `--no-cache`; `build/stage2/mtc` from bootstrap (fixed point). Working tree clean.
 
-**Cache isolation.** `speculative_analysis` (uncached parse+check) replaces `workspace.parsed_analysis_for` for candidate analysis; original uses cached entry (cache hit). Cache experiment exits 42 (original hash retained). Live cache entry, backing source, diagnostics and navigation unchanged.
+**Cache isolation.** `speculative_analysis` (uncached parse+check) replaces `workspace.parsed_analysis_for` for candidate analysis; original uses cached entry (cache hit). NOTE: the standalone `cache.mt` probe exits 42 — that is the raw `parsed_analysis_for` API replacing a path-keyed entry when called twice with different source (expected API behavior), NOT proof of rename-service isolation. The production preview uses `speculative_analysis` outside that caching API; service-boundary isolation is proven by `tools/rename_cache_isolation.mt` (M5.1.14), which exits 0 with the live hash unchanged after success and refusal.
 
 **Performance.** Precomputed doc_span byte offsets/ends/deltas (removed O(N^3) position_to_byte_utf8 per edit per use). apply_edit_spans single forward pass. Scale: 480 refs 0.36s (M5.1.12 4.93s, M5.1.11 0.38s). All returned N+1 edits.
 
