@@ -70,7 +70,14 @@ public function parse_var_decl(
             if t.kind == tk.TokenKind.tk_out:
                 is_reserved_out = true
                 let lexeme = token_mod.token_lexeme(t, s.source)
-                pstate.parser_error_at(s, c"out is a reserved parameter-mode keyword; use output or buf", t.line, t.column, lexeme, "tk_out")
+                pstate.parser_error_at(
+                    s,
+                    c"out is a reserved parameter-mode keyword; use output or buf",
+                    t.line,
+                    t.column,
+                    lexeme,
+                    "tk_out",
+                )
                 pstate.advance(s)
                 name = "out"
     if not is_reserved_out:

@@ -6,10 +6,11 @@ import blue as blue
 struct Draw:
     w: int
 
+
 function main() -> void:
-    when has_attribute(Draw, red.tool):
+    when has_attribute (Draw, red.tool):
         true:
             io.print_line("red")
-    when has_attribute(Draw, blue.tool):
+    when has_attribute (Draw, blue.tool):
         true:
             io.print_line("blue")

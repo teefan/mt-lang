@@ -141,7 +141,14 @@ function parse_local_decl(s: ref[pstate.ParserState], is_let: bool) -> ptr[ast.S
                 if t2.kind == tk.TokenKind.tk_out:
                     is_reserved_out2 = true
                     let lexeme2 = token_mod.token_lexeme(t2, s.source)
-                    pstate.parser_error_at(s, c"out is a reserved parameter-mode keyword; use output or buf", t2.line, t2.column, lexeme2, "tk_out")
+                    pstate.parser_error_at(
+                        s,
+                        c"out is a reserved parameter-mode keyword; use output or buf",
+                        t2.line,
+                        t2.column,
+                        lexeme2,
+                        "tk_out",
+                    )
                     pstate.advance(s)
                     name_str = "out"
         if not is_reserved_out2:

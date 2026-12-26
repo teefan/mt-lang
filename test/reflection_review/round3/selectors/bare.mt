@@ -6,5 +6,6 @@ import blue as blue
 struct Draw:
     w: int
 
+
 function main() -> void:
-    io.print_line(attribute_arg[str](attribute_of(Draw, tool), name))
+    io.print_line(attribute_arg [str](attribute_of (Draw, tool), name))

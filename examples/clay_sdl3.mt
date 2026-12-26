@@ -30,6 +30,7 @@ import std.string as string
 const WIDTH: int = 640
 const HEIGHT: int = 360
 const KEY_CHECKER: uint = 1
+
 ## The left button's bit in SDL_GetMouseState's mask: SDL_BUTTON_MASK(SDL_BUTTON_LEFT).
 const LEFT_BUTTON: uint = 1
 const FONT_BODY: int = 0
@@ -131,7 +132,9 @@ function build(ctx: ui.Context, width: float, height: float, dt: float) -> ui.St
 
     var button = ui.style()
     button.padding = ui.padding_sides(16, 16, 8, 8)
-    button.background = (if ui.pointer_over(ctx, ui.id("button")): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
+    button.background = (if ui.pointer_over(
+        ctx, ui.id("button")
+    ): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
     if ui.pointer_over(ctx, ui.id("button")) and ui.pointer_state(ctx) == ui.Pointer.pressed_this_frame:
         g_clicks += 1
     ui.open(ctx, ui.id("button"), button)
@@ -511,7 +514,11 @@ function check_diagnostics() -> void:
     )
     probe.describe_unsupported(stale)
     let message = probe.diagnostics()
-    if not message.contains_substring("command 7") or not message.contains_substring("overlay") or not message.contains_substring("Clay command 7"):
+    if (
+        not message.contains_substring("command 7")
+        or not message.contains_substring("overlay")
+        or not message.contains_substring("Clay command 7")
+    ):
         fail(f"an unsupported command is not named with its kind and index: '#{message}'")
 
 

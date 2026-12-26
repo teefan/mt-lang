@@ -459,11 +459,11 @@ variant InlinePred:
 
 
 function alloc_inline_bool(value: bool, line: ptr_uint, column: ptr_uint) -> ptr[ast.Expr]:
-    async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = line, column = column))
+    return async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = line, column = column))
 
 
 function alloc_inline_unary(operator: str, operand: ptr[ast.Expr]) -> ptr[ast.Expr]:
-    async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = operator, operand = operand))
+    return async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = operator, operand = operand))
 
 
 function alloc_inline_binary(
@@ -473,7 +473,7 @@ function alloc_inline_binary(
     line: ptr_uint,
     column: ptr_uint,
 ) -> ptr[ast.Expr]:
-    async_cps.alloc_ast_expr(ast.Expr.expr_binary_op(
+    return async_cps.alloc_ast_expr(ast.Expr.expr_binary_op(
         operator = operator,
         left = left,
         right = right,
@@ -513,7 +513,7 @@ function inline_expr_column(ep: ptr[ast.Expr]) -> ptr_uint:
 
 
 function inline_empty_block() -> ptr[ast.Stmt]:
-    async_cps.alloc_ast_stmt(ast.Stmt.stmt_block(
+    return async_cps.alloc_ast_stmt(ast.Stmt.stmt_block(
         statements = vec.Vec[ast.Stmt].create().as_span()
     ))
 

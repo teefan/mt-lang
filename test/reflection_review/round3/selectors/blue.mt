@@ -1,1 +1,1 @@
-public attribute[struct] tool(name: str)
+public attribute [struct] tool(name: str)

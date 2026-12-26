@@ -3548,7 +3548,6 @@ function record_field_attr_apps(ctx: ref[Context], type_name: str, fields: span[
         i += 1
 
 
-
 function resolve_attr_app_module(ctx: ref[Context], app: ast.AttributeApplication) -> str:
     unsafe:
         if app.name.parts.len >= 2:
@@ -3566,6 +3565,7 @@ function resolve_attr_app_module(ctx: ref[Context], app: ast.AttributeApplicatio
             if ctx.declared_attributes.contains(attr_name):
                 return ctx.module_name
     return ""
+
 
 function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.AttributeApplication]) -> void:
     let existing_ptr = ctx.attribute_apps.get(name)
@@ -9062,7 +9062,6 @@ function infer_detach_type(
         return types.Type.ty_handle
 
 
-
 function imported_attribute_declared(ctx: ref[Context], name: str) -> bool:
     let imported = ctx.imported_modules else:
         return false
@@ -9075,6 +9074,7 @@ function imported_attribute_declared(ctx: ref[Context], name: str) -> bool:
             if binding.declared_attributes.contains(name):
                 return true
     return false
+
 
 ## A bare identifier that names something referenceable even when its type is
 ## not in `value_types` — a declared value/function/event (`value_names`), a

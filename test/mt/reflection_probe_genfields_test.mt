@@ -12,6 +12,7 @@ import std.string as string
 public attribute [field] doc(text: str)
 public attribute [field] range_i(min_val: int, max_val: int)
 
+
 struct Box:
     @[doc("width")]
     @[range_i(1, 100)]

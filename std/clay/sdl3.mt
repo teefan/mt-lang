@@ -37,8 +37,10 @@ import std.string as string
 
 const ATLAS_WIDTH: int = 1024
 const ATLAS_HEIGHT: int = 1024
+
 ## Steps along each 90-degree arc of a rounded corner.
 const CORNER_SEGMENTS: int = 16
+
 ## Glyphs drawn per SDL_RenderGeometry call.
 const GLYPH_BATCH: int = 128
 
@@ -46,6 +48,7 @@ const GLYPH_BATCH: int = 128
 public struct GlyphRange:
     first: int
     count: int
+
 
 ## The ranges `latin_ranges` bakes: printable ASCII, Latin-1, the 12 Latin
 ## Extended-A letters of Vietnamese, the precomposed Vietnamese block
@@ -77,6 +80,7 @@ public struct Font:
     glyphs: ptr[stbtt.packedchar]
     ranges: ptr[GlyphRange]
     range_count: int
+
 
 function unloaded_font() -> Font:
     return Font(
@@ -116,6 +120,7 @@ public struct Renderer:
     order: array[int, 768]
     batched: int
 
+
 public function renderer(target: sdl.Renderer) -> Renderer:
     return Renderer(renderer = target, log = string.String.create(), depth = 0, empty = false, batched = 0)
 
@@ -126,10 +131,16 @@ public enum LoadError:
     ATLAS_FULL
     TEXTURE_FAILED
 
+
 ## Bakes `ranges` of the font file at `path` into an atlas of `size`-pixel
 ## glyphs and uploads it to `target`.  A range that does not fit the atlas
 ## reports ATLAS_FULL: bake fewer codepoints or a smaller size.
-public function load_font(target: sdl.Renderer, path: str, size: int, ranges: span[GlyphRange]) -> Result[Font, LoadError]:
+public function load_font(
+    target: sdl.Renderer,
+    path: str,
+    size: int,
+    ranges: span[GlyphRange],
+) -> Result[Font, LoadError]:
     if size <= 0 or ranges.len == 0:
         return Result[Font, LoadError].failure(error = LoadError.INVALID_ARGUMENT)
     var font = unloaded_font()
@@ -240,6 +251,7 @@ public function load_font(target: sdl.Renderer, path: str, size: int, ranges: sp
             return Result[Font, LoadError].success(value = font)
     return Result[Font, LoadError].failure(error = LoadError.READ_FAILED)
 
+
 ## Frees a loaded font's atlas and glyph table.  An unloaded font is no-op.
 public function release_font(font: ref[Font]) -> void:
     if font.texture != zero[ptr[sdl.Texture]]:
@@ -250,6 +262,7 @@ public function release_font(font: ref[Font]) -> void:
     font.glyphs = zero[ptr[stbtt.packedchar]]
     font.ranges = zero[ptr[GlyphRange]]
     font.range_count = 0
+
 
 ## Loads a PNG as the image `key` elements refer to, with alpha blending on.
 public function load_image(target: sdl.Renderer, path: str, key: uint) -> Result[Image, LoadError]:
@@ -262,16 +275,19 @@ public function load_image(target: sdl.Renderer, path: str, key: uint) -> Result
     sdl.set_texture_blend_mode(texture, sdl.BLENDMODE_BLEND)
     return Result[Image, LoadError].success(value = Image(key = key, texture = texture))
 
+
 public function release_image(image: ref[Image]) -> void:
     if image.texture != zero[ptr[sdl.Texture]]:
         sdl.destroy_texture(image.texture)
         image.texture = zero[ptr[sdl.Texture]]
+
 
 ## Installs text measurement for `resources.fonts` and drops every cached
 ## measurement.  Call before the first frame and again after replacing a font:
 ## Clay caches a word's size until then.
 public function set_fonts(ctx: ui.Context, resources: ref[Resources]) -> ui.Status:
     return ui.set_measure(ctx, measure, unsafe: ptr[void]<-resources)
+
 
 ## Measures one slice the way `draw_text` advances it: see the module note.
 ## `user` is the `Resources` given to `set_fonts`.
@@ -314,6 +330,7 @@ function measure(
         read(out_size).width = widest
         read(out_size).height = float<-font_size
 
+
 ## The font for `font_id`, or font 0 when the id is out of range.
 function font_at(resources: Resources, font_id: int) -> Font:
     var index = (if ptr_uint<-font_id < resources.fonts.len: font_id else: 0)
@@ -321,17 +338,21 @@ function font_at(resources: Resources, font_id: int) -> Font:
         return unloaded_font()
     return unsafe: read(resources.fonts.data + ptr_uint<-index)
 
+
 function loaded(font: Font) -> bool:
     return font.size > 0 and font.texture != zero[ptr[sdl.Texture]] and font.glyphs != zero[ptr[stbtt.packedchar]]
 
+
 function font_is_loaded(resources: Resources, font_id: int) -> bool:
     return ptr_uint<-font_id < resources.fonts.len and loaded(unsafe: read(resources.fonts.data + ptr_uint<-font_id))
+
 
 ## Pixels of a `font_size`-pixel glyph per atlas pixel.
 function scale_of(font: Font, font_size: int) -> float:
     if font.size <= 0:
         return 0.0
     return float<-font_size / float<-font.size
+
 
 ## The atlas record of `codepoint`: of '?' when it is outside every range,
 ## and of the first glyph when not even '?' is baked.
@@ -340,6 +361,7 @@ function record_at(font: Font, codepoint: int) -> ptr[stbtt.packedchar]:
     if slot < 0:
         slot = slot_of(font, 63)
     return unsafe: font.glyphs + ptr_uint<-(if slot < 0: 0 else: slot)
+
 
 ## Where `codepoint` sits in the font's glyph table, or -1 outside every range.
 function slot_of(font: Font, codepoint: int) -> int:
@@ -352,6 +374,7 @@ function slot_of(font: Font, codepoint: int) -> int:
         slot += range.count
         index += 1
     return -1
+
 
 extending Renderer:
     ## Releases the diagnostics buffer.
@@ -492,7 +515,9 @@ extending Renderer:
             indices[triangle * 3 + 1] = triangle
             indices[triangle * 3 + 2] = (triangle + 1) % point_count
             triangle += 1
-        sdl.render_geometry(this.renderer, null, const_ptr_of(vertices[0]), point_count + 1, const_ptr_of(indices[0]), 3 * point_count)
+        sdl.render_geometry(
+            this.renderer, null, const_ptr_of(vertices[0]), point_count + 1, const_ptr_of(indices[0]), 3 * point_count
+        )
 
     ## Four side bars, and the band between the outer and inner arc in each
     ## rounded corner.  std.clay only lets a rounded border through with four
@@ -512,19 +537,30 @@ extending Renderer:
         if top > 0.0:
             this.fill(ui.rect(box.x + corner, box.y, box.width - corner * 2.0, top), 0.0, color)
         if bottom > 0.0:
-            this.fill(ui.rect(box.x + corner, box.y + box.height - bottom, box.width - corner * 2.0, bottom), 0.0, color)
+            this.fill(
+                ui.rect(box.x + corner, box.y + box.height - bottom, box.width - corner * 2.0, bottom), 0.0, color
+            )
         # A divider between children is its own border command over the gap.
         if command.border.between_children > 0:
             this.fill(box, 0.0, color)
         if corner > top and top > 0.0:
             this.stroke_corner(box.x + corner, box.y + corner, corner - top, corner, math.PI, color)
             this.stroke_corner(box.x + box.width - corner, box.y + corner, corner - top, corner, -math.HALF_PI, color)
-            this.stroke_corner(box.x + box.width - corner, box.y + box.height - corner, corner - top, corner, 0.0, color)
+            this.stroke_corner(
+                box.x + box.width - corner, box.y + box.height - corner, corner - top, corner, 0.0, color
+            )
             this.stroke_corner(box.x + corner, box.y + box.height - corner, corner - top, corner, math.HALF_PI, color)
 
     ## A quarter ring between `inner` and `outer`, from `start` over 90
     ## degrees clockwise (screen angles: y grows downwards).
-    function stroke_corner(center_x: float, center_y: float, inner: float, outer: float, start: double, color: sdl.FColor) -> void:
+    function stroke_corner(
+        center_x: float,
+        center_y: float,
+        inner: float,
+        outer: float,
+        start: double,
+        color: sdl.FColor,
+    ) -> void:
         # Outer and inner points for each of CORNER_SEGMENTS + 1 steps.
         var vertices: array[sdl.Vertex, 34]
         var indices: array[int, 96]
@@ -552,7 +588,14 @@ extending Renderer:
                 indices[quad + 4] = step * 2 + 2
                 indices[quad + 5] = step * 2 + 3
             step += 1
-        sdl.render_geometry(this.renderer, null, const_ptr_of(vertices[0]), 2 * CORNER_SEGMENTS + 2, const_ptr_of(indices[0]), 6 * CORNER_SEGMENTS)
+        sdl.render_geometry(
+            this.renderer,
+            null,
+            const_ptr_of(vertices[0]),
+            2 * CORNER_SEGMENTS + 2,
+            const_ptr_of(indices[0]),
+            6 * CORNER_SEGMENTS,
+        )
 
     ## Draws the command's bytes from the font's atlas, one geometry call per
     ## GLYPH_BATCH glyphs, each line starting on a whole pixel.  Nothing
@@ -605,10 +648,18 @@ extending Renderer:
                     let t0 = float<-record.y0 / float<-ATLAS_HEIGHT
                     let s1 = float<-record.x1 / float<-ATLAS_WIDTH
                     let t1 = float<-record.y1 / float<-ATLAS_HEIGHT
-                    this.batch[quad] = sdl.Vertex(position = sdl.FPoint(x = x0, y = y0), color = color, tex_coord = sdl.FPoint(x = s0, y = t0))
-                    this.batch[quad + 1] = sdl.Vertex(position = sdl.FPoint(x = x1, y = y0), color = color, tex_coord = sdl.FPoint(x = s1, y = t0))
-                    this.batch[quad + 2] = sdl.Vertex(position = sdl.FPoint(x = x1, y = y1), color = color, tex_coord = sdl.FPoint(x = s1, y = t1))
-                    this.batch[quad + 3] = sdl.Vertex(position = sdl.FPoint(x = x0, y = y1), color = color, tex_coord = sdl.FPoint(x = s0, y = t1))
+                    this.batch[quad] = sdl.Vertex(
+                        position = sdl.FPoint(x = x0, y = y0), color = color, tex_coord = sdl.FPoint(x = s0, y = t0)
+                    )
+                    this.batch[quad + 1] = sdl.Vertex(
+                        position = sdl.FPoint(x = x1, y = y0), color = color, tex_coord = sdl.FPoint(x = s1, y = t0)
+                    )
+                    this.batch[quad + 2] = sdl.Vertex(
+                        position = sdl.FPoint(x = x1, y = y1), color = color, tex_coord = sdl.FPoint(x = s1, y = t1)
+                    )
+                    this.batch[quad + 3] = sdl.Vertex(
+                        position = sdl.FPoint(x = x0, y = y1), color = color, tex_coord = sdl.FPoint(x = s0, y = t1)
+                    )
                     let order = this.batched * 6
                     this.order[order] = quad
                     this.order[order + 1] = quad + 1
@@ -627,7 +678,14 @@ extending Renderer:
     editable function flush_text(texture: ptr[sdl.Texture]) -> void:
         if this.batched == 0:
             return
-        sdl.render_geometry(this.renderer, texture, const_ptr_of(this.batch[0]), 4 * this.batched, const_ptr_of(this.order[0]), 6 * this.batched)
+        sdl.render_geometry(
+            this.renderer,
+            texture,
+            const_ptr_of(this.batch[0]),
+            4 * this.batched,
+            const_ptr_of(this.order[0]),
+            6 * this.batched,
+        )
         this.batched = 0
 
     ## An image is stretched to its box and tinted through the texture's
@@ -658,7 +716,9 @@ extending Renderer:
     ## container does not clip keeps the parent's range (the whole target at
     ## the top level).  An empty result clips everything until the matching end.
     editable function push_scissor(command: ui.Command) -> void:
-        let parent = (if this.depth > 0: this.stack[this.depth - 1] else: ui.rect(0.0, 0.0, float<-this.width, float<-this.height))
+        let parent = (if this.depth > 0: this.stack[this.depth - 1] else: ui.rect(
+            0.0, 0.0, float<-this.width, float<-this.height
+        ))
         var box = command.bounds
         if not command.clip_horizontal:
             box.x = parent.x
@@ -705,6 +765,7 @@ extending Renderer:
         var clip = sdl.Rect(x = left, y = top, w = width, h = height)
         sdl.set_render_clip_rect(this.renderer, const_ptr_of(clip))
 
+
 ## The texture registered under `key`, when it has one that loaded.
 function texture_at(resources: Resources, key: uint) -> Option[ptr[sdl.Texture]]:
     var index: ptr_uint = 0
@@ -715,6 +776,7 @@ function texture_at(resources: Resources, key: uint) -> Option[ptr[sdl.Texture]]
         index += 1
     return Option[ptr[sdl.Texture]].none
 
+
 ## A colour as SDL3's 0..1 floats.  Channels outside 0..255, or NaN, become 0 or 1.
 function to_color(color: ui.Color) -> sdl.FColor:
     return sdl.FColor(
@@ -724,13 +786,17 @@ function to_color(color: ui.Color) -> sdl.FColor:
         a = unit(color.a),
     )
 
+
 function unit(value: float) -> float:
     var v = value
+    # NaN guard: v != v is the canonical float NaN test.
+    # lint: ignore(self-comparison)
     if v != v or v < 0.0:
         v = 0.0
     if v > 255.0:
         v = 255.0
     return v / 255.0
+
 
 ## The corner radius kept inside the box: at most half the shorter side.
 function clamp_radius(radius: float, box: ui.Rect) -> float:
@@ -739,13 +805,16 @@ function clamp_radius(radius: float, box: ui.Rect) -> float:
         return 0.0
     return (if radius < half: radius else: half)
 
+
 function floor_to_int(value: float) -> int:
     let whole = int<-value
     return (if value < float<-whole: whole - 1 else: whole)
 
+
 function ceil_to_int(value: float) -> int:
     let whole = int<-value
     return (if value > float<-whole: whole + 1 else: whole)
+
 
 function kind_name(kind: ui.CommandKind) -> str:
     if kind == ui.CommandKind.MT_CLAY_COMMAND_CUSTOM:

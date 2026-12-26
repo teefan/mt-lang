@@ -132,7 +132,6 @@ function pointer_frame(ctx: ui.Context, x: float, down: bool) -> void:
     if ui.end_frame(ctx) != ui.Status.MT_CLAY_OK:
         fail("end_frame failed in the pointer sequence")
 
-
 var g_hovered: bool = false
 
 

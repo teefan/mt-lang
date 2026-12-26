@@ -27,6 +27,7 @@ import std.stdio as stdio
 const WIDTH: int = 640
 const HEIGHT: int = 360
 const KEY_CHECKER: uint = 1
+
 ## Printable ASCII and Latin-1 (191), 12 Vietnamese base letters outside Latin-1, 90 precomposed
 ## syllable letters, 21 dashes, quotes and ellipsis, and the đồng sign: the codepoints
 ## std.clay.sdl3's `latin_ranges` bakes.
@@ -60,7 +61,9 @@ function load_codepoints() -> ptr[int]:
             unsafe: read(codepoints + ptr_uint<-count) = codepoint
             count += 1
         codepoint += 1
-    var extra = array[int, 12](0x0102, 0x0103, 0x0110, 0x0111, 0x0128, 0x0129, 0x0168, 0x0169, 0x01A0, 0x01A1, 0x01AF, 0x01B0)
+    var extra = array[int, 12](
+        0x0102, 0x0103, 0x0110, 0x0111, 0x0128, 0x0129, 0x0168, 0x0169, 0x01A0, 0x01A1, 0x01AF, 0x01B0
+    )
     var index: int = 0
     while index < 12:
         unsafe: read(codepoints + ptr_uint<-count) = extra[index]
@@ -145,7 +148,9 @@ function build(ctx: ui.Context, width: float, height: float, dt: float) -> ui.St
 
     var button = ui.style()
     button.padding = ui.padding_sides(16, 16, 8, 8)
-    button.background = (if ui.pointer_over(ctx, ui.id("button")): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
+    button.background = (if ui.pointer_over(
+        ctx, ui.id("button")
+    ): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
     if ui.pointer_over(ctx, ui.id("button")) and ui.pointer_state(ctx) == ui.Pointer.pressed_this_frame:
         g_clicks += 1
     ui.open(ctx, ui.id("button"), button)
@@ -265,7 +270,9 @@ function near_channel(actual: ubyte, expected: ubyte) -> bool:
 
 function expect_pixel(pixels: ptr[rl.Color], width: int, label: str, x: int, y: int, expected: rl.Color) -> void:
     let actual = pixel(pixels, width, x, y)
-    if not (near_channel(actual.r, expected.r) and near_channel(actual.g, expected.g) and near_channel(actual.b, expected.b)):
+    if not (near_channel(
+        actual.r, expected.r
+    ) and near_channel(actual.g, expected.g) and near_channel(actual.b, expected.b)):
         fail(f"#{label}: pixel (#{x}, #{y}) is (#{actual.r}, #{actual.g}, #{actual.b}), expected (#{expected.r}, #{expected.g}, #{expected.b})")
 
 
@@ -342,20 +349,41 @@ function check_pixels(ctx: ui.Context) -> void:
     match ui.bounds(ctx, ui.id("outer")):
         Option.some as box:
             let x = int<-(box.value.x + box.value.width / 2.0)
-            expect_pixel(pixels, width, "clipped content above the list", x, int<-box.value.y - 8, rl.Color(r = 30, g = 30, b = 30, a = 255))
+            expect_pixel(
+                pixels,
+                width,
+                "clipped content above the list",
+                x,
+                int<-box.value.y - 8,
+                rl.Color(r = 30, g = 30, b = 30, a = 255),
+            )
         Option.none:
             fail("outer list has no bounds")
     # A row the list still shows is whole inside the clip.
     match ui.bounds(ctx, ui.indexed("row", 5)):
         Option.some as row:
             let middle = center(row.value)
-            expect_pixel(pixels, width, "list content", int<-middle.x, int<-middle.y, rl.Color(r = 160, g = 160, b = 160, a = 255))
+            expect_pixel(
+                pixels,
+                width,
+                "list content",
+                int<-middle.x,
+                int<-middle.y,
+                rl.Color(r = 160, g = 160, b = 160, a = 255),
+            )
         Option.none:
             fail("row 5 has no bounds")
     match ui.bounds(ctx, ui.id("footer")):
         Option.some as box:
             let middle = center(box.value)
-            expect_pixel(pixels, width, "footer after the scissor ends", int<-middle.x, int<-middle.y, rl.Color(r = 80, g = 200, b = 120, a = 255))
+            expect_pixel(
+                pixels,
+                width,
+                "footer after the scissor ends",
+                int<-middle.x,
+                int<-middle.y,
+                rl.Color(r = 80, g = 200, b = 120, a = 255),
+            )
         Option.none:
             fail("footer has no bounds")
 
@@ -477,11 +505,20 @@ function check_diagnostics() -> void:
     )
     probe.describe_unsupported(stale)
     let message = probe.diagnostics()
-    if not message.contains_substring("command 7") or not message.contains_substring("overlay") or not message.contains_substring("Clay command 7"):
+    if (
+        not message.contains_substring("command 7")
+        or not message.contains_substring("overlay")
+        or not message.contains_substring("Clay command 7")
+    ):
         fail(f"an unsupported command is not named with its kind and index: '#{message}'")
 
 
-function run(ctx: ui.Context, renderer: ref[clay_raylib.Renderer], resources: clay_raylib.Resources, frames: int) -> int:
+function run(
+    ctx: ui.Context,
+    renderer: ref[clay_raylib.Renderer],
+    resources: clay_raylib.Resources,
+    frames: int,
+) -> int:
     var index: int = 0
     var last: ui.Status = ui.Status.MT_CLAY_OK
     let finite = frames > 0

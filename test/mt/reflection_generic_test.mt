@@ -1,4 +1,4 @@
-public attribute[struct] tool(name: str)
+public attribute [struct] tool(name: str)
 
 @[tool("draw")]
 struct Draw:
@@ -8,8 +8,10 @@ struct Draw:
 struct Erase:
     x: int
 
+
 function tool_name[T]() -> str:
-    return attribute_arg[str](attribute_of(T, tool), name)
+    return attribute_arg [str](attribute_of (T, tool), name)
+
 
 @[test]
 function test_specializations() -> void:

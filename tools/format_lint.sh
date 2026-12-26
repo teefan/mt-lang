@@ -6,9 +6,11 @@
 # bindgen/imported-bindings generators already run the tidy formatter, so
 # they stay canonical across regeneration.
 #
-# The position-sensitive diagnostics and conformance fixtures are excluded:
-# their expected line/column data is recorded next to the source, so applying
-# formatting would change the fixtures, not the product.
+# The position-sensitive diagnostics, conformance, and external reflection
+# review fixtures are excluded: their expected diagnostics, compile-failure,
+# output, and intentionally degenerate compiler-behavior cases are recorded
+# next to the source, so formatting or lint fixes would change the fixtures,
+# not the product.
 #
 # Usage:
 #   tools/format_lint.sh            # check (default)
@@ -58,7 +60,7 @@ esac
 cd "$ROOT"
 mapfile -t files < <(
     git ls-files '*.mt' |
-        grep -vE '^(test/mt/diagnostics/|conformance/)' |
+        grep -vE '^(test/mt/diagnostics/|conformance/|test/reflection_review/)' |
         while IFS= read -r path; do
             [ -f "$path" ] && printf '%s\n' "$path"
         done

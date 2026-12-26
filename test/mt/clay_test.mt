@@ -17,14 +17,30 @@ import std.sdl3 as sdl
 var g_weight: int = 8
 
 
-function measure(user: ptr[void], bytes: const_ptr[ubyte], length: int, font_id: ushort, font_size: ushort, letter_spacing: ushort, out_size: ptr[ui.Size]) -> void:
+function measure(
+    user: ptr[void],
+    bytes: const_ptr[ubyte],
+    length: int,
+    font_id: ushort,
+    font_size: ushort,
+    letter_spacing: ushort,
+    out_size: ptr[ui.Size],
+) -> void:
     unsafe:
         read(out_size).width = float<-(length * g_weight)
         read(out_size).height = float<-font_size
 
 
 ## Reads its width from the pointer given to `set_measure`.
-function measure_weighted(user: ptr[void], bytes: const_ptr[ubyte], length: int, font_id: ushort, font_size: ushort, letter_spacing: ushort, out_size: ptr[ui.Size]) -> void:
+function measure_weighted(
+    user: ptr[void],
+    bytes: const_ptr[ubyte],
+    length: int,
+    font_id: ushort,
+    font_size: ushort,
+    letter_spacing: ushort,
+    out_size: ptr[ui.Size],
+) -> void:
     let weight = unsafe: read(ptr[int]<-user)
     unsafe:
         read(out_size).width = float<-(length * weight)
@@ -177,7 +193,9 @@ function test_clay_abi_records_match_the_generated_binding() -> void:
     expect_eq(int<-layout.offsets[3], int<-offset_of (c.MtClayInput, dt))
     expect_eq(int<-layout.offsets[4], int<-offset_of (c.MtClayInput, pointer_down))
     expect_eq(int<-layout.offsets[5], int<-offset_of (c.MtClayInput, drag_scrolling))
-    expect_eq(int<-layout.types[0], int<-c.MtClayFieldType.MT_CLAY_TYPE_NESTED + int<-c.MtClayAbiRecord.MT_CLAY_ABI_SIZE)
+    expect_eq(
+        int<-layout.types[0], int<-c.MtClayFieldType.MT_CLAY_TYPE_NESTED + int<-c.MtClayAbiRecord.MT_CLAY_ABI_SIZE
+    )
     expect_eq(int<-layout.types[4], int<-c.MtClayFieldType.MT_CLAY_TYPE_UINT8)
     # Element
     layout = ui.abi_layout(c.MtClayAbiRecord.MT_CLAY_ABI_ELEMENT).expect("no Element record")
@@ -266,7 +284,9 @@ function test_clay_abi_records_match_the_generated_binding() -> void:
     expect_eq(int<-layout.offsets[15], int<-offset_of (c.MtClayCommand, line_height))
     expect_eq(int<-layout.offsets[16], int<-offset_of (c.MtClayCommand, clip_horizontal))
     expect_eq(int<-layout.offsets[17], int<-offset_of (c.MtClayCommand, clip_vertical))
-    expect_eq(int<-layout.types[0], int<-c.MtClayFieldType.MT_CLAY_TYPE_NESTED + int<-c.MtClayAbiRecord.MT_CLAY_ABI_RECT)
+    expect_eq(
+        int<-layout.types[0], int<-c.MtClayFieldType.MT_CLAY_TYPE_NESTED + int<-c.MtClayAbiRecord.MT_CLAY_ABI_RECT
+    )
     expect_eq(int<-layout.types[12], int<-c.MtClayFieldType.MT_CLAY_TYPE_UINT16)
     expect_eq(int<-layout.types[17], int<-c.MtClayFieldType.MT_CLAY_TYPE_UINT8)
     # The record count itself is not a record.
@@ -461,7 +481,9 @@ function test_clay_capacity_limits_are_reported_and_recoverable() -> void:
     tiny.frame_bytes = 8
     let cramped = ui.create(tiny).expect("create with a tiny frame store failed")
     start_frame(cramped, 320.0, 180.0)
-    expect(ui.open(cramped, ui.id("a name longer than eight bytes"), ui.style()) == ui.Status.MT_CLAY_ERROR_STORAGE_FULL)
+    expect(ui.open(
+        cramped, ui.id("a name longer than eight bytes"), ui.style()
+    ) == ui.Status.MT_CLAY_ERROR_STORAGE_FULL)
     expect(ui.destroy(cramped) == ui.Status.MT_CLAY_OK)
     # The next context starts clean.
     let fresh = make_context(320.0, 180.0)
@@ -514,6 +536,8 @@ function test_clay_measure_gets_exact_slices_and_caches_reset() -> void:
     var weight: int = 3
     expect(ui.set_measure(ctx, measure_weighted, unsafe: ptr[void]<-ptr_of(weight)) == ui.Status.MT_CLAY_OK)
     expect(near(line_width(ctx, "word"), 12.0))
+    # The C measure callback reads weight through the escaped user pointer.
+    # lint: ignore(dead-assignment)
     weight = 5
     expect(near(line_width(ctx, "other"), 25.0))
     g_weight = 8
@@ -661,7 +685,13 @@ function test_clay_aspect_ratio_and_floating_attachments() -> void:
     expect_box(box_of(ctx, ui.id("wide")), 60.0, 0.0, 60.0, 30.0)
     expect_box(box_of(ctx, ui.id("below")), 3.0, 300.0 + 4.0, 40.0, 20.0)
     let tall_box = box_of(ctx, ui.id("tall"))
-    expect_box(box_of(ctx, ui.id("on_anchor")), tall_box.x + tall_box.width - 5.0, tall_box.y + tall_box.height / 2.0 - 5.0, 10.0, 10.0)
+    expect_box(
+        box_of(ctx, ui.id("on_anchor")),
+        tall_box.x + tall_box.width - 5.0,
+        tall_box.y + tall_box.height / 2.0 - 5.0,
+        10.0,
+        10.0,
+    )
     expect_box(box_of(ctx, ui.indexed("pinned", 4)), 120.0, 0.0, 0.0, 0.0)
     expect_box(box_of(ctx, ui.id("on_indexed")), 120.0, 0.0, 10.0, 10.0)
     # The lifted element's command carries its z-index and comes after every

@@ -33,8 +33,10 @@ const WINDOW_HEIGHT: int = 768
 const FONT_ID_BODY_24: int = 0
 const FONT_ID_BODY_16: int = 1
 const KEY_PORTRAIT: uint = 1
+
 ## The scripted run hovers this header button.
 const HOVERED_BUTTON: uint = 1
+
 ## The codepoints std.clay.sdl3's `latin_ranges` bakes: printable ASCII and
 ## Latin-1 (191), 12 Vietnamese base letters outside Latin-1, 90 precomposed
 ## syllable letters, 21 dashes, quotes and ellipsis, and the đồng sign.
@@ -68,7 +70,9 @@ function near(actual: float, expected: float) -> bool:
 
 
 function same_box(actual: ui.Rect, expected: ui.Rect) -> bool:
-    return near(actual.x, expected.x) and near(actual.y, expected.y) and near(actual.width, expected.width) and near(actual.height, expected.height)
+    return near(actual.x, expected.x) and near(actual.y, expected.y) and near(actual.width, expected.width) and near(
+        actual.height, expected.height
+    )
 
 
 ## Printable ASCII, Latin-1 and every codepoint a precomposed Vietnamese word
@@ -83,7 +87,9 @@ function load_codepoints() -> ptr[int]:
             unsafe: read(codepoints + ptr_uint<-count) = codepoint
             count += 1
         codepoint += 1
-    var extra = array[int, 12](0x0102, 0x0103, 0x0110, 0x0111, 0x0128, 0x0129, 0x0168, 0x0169, 0x01A0, 0x01A1, 0x01AF, 0x01B0)
+    var extra = array[int, 12](
+        0x0102, 0x0103, 0x0110, 0x0111, 0x0128, 0x0129, 0x0168, 0x0169, 0x01A0, 0x01A1, 0x01AF, 0x01B0
+    )
     var index: int = 0
     while index < 12:
         unsafe: read(codepoints + ptr_uint<-count) = extra[index]
@@ -155,7 +161,9 @@ function text_24(color: ui.Color = ui.rgba(255.0, 255.0, 255.0)) -> ui.TextStyle
 function render_header_button(ctx: ui.Context, index: int, label: str) -> void:
     var button = ui.style()
     button.padding = ui.padding_sides(16, 16, 8, 8)
-    button.background = (if ui.pointer_over(ctx, ui.indexed("HeaderButton", uint<-index)): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
+    button.background = (if ui.pointer_over(
+        ctx, ui.indexed("HeaderButton", uint<-index)
+    ): ui.rgba(225.0, 138.0, 50.0) else: ui.rgba(111.0, 173.0, 162.0))
     ui.open(ctx, ui.indexed("HeaderButton", uint<-index), button)
     ui.text(ctx, label, header_text())
     ui.close(ctx)
@@ -172,7 +180,13 @@ function render_dropdown_text_item(ctx: ui.Context, index: int) -> void:
 
 ## An element that shows the portrait: `aspect_ratio` 0 keeps `height`, else
 ## it sets the height from the width (width / height).
-function open_picture(ctx: ui.Context, id: ui.Id, width: ui.Sizing, height: ui.Sizing, aspect_ratio: float = 0.0) -> void:
+function open_picture(
+    ctx: ui.Context,
+    id: ui.Id,
+    width: ui.Sizing,
+    height: ui.Sizing,
+    aspect_ratio: float = 0.0,
+) -> void:
     var picture = ui.style()
     picture.width = width
     picture.height = height
@@ -276,7 +290,11 @@ function create_layout(ctx: ui.Context) -> ui.Status:
     ui.text(ctx, "I'm an inline floating container.", text_24())
     ui.close(ctx)
 
-    ui.text(ctx, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.", text_24(ui.rgba(0.0, 0.0, 0.0)))
+    ui.text(
+        ctx,
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt.",
+        text_24(ui.rgba(0.0, 0.0, 0.0)),
+    )
 
     var photos = ui.style()
     photos.gap = 16
@@ -381,7 +399,9 @@ function open_scrollbar(ctx: ui.Context, data: ui.Scroll) -> void:
     var thumb = ui.style()
     thumb.width = ui.fixed(12.0)
     thumb.height = ui.fixed(data.container.height / data.content.height * data.container.height)
-    thumb.background = (if ui.pointer_over(ctx, ui.id("ScrollBar")): ui.rgba(100.0, 100.0, 140.0, 150.0) else: ui.rgba(120.0, 120.0, 160.0, 150.0))
+    thumb.background = (if ui.pointer_over(ctx, ui.id("ScrollBar")): ui.rgba(
+        100.0, 100.0, 140.0, 150.0
+    ) else: ui.rgba(120.0, 120.0, 160.0, 150.0))
     thumb.corner_radius = 6.0
     ui.open(ctx, ui.id("ScrollBarButton"), thumb)
     ui.close(ctx)
@@ -400,13 +420,21 @@ function update_scrollbar(ctx: ui.Context) -> void:
                 g_scrollbar_down = true
             Option.none:
                 pass
+    # g_scrollbar_down persists across frames and may already be true.
+    # lint: ignore(constant-condition)
     else if g_scrollbar_down:
         match ui.scroll(ctx, ui.id("MainContent")):
             Option.some as data:
                 if data.value.content.height > 0.0:
                     let ratio = data.value.content.height / data.value.container.height
                     if data.value.vertical:
-                        ui.set_scroll(ctx, ui.id("MainContent"), ui.point(data.value.position.x, g_position_origin.y + (g_click_origin.y - g_pointer.y) * ratio))
+                        ui.set_scroll(
+                            ctx,
+                            ui.id("MainContent"),
+                            ui.point(
+                                data.value.position.x, g_position_origin.y + (g_click_origin.y - g_pointer.y) * ratio
+                            ),
+                        )
             Option.none:
                 pass
 
@@ -457,7 +485,10 @@ function fill_of(ctx: ui.Context, box: ui.Rect) -> Option[ui.Color]:
     while index < count:
         match ui.command_at(ctx, index):
             Option.some as command:
-                if command.value.kind == ui.CommandKind.MT_CLAY_COMMAND_RECTANGLE and same_box(command.value.bounds, box):
+                if (
+                    command.value.kind == ui.CommandKind.MT_CLAY_COMMAND_RECTANGLE
+                    and same_box(command.value.bounds, box)
+                ):
                     found = Option[ui.Color].some(value = command.value.color)
             Option.none:
                 pass
@@ -470,13 +501,14 @@ function expect_fill(ctx: ui.Context, label: str, id: ui.Id, r: float, g: float,
         Option.some as box:
             match fill_of(ctx, box.value):
                 Option.some as fill:
-                    if not (near(fill.value.r, r) and near(fill.value.g, g) and near(fill.value.b, b) and near(fill.value.a, a)):
+                    if not (near(
+                        fill.value.r, r
+                    ) and near(fill.value.g, g) and near(fill.value.b, b) and near(fill.value.a, a)):
                         fail(f"#{label} is filled (#{fill.value.r}, #{fill.value.g}, #{fill.value.b}, #{fill.value.a}), expected (#{r}, #{g}, #{b}, #{a})")
                 Option.none:
                     fail(f"#{label} has no fill of its own bounds")
         Option.none:
             fail(f"#{label} has no bounds")
-
 
 ## Holds the main content's scroll position after the wheel, to prove the drag
 ## moved it further.
@@ -490,7 +522,9 @@ var g_thumb_after_wheel: ui.Vec2 = ui.Vec2(x = 0.0, y = 0.0)
 function check_layout(ctx: ui.Context, index: int) -> void:
     let hover_end = FRAMES_IDLE + FRAMES_HOVER
     if index == hover_end - 1:
-        expect_fill(ctx, "the hovered header button", ui.indexed("HeaderButton", HOVERED_BUTTON), 225.0, 138.0, 50.0, 255.0)
+        expect_fill(
+            ctx, "the hovered header button", ui.indexed("HeaderButton", HOVERED_BUTTON), 225.0, 138.0, 50.0, 255.0
+        )
         expect_fill(ctx, "the unhovered header button", ui.indexed("HeaderButton", 0), 111.0, 173.0, 162.0, 255.0)
     let wheel_end = hover_end + FRAMES_WHEEL
     if index == wheel_end - 1:
@@ -549,7 +583,9 @@ function check_layout(ctx: ui.Context, index: int) -> void:
         Option.some as main_box:
             match ui.bounds(ctx, ui.id("ScrollBarButton")):
                 Option.some as thumb:
-                    if not (near(thumb.value.x + thumb.value.width, main_box.value.x + main_box.value.width) and near(thumb.value.width, 12.0)):
+                    if not (near(
+                        thumb.value.x + thumb.value.width, main_box.value.x + main_box.value.width
+                    ) and near(thumb.value.width, 12.0)):
                         fail(f"the scrollbar thumb is at x #{thumb.value.x} (width #{thumb.value.width}); the main content ends at #{main_box.value.x + main_box.value.width}")
                     if not g_scrollbar_down or thumb.value.y + thumb.value.height / 2.0 <= g_thumb_after_wheel.y + 0.5:
                         fail(f"dragging the scrollbar moved the thumb from #{g_thumb_after_wheel.y} to #{thumb.value.y + thumb.value.height / 2.0}")
@@ -566,7 +602,12 @@ function check_layout(ctx: ui.Context, index: int) -> void:
             fail("the main content has no scroll state")
 
 
-function run(ctx: ui.Context, renderer: ref[clay_raylib.Renderer], resources: clay_raylib.Resources, frames: int) -> int:
+function run(
+    ctx: ui.Context,
+    renderer: ref[clay_raylib.Renderer],
+    resources: clay_raylib.Resources,
+    frames: int,
+) -> int:
     var index: int = 0
     let finite = frames > 0
     while not finite or index < frames:
@@ -660,7 +701,6 @@ function main() -> int:
                     pass
             return result
     return 1
-
 
 ## The profile page's filler, as upstream.
 const PROFILE_TEXT: str = "Profile Page one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"

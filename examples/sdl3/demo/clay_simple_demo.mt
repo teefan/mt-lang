@@ -33,15 +33,18 @@ import std.string as string
 
 const WINDOW_WIDTH: int = 640
 const WINDOW_HEIGHT: int = 480
+
 ## Each size the layout draws gets a font baked at that size.
 const FONT_16: int = 0
 const FONT_20: int = 1
 const FONT_24: int = 2
 const FONT_COUNT: int = 3
 const KEY_SAMPLE: uint = 1
+
 ## The left button's bit in SDL_GetMouseState's mask: SDL_BUTTON_MASK(SDL_BUTTON_LEFT).
 const LEFT_BUTTON: uint = 1
 const DOCUMENT_COUNT: int = 5
+
 ## The scripted run's phases, in frames: idle, the File menu (over the button,
 ## then over its items), a click on the third document, a wheel over the
 ## content, then the image and the browser again.
@@ -55,6 +58,7 @@ const SELECTED_DOCUMENT: int = 2
 var g_target: sdl.Renderer = zero[sdl.Renderer]
 var g_frame: ptr[sdl.Surface] = zero[ptr[sdl.Surface]]
 var g_running: bool = true
+
 ## True for the document browser, false for the image sample; key Space flips it.
 var g_show_demo: bool = true
 var g_selected: int = 0
@@ -259,7 +263,9 @@ function create_demo_layout(ctx: ui.Context) -> ui.Status:
         if index == g_selected:
             document.background = ui.rgba(120.0, 120.0, 120.0)
         else:
-            document.background = ui.rgba(120.0, 120.0, 120.0, (if ui.pointer_over(ctx, ui.indexed("Document", uint<-index)): 120.0 else: 0.0))
+            document.background = ui.rgba(
+                120.0, 120.0, 120.0, (if ui.pointer_over(ctx, ui.indexed("Document", uint<-index)): 120.0 else: 0.0)
+            )
         ui.open(ctx, ui.indexed("Document", uint<-index), document)
         if index != g_selected:
             # Upstream registers an on-hover handler; a press over the open
@@ -437,7 +443,9 @@ function check_layout(ctx: ui.Context, index: int) -> void:
             Option.some as button:
                 match ui.bounds(ctx, ui.id("FileMenu")):
                     Option.some as menu:
-                        if not (near(menu.value.x, button.value.x) and near(menu.value.y, button.value.y + button.value.height)):
+                        if not (near(menu.value.x, button.value.x) and near(
+                            menu.value.y, button.value.y + button.value.height
+                        )):
                             fail(f"the File menu is at (#{menu.value.x}, #{menu.value.y}); the button's bottom-left is (#{button.value.x}, #{button.value.y + button.value.height})")
                     Option.none:
                         fail("hovering File does not open the menu")
@@ -482,7 +490,10 @@ function check_layout(ctx: ui.Context, index: int) -> void:
                     Option.some as image:
                         if not near(image.value.width / image.value.height, 23.0 / 42.0):
                             fail(f"the image is #{image.value.width}x#{image.value.height}, not in the proportion 23:42")
-                        if image.value.width > outer.value.width - 32.0 + 0.01 or image.value.height > outer.value.height - 32.0 + 0.01:
+                        if (
+                            image.value.width > outer.value.width - 32.0 + 0.01
+                            or image.value.height > outer.value.height - 32.0 + 0.01
+                        ):
                             fail(f"the image #{image.value.width}x#{image.value.height} does not fit the #{outer.value.width}x#{outer.value.height} container's padding")
                     Option.none:
                         fail("the image has no bounds")
@@ -499,7 +510,13 @@ function check_layout(ctx: ui.Context, index: int) -> void:
             fail("swapping the layout lost the selected document")
 
 
-function run(ctx: ui.Context, renderer: ref[clay_sdl3.Renderer], resources: clay_sdl3.Resources, window: sdl.Window, frames: int) -> int:
+function run(
+    ctx: ui.Context,
+    renderer: ref[clay_sdl3.Renderer],
+    resources: clay_sdl3.Resources,
+    window: sdl.Window,
+    frames: int,
+) -> int:
     var index: int = 0
     let finite = frames > 0
     let last = FRAMES_IDLE + FRAMES_MENU + FRAMES_CLICK + FRAMES_WHEEL + FRAMES_IMAGE * 2
@@ -556,7 +573,9 @@ function main() -> int:
     defer: sdl.quit()
     var window: sdl.Window = zero[sdl.Window]
     var target: sdl.Renderer = zero[sdl.Renderer]
-    if not sdl.create_window_and_renderer("Clay Demo", WINDOW_WIDTH, WINDOW_HEIGHT, sdl.WINDOW_RESIZABLE, window, target):
+    if not sdl.create_window_and_renderer(
+        "Clay Demo", WINDOW_WIDTH, WINDOW_HEIGHT, sdl.WINDOW_RESIZABLE, window, target
+    ):
         stdio.print_format(f"clay demo: FAIL SDL_CreateWindowAndRenderer: #{sdl.get_error()}\n")
         return 1
     g_target = target
@@ -607,7 +626,6 @@ function main() -> int:
                 sdl.destroy_surface(g_frame)
             return result
     return 1
-
 
 ## The documents, as upstream.
 const SQUIRRELS_TEXT: str = "The Secret Life of Squirrels: Nature's Clever Acrobats\nSquirrels are often overlooked creatures, dismissed as mere park inhabitants or backyard nuisances. Yet, beneath their fluffy tails and twitching noses lies an intricate world of cunning, agility, and survival tactics that are nothing short of fascinating. As one of the most common mammals in North America, squirrels have adapted to a wide range of environments from bustling urban centers to tranquil forests and have developed a variety of unique behaviors that continue to intrigue scientists and nature enthusiasts alike.\n\nMaster Tree Climbers\nAt the heart of a squirrel's skill set is its impressive ability to navigate trees with ease. Whether they're darting from branch to branch or leaping across wide gaps, squirrels possess an innate talent for acrobatics. Their powerful hind legs, which are longer than their front legs, give them remarkable jumping power. With a tail that acts as a counterbalance, squirrels can leap distances of up to ten times the length of their body, making them some of the best aerial acrobats in the animal kingdom.\nBut it's not just their agility that makes them exceptional climbers. Squirrels' sharp, curved claws allow them to grip tree bark with precision, while the soft pads on their feet provide traction on slippery surfaces. Their ability to run at high speeds and scale vertical trunks with ease is a testament to the evolutionary adaptations that have made them so successful in their arboreal habitats.\n\nFood Hoarders Extraordinaire\nSquirrels are often seen frantically gathering nuts, seeds, and even fungi in preparation for winter. While this behavior may seem like instinctual hoarding, it is actually a survival strategy that has been honed over millions of years. Known as \"scatter hoarding,\" squirrels store their food in a variety of hidden locations, often burying it deep in the soil or stashing it in hollowed-out tree trunks.\nInterestingly, squirrels have an incredible memory for the locations of their caches. Research has shown that they can remember thousands of hiding spots, often returning to them months later when food is scarce. However, they don't always recover every stash some forgotten caches eventually sprout into new trees, contributing to forest regeneration. This unintentional role as forest gardeners highlights the ecological importance of squirrels in their ecosystems.\n\nThe Great Squirrel Debate: Urban vs. Wild\nWhile squirrels are most commonly associated with rural or wooded areas, their adaptability has allowed them to thrive in urban environments as well. In cities, squirrels have become adept at finding food sources in places like parks, streets, and even garbage cans. However, their urban counterparts face unique challenges, including traffic, predators, and the lack of natural shelters. Despite these obstacles, squirrels in urban areas are often observed using human infrastructure such as buildings, bridges, and power lines as highways for their acrobatic escapades.\nThere is, however, a growing concern regarding the impact of urban life on squirrel populations. Pollution, deforestation, and the loss of natural habitats are making it more difficult for squirrels to find adequate food and shelter. As a result, conservationists are focusing on creating squirrel-friendly spaces within cities, with the goal of ensuring these resourceful creatures continue to thrive in both rural and urban landscapes.\n\nA Symbol of Resilience\nIn many cultures, squirrels are symbols of resourcefulness, adaptability, and preparation. Their ability to thrive in a variety of environments while navigating challenges with agility and grace serves as a reminder of the resilience inherent in nature. Whether you encounter them in a quiet forest, a city park, or your own backyard, squirrels are creatures that never fail to amaze with their endless energy and ingenuity.\nIn the end, squirrels may be small, but they are mighty in their ability to survive and thrive in a world that is constantly changing. So next time you spot one hopping across a branch or darting across your lawn, take a moment to appreciate the remarkable acrobat at work a true marvel of the natural world.\n"

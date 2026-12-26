@@ -49,14 +49,17 @@ public struct Renderer:
     empty: bool
     stack: array[ui.Rect, 32]
 
+
 public function renderer() -> Renderer:
     return Renderer(log = string.String.create(), depth = 0, empty = false)
+
 
 ## Installs text measurement for `resources.fonts` and drops every cached
 ## measurement.  Call before the first frame and again after replacing a font:
 ## Clay caches a word's size until then.
 public function set_fonts(ctx: ui.Context, resources: ref[Resources]) -> ui.Status:
     return ui.set_measure(ctx, measure, unsafe: ptr[void]<-resources)
+
 
 ## Measures one slice the way raylib advances it (`DrawTextEx`): see the
 ## module note.  `user` is the `Resources` given to `set_fonts`.
@@ -97,6 +100,7 @@ function measure(
         read(out_size).width = widest
         read(out_size).height = float<-font_size
 
+
 ## One codepoint's unscaled advance: raylib falls back to the glyph rectangle's
 ## width when the font reports none.
 function advance(font: rl.Font, codepoint: int) -> float:
@@ -109,6 +113,7 @@ function advance(font: rl.Font, codepoint: int) -> float:
             return float<-glyph.advanceX
         return float<-read(font.recs + ptr_uint<-index).width
 
+
 ## The font for `font_id`, or raylib's default when the id is out of range or
 ## the font did not load (no texture or no glyphs).
 function font_at(resources: Resources, font_id: int) -> rl.Font:
@@ -118,6 +123,7 @@ function font_at(resources: Resources, font_id: int) -> rl.Font:
     if font.texture.id == 0 or font.baseSize <= 0 or font.glyphs == zero[ptr[rl.GlyphInfo]]:
         return rl.get_font_default()
     return font
+
 
 extending Renderer:
     ## Releases the diagnostics buffer.
@@ -222,11 +228,15 @@ extending Renderer:
         if left > 0.0:
             rl.draw_rectangle_v(at(box.x, box.y + corner), dims(left, box.height - corner * 2.0), color)
         if right > 0.0:
-            rl.draw_rectangle_v(at(box.x + box.width - right, box.y + corner), dims(right, box.height - corner * 2.0), color)
+            rl.draw_rectangle_v(
+                at(box.x + box.width - right, box.y + corner), dims(right, box.height - corner * 2.0), color
+            )
         if top > 0.0:
             rl.draw_rectangle_v(at(box.x + corner, box.y), dims(box.width - corner * 2.0, top), color)
         if bottom > 0.0:
-            rl.draw_rectangle_v(at(box.x + corner, box.y + box.height - bottom), dims(box.width - corner * 2.0, bottom), color)
+            rl.draw_rectangle_v(
+                at(box.x + corner, box.y + box.height - bottom), dims(box.width - corner * 2.0, bottom), color
+            )
         # A divider between children is its own border command over the gap.
         if command.border.between_children > 0:
             this.fill(box, 0.0, color)
@@ -235,7 +245,9 @@ extending Renderer:
             rl.draw_ring(at(box.x + corner, box.y + corner), inner, corner, 180.0, 270.0, 16, color)
             rl.draw_ring(at(box.x + box.width - corner, box.y + corner), inner, corner, 270.0, 360.0, 16, color)
             rl.draw_ring(at(box.x + corner, box.y + box.height - corner), inner, corner, 90.0, 180.0, 16, color)
-            rl.draw_ring(at(box.x + box.width - corner, box.y + box.height - corner), inner, corner, 0.1, 90.0, 16, color)
+            rl.draw_ring(
+                at(box.x + box.width - corner, box.y + box.height - corner), inner, corner, 0.1, 90.0, 16, color
+            )
 
     ## Copies the command's exact bytes into a NUL-terminated scratch buffer
     ## and draws them line by line.  Nothing measures the Clay slice itself.
@@ -291,7 +303,12 @@ extending Renderer:
                 # alpha above 0 comes with a rectangle over the image, which
                 # std.clay rejects), so the image itself is always opaque.
                 var tint = to_color(command.color)
-                if command.color.r == 0.0 and command.color.g == 0.0 and command.color.b == 0.0 and command.color.a == 0.0:
+                if (
+                    command.color.r == 0.0
+                    and command.color.g == 0.0
+                    and command.color.b == 0.0
+                    and command.color.a == 0.0
+                ):
                     tint = rl.WHITE
                 else:
                     tint.a = 255
@@ -313,7 +330,9 @@ extending Renderer:
     ## container does not clip keeps the parent's range (the whole screen at
     ## the top level).  An empty result clips everything until the matching end.
     editable function push_scissor(command: ui.Command) -> void:
-        let parent = (if this.depth > 0: this.stack[this.depth - 1] else: ui.rect(0.0, 0.0, float<-rl.get_screen_width(), float<-rl.get_screen_height()))
+        let parent = (if this.depth > 0: this.stack[this.depth - 1] else: ui.rect(
+            0.0, 0.0, float<-rl.get_screen_width(), float<-rl.get_screen_height()
+        ))
         var box = command.bounds
         if not command.clip_horizontal:
             box.x = parent.x
@@ -356,6 +375,7 @@ extending Renderer:
             return
         rl.begin_scissor_mode(int<-parent.x, int<-parent.y, int<-parent.width, int<-parent.height)
 
+
 ## The texture registered under `key`, when it has one that loaded.
 function texture_at(resources: Resources, key: uint) -> Option[rl.Texture2D]:
     var index: ptr_uint = 0
@@ -366,15 +386,19 @@ function texture_at(resources: Resources, key: uint) -> Option[rl.Texture2D]:
         index += 1
     return Option[rl.Texture2D].none
 
+
 function font_is_loaded(resources: Resources, font_id: int) -> bool:
     if font_id < 0 or ptr_uint<-font_id >= resources.fonts.len:
         return false
     let font = unsafe: read(resources.fonts.data + ptr_uint<-font_id)
     return font.texture.id != 0 and font.baseSize > 0 and font.glyphs != zero[ptr[rl.GlyphInfo]]
 
+
 ## A 0..255 channel, rounded; anything outside, or NaN, becomes 0 or 255.
 function channel(value: float) -> ubyte:
     var v = value
+    # NaN guard: v != v is the canonical float NaN test.
+    # lint: ignore(self-comparison)
     if v != v or v < 0.0:
         v = 0.0
     if v > 255.0:
@@ -382,8 +406,10 @@ function channel(value: float) -> ubyte:
     let whole = int<-v
     return ubyte<-(whole + (if v - float<-whole >= 0.5: 1 else: 0))
 
+
 function to_color(color: ui.Color) -> rl.Color:
     return rl.Color(r = channel(color.r), g = channel(color.g), b = channel(color.b), a = channel(color.a))
+
 
 ## The corner radius kept inside the box: at most half the shorter side.
 function clamp_radius(radius: float, box: ui.Rect) -> float:
@@ -392,15 +418,19 @@ function clamp_radius(radius: float, box: ui.Rect) -> float:
         return 0.0
     return (if radius < half: radius else: half)
 
+
 function at(x: float, y: float) -> rl.Vector2:
     return rl.Vector2(x = x, y = y)
+
 
 function dims(width: float, height: float) -> rl.Vector2:
     return rl.Vector2(x = width, y = height)
 
+
 function floor_to_int(value: float) -> int:
     let whole = int<-value
     return (if value < float<-whole: whole - 1 else: whole)
+
 
 function ceil_to_int(value: float) -> int:
     let whole = int<-value
