@@ -153,13 +153,21 @@ def assert_exact_edits(r, uri, expected_ranges, new_name, n_edits, label, j):
     assert "error" not in r, (label, j, r.get("error"))
     result = r.get("result")
     assert result is not None, (label, j, "missing result", r)
-    changes = result["changes"][uri]
+    all_changes = result.get("changes")
+    assert isinstance(all_changes, dict), (label, j, "missing WorkspaceEdit changes", result)
+    assert set(all_changes.keys()) == {uri}, (
+        label, j, "unexpected edited document set", sorted(all_changes.keys()),
+        "expected only", uri)
+    changes = all_changes[uri]
     assert len(changes) == n_edits, (label, j, len(changes), n_edits)
     actual = []
     for e in changes:
         rng = e["range"]
         start = rng["start"]
         end = rng["end"]
+        for point in (start, end):
+            assert isinstance(point, dict) and "line" in point and "character" in point, (
+                label, j, "edit range missing start/end endpoint", e)
         assert start["line"] == end["line"], (label, j, "multiline edit", e)
         assert e["newText"] == new_name, (label, j, "newText", e)
         actual.append((start["line"], start["character"], end["character"]))
@@ -167,15 +175,49 @@ def assert_exact_edits(r, uri, expected_ranges, new_name, n_edits, label, j):
         label, j, "ranges mismatch", sorted(actual), expected_ranges)
 
 
-def assert_no_error_diagnostics(srv, doc, label, j):
+def pull_diagnostic_report(srv, doc, label, j):
+    """Validate a textDocument/diagnostic full report and return its items.
+
+    Fail closed: an RPC error, missing/malformed result, or absent items array
+    is a failure rather than a silently skipped assertion.  The old helper read
+    result.diagnostics while the pull-diagnostics server emits result.items and
+    tolerated a missing result, so a real severity-1 report was accepted.
+    """
     diag = srv.send("textDocument/diagnostic", dict(textDocument=doc))
-    # Pull diagnostics may be unsupported by an older server; only assert when
-    # the method returns a diagnostic list.  A supported response must have no
-    # Error-severity items after a successful, unapplied preview.
-    if isinstance(diag, dict) and diag.get("result") is not None:
-        items = diag["result"].get("diagnostics", []) or []
-        errors = [d for d in items if d.get("severity") == 1]
-        assert not errors, (label, j, "error diagnostics", errors)
+    assert isinstance(diag, dict), (label, j, "no diagnostic response", diag)
+    assert "error" not in diag, (label, j, "diagnostic request failed", diag.get("error"))
+    result = diag.get("result")
+    assert isinstance(result, dict), (label, j, "missing diagnostic result", diag)
+    items = result.get("items")
+    assert isinstance(items, list), (
+        label, j, "expected a full pull-diagnostics report with an items array", result)
+    for it in items:
+        rng = it.get("range") or {}
+        start = rng.get("start") or {}
+        end = rng.get("end") or {}
+        assert all(k in start for k in ("line", "character")) and all(
+            k in end for k in ("line", "character")), (
+            label, j, "diagnostic range missing both endpoints", it)
+    return items
+
+
+def _error_ranges(items):
+    return {
+        (d["range"]["start"]["line"], d["range"]["start"]["character"],
+         d["range"]["end"]["line"], d["range"]["end"]["character"], d.get("message"))
+        for d in items if d.get("severity") == 1
+    }
+
+
+def assert_no_error_diagnostics(srv, doc, label, j, before=None):
+    items = pull_diagnostic_report(srv, doc, label, j)
+    if before is not None:
+        new_errors = _error_ranges(items) - _error_ranges(before)
+        assert not new_errors, (
+            label, j, "new error diagnostics after preview", sorted(new_errors))
+    errors = [d for d in items if d.get("severity") == 1]
+    assert not errors, (label, j, "error diagnostics", errors)
+    return items
 
 
 def check_success_session(n, count, label, new_name="REWARD", intersperse=False):
@@ -186,6 +228,7 @@ def check_success_session(n, count, label, new_name="REWARD", intersperse=False)
         srv = Server(td)
         try:
             doc = initialize(srv, f, src)
+            baseline_diags = pull_diagnostic_report(srv, doc, label, 0) if intersperse else None
             positions = [100, 300, count]
             samples = {}
             times = []
@@ -203,7 +246,8 @@ def check_success_session(n, count, label, new_name="REWARD", intersperse=False)
                         textDocument=doc,
                         position=dict(line=4, character=14)))
                     assert d.get("result"), d
-                    assert_no_error_diagnostics(srv, doc, label, j)
+                    assert_no_error_diagnostics(
+                        srv, doc, label, j, before=baseline_diags)
                     r2 = srv.send("textDocument/rename", dict(
                         textDocument=doc,
                         position=dict(line=0, character=6),
@@ -253,6 +297,53 @@ def check_collision_refusal_memory(count):
                 f"collision refusal: RSS grew {growth} KiB (limit {MAX_GROWTH_KIB})")
         finally:
             srv.close()
+
+
+def parse_lsp_frames(data):
+    """Parse Content-Length framed JSON-RPC messages from a raw byte stream.
+
+    The in-process refusal probe writes the same stdio framing as the live
+    server (Content-Length headers, CRLF).  Returns one parsed object per
+    frame; a malformed/truncated frame is returned as a {"_parse_error": ...}
+    marker so callers fail closed instead of silently under-counting.
+    """
+    frames = []
+    i = 0
+    lower = data.lower()
+    while True:
+        j = lower.find(b"content-length:", i)
+        if j < 0:
+            break
+        header_end = data.find(b"\r\n\r\n", j)
+        sep = 4
+        if header_end < 0:
+            header_end = data.find(b"\n\n", j)
+            sep = 2
+        if header_end < 0:
+            break
+        length = None
+        for raw in data[j:header_end].split(b"\n"):
+            line = raw.strip().lower()
+            if line.startswith(b"content-length:"):
+                digits = line.split(b":", 1)[1].strip()
+                try:
+                    length = int(digits)
+                except ValueError:
+                    length = None
+        if length is None:
+            i = header_end + sep
+            continue
+        start = header_end + sep
+        payload = data[start:start + length]
+        if len(payload) < length:
+            frames.append({"_parse_error": "truncated frame"})
+            break
+        try:
+            frames.append(json.loads(payload.decode("utf-8")))
+        except (ValueError, UnicodeDecodeError):
+            frames.append({"_parse_error": payload[:120].decode("utf-8", "replace")})
+        i = start + length
+    return frames
 
 
 def check_refusal_after_candidate_rss(exe):
@@ -310,7 +401,13 @@ def check_refusal_after_candidate_rss(exe):
         t_err.start()
 
         samples = []
+        poll_deadline = time.monotonic() + 180.0
         while proc.poll() is None:
+            if time.monotonic() > poll_deadline:
+                proc.kill()
+                proc.wait()
+                raise AssertionError(
+                    "refusal-after-candidate probe exceeded 180s poll deadline (possible hang)")
             try:
                 for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
                     if line.startswith("VmRSS:"):
@@ -334,18 +431,35 @@ def check_refusal_after_candidate_rss(exe):
     assert rc == 0, (
         f"refusal-rss probe exit {rc}; stderr tail: "
         f"{err.decode('utf-8', 'replace')[-800:]}")
-    frames = out.count(b"rename/incomplete")
-    assert frames == 1000, f"expected 1000 post-candidate refusal frames, got {frames}"
+    frames = parse_lsp_frames(out)
+    assert len(frames) == 1000, (
+        f"expected 1000 post-candidate refusal frames, got {len(frames)} "
+        f"(markers={out.count(b'rename/incomplete')}, bytes={len(out)})")
+    assert out.count(b"rename/incomplete") == len(frames), (
+        "every refusal marker must belong to exactly one parsed frame")
+    for fr in frames:
+        assert isinstance(fr, dict) and "_parse_error" not in fr, ("malformed refusal frame", fr)
+        fr_err = fr.get("error")
+        assert isinstance(fr_err, dict) and "rename/incomplete" in fr_err.get("message", ""), (
+            "frame is not a rename/incomplete post-candidate refusal", fr)
+        result = fr.get("result")
+        edits = None
+        if isinstance(result, dict):
+            edits = result.get("changes") or result.get("edits")
+        assert not edits and "changes" not in fr and "edits" not in fr, (
+            "post-candidate refusal must publish no WorkspaceEdit/result", fr)
     if len(samples) >= 6:
         early = sorted(samples[2:5])[1]
         late = max(samples[-3:])
     elif len(samples) >= 2:
         early, late = samples[0], samples[-1]
     else:
-        early = late = samples[0] if samples else 0
+        raise AssertionError(
+            f"refusal-after-candidate: inconclusive, only {len(samples)} RSS "
+            "samples; need >=2 to bound growth (refusing to report 0 KiB growth)")
     growth = late - early
     print(f"refusal-after-candidate: count=1000 rss_early={early} "
-          f"rss_late={late} growth={growth} KiB frames={frames}")
+          f"rss_late={late} growth={growth} KiB frames={len(frames)}")
     assert growth < MAX_GROWTH_KIB, (
         f"after-candidate refusal RSS grew {growth} KiB (limit {MAX_GROWTH_KIB})")
 
