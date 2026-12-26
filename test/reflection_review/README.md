@@ -38,6 +38,12 @@ test/reflection_review/run_all.sh build/stage2/mtc
   order, inferred and typed locals, and effectful getter evaluation.
 - `round6/check-negative.sh` — a raw compile-time type handle in value position
   remains a lowering diagnostic.
+- `round7/run.sh` — the seventh round: lexical value/type shadowing by locals
+  and parameters, runtime effect and short-circuit preservation, either operand
+  order, direct type-handle comparisons, and canonical imported qualified type
+  identity with an unrelated same-name type in another module.
+- `round7/check-negative.sh` — reserved built-in type names remain illegal
+  value bindings.
 
 Each positive case compiles with `--no-cache`, runs under a timeout and virtual
 memory cap, and diffs exact stdout. Negative cases require a non-timeout

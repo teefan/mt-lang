@@ -274,7 +274,7 @@ function inline_for_eval_const(
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = true))
                 if id.name == "false":
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = false))
-                match comptime.comptime_identifier_type(ctx, id.name):
+                match comptime.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as ty:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
                     Option.none:
@@ -300,6 +300,11 @@ function inline_for_eval_const(
                             Option.none:
                                 pass
                     _:
+                        pass
+                match comptime.comptime_type_expr(ctx, ep):
+                    Option.some as ty:
+                        return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = ty.value))
+                    Option.none:
                         pass
             ast.Expr.expr_call as call:
                 unsafe:
@@ -375,6 +380,8 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
                         Option.some as lv:
                             match inline_for_eval_const(ctx, bin.right):
                                 Option.some as rv:
+                                    if not comptime.const_values_comparable(lv.value, rv.value):
+                                        return Option[bool].none
                                     let eq = comptime.const_values_equal(lv.value, rv.value)
                                     if bin.operator == "==":
                                         return Option[bool].some(value = eq)

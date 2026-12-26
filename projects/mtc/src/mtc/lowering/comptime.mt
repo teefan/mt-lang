@@ -669,7 +669,7 @@ function comptime_make_named_type_ref(
 ## Resolve a compile-time type expression (`Box`, `string.String`,
 ## `vec.Vec[int]`, or a primitive/type parameter) to its resolved type.
 ## Returns none for value expressions.
-function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> Option[types.Type]:
+public function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> Option[types.Type]:
     var parts = vec.Vec[str].create()
     var arguments = span[ast.TypeRef]()
     var line: ptr_uint = 0
@@ -707,6 +707,13 @@ function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr
             _:
                 return Option[types.Type].none
     let parts_span = parts.as_span()
+    if parts.len > 0:
+        let root = unsafe: read(parts_span.data + 0)
+        match type_helpers.find_local_binding(ctx, root):
+            Option.some:
+                return Option[types.Type].none
+            Option.none:
+                pass
     if not comptime_qualified_type_name_is_known(ctx, parts_span):
         return Option[types.Type].none
     var tref = comptime_make_named_type_ref(parts_span, arguments, line, column)
@@ -716,11 +723,54 @@ function comptime_type_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr
     return Option[types.Type].some(value = ty)
 
 
+function comptime_analysis_binding_type(
+    ctx: ref[lowering.LoweringContext],
+    binding_id: ptr_uint,
+) -> Option[types.Type]:
+    var i: ptr_uint = 0
+    while i < ctx.analysis.binding_types.len:
+        let entry_ptr = ctx.analysis.binding_types.get(i) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        if entry.id == binding_id:
+            return Option[types.Type].some(value = entry.ty)
+        i += 1
+    return Option[types.Type].none
+
+
 ## Resolve a bare identifier to a compile-time type value: an in-scope generic
 ## type parameter (via the active substitution), a primitive/`str` type name,
 ## or a declared/imported type name.  Returns none for ordinary value
 ## identifiers.
-public function comptime_identifier_type(ctx: ref[lowering.LoweringContext], name: str) -> Option[types.Type]:
+public function comptime_identifier_type(
+    ctx: ref[lowering.LoweringContext],
+    ep: ptr[ast.Expr],
+    name: str,
+) -> Option[types.Type]:
+    let site_ptr = ctx.identifier_bindings.get(unsafe: reinterpret[ptr_uint](ep))
+    if site_ptr != null:
+        let site_id = unsafe: read(site_ptr)
+        match comptime_analysis_binding_type(ctx, site_id):
+            Option.some as site_ty:
+                match site_ty.value:
+                    types.Type.ty_type_meta:
+                        pass
+                    _:
+                        return Option[types.Type].none
+            Option.none:
+                pass
+    match type_helpers.find_local_binding(ctx, name):
+        Option.some:
+            return Option[types.Type].none
+        Option.none:
+            pass
+    let value_ty_ptr = ctx.analysis.value_types.get(name)
+    if value_ty_ptr != null:
+        match unsafe: read(value_ty_ptr):
+            types.Type.ty_type_meta:
+                pass
+            _:
+                return Option[types.Type].none
     let subst = ctx.type_substitution.get(name)
     if subst != null:
         return Option[types.Type].some(value = unsafe: read(subst))
@@ -877,6 +927,35 @@ public function const_values_equal(l: comptime_types.ConstValue, r: comptime_typ
                     return lowering.types_are_equal(lt.ty, rt.ty)
                 _:
                     return false
+
+
+public function const_values_comparable(l: comptime_types.ConstValue, r: comptime_types.ConstValue) -> bool:
+    match l:
+        comptime_types.ConstValue.cv_int as _:
+            match r:
+                comptime_types.ConstValue.cv_int as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_bool as _:
+            match r:
+                comptime_types.ConstValue.cv_bool as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_str as _:
+            match r:
+                comptime_types.ConstValue.cv_str as _:
+                    return true
+                _:
+                    return false
+        comptime_types.ConstValue.cv_type as _:
+            match r:
+                comptime_types.ConstValue.cv_type as _:
+                    return true
+                _:
+                    return false
+    return false
 
 
 ## Integer width used when folding a prefix cast: the fixed-width primitives

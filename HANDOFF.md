@@ -846,3 +846,173 @@ No reflection diagnostic or regression assertion was weakened: the reachable
 missing-attribute negative from round 5 and the raw type-handle negative from
 round 6 both still fail with located lowering diagnostics. The branch is
 pushed for independent review only; it was not merged, tagged, or released.
+
+## Round 7 — lexical value identity and imported qualified types
+
+Review archive:
+`/home/teefan/Downloads/Milk-Tea-Reflection-Review-d670b051.zip`, extracted to
+`/tmp/review7/round7`. The independent review of `d670b051` (implementation
+`b4c739e5`) reported 75 permanent reflection checks and 16 targeted files
+passing, plus six silent miscompilations and one imported-type lowering
+failure. A fresh reproduction before the fix matched `current.txt`:
+
+```text
+9 / 11 positive checks failed
+reserved built-in negative PASS
+```
+
+The failing positive cases were `collision`, `lowercase`, `reverse`, `branch`,
+`local`, `param`, `effects`, `or`, and `modules/main`; `control`, `positive`,
+and the reserved negative were already green.
+
+### Root cause and shared-boundary fix
+
+`inline_for_eval_const` resolved a bare identifier through
+`comptime_identifier_type` by spelling before checking whether that spelling
+was an ordinary local or parameter. A runtime value named `Marker` or
+`marker` therefore became `cv_type(Marker)`, compared unequal to `7`, and the
+shared expression hook folded the wrong branch. For `!=`, the same false
+equality produced the wrong true result; in `and`/`or` predicates the fold
+also removed required `tick()` evaluation. Imported `m.Item` field types were
+not resolved by the inline member evaluator, so `f.type == m.Item` did not fold
+and ordinary member lowering reached the compile-time-only `field.type`
+diagnostic.
+
+The fix stays at the common expression/inline-evaluation boundary:
+
+- `comptime_identifier_type` now receives the source expression node. It first
+  prefers the analyzer's resolved identifier binding and binding type. A
+  non-`type` binding is an ordinary runtime value and declines type resolution;
+  `ty_type_meta` remains a genuine type/type-alias value.
+- It then resolves the nearest lexical binding with
+  `type_helpers.find_local_binding`. An ordinary local/parameter or reflection
+  binder shadows a same-named type in value position; absent binding
+  information falls back to module value types, where non-type-meta values
+  also block type-name fallback. Generic substitutions, primitives, type
+  aliases, and real type declarations still resolve.
+- `comptime_type_expr` is shared with qualified member expressions. It refuses
+  a qualified type whose first segment is shadowed by a local/reflection
+  binding and otherwise resolves `m.Item` through the normal
+  `lowering.resolve_type_ref` path, preserving canonical module identity and
+  import qualifiers. The inline member evaluator tries this only after
+  reflection field/member substitution.
+- Equality folding now requires matching constant-value kinds through
+  `const_values_comparable`. Unknown, runtime-dependent, unresolved, or
+  cross-kind operands decline folding and continue through ordinary typed
+  lowering, preserving short-circuit evaluation, exactly-once effects,
+  cleanup, and diagnostics. No statement-specific AST rewrite, casing rule,
+  shadow rejection, or manual effect insertion was added.
+
+### Permanent round-7 coverage
+
+The supplied suite is committed under `test/reflection_review/round7/`:
+
+- 10 positive cases in `cases/`, including local/parameter/type collisions,
+  both operand orders, branch/local initializers, effectful `and`/`or`, the
+  lowercase same-name control, and the direct `f.type == int` argument.
+- `modules/main.mt` and `modules/model.mt` for imported `m.Item` comparison.
+- `negative/reserved.mt` plus `check-negative.sh` for the reserved built-in
+  type-name value binding diagnostic.
+- `modules/other.mt` and `modules/identity.mt` add the requested unrelated
+  same-name imported type. `Pair` contains `m.Item`, `o.Item`, and `int`
+  fields; the expected output is `m`, `o`, `int`, proving `m.Item` and
+  `o.Item` retain distinct canonical identities.
+
+`test/reflection_review/round7/run.sh` reports `0 / 12 positive checks failed`;
+`check-negative.sh` passes. `run_all.sh`, the README, and the gate label now
+include round 7. The imported fixtures were formatted with the stage2
+formatter; the three changed compiler sources were already formatted.
+
+### Verification
+
+```sh
+# Supplied seventh kit after the fix
+bash /tmp/review7/round7/run.sh tmp/mtc-dev
+# 0 / 11 positive checks failed
+# reserved built-in negative PASS
+
+# Permanent round 7 and all reflection rounds
+bash test/reflection_review/round7/run.sh tmp/mtc-dev
+# 0 / 12 positive checks failed
+bash test/reflection_review/round7/check-negative.sh tmp/mtc-dev
+# PASS: reserved built-in type names remain illegal value bindings.
+bash test/reflection_review/run_all.sh tmp/mtc-dev
+# rc=0; rounds 2-7 and all negative runners pass
+
+# Compiler self-host suite
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+
+# Bootstrap fixed point
+tools/bootstrap.sh
+# rc=0; stage1/stage2/stage3 built; bootstrap self-host suite 33/0
+sha256sum build/stage2.c build/stage3.c
+# 7c7616eb0ac8e11d3c6d3fb54ab7a84891287b35cc34aa8178285b590826021d both C files
+sha256sum build/stage2/mtc build/stage3/mtc
+# b0177012ef4414a464bd2c0dd44cfef5f7056f1939ad40ab78bd3277cc7a91c2 both binaries
+
+# Language suite and stage2 reflection gate
+build/stage2/mtc test test/mt -I .
+# 265 test file(s), 0 failed
+tools/gates.sh --only reflection_review --run --quiet
+# reflection_review rc=0
+```
+
+The remaining standard gate sweep used the same stage2/tree:
+
+```text
+reflection_review rc=0
+strict_c         rc=0  strict-c: compiler self-build under -Werror ok
+split_build      rc=0  split_build: ok (full)
+watch_smoke      rc=0  initial + leaf + core + no-op + 100 rebuilds OK
+examples         rc=0  examples ok=325 failed=0
+format_lint      rc=1  42 stale files; no round7 or changed lowering path
+golden_diag      differ=0
+golden_lint      differ=0
+golden_format    differ=0
+golden_cli       differ=3
+```
+
+The `format_lint` failures are inherited stale formatting in Clay
+examples/std/test files, `parser/declarations.mt`, `parser/statements.mt`,
+`semantic/analyzer.mt`, older `test/mt/reflection_*` probes, and round2/round3
+review fixtures. The log contains no `round7`, `comptime.mt`,
+`const_eval.mt`, or `inline.mt` match. I did not mass-format unrelated files.
+The three CLI oracle differences are the same pre-existing
+`std-list.stdout`, `std-list-json.stdout`, and `toolchain-doctor.stdout`
+Clay/list/doctor snapshot drift; no oracle was re-recorded.
+
+### Strict ratchet deltas
+
+The same current guard binary and baseline were used for the historical
+roots and final working tree:
+
+- tool: `build/tools/mtc-tools`, sha256
+  `f5e416606ea41dd46c437078a022a63c6a48b82718f1e4c47e9529d7ee0628a1`
+- baseline: `tools/refactor_baseline.json`, sha256
+  `4f47b8fa0773c84b7624af4948271d724f4cf5a8314c50a2cfe376202829fd1e`
+- baseline thresholds: total code `206505`, duplicated lines `11471`, large
+  files `21`
+
+| root | total code | duplicated lines | code vs baseline | dup vs baseline | code vs merge base |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| merge base `3977a74b` | 206838 | 11494 | +333 | +23 | 0 |
+| HEAD `d670b051` | 207776 | 11541 | +1271 | +70 | +938 |
+| round-7 working tree | 207858 | 11541 | +1353 | +70 | +1020 |
+
+The merge base already failed the strict ratchet with `+333` code and `+23`
+duplication. The committed branch through `d670b051` added `+938` code and
+`+47` duplication over that inherited drift. The round-7 working change adds
+`+82` counted code lines and `+0` duplication versus `d670b051`; strict output
+also reports one additional large-file threshold (`files >= 2000 code lines
+22 > baseline 21`) that the merge-base and HEAD runs did not report. The
+non-strict structural invariant remains green:
+
+```sh
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+```
+
+The baseline was not updated, and no unrelated snapshot was rewritten. The
+branch is pushed for independent review only; it was not merged, tagged, or
+released.

@@ -1926,7 +1926,7 @@ public function try_evaluate_const_expr(
                 # A bare type name or an in-scope generic type parameter evaluates
                 # to a compile-time type value, enabling `when T == int` and
                 # `field.type == float` dispatch.
-                match comptime.comptime_identifier_type(ctx, id.name):
+                match comptime.comptime_identifier_type(ctx, ep, id.name):
                     Option.some as tv:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = tv.value))
                     Option.none:
