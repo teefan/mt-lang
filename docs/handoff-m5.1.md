@@ -6,6 +6,20 @@ release, tag, version bump or seed rotation was performed.
 
 ---
 
+
+## M5.1.15B3 — semantic module-value occurrence set (2026-12-26)
+
+**Branch / commits.** `feat/m5.1-semantic-rename` pushed as `72b858fd..0954b05f` (`0ac7c2c1` test, `0954b05f` fix). Base reviewed: `72b858fd`. No merge/release/tag/seed rotation/syntax change/M5.2.
+
+**Repro (red first).** Review kit `Milk-Tea-M5.1.15B3-Review-Kit.zip` extracted to `/tmp/opencode/mt-review`. Dev build: `"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev` (282 objects). Probe (`probe.py`/`check.py`) on reviewed tree: **10/19 PASS, 9 FAIL** (expected).
+
+**Fix.** `projects/mtc/src/mtc/lsp/navigation.mt`: added `ModuleValueOccurrence` + `collect_module_value_occurrences` (provider binding id + identifier-site bare uses + importer imported_value_sites resolved by actual import edge; canonical open provider path). `classify_imported_value` now treats any local-receiver member access as local-field (no module fallback). `projects/mtc/src/mtc/lsp/cursor.mt`: `dot_receiver_at`/`member_dot_at` recognize split-line `receiver.\n  member`. `projects/mtc/src/mtc/lsp/references.mt`: qualified classification before scoped-local lookup; module-value refs use semantic occurrence set (includes provider bare uses). `projects/mtc/src/mtc/lsp/rename.mt`: kind-4 module-value identity renames use semantic occurrence set (no text-scan/re-resolve authorization); declaration-role filtering kept for non-kind-4 path.
+
+**Green probe.** Same kit after fix: **19/19 PASS**. Permanent in-tree regression: `python3 tools/rename_semantic_identity_check.py /tmp/opencode/m511-work/tmp/mtc-dev` => **20 passed, 0 failed** (includes extra bare-local cursor on local-name line).
+
+**Existing checks (this tree).** `tools/rename_review/run.sh` **24/24 PASS** + diagnostic control PASS. `tools/rename_review/regression/run.sh` no FAIL lines (ends "20 of 24" with 4 expected REFUSED local rows, as before). `navigation.py` **6/6 PASS**. `navigation_scope.py` **4/4 PASS**. `tools/mtc-tools refactor_guard --check` **ok**. `tools/mtc-tools refactor_guard --check --strict --ratchet` **FAIL (5)** (inherited): dead-export test_only `query/rename.mt:798 edits_preserve_argument_roles`; dead-export unused `lsp/rename.mt:83 handle_rename_test_inject_bad_plan`; ratchet duplicated lines 11596 > 11471; functions >=200 lines 76 > 74; total code lines 209983 > 206505. Baselines unchanged.
+
+**Not completed / follow-up.** Did not run full bootstrap fixed point, `test/mt`, goldens/snapshots, editor 61 / CLI 7 / conformance 40 / self-tests / frame controls / cache isolation / COUNT=300 memory / three scale runs on the finished tree. Did not add in-process conflicting-provider-span / missing-required-site negative unit tests requested by START-HERE (probe covers the self-field and bare acceptance cases). DESIGN C/D overlay provider/importer verifier remains unstarted and mandatory before merge. No merge/release/tag/seed/syntax/M5.2.
 ## M5.1.15B2 — B2 shared imported-value identity consumer landed (`c815055f`); additive scope/declaration fixtures green; independent B review, C/D and full qualification still open (2026-12-26)
 
 **Status.** The B2 shared identity consumer is code-complete and committed/pushed as `c815055f` on `feat/m5.1-semantic-rename` (fast-forward `48629ac7..c815055f`). This supersedes the "B2 consumer — NOT landed" status in the M5.1.15B section below: plan items 1, 2, 3, 5 and the step-6 fixtures (item 6) are implemented and green; item 4's exact cross-document references arm is in place with one narrow residual (provider-internal bare uses, below). B is still **not** complete without independent review, and DESIGN C/D (overlay provider/importer verifier) is unstarted and mandatory before merge. No merge, release, tag, version bump, seed rotation, syntax change or M5.2.
