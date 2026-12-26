@@ -299,6 +299,152 @@ report `differ=0`.
 
 - Diagnostics point at the attribute-arg/use-site call span (for example
   `both.mt:11:0`), not the exact selector identifier sub-span.
-- The golden CLI snapshot needs an unrelated Clay toolchain-doctor refresh
-  from the base `main` commits; it was not re-recorded in this reflection
-  change.
+- The golden CLI snapshot needs an unrelated Clay/tool-list refresh from the
+  base `main` commits; it was not re-recorded in this reflection change.
+
+## Fourth independent review rework (round 4)
+
+- **Review archive:** `/home/teefan/Downloads/Milk-Tea-Reflection-Review-8ac0eb3b.zip`
+  (`AGENT-PROMPT.md`, `observed.txt`, `run.sh`, 12 cases).
+- **Reviewed commit:** `8ac0eb3b2192822795c9bf4ee44d777d1e2cbae9` on
+  `fix/reflection-target-identity`.
+- **Merge base with `main`:** `3977a74b5f66afe6b8251103f8858cbdaba91dbe`.
+
+### Reproduction before implementation
+
+```sh
+KIT=/tmp/review4/round4
+bash "$KIT/run.sh" tmp/mtc-dev
+# 9 / 12 checks failed
+```
+
+The failing programs were `outer`, `local`, `name_scope`, `true_scope`,
+`cast`, `and`, `or`, `or_first`, and `mixed`; `name`, `chain`, and
+`known_first` already passed.
+
+### Architectural repairs
+
+1. **Folded branches retain lexical blocks.**
+   A selected constant-true branch and the final `else` body are now lowered
+   once with the normal `lower_block` helper and emitted as a single
+   `ir.Stmt.stmt_block`, matching inline-for iterations. This preserves C
+   brace scope, ordinary local shadowing, defer/cleanup flushing, flow
+   refinements, and source locations. Empty blocks are omitted only when
+   `lower_block` produced no statements. No colliding variable is renamed.
+   Residual runtime chains still use `control_flow.lower_if_chain_at`, whose
+   IR `if`/`else` arms already carry scoped lowered blocks.
+
+2. **Explicit numeric casts are not discarded.**
+   `inline_for_eval_const` no longer returns the operand of a prefix cast
+   unchanged. It recursively evaluates the reflection-aware operand, resolves
+   the target primitive, and applies the existing width/signedness conversion
+   via `lowering.wrap_int_value`; bool/integer conversions are handled in the
+   same typed path. If the target or operand cannot be folded, evaluation
+   declines and ordinary lowering preserves the actual residual cast. This
+   makes `ubyte<-257` wrap to the same value as the explicit `ubyte<-1`
+   comparison inside and outside an inline-for body.
+
+3. **Mixed compile-time/runtime conditions are partially evaluated.**
+   `simplify_inline_condition` replaces fully known condition leaves with
+   bool literals and reconstructs residual boolean AST without mutating the
+   shared source AST. Left short-circuit rules are preserved:
+   `false AND x` and `true OR x` fold without evaluating `x`; `true AND x`
+   and `false OR x` retain `x`. When the left side is runtime-unknown,
+   right-known `x AND false` and `x OR true` keep a residual binary so `x` is
+   evaluated exactly once with normal short-circuit, hoisted setup, cleanup,
+   and flow-refinement handling; `x AND true` becomes `x`, and `x OR false`
+   becomes `x`. The remaining branch conditions are copied into an owned
+   `ast.IfBranch` vector and handed to `lower_if_chain_at` from the residual
+   index, recursively covering `else if` and `else` arms. Compile-time-only
+   `field.type` leaves are bool literals before runtime lowering, so no type
+   handle is materialized.
+
+4. **Permanent coverage and gates.**
+   The supplied 12 cases are committed under
+   `test/reflection_review/round4/`, plus `else_shadow`, `nested_scope`,
+   `defer_order`, and `effect_short_circuit`. The round runner now reports
+   `0 / 16 checks failed`; `test/reflection_review/run_all.sh` includes round
+   4, and `tools/gates.sh` labels and plans the hard `reflection_review` gate
+   for lowering/codegen and test changes.
+
+### Verification on the final tree
+
+```sh
+# All permanent reflection rounds, dev compiler
+test/reflection_review/run_all.sh tmp/mtc-dev
+# round 1: 0 / 11 checks failed
+# round 2: 0 failures; negative selector check PASS
+# round 3: 0 / 8 output failures; 0 / 2 ambiguity policy failures
+# round 4: 0 / 16 checks failed
+
+# Compiler self-host suite
+tmp/mtc-dev test projects/mtc -I . --timeout 120
+# 33 test file(s), 0 failed
+
+# Bootstrap fixed point
+tools/bootstrap.sh
+# exit 0; stage1/stage2/stage3 artifacts emitted; self-host suite 33/0
+cmp build/stage2.c build/stage3.c
+# identical
+sha256sum build/stage2/mtc build/stage3/mtc
+# a16e66657a98f68ae84cf3a0cfba2ac19881aecfb5bfbb9d2c5201d29b89a480  both binaries
+
+# Language suite and full reflection gate with stage2
+build/stage2/mtc test test/mt -I . --jobs 4
+# 265 test file(s), 0 failed
+test/reflection_review/run_all.sh build/stage2/mtc
+# round 4: 0 / 16 checks failed; all earlier rounds and negatives pass
+
+# Structural guard
+tools/mtc-tools refactor_guard --check
+# refactor_guard: ok
+
+# Recorded oracles
+tools/mtc-tools golden_diag check std examples --expect tools/golden/diag.json -q
+# files=415 changed=111 unrecorded=38 differ=0
+tools/mtc-tools golden_lint --expect tools/golden/lint.json -q
+# files=519 changed=211 unrecorded=84 differ=0
+tools/mtc-tools golden_format all -j 4 --expect tools/golden/format.json -q
+# modes=3 files=727 changed=233 unrecorded=253 differ=0
+```
+
+### Golden CLI merge-base check
+
+At `8ac0eb3b`, `tools/mtc-tools golden_cli --expect tools/golden/cli.json -q`
+reports `cases=300 golden=300 differ=3` for:
+
+- `std-list-json.stdout`
+- `std-list.stdout`
+- `toolchain-doctor.stdout`
+
+To establish that these are not caused by the reflection branch, I created an
+isolated worktree at the unchanged merge base:
+
+```sh
+git worktree add --detach /tmp/mt-mb-3977 3977a74b5f66afe6b8251103f8858cbdaba91dbe
+ln -s /home/teefan/Projects/MilkTea/MTLang/third_party /tmp/mt-mb-3977/third_party
+cd /tmp/mt-mb-3977
+"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
+tools/mtc-tools golden_cli --expect tools/golden/cli.json --self tmp/mtc-dev -q
+# exit=1; cases=300 golden=300 differ=3
+# same three diff names: std-list-json.stdout, std-list.stdout,
+# toolchain-doctor.stdout
+```
+
+The merge-base replay log was `/tmp/mb-golden-cli.log`; the temporary worktree
+was removed afterward (`git worktree remove --force /tmp/mt-mb-3977`). The
+Clay doctor/list entries therefore reproduce on unchanged `main` base
+`3977a74b`; no CLI oracle was re-recorded.
+
+### Remaining limitations
+
+- Whole-repo `tools/format_lint.sh` is not clean at this commit: it reports
+  already-tracked stale files outside this round's diff, including Clay
+  std/examples and earlier reflection fixtures. The files changed or added
+  here pass `build/stage2/mtc format --check` (`all 17 file(s) already
+  formatted`); I did not mass-format unrelated files.
+- The golden CLI snapshot still needs an unrelated base-`main` refresh for
+  the merged Clay/tool-list output; the merge-base replay proves the three
+  diffs pre-exist this reflection work.
+- Selector diagnostics remain use-site/call-span located rather than
+  exact-identifier sub-span located.

@@ -9,6 +9,7 @@ import mtc.ir as ir
 import mtc.parser.ast as ast
 import mtc.semantic.types as types
 
+import mtc.lowering.async_cps as async_cps
 import mtc.lowering.comptime as comptime
 import mtc.lowering.comptime_types as comptime_types
 import mtc.lowering.const_eval as const_eval
@@ -301,7 +302,39 @@ function inline_for_eval_const(
                     _:
                         pass
             ast.Expr.expr_prefix_cast as pc:
-                return inline_for_eval_const(ctx, pc.expression)
+                match inline_for_eval_const(ctx, pc.expression):
+                    Option.some as inner:
+                        let target_ty = lowering.resolve_type_ref(ctx, pc.target_type)
+                        match inner.value:
+                            comptime_types.ConstValue.cv_int as iv:
+                                match target_ty:
+                                    types.Type.ty_primitive as p:
+                                        if p.name == "bool":
+                                            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = iv.value != 0))
+                                        if types.is_integer_type(target_ty):
+                                            let width = types.integer_width(p.name)
+                                            if width > 0:
+                                                let wrapped = lowering.wrap_int_value(
+                                                    iv.value,
+                                                    width,
+                                                    types.is_signed_integer_name(p.name),
+                                                )
+                                                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = wrapped))
+                                    _:
+                                        pass
+                            comptime_types.ConstValue.cv_bool as bv:
+                                match target_ty:
+                                    types.Type.ty_primitive as p:
+                                        if p.name == "bool":
+                                            return Option[comptime_types.ConstValue].some(value = inner.value)
+                                        if types.is_integer_type(target_ty):
+                                            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = if bv.value: 1 else: 0))
+                                    _:
+                                        pass
+                            _:
+                                pass
+                    Option.none:
+                        pass
             _:
                 pass
     return Option[comptime_types.ConstValue].none
@@ -367,6 +400,75 @@ function inline_for_eval_bool(ctx: ref[lowering.LoweringContext], cond: ptr[ast.
     return Option[bool].none
 
 
+function alloc_inline_bool(value: bool) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_bool_literal(value = value, line = 0, column = 0))
+
+
+function alloc_inline_binary(
+    operator: str,
+    left: ptr[ast.Expr],
+    right: ptr[ast.Expr],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> ptr[ast.Expr]:
+    async_cps.alloc_ast_expr(ast.Expr.expr_binary_op(
+        operator = operator,
+        left = left,
+        right = right,
+        line = line,
+        column = column,
+    ))
+
+
+## Partially simplify an inline-for condition.  Fully compile-time conditions
+## become bool literals; mixed conditions keep their runtime leaves and
+## short-circuit shape while compile-time-only reflection leaves are folded.
+## New AST nodes are allocated; the shared source AST is never mutated.
+function simplify_inline_condition(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
+    match inline_for_eval_bool(ctx, ep):
+        Option.some as known:
+            return alloc_inline_bool(known.value)
+        Option.none:
+            pass
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_binary_op as bin:
+                if bin.operator == "and" or bin.operator == "or":
+                    match inline_for_eval_bool(ctx, bin.left):
+                        Option.some as lv:
+                            if bin.operator == "and":
+                                if not lv.value:
+                                    return alloc_inline_bool(false)
+                                return simplify_inline_condition(ctx, bin.right)
+                            if lv.value:
+                                return alloc_inline_bool(true)
+                            return simplify_inline_condition(ctx, bin.right)
+                        Option.none:
+                            pass
+                    let left_s = simplify_inline_condition(ctx, bin.left)
+                    let right_s = simplify_inline_condition(ctx, bin.right)
+                    match inline_for_eval_bool(ctx, bin.right):
+                        Option.some as rv:
+                            if bin.operator == "and":
+                                if rv.value:
+                                    return left_s
+                                return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
+                            if not rv.value:
+                                return left_s
+                            return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
+                        Option.none:
+                            pass
+                    return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
+                let left_s = simplify_inline_condition(ctx, bin.left)
+                let right_s = simplify_inline_condition(ctx, bin.right)
+                return alloc_inline_binary(bin.operator, left_s, right_s, bin.line, bin.column)
+            ast.Expr.expr_unary_op as u:
+                let operand_s = simplify_inline_condition(ctx, u.operand)
+                return async_cps.alloc_ast_expr(ast.Expr.expr_unary_op(operator = u.operator, operand = operand_s))
+            _:
+                return ep
+
+
 ## Fold an `if` chain inside an inline-for body: a constant-true branch lowers
 ## alone, constant-false branches are dropped, and a runtime condition (none of
 ## the above) falls back to the ordinary chain from that branch.
@@ -384,11 +486,33 @@ public function lower_inline_for_if_fold(
         match inline_for_eval_bool(ctx, br.condition):
             Option.some as cv:
                 if cv.value:
-                    lowering.append_span_stmts(output, lowering.lower_block(ctx, br.body))
+                    let selected = lowering.lower_block(ctx, br.body)
+                    if selected.len > 0:
+                        output.push(ir.Stmt.stmt_block(body = selected))
                     return
                 bi += 1
             Option.none:
+                var remaining = vec.Vec[ast.IfBranch].create()
+                var j = bi
+                while j < branches.len:
+                    var orig_branch: ast.IfBranch
+                    unsafe:
+                        orig_branch = read(branches.data + j)
+                    var simplified_branch = orig_branch
+                    simplified_branch.condition = simplify_inline_condition(ctx, orig_branch.condition)
+                    remaining.push(simplified_branch)
+                    j += 1
                 var prior_false = map_mod.Map[str, types.Type].create()
-                control_flow.lower_if_chain_at(ctx, output, branches, bi, else_body, ref_of(prior_false), true)
+                control_flow.lower_if_chain_at(
+                    ctx,
+                    output,
+                    remaining.as_span(),
+                    0,
+                    else_body,
+                    ref_of(prior_false),
+                    true,
+                )
                 return
-    lowering.append_span_stmts(output, lowering.lower_block(ctx, else_body))
+    let else_stmts = lowering.lower_block(ctx, else_body)
+    if else_stmts.len > 0:
+        output.push(ir.Stmt.stmt_block(body = else_stmts))

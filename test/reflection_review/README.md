@@ -24,6 +24,9 @@ test/reflection_review/run_all.sh build/stage2/mtc
 - `round3/run.sh` — the third round: literal/nested/outer offset resolution,
   conditional folding with `else`, field-type comparison, local shadowing, and
   ambiguous bare attribute selectors.
+- `round4/run.sh` — the fourth round: folded-branch lexical blocks, typed
+  numeric casts, mixed compile-time/runtime condition chains, short-circuit
+  effects, else/nested shadowing, and defer cleanup order.
 
 Each positive case compiles with `--no-cache`, runs under a timeout and virtual
 memory cap, and diffs exact stdout. Negative cases require a non-timeout

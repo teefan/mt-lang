@@ -107,7 +107,7 @@ infer_area() {
         projects/mtc/src/mtc/main/*)              echo cli ;;
         projects/mtc/src/mtc/pack/*)              echo cli ;;
         projects/mtc/src/mtc/*)                   echo compiler_core ;;
-        projects/mtc/test/*|test/mt/*)            echo tests ;;
+        projects/mtc/test/*|test/mt/*|test/reflection_review/*) echo tests ;;
         tools/golden/*|tools/mtc_tools/cmd_golden_*|tools/mtc_tools/golden_cli_*) echo oracles ;;
         tools/mtc_tools/refactor_guard.mt|tools/mtc_tools/cmd_refactor_guard.mt|tools/mtc_tools/cmd_guard_tests.mt) echo refactor_tools ;;
         conformance/*|tools/mtc_tools/cmd_conformance.mt|tools/mtc_tools/cmd_strict_types_census.mt) echo conformance ;;
@@ -183,7 +183,7 @@ gate_label() {
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
         test_mt)        echo "test/mt under stage2 (250 files / 0 failed, 4 workers)" ;;
-        reflection_review) echo "independent reflection review regressions (rounds 2-3)" ;;
+        reflection_review) echo "independent reflection review regressions (rounds 2-4)" ;;
         golden_cli)     echo "recorded CLI oracle (300 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -771,7 +771,7 @@ gates_for_area() {
         analyzer)  echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance golden_cli golden_diag golden_lint examples valgrind_lsp neovim" ;;
         linter)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli golden_diag golden_lint format_lint" ;;
         lsp)       echo "dev_tests refactor_guard bootstrap strict_c lsp_conformance valgrind_lsp neovim soak" ;;
-        codegen)   echo "dev_tests refactor_guard bootstrap strict_c test_mt split_build watch_smoke examples" ;;
+        codegen)   echo "dev_tests refactor_guard bootstrap strict_c test_mt reflection_review split_build watch_smoke examples" ;;
         parser)    echo "dev_tests refactor_guard bootstrap golden_cli golden_diag" ;;
         loader)    echo "dev_tests refactor_guard bootstrap strict_c test_mt golden_cli examples" ;;
         cli)       echo "dev_tests refactor_guard bootstrap strict_c test_mt watch_smoke golden_cli services_smoke" ;;
