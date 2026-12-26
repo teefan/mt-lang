@@ -297,13 +297,6 @@ function build_identity_edits_json(
     collision: ref[bool],
     inject_bad_plan: bool,
 ) -> string.String:
-    # The outer occurrence scan cannot see inside f-string interpolations.
-    # If the seed or any open document references `name` in an interpolation
-    # (or hit the interpolation depth bound), the identity edit set would be
-    # partial: signal the caller to refuse the whole rename with zero edits.
-    if identity_doc_interpolation_incomplete(ws, seed_path, name):
-        read(incomplete) = true
-        return string.String.create()
     let open_paths = ws.open_paths_in_order()
     # Frozen document list for this request: seed first, then open documents in
     # order (excluding the seed).  Each document gets a stable index used by
@@ -323,13 +316,6 @@ function build_identity_edits_json(
             rds.release()
             rdpi += 1
         doc_paths.release()
-    var spi: ptr_uint = 0
-    while spi < open_paths.len:
-        let scan_path = unsafe: read(open_paths.data + spi).as_str()
-        if not scan_path.equal(seed_path) and identity_doc_interpolation_incomplete(ws, scan_path, name):
-            read(incomplete) = true
-            return string.String.create()
-        spi += 1
     # Classify the resolved declaration from parsed compiler facts (the AST
     # extending-block owner and the definition index's keyword kind), never from
     # the initiating cursor's syntactic role or source indentation.  The policy is
@@ -342,6 +328,22 @@ function build_identity_edits_json(
     var exclude_bare = true
     if kind == 2z or kind == 4z:
         exclude_bare = false
+    # The outer occurrence scan cannot see inside f-string interpolations.
+    # If the seed or any open document references `name` in an interpolation
+    # (or hit the interpolation depth bound), the identity edit set would be
+    # partial: signal the caller to refuse the whole rename with zero edits.
+    # Kind 4 uses the semantic occurrence set, not text scan.
+    if kind != 4z:
+        if identity_doc_interpolation_incomplete(ws, seed_path, name):
+            read(incomplete) = true
+            return string.String.create()
+        var spi: ptr_uint = 0
+        while spi < open_paths.len:
+            let scan_path = unsafe: read(open_paths.data + spi).as_str()
+            if not scan_path.equal(seed_path) and identity_doc_interpolation_incomplete(ws, scan_path, name):
+                read(incomplete) = true
+                return string.String.create()
+            spi += 1
     # The resolved definition document must be an editable buffer.  If it is
     # not the seed and is not an open document (e.g. an imported module the
     # client never opened), its declaration span cannot be proven or edited:
