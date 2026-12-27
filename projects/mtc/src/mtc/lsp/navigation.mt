@@ -2610,6 +2610,21 @@ public function resolve_cursor(
     var current_module = resolver.infer_module_name(file_path.as_str(), module_roots.as_span())
     defer: current_module.release()
 
+    # Semantic callable identity (authoritative): the analyzer records the
+    # exact declaration key chosen for this callable token (free decl/call,
+    # receiver method call, qualified free call, callable value).  Using it
+    # first makes member-selection binding independent of text receiver parsing
+    # and prevents fallback to an unrelated bare function.
+    match analyzer.callable_key_at_site(ref_of(analysis), target.line, target.column):
+        Option.some as ck:
+            match resolve_callable_key(ws, ref_of(analysis), ast_file, file_path.as_str(), ck.value, source, current_module.as_str()):
+                Option.some as hit:
+                    return Option[CursorResult].some(value = hit.value)
+                Option.none:
+                    pass
+        Option.none:
+            pass
+
     # M5.1.15B: exact imported-value identity takes precedence over the
     # name-based alias/enum arms.  An imported constant use resolves to its
     # provider member (the recorded member span is exact across a dot-newline
@@ -4051,6 +4066,110 @@ function method_kind_prefix(kind: ast.MethodKind) -> str:
 ## `current_module` names the file being resolved, so a type the analysis
 ## recorded without an owning module still renders its qualifier and reports
 ## the host's `*From <module>*` line.
+## Resolve a semantic callable declaration key to a cursor result.
+## Same-snapshot authority: uses the current document/program facts only.
+function resolve_callable_key(
+    ws: ref[workspace.Workspace],
+    analysis: ref[analyzer.Analysis],
+    file: ast.SourceFile,
+    file_path: str,
+    key: analyzer.CallableDeclKey,
+    source: str,
+    current_module: str,
+) -> Option[CursorResult]:
+    # Same-module case (covers the P0 grouped-receiver capture).
+    if key.provider_module.equal(read(analysis).module_name):
+        if key.kind == analyzer.CALLABLE_KIND_METHOD:
+            var di: ptr_uint = 0
+            while di < file.declarations.len:
+                let d = unsafe: read(file.declarations.data + di)
+                match d:
+                    ast.Decl.decl_extending_block as ex:
+                        var mj: ptr_uint = 0
+                        while mj < ex.methods.len:
+                            let mm = unsafe: read(ex.methods.data + mj)
+                            if mm.name.equal(key.name) and mm.line == key.line and mm.column == key.column:
+                                let sig = method_sig_for_type(analysis, key.owner_name, key.name)
+                                var hover = string.String.from_str("function ")
+                                hover.append(key.name)
+                                hover.append("()")
+                                match sig:
+                                    Option.some as s:
+                                        hover.release()
+                                        hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                    Option.none:
+                                        pass
+                                let result = make_shortened_result(key.line, key.name, source, hover.as_str())
+                                hover.release()
+                                return Option[CursorResult].some(value = result)
+                            mj += 1
+                    _:
+                        pass
+                di += 1
+            return Option[CursorResult].none
+        let sigp = read(analysis).functions.get(key.name)
+        if sigp != null:
+            var fn_text = format_fn_signature(unsafe: read(sigp), key.name, current_module)
+            let result = make_shortened_result(key.line, key.name, source, fn_text.as_str())
+            fn_text.release()
+            return Option[CursorResult].some(value = result)
+        var hover = string.String.from_str("function ")
+        hover.append(key.name)
+        let result = make_result(key.line, key.name, source, hover)
+        return Option[CursorResult].some(value = result)
+
+    # Cross-module provider: resolve through loaded analysis/file.
+    var owner_path = resolve_module_source_path_for(ws, key.provider_module, file_path) else:
+        return Option[CursorResult].none
+    defer: owner_path.release()
+    var owner_source = ws.document_source(owner_path.as_str()) else:
+        return Option[CursorResult].none
+    defer: owner_source.release()
+    let owner_doc = workspace.document_analysis_for(ws, owner_path.as_str()) else:
+        return Option[CursorResult].none
+    let owner_file = owner_doc.ast_file
+    var owner_analysis = owner_doc.analysis
+    if key.kind == analyzer.CALLABLE_KIND_METHOD:
+        var di: ptr_uint = 0
+        while di < owner_file.declarations.len:
+            let d = unsafe: read(owner_file.declarations.data + di)
+            match d:
+                ast.Decl.decl_extending_block as ex:
+                    var mj: ptr_uint = 0
+                    while mj < ex.methods.len:
+                        let mm = unsafe: read(ex.methods.data + mj)
+                        if mm.name.equal(key.name) and mm.line == key.line and mm.column == key.column:
+                            let sig = method_sig_for_type(ref_of(owner_analysis), key.owner_name, key.name)
+                            var hover = string.String.from_str("function ")
+                            hover.append(key.name)
+                            hover.append("()")
+                            match sig:
+                                Option.some as s:
+                                    hover.release()
+                                    hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                Option.none:
+                                    pass
+                            var result = make_shortened_result(key.line, key.name, owner_source.as_str(), hover.as_str())
+                            hover.release()
+                            result.target_uri.release()
+                            result.target_uri = file_uri_for_path(owner_path.as_str())
+                            return Option[CursorResult].some(value = result)
+                        mj += 1
+                _:
+                    pass
+            di += 1
+        return Option[CursorResult].none
+    let sigp = owner_analysis.functions.get(key.name)
+    if sigp != null:
+        var fn_text = format_fn_signature(unsafe: read(sigp), key.name, current_module)
+        var result = make_shortened_result(key.line, key.name, owner_source.as_str(), fn_text.as_str())
+        fn_text.release()
+        result.target_uri.release()
+        result.target_uri = file_uri_for_path(owner_path.as_str())
+        return Option[CursorResult].some(value = result)
+    return Option[CursorResult].none
+
+
 function resolve_name_in_analysis(
     file: ast.SourceFile,
     analysis: ref[analyzer.Analysis],

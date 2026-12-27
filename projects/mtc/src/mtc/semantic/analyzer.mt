@@ -136,6 +136,44 @@ public struct CallableValueSite:
     line: ptr_uint
     column: ptr_uint
 
+## Analysis-owned callable binding identity.  A declaration is identified by
+## its canonical provider module, the exact byte span of its declared name,
+## its kind, and (for methods) the owning type's declared identity including
+## that type's own module.  None of these are arena pointers, binding ids or
+## source spellings that can be reused across program graphs.
+public const CALLABLE_KIND_FUNCTION: ptr_uint = 1
+public const CALLABLE_KIND_METHOD: ptr_uint = 2
+
+public const CALLABLE_ROLE_DECL: ptr_uint = 1
+public const CALLABLE_ROLE_BARE_CALL: ptr_uint = 2
+public const CALLABLE_ROLE_CALLABLE_VALUE: ptr_uint = 3
+public const CALLABLE_ROLE_QUALIFIED: ptr_uint = 4
+public const CALLABLE_ROLE_RECEIVER_CALL: ptr_uint = 5
+public const CALLABLE_ROLE_RECURSION: ptr_uint = 6
+
+public const CALLABLE_DECL_UNKNOWN: ptr_uint = 0
+public const CALLABLE_DECL_CONFLICT: ptr_uint = 18446744073709551615
+
+public struct CallableDeclKey:
+    provider_module: str
+    line: ptr_uint
+    column: ptr_uint
+    name: str
+    kind: ptr_uint
+    owner_module: str
+    owner_name: str
+
+## One exact callable identifier occurrence.  `decl_index` is an index into
+## this Analysis' `callable_decls` table (1-based): 0 means unknown receiver /
+## unresolved decision, CALLABLE_DECL_CONFLICT means incompatible discoveries
+## at one span.  Both leave a rename unproven rather than silently skipped.
+public struct CallableSite:
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+    role: ptr_uint
+    decl_index: ptr_uint
+
 ## One identifier use resolved to a scope binding: the identifier's node key
 ## and the binding's id, in resolution order (the host's
 ## `binding_resolution.identifier_binding_ids`).
@@ -287,6 +325,12 @@ public struct ModuleBinding:
     ## mode/name), so an importer's `alias.fn(...)` call can record
     ## `directional-ffi-arg` sites (the host's binding `passing_mode`).
     directional_param_modes: map_mod.Map[str, map_mod.Map[ptr_uint, DirectionalParamInfo]]
+    ## Canonical callable declaration keys exported by this module, keyed by
+    ## function name (`CALLABLE_KIND_FUNCTION`) and `<Type>.<method>`
+    ## (`CALLABLE_KIND_METHOD`).  Importers bind their call sites to these
+    ## exact provider declarations without storing per-site path copies.
+    callable_decl_keys: map_mod.Map[str, CallableDeclKey]
+    callable_method_decl_keys: map_mod.Map[str, CallableDeclKey]
     private_interfaces: map_mod.Map[str, span[ast.InterfaceMethod]]
 
 ## One entry of the analyzer's refinement record — the self's analogue of the
@@ -576,6 +620,9 @@ public struct Context:
     ## Distinct call-site instantiations recorded for the program-level
     ## specialization re-check (`record_specialization`).
     specialization_requests: vec.Vec[SpecializationRequest]
+    ## The analysis-owned callable declaration table and exact site table.
+    callable_decls: vec.Vec[CallableDeclKey]
+    callable_sites: vec.Vec[CallableSite]
     ## Dedupe keys for `specialization_requests` within this analysis.
     recorded_specializations: map_mod.Map[str, bool]
     ## Nesting depth of the specialization body being re-checked (0 during the
@@ -743,6 +790,11 @@ public struct Analysis:
     ## Distinct call-site instantiations this module requested; the loader
     ## re-checks them against each owner module once the program is analyzed.
     specialization_requests: vec.Vec[SpecializationRequest]
+    ## See `CallableDeclKey` and `CallableSite`: the authoritative callable
+    ## binding table, freed with this Analysis' region and isolated per
+    ## snapshot.
+    callable_decls: vec.Vec[CallableDeclKey]
+    callable_sites: vec.Vec[CallableSite]
 
 
 public function check_source_file(file: ast.SourceFile) -> Analysis:
@@ -1516,6 +1568,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
     ctx.method_receiver_types = analysis.method_receiver_types
     ctx.uses_parallel_for = analysis.uses_parallel_for
     ctx.suppress_binding_records = true
+    ctx.callable_decls = analysis.callable_decls
     ctx.tooling_facts = false
     return ctx
 
@@ -1558,6 +1611,7 @@ public function check_module_opts(
     # (`declare_functions`) — before any body is checked.
     allocate_declaration_binding_ids(ref_of(ctx), source.declarations, when_extra)
     finalize_type_value_sites(ref_of(ctx))
+    collect_callable_declaration_sites(ref_of(ctx), source, when_extra)
     check_top_level_const_initializers(ref_of(ctx), source.declarations, when_extra)
     check_functions(ref_of(ctx), source)
     check_extending_methods(ref_of(ctx), source)
@@ -1653,6 +1707,8 @@ public function check_module_opts(
         method_receiver_types = ctx.method_receiver_types,
         import_symbol_counts = ctx.import_symbol_counts,
         specialization_requests = ctx.specialization_requests,
+        callable_decls = ctx.callable_decls,
+        callable_sites = ctx.callable_sites,
     )
 
 
@@ -1764,6 +1820,8 @@ function create_context(
         suppress_binding_records = false,
         type_param_values = map_mod.Map[str, types.Type].create(),
         specialization_requests = vec.Vec[SpecializationRequest].create(),
+        callable_decls = vec.Vec[CallableDeclKey].create(),
+        callable_sites = vec.Vec[CallableSite].create(),
         recorded_specializations = map_mod.Map[str, bool].create(),
         specialization_depth = 0,
         module_name = module_name,
@@ -1819,6 +1877,178 @@ public function record_identifier_site(ctx: ref[Context], node: ptr_uint, id: pt
     if id == 0:
         return
     ctx.identifier_sites.push(BindingSite(node = node, id = id))
+
+
+## Two declaration keys denote the same callable iff their canonical provider
+## module, declaration name byte position, kind, and owner identity match.
+## Owner identity carries the declaring type's module as well as its name.
+## No pointer, binding id or spelling comparison is involved: this predicate
+## is the cross-graph identity boundary between an original and candidate
+## program snapshot.
+public function callable_decl_key_equal(a: CallableDeclKey, b: CallableDeclKey) -> bool:
+    return a.provider_module.equal(b.provider_module) and
+        a.line == b.line and
+        a.column == b.column and
+        a.kind == b.kind and
+        a.owner_module.equal(b.owner_module) and
+        a.owner_name.equal(b.owner_name)
+
+
+## Insert a declaration key once into this analysis' table and return its
+## 1-based index.  `CALLABLE_DECL_UNKNOWN` when tooling facts are disabled.
+public function insert_callable_decl(ctx: ref[Context], key: CallableDeclKey) -> ptr_uint:
+    if not ctx.tooling_facts:
+        return CALLABLE_DECL_UNKNOWN
+    var i: ptr_uint = 0
+    while i < ctx.callable_decls.len():
+        if callable_decl_key_equal(unsafe: read(ctx.callable_decls.data + i), key):
+            return i + 1z
+        i += 1
+    ctx.callable_decls.push(key)
+    return ctx.callable_decls.len()
+
+
+## The single insertion API for every semantic callable site.  Deduplicates
+## identical discoveries at one exact byte span; incompatible discoveries at
+## the same span become an explicit conflict, never a silent first-wins pick.
+## Passing `CALLABLE_DECL_UNKNOWN` records an explicitly unproven occurrence.
+public function insert_callable_site(
+    ctx: ref[Context],
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    role: ptr_uint,
+    decl_index: ptr_uint,
+) -> void:
+    if not ctx.tooling_facts or line == 0 or column == 0 or length == 0:
+        return
+    var i: ptr_uint = 0
+    while i < ctx.callable_sites.len():
+        let at = ctx.callable_sites.data + i
+        unsafe:
+            let ex = read(at)
+            if ex.line == line and ex.column == column:
+                if ex.decl_index == decl_index or ex.decl_index == CALLABLE_DECL_CONFLICT:
+                    return
+                read(at).decl_index = CALLABLE_DECL_CONFLICT
+                return
+        i += 1
+    ctx.callable_sites.push(CallableSite(
+        line = line, column = column, length = length, role = role, decl_index = decl_index
+    ))
+
+
+public function free_callable_decl_key(
+    ctx: ref[Context], name: str, line: ptr_uint, column: ptr_uint
+) -> CallableDeclKey:
+    return CallableDeclKey(
+        provider_module = ctx.module_name,
+        line = line,
+        column = column,
+        name = name,
+        kind = CALLABLE_KIND_FUNCTION,
+        owner_module = "",
+        owner_name = "",
+    )
+
+
+public function method_callable_decl_key(
+    provider_module: str,
+    owner_module: str,
+    owner_name: str,
+    name: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> CallableDeclKey:
+    return CallableDeclKey(
+        provider_module = provider_module,
+        line = line,
+        column = column,
+        name = name,
+        kind = CALLABLE_KIND_METHOD,
+        owner_module = owner_module,
+        owner_name = owner_name,
+    )
+
+
+## Derive a method's owner identity from its declared receiver type, carrying
+## the type's own module identity so same-named types in different modules are
+## distinct owners.
+public function callable_owner_of_type(ctx: ref[Context], ty: types.Type) -> (str, str):
+    match ty:
+        types.Type.ty_named as n:
+            let np = unsafe: read(n.payload)
+            return (np.name, if np.module_name.len > 0: np.module_name else: ctx.module_name)
+        types.Type.ty_imported as im:
+            let ip = unsafe: read(im.payload)
+            return (ip.name, ip.module_name)
+        types.Type.ty_generic as g:
+            let gp = unsafe: read(g.payload)
+            return (gp.name, ctx.module_name)
+        types.Type.ty_primitive as p:
+            return (p.name, "")
+        types.Type.ty_str:
+            return ("str", "")
+        _:
+            pass
+    return ("", "")
+
+
+## Find a declaration index by canonical module, kind and name.  Used where a
+## call's semantic decision names a function/method known to be declared in a
+## loaded analysis, without duplicating declaration position knowledge.
+public function find_callable_decl_by_name(
+    ctx: ref[Context], module_name: str, kind: ptr_uint, name: str
+) -> ptr_uint:
+    var i: ptr_uint = 0
+    while i < ctx.callable_decls.len():
+        let d = unsafe: read(ctx.callable_decls.data + i)
+        if d.provider_module.equal(module_name) and d.kind == kind and d.name.equal(name):
+            return i + 1z
+        i += 1
+    return CALLABLE_DECL_UNKNOWN
+
+
+## Cross-graph lookup: the index of `key` in one analysis' declaration table.
+public function callable_decl_index_for_key(
+    analysis: ref[Analysis], key: CallableDeclKey
+) -> ptr_uint:
+    var i: ptr_uint = 0
+    while i < analysis.callable_decls.len():
+        if callable_decl_key_equal(unsafe: read(analysis.callable_decls.data + i), key):
+            return i + 1z
+        i += 1
+    return CALLABLE_DECL_UNKNOWN
+
+
+public function callable_decl_by_index(
+    analysis: ref[Analysis], index: ptr_uint
+) -> Option[CallableDeclKey]:
+    if index == CALLABLE_DECL_UNKNOWN or index == CALLABLE_DECL_CONFLICT or index > analysis.callable_decls.len():
+        return Option[CallableDeclKey].none
+    return Option[CallableDeclKey].some(value = unsafe: read(analysis.callable_decls.data + (index - 1z)))
+
+
+## Exact-site lookup by 1-based line and 1-based byte column.
+public function callable_site_at(
+    analysis: ref[Analysis], line: ptr_uint, column: ptr_uint
+) -> Option[CallableSite]:
+    var i: ptr_uint = 0
+    while i < analysis.callable_sites.len():
+        let s = unsafe: read(analysis.callable_sites.data + i)
+        if s.line == line and s.column == column:
+            return Option[CallableSite].some(value = s)
+        i += 1
+    return Option[CallableSite].none
+
+
+## The resolved declaration key for a site, or none for unknown/conflict.
+public function callable_key_at_site(
+    analysis: ref[Analysis], line: ptr_uint, column: ptr_uint
+) -> Option[CallableDeclKey]:
+    let site = callable_site_at(analysis, line, column) else:
+        return Option[CallableDeclKey].none
+    return callable_decl_by_index(analysis, site.decl_index)
 
 
 function record_type_value_site(ctx: ref[Context], line: ptr_uint, column: ptr_uint, name: str) -> void:
@@ -2895,6 +3125,8 @@ function record_decl_callable_sites(ctx: ref[Context], ep: ptr[ast.Expr]?) -> vo
             ast.Expr.expr_identifier as id:
                 if ctx.functions.contains(id.name):
                     if ctx.tooling_facts:
+                        let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name)
+                        insert_callable_site(ref_of(ctx), id.line, id.column, id.name.len, CALLABLE_ROLE_CALLABLE_VALUE, di)
                         ctx.callable_value_sites.push(CallableValueSite(line = id.line, column = id.column))
             ast.Expr.expr_specialization as sp:
                 # `int_with_bits[64]`: the specialization's callee is the value
@@ -4853,6 +5085,55 @@ function is_non_callable_builtin_type_name(name: str) -> bool:
 # =============================================================================
 #  Function body checking
 # =============================================================================
+
+function collect_callable_declaration_sites(ctx: ref[Context], file: ast.SourceFile, extra: span[ast.Decl]) -> void:
+    if not ctx.tooling_facts:
+        return
+    var i: ptr_uint = 0
+    while i < file.declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(file.declarations.data + i)
+        match d:
+            ast.Decl.decl_function as fun:
+                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
+            ast.Decl.decl_extending_block as ex:
+                var base: str = ""
+                unsafe:
+                    base = qname_to_str(read(ex.type_name).name)
+                var j: ptr_uint = 0
+                while j < ex.methods.len:
+                    var m: ast.Method
+                    unsafe:
+                        m = read(ex.methods.data + j)
+                    # Owner identity uses declared extending target name in this module.
+                    # This is stable across graphs and sufficient for local/imported
+                    # type method owners (including generics like Vec[T]).
+                    let owner_name = base
+                    let owner_module = ctx.module_name
+                    let di = insert_callable_decl(
+                        ref_of(ctx),
+                        method_callable_decl_key(ctx.module_name, owner_module, owner_name, m.name, m.line, m.column),
+                    )
+                    insert_callable_site(ref_of(ctx), m.line, m.column, m.name.len, CALLABLE_ROLE_DECL, di)
+                    j += 1
+            _:
+                pass
+        i += 1
+    var ei: ptr_uint = 0
+    while ei < extra.len:
+        var ed: ast.Decl
+        unsafe:
+            ed = read(extra.data + ei)
+        match ed:
+            ast.Decl.decl_function as fun:
+                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
+            _:
+                pass
+        ei += 1
+
 
 function check_functions(ctx: ref[Context], file: ast.SourceFile) -> void:
     var i: ptr_uint = 0
@@ -9778,6 +10059,8 @@ function infer_identifier(
         # type exists (the host errors "must be called" otherwise), which is
         # what the token scanner renders `function` for.
         if ctx.tooling_facts:
+            let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, name)
+            insert_callable_site(ref_of(ctx), line, column, name.len, CALLABLE_ROLE_CALLABLE_VALUE, di)
             ctx.callable_value_sites.push(CallableValueSite(line = line, column = column))
         # An UNSpecialized generic function is not a value (manual §13.7: "Method
         # names and unspecialized generic functions must be called").  Without
@@ -13068,6 +13351,10 @@ function try_imported_call(
 
                         let sig_ptr = read(binding_ptr).functions.get(ma.member_name)
                         if sig_ptr != null:
+                            if ctx.tooling_facts:
+                                let dk_ptr = read(binding_ptr).callable_decl_keys.get(ma.member_name)
+                                let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
+                                insert_callable_site(ref_of(ctx), ma.line, ma.column, ma.member_name.len, CALLABLE_ROLE_QUALIFIED, di)
                             let sig = read(sig_ptr)
                             check_signature_call(
                                 ctx,
@@ -13252,6 +13539,10 @@ public function try_imported_member(
                 # shape a local function reference gets.
                 let fn_sig_ptr = read(binding_ptr).functions.get(member)
                 if fn_sig_ptr != null:
+                    if ctx.tooling_facts:
+                        let dk_ptr = read(binding_ptr).callable_decl_keys.get(member)
+                        let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
+                        insert_callable_site(ctx, member_line, member_column, member.len, CALLABLE_ROLE_QUALIFIED, di)
                     record_imported_value_site_dedup(
                         ctx,
                         member_line,
@@ -13653,6 +13944,91 @@ public function const_storage_root(
             _:
                 pass
     return Option[ReceiverRoot].none
+
+
+## The canonical declaration key for `method_name` on `owner_module.owner_name`,
+## from this analysis' declaration table (local owner) or the owner module's
+## exported callable keys.  Never derived from the token before the dot.
+function method_decl_key_for(
+    ctx: ref[Context], owner_module: str, owner_name: str, method_name: str
+) -> Option[CallableDeclKey]:
+    if owner_module.equal(ctx.module_name):
+        var i: ptr_uint = 0
+        while i < ctx.callable_decls.len():
+            let d = unsafe: read(ctx.callable_decls.data + i)
+            if d.kind == CALLABLE_KIND_METHOD and d.name.equal(method_name) and
+                d.owner_name.equal(owner_name) and d.owner_module.equal(owner_module):
+                return Option[CallableDeclKey].some(value = d)
+            i += 1
+    let bp = find_binding(ctx, owner_module)
+    if bp != null:
+        let dkp = unsafe: read(bp).callable_method_decl_keys.get(method_key(owner_name, method_name))
+        if dkp != null:
+            return Option[CallableDeclKey].some(value = unsafe: read(dkp))
+    return Option[CallableDeclKey].none
+
+
+## Search visible modules for a method declaration key when a receiver's type
+## carries no explicit owner module (`str`, primitives, prelude types).
+function method_decl_key_anywhere(
+    ctx: ref[Context], owner_name: str, method_name: str
+) -> Option[CallableDeclKey]:
+    match method_decl_key_for(ctx, ctx.module_name, owner_name, method_name):
+        Option.some as local:
+            return Option[CallableDeclKey].some(value = local.value)
+        Option.none:
+            pass
+    var i: ptr_uint = 0
+    while i < ctx.import_order.len():
+        let mod_name = unsafe: read(ctx.import_order.data + i)
+        i += 1
+        let bp = find_binding(ctx, mod_name)
+        if bp == null:
+            continue
+        let dkp = unsafe: read(bp).callable_method_decl_keys.get(method_key(owner_name, method_name))
+        if dkp != null:
+            return Option[CallableDeclKey].some(value = unsafe: read(dkp))
+    return Option[CallableDeclKey].none
+
+
+## The semantic owner declaration key chosen for a receiver method call.
+## Mirrors `resolve_method_sig`'s receiver dispatch, so grouping/chaining of the
+## receiver expression cannot change the recorded binding identity.
+public function resolve_method_decl_key(
+    ctx: ref[Context], receiver: types.Type, method_name: str
+) -> Option[CallableDeclKey]:
+    let (owner_name, owner_module) = callable_owner_of_type(ctx, receiver)
+    if owner_name.len == 0:
+        return Option[CallableDeclKey].none
+    match method_decl_key_for(ctx, owner_module, owner_name, method_name):
+        Option.some as found:
+            return Option[CallableDeclKey].some(value = found.value)
+        Option.none:
+            pass
+    return method_decl_key_anywhere(ctx, owner_name, method_name)
+
+
+## Record a receiver method call (or recursive self-call) at the exact member
+## identifier token using the semantic decision's declaration key.  An unknown
+## receiver identity is recorded as an explicit unknown site so rename stays
+## unproven instead of silently skipping the occurrence.
+public function record_method_callable_site(
+    ctx: ref[Context],
+    receiver: types.Type,
+    method_name: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    role: ptr_uint,
+) -> void:
+    if not ctx.tooling_facts or line == 0 or column == 0 or method_name.len == 0:
+        return
+    var di: ptr_uint = CALLABLE_DECL_UNKNOWN
+    match resolve_method_decl_key(ctx, receiver, method_name):
+        Option.some as found:
+            di = insert_callable_decl(ref_of(ctx), found.value)
+        Option.none:
+            pass
+    insert_callable_site(ref_of(ctx), line, column, method_name.len, role, di)
 
 
 ## The signature of `method_name` on a receiver of struct type, whether the type
@@ -14318,6 +14694,11 @@ public function imported_method_call_type(
             let own = find_binding(ctx, imported_bp.module_name)
             let sig_ptr = imported_method_signature(ctx, own, imported_bp.name, member) else:
                 return Option[types.Type].none
+            let role = if member.equal(ctx.current_function_key):
+                CALLABLE_ROLE_RECURSION
+            else:
+                CALLABLE_ROLE_RECEIVER_CALL
+            record_method_callable_site(ctx, recv, member, line, column, role)
             let sig = unsafe: read(sig_ptr)
             var subs = imported_type_substitution(
                 ctx,
@@ -15549,6 +15930,13 @@ function check_call(
                     report(ctx, id.line, id.column, unknown_msg.as_str())
                     return types.Type.ty_error
                 let sig = read(sigp)
+                if ctx.tooling_facts:
+                    let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name)
+                    let role = if id.name.equal(ctx.current_function_key):
+                        CALLABLE_ROLE_RECURSION
+                    else:
+                        CALLABLE_ROLE_BARE_CALL
+                    insert_callable_site(ref_of(ctx), id.line, id.column, id.name.len, role, di)
                 record_mutating_argument_sites(ctx, id.name, args)
                 let dpm_ptr = ctx.directional_param_modes.get(id.name)
                 if dpm_ptr != null:
