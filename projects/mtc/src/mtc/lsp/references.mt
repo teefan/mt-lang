@@ -294,20 +294,35 @@ public function handle_references(
             if gprobe.drop:
                 continue
         entries.push(ge)
-    g_path.release()
-
     var skip = SkipLocation(active = false, path = string_mod.String.create(), line = 0, column = 0)
     if not include_declaration:
-        match navigation.find_definition_global(ws, target.text, uri, line + 1, character + 1):
-            Option.some as payload:
-                var found = payload.value
-                skip.active = true
-                skip.path.append(found.path.as_str())
-                skip.line = found.line
-                skip.column = found.column
-                found.path.release()
-            Option.none:
-                pass
+        if g_have:
+            # Exclude the exact resolved declaration identity.  A fresh
+            # find_definition_global lexical lookup is order/owner-unsafe here:
+            # its non-preferred-document fallback returns the first same-spelling
+            # declaration, which can be an unrelated owner (Other.BONUS declared
+            # before the imported free BONUS), so the skip would miss the real
+            # declaration and leave it in the no-declaration references result.
+            # CursorResult is 1-based line / 0-based column, while reference
+            # entries are 1-based lexer positions: convert the column only.
+            skip.active = true
+            skip.path.append(g_path.as_str())
+            skip.line = g_line
+            skip.column = g_col + 1
+        if not g_have:
+            # Fail open to the host spelling-based lexical lookup only when
+            # semantic resolution produced no concrete declaration.
+            match navigation.find_definition_global(ws, target.text, uri, line + 1, character + 1):
+                Option.some as payload:
+                    var found = payload.value
+                    skip.active = true
+                    skip.path.append(found.path.as_str())
+                    skip.line = found.line
+                    skip.column = found.column
+                    found.path.release()
+                Option.none:
+                    pass
+    g_path.release()
     write_reference_entries(ws, ref_of(entries), target.text, skip, id)
     skip.path.release()
 
