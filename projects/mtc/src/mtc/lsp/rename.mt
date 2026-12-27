@@ -1686,12 +1686,13 @@ function compare_callable_sites(
         else:
             if mapped.is_edited:
                 return false
-            if ok.is_some() and ck_opt.is_some():
-                let okey2 = ok.unwrap()
-                let ck2 = ck_opt.unwrap()
-                if not (callable_key_same_decl(ck2, okey2) and ck2.name.equal(okey2.name)):
-                    return false
-            # unchanged unknown/conflict non-target: left unedited; proof focuses on target identity.
+            # Unknown/conflict callable site: cannot prove it is not target-relevant.
+            if ok.is_none() or ck_opt.is_none():
+                return false
+            let okey2 = ok.unwrap()
+            let ck2 = ck_opt.unwrap()
+            if not (callable_key_same_decl(ck2, okey2) and ck2.name.equal(okey2.name)):
+                return false
     # Reverse walk: no unexpected candidate site may bind to renamed target.
     var cand_target_count: ptr_uint = 0
     var ci: ptr_uint = 0
