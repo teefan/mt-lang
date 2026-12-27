@@ -206,6 +206,26 @@ public function handle_references(
             probe_ml.release()
             allow_ml = in_ml
         if allow_ml:
+            # Resolve the queried declaration once so the index-discovered
+            # candidate sweep below can filter same-spelling other owners by
+            # exact resolved target (path + declaration span), the same
+            # identity predicate the rename occurrence set uses.
+            var ml_def_line: ptr_uint = 0
+            var ml_def_col: ptr_uint = 0
+            var ml_have_span = false
+            match navigation.resolve_cursor_at(ws, uri, line, character, false):
+                Option.some as ml_def_opt:
+                    var ml_def = ml_def_opt.value
+                    ml_def.hover_text.release()
+                    ml_def.docs.release()
+                    ml_def.from_modules.release()
+                    if ml_def.line != 0:
+                        ml_def_line = ml_def.line
+                        ml_def_col = ml_def.column
+                        ml_have_span = true
+                    ml_def.target_uri.release()
+                Option.none:
+                    pass
             collect_module_level_references(
                 ws,
                 file_path.as_str(),
@@ -215,6 +235,9 @@ public function handle_references(
                 ref_of(bindings),
                 target.text,
                 include_declaration,
+                ml_def_line,
+                ml_def_col,
+                ml_have_span,
                 ref_of(entries),
             )
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
@@ -299,6 +322,9 @@ public function count_declaration_references(
         ref_of(bindings),
         name,
         true,
+        0z,
+        0z,
+        false,
         ref_of(entries),
     )
     return entries.len()
@@ -508,6 +534,9 @@ function collect_module_level_references(
     bindings: ref[vec.Vec[scope_mod.Binding]],
     name: str,
     include_declaration: bool,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
     results: ref[vec.Vec[refidx.ReferenceEntry]],
 ) -> void:
     collect_ast_entries(source, file_path, file_ast, bindings, name, include_declaration, results)
@@ -515,7 +544,14 @@ function collect_module_level_references(
     var candidates = vec.Vec[string_mod.String].create()
     defer: release_paths(ref_of(candidates))
     dependent_documents(ws, analysis.module_name, file_path, ref_of(candidates))
-    collect_candidate_entries(ws, name, ref_of(candidates), results)
+    # The name index is candidate discovery only.  Push only entries whose own
+    # cursor resolution proves they bind to the queried declaration + owner;
+    # otherwise a closed importer's same-spelling member of a different owner
+    # (e.g. Other.BONUS next to an imported left.BONUS) leaks into the set.
+    collect_identity_filtered_candidates(
+        ws, name, ref_of(candidates), file_path,
+        target_line, target_col, have_target_span, results,
+    )
 
 # =============================================================================
 #  The same-file AST scan
@@ -1144,6 +1180,83 @@ function collect_candidate_entries(
     if paths.len() == 0:
         return
     refidx.entries_named_in(ref_of(ws.reference_index), name, paths.as_span(), results)
+
+
+## Index-discovered candidate entries filtered through resolved declaration and
+## owner identity.  The name index is discovery only: an entry is kept exactly
+## when its own cursor resolution targets the queried provider declaration
+## (`provider_path`, and the resolved declaration span when the request cursor
+## provided one).  A same-spelling member of a different owner in an importing
+## document (a closed importer's `Other.BONUS` next to the imported `left.BONUS`)
+## resolves elsewhere and is dropped, while a genuine closed qualified call to
+## the target resolves to the provider and is preserved.  Entries that cannot be
+## resolved to a loaded declaration fail closed rather than leak.
+function collect_identity_filtered_candidates(
+    ws: ref[workspace.Workspace],
+    name: str,
+    candidates: ref[vec.Vec[string_mod.String]],
+    provider_path: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> void:
+    var paths = vec.Vec[str].create()
+    defer: paths.release()
+    var ci: ptr_uint = 0
+    while ci < candidates.len():
+        let cp = candidates.get(ci) else:
+            break
+        ci += 1
+        let path = unsafe: read(cp).as_str()
+        if not refidx.is_indexed(ref_of(ws.reference_index), path):
+            ws.note_document_tokens(path)
+        paths.push(path)
+    if paths.len() == 0:
+        return
+    var raw = vec.Vec[refidx.ReferenceEntry].create()
+    defer: raw.release()
+    refidx.entries_named_in(ref_of(ws.reference_index), name, paths.as_span(), ref_of(raw))
+
+    var ri: ptr_uint = 0
+    while ri < raw.len():
+        let ep = raw.get(ri) else:
+            break
+        let entry = unsafe: read(ep)
+        ri += 1
+        if entry.line == 0 or entry.column == 0:
+            continue
+        var keep = false
+        var cand_uri = navigation.file_uri_for_path(entry.path)
+        match navigation.resolve_cursor_at(ws, cand_uri.as_str(), entry.line - 1, entry.column - 1, false):
+            Option.some as cand_opt:
+                var c = cand_opt.value
+                c.hover_text.release()
+                c.docs.release()
+                c.from_modules.release()
+                var resolved_path = string_mod.String.create()
+                if c.target_uri.len() > 0:
+                    match uri_ops.file_uri_to_path(c.target_uri.as_str()):
+                        Option.some as rp:
+                            resolved_path.append(rp.value.as_str())
+                            rp.value.release()
+                        Option.none:
+                            resolved_path.append(c.target_uri.as_str())
+                else:
+                    resolved_path.append(entry.path)
+                let path_ok = resolved_path.as_str().equal(provider_path)
+                let span_ok = if have_target_span:
+                    (c.line == target_line and c.column == target_col)
+                else:
+                    true
+                keep = path_ok and span_ok
+                c.target_uri.release()
+                resolved_path.release()
+            Option.none:
+                keep = false
+        cand_uri.release()
+        if keep:
+            push_reference(results, entry.path, entry.line, entry.column, entry.length)
 
 
 ## Append the global identifier index's occurrences of `name`, first tokenizing
