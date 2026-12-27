@@ -23,6 +23,9 @@ python3 tools/rename_b7_callers_check.py "$EXE" || rc=1
 echo "=== B7 P0 grouped-receiver callable capture (30 + equal-return controls) ==="
 python3 tools/rename_b7_capture_check.py "$EXE" || rc=1
 
+echo "=== B7 hover parity/decoy (decl/use/reversed-order) ==="
+python3 tools/rename_b7_hover_check.py "$EXE" || rc=1
+
 echo "=== B3 permanent semantic identity (20) ==="
 python3 tools/rename_semantic_identity_check.py "$EXE" || rc=1
 
