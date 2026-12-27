@@ -16,6 +16,10 @@ python3 tools/rename_b5_regressions_check.py "$EXE" all || rc=1
 echo "=== B6 declaration/type site regressions (24 sites + extended) ==="
 python3 tools/rename_b6_sites_check.py "$EXE" all || rc=1
 
+echo "=== B7 closed-dependency edge matrix (24) + caller/internal/other-owner matrix (24) ==="
+python3 tools/rename_b7_edges_check.py "$EXE" || rc=1
+python3 tools/rename_b7_callers_check.py "$EXE" || rc=1
+
 echo "=== B3 permanent semantic identity (20) ==="
 python3 tools/rename_semantic_identity_check.py "$EXE" || rc=1
 
