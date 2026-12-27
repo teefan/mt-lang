@@ -4051,6 +4051,22 @@ function resolve_name_in_analysis(
     cursor_line: ptr_uint,
     cursor_column: ptr_uint,
 ) -> Option[CursorResult]:
+    # A cursor directly on an extending-block or interface method's own
+    # declaration resolves to that method before the free-function/name arms
+    # below.  Otherwise a same-named module-level function (`analysis.functions`
+    # plus the first `function <name>` declaration line) captures the method
+    # declaration, yielding a wrong-symbol definition, references and rename
+    # identity.  This is an exact self match only; every other cursor keeps the
+    # existing resolution order, so a free function or a receiver-bound call is
+    # unaffected (calls are already resolved by the receiver arms above).
+    let method_self_decl = method_declaration_at(file, name, cursor_line, cursor_column)
+    if not method_self_decl.is_none():
+        match method_name_hover(file, analysis, name, source, current_module, cursor_line, cursor_column):
+            Option.some as method_hit:
+                return Option[CursorResult].some(value = method_hit.value)
+            Option.none:
+                pass
+
     match function_name_hover(file, analysis, name, source, current_module):
         Option.some as found:
             return Option[CursorResult].some(value = found.value)
