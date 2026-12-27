@@ -625,29 +625,81 @@ def ownership_files():
     return {"left.mt": left, "main.mt": main}
 
 
-def check_ownership():
-    """Same-provider owner identity: free BONUS vs Other.BONUS.
+def _owner_ref_spans(items):
+    """Sorted (file, sl, sc, el, ec) spans for an LSP references result."""
+    if not isinstance(items, list):
+        return None
+    out = []
+    for it in items:
+        if not isinstance(it, dict) or "uri" not in it or "range" not in it:
+            return None
+        out.append(_span(it["uri"].rsplit("/", 1)[-1], it))
+    return sorted(out)
 
-    From both the declaration cursor and a qualified use cursor, references
-    for the exported free function are exactly the declaration plus its two
-    callers (three including the declaration, two excluding it); the unrelated
-    Other.BONUS method declaration and its own caller are excluded.  The rename
-    edits exactly those three spans, applies, and preserves runtime.
+
+def _owner_def_spans(result):
+    """Definition result (Location or Location[]) -> sorted span list."""
+    if isinstance(result, dict) and "uri" in result and "range" in result:
+        return [_span(result["uri"].rsplit("/", 1)[-1], result)]
+    if isinstance(result, list):
+        spans = []
+        for it in result:
+            if isinstance(it, dict) and "uri" in it and "range" in it:
+                spans.append(_span(it["uri"].rsplit("/", 1)[-1], it))
+        return sorted(spans)
+    return []
+
+
+def _apply_owner_changes(root, files, changes):
+    """Apply a rename WorkspaceEdit to disk, build/run, then restore files.
+
+    Returns the process exit code (int) or the build stderr (str).  The
+    in-memory LSP server buffers are untouched; this only exercises the
+    emitted edit set through a real compile+run and always restores disk.
     """
-    files = ownership_files()
+    try:
+        for uri, edits in changes.items():
+            name = uri.split("/")[-1]
+            lines = files[name].splitlines(True)
+            for edit in sorted(
+                edits,
+                key=lambda e: tuple(e["range"]["start"].values()),
+                reverse=True,
+            ):
+                st, en = edit["range"]["start"], edit["range"]["end"]
+                ln = st["line"]
+                lines[ln] = (
+                    lines[ln][: st["character"]]
+                    + edit["newText"]
+                    + lines[ln][en["character"]:]
+                )
+            (root / name).write_text("".join(lines))
+        return run_app(root)
+    finally:
+        for name, text in files.items():
+            (root / name).write_text(text)
+
+
+def owner_identity_suite(label, files, origins, free_decl, free_spans,
+                         method_decl, method_spans, expected_runtime):
+    """Every-occurrence canonical callable identity regression.
+
+    `origins` is an ordered list of (origin_label, file, line, col, kind)
+    where kind is "free" or "method".  For each cursor it pins exact
+    definition, references with and without the declaration, prepareRename,
+    the exact rename WorkspaceEdit (newName REWARD), and a real compile+run
+    after applying the edits.  Free and method same-spelling declarations
+    are separate identities: a method cursor must bind to the method
+    declaration and edit only method occurrences, and a free cursor must
+    bind to the free declaration and edit only free occurrences.
+    """
     output = []
     failures = 0
-
-    free_expected = [
-        ("left.mt", 0, 16, 0, 21),   # free function BONUS declaration
-        ("left.mt", 4, 11, 4, 16),   # internal() bare call to free BONUS
-        ("main.mt", 3, 13, 3, 18),   # qualified a.BONUS() call
-    ]
-    other_expected = [
-        ("left.mt", 8, 13, 8, 18),   # other_extra(): t.BONUS() on Other
-        ("left.mt", 14, 13, 14, 18), # Other.BONUS method declaration
-    ]
-    use_expected = free_expected[1:]
+    identities = {
+        "free": (free_decl, sorted(free_spans)),
+        "method": (method_decl, sorted(method_spans)),
+    }
+    all_identity_spans = sorted(free_spans) + sorted(method_spans)
 
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -655,16 +707,17 @@ def check_ownership():
             (root / name).write_text(text)
 
         before = run_app(root)
-        if before != 11:
+        if before != expected_runtime:
             return False, [
-                f"ownership fixture invalid: app exit {before}, expected 11"
+                f"{label} fixture invalid: app exit {before!r}, "
+                f"expected {expected_runtime}"
             ]
 
         all_spans = occurrence_spans(files)
-        if sorted(all_spans) != sorted(free_expected + other_expected):
+        if sorted(all_spans) != sorted(all_identity_spans):
             return False, [
-                "ownership fixture textual spans mismatch: expected "
-                f"{sorted(free_expected + other_expected)}, found {sorted(all_spans)}"
+                f"{label} fixture textual spans mismatch: expected "
+                f"{sorted(all_identity_spans)}, found {sorted(all_spans)}"
             ]
 
         srv = rmc.Server(str(root))
@@ -688,27 +741,21 @@ def check_ownership():
                     False,
                 )
 
-            main_lines = files["main.mt"].splitlines()
-            use_line = next(i for i, l in enumerate(main_lines) if "a.BONUS" in l)
-            use_col = main_lines[use_line].index(TARGET)
-            left_lines = files["left.mt"].splitlines()
-            decl_line = 0
-            decl_col = left_lines[decl_line].index(TARGET)
-            cursors = [
-                ("use", dict(
-                    textDocument=dict(uri=(root / "main.mt").as_uri()),
-                    position=dict(line=use_line, character=use_col),
-                )),
-                ("decl", dict(
-                    textDocument=dict(uri=(root / "left.mt").as_uri()),
-                    position=dict(line=decl_line, character=decl_col),
-                )),
-            ]
+            for origin_label, fn, line, col, kind in origins:
+                decl, id_spans = identities[kind]
+                expected_set = sorted(id_spans)
+                expected_uses = sorted(s for s in id_spans if s != decl)
+                origin_span = (fn, line, col, line, col + len(TARGET))
+                params = dict(
+                    textDocument=dict(uri=(root / fn).as_uri()),
+                    position=dict(line=line, character=col),
+                )
 
-            for cursor_label, params in cursors:
                 wire = {}
                 refs_decl = None
                 refs_uses = None
+                prep = None
+                definition = None
                 for method, extra in [
                     ("definition", {}),
                     ("references", dict(context=dict(includeDeclaration=True))),
@@ -719,21 +766,40 @@ def check_ownership():
                     resp = srv.send(
                         "textDocument/" + method, dict(**params, **extra)
                     )
+                    if not isinstance(resp, dict):
+                        continue
                     if method == "rename":
-                        wire = resp if isinstance(resp, dict) else {}
+                        wire = resp
+                    elif method == "definition":
+                        definition = resp.get("result", resp.get("error"))
                     elif method == "references" and refs_decl is None:
-                        refs_decl = (
-                            resp.get("result", resp.get("error"))
-                            if isinstance(resp, dict) else None
-                        )
+                        refs_decl = resp.get("result", resp.get("error"))
                     elif method == "references":
-                        refs_uses = (
-                            resp.get("result", resp.get("error"))
-                            if isinstance(resp, dict) else None
-                        )
+                        refs_uses = resp.get("result", resp.get("error"))
+                    elif method == "prepareRename":
+                        prep = resp.get("result", resp.get("error"))
 
                 checks = {}
+
+                checks["definition"] = _owner_def_spans(definition) == [decl]
+
+                decl_spans = _owner_ref_spans(refs_decl)
+                use_spans = _owner_ref_spans(refs_uses)
+                checks["references-decl"] = decl_spans == expected_set
+                checks["references-uses"] = use_spans == expected_uses
+
+                prep_span = None
+                if isinstance(prep, dict) and "range" in prep:
+                    try:
+                        prep_span = _span(fn, prep)
+                    except Exception:
+                        prep_span = None
+                checks["prepare"] = prep_span == origin_span
+
                 result = wire.get("result") if isinstance(wire, dict) else None
+                rename_error = (
+                    bool(wire.get("error")) if isinstance(wire, dict) else True
+                )
                 changes = (
                     (result or {}).get("changes", {})
                     if isinstance(result, dict) else {}
@@ -742,72 +808,137 @@ def check_ownership():
                 for uri, edits in changes.items():
                     normalized[uri.split("/")[-1]] = edits
                 actual_edits = sorted(
-                    (_span(fn, ed), ed.get("newText"))
-                    for fn, edits in normalized.items()
+                    (_span(file_name, ed), ed.get("newText"))
+                    for file_name, edits in normalized.items()
                     for ed in edits
                 )
+                expected_edits = [(sp, NEW_NAME) for sp in expected_set]
                 checks["edits"] = (
-                    "error" not in wire
-                    and actual_edits == [(sp, NEW_NAME) for sp in sorted(free_expected)]
-                )
-
-                def ref_spans(items):
-                    if not isinstance(items, list):
-                        return None
-                    out = []
-                    for it in items:
-                        if (
-                            not isinstance(it, dict)
-                            or "uri" not in it
-                            or "range" not in it
-                        ):
-                            return None
-                        out.append(_span(it["uri"].rsplit("/", 1)[-1], it))
-                    return sorted(out)
-
-                decl_spans = ref_spans(refs_decl)
-                use_spans = ref_spans(refs_uses)
-                checks["references-decl"] = decl_spans == sorted(free_expected)
-                checks["references-uses"] = use_spans == sorted(use_expected)
-                checks["other-owner-excluded"] = (
-                    decl_spans is not None
-                    and all(sp not in decl_spans for sp in other_expected)
-                    and (use_spans is None or all(sp not in use_spans for sp in other_expected))
+                    not rename_error and actual_edits == expected_edits
                 )
 
                 after = before
                 if changes:
-                    for uri, edits in changes.items():
-                        name = uri.split("/")[-1]
-                        lines = files[name].splitlines(True)
-                        for edit in sorted(
-                            edits,
-                            key=lambda e: tuple(e["range"]["start"].values()),
-                            reverse=True,
-                        ):
-                            st, en = edit["range"]["start"], edit["range"]["end"]
-                            ln = st["line"]
-                            lines[ln] = (
-                                lines[ln][: st["character"]]
-                                + edit["newText"]
-                                + lines[ln][en["character"]:]
-                            )
-                        (root / name).write_text("".join(lines))
-                    after = run_app(root)
-                    for name, text in files.items():
-                        (root / name).write_text(text)
-                checks["runtime"] = after == before
+                    after = _apply_owner_changes(root, files, changes)
+                checks["runtime"] = after == expected_runtime
 
                 bad = [k for k, ok in checks.items() if not ok]
                 if bad:
-                    output.append(f"ownership {cursor_label} FAIL {','.join(bad)}")
+                    output.append(
+                        f"{label} {origin_label} FAIL {','.join(bad)}"
+                    )
                     failures += 1
                 else:
-                    output.append(f"ownership {cursor_label} PASS")
+                    output.append(f"{label} {origin_label} PASS")
         finally:
             srv.close()
 
     return failures == 0, output
+
+
+def check_ownership():
+    """Same-provider owner identity: free BONUS vs Other.BONUS.
+
+    Fires from every BONUS occurrence: the free declaration (0,16), the
+    internal bare call (4,11), the imported qualified call in main (3,13),
+    the Other.BONUS method call (8,13) and the private method declaration
+    (14,13).  Free cursors must rename exactly the three free spans; method
+    cursors must resolve to the method declaration and rename exactly the
+    two method spans -- never the unrelated free function.
+    """
+    files = ownership_files()
+
+    free_decl = ("left.mt", 0, 16, 0, 21)
+    free_expected = [
+        free_decl,
+        ("left.mt", 4, 11, 4, 16),   # internal() bare call to free BONUS
+        ("main.mt", 3, 13, 3, 18),   # qualified a.BONUS() call
+    ]
+    method_decl = ("left.mt", 14, 13, 14, 18)
+    other_expected = [
+        ("left.mt", 8, 13, 8, 18),   # other_extra(): t.BONUS() on Other
+        method_decl,                 # Other.BONUS method declaration
+    ]
+
+    origins = [
+        ("use",         "main.mt", 3, 13,  "free"),
+        ("decl",        "left.mt", 0, 16,  "free"),
+        ("internal",    "left.mt", 4, 11,  "free"),
+        ("method-call", "left.mt", 8, 13,  "method"),
+        ("method-decl", "left.mt", 14, 13, "method"),
+    ]
+
+    return owner_identity_suite(
+        "ownership", files, origins,
+        free_decl, free_expected,
+        method_decl, other_expected,
+        11,
+    )
+
+
+def exported_owner_files():
+    """Exported Other + method, with both calls on one importer line.
+
+    The provider co-locates the free BONUS() and a now-public Other.BONUS;
+    main constructs an exported Other and calls t.BONUS() next to the
+    module-qualified a.BONUS() on the same return line.  Runtime is
+    Other(base=13).BONUS() (13) + free BONUS() (3) = 16.
+    """
+    left = (
+        "public function BONUS() -> int:\n"
+        "    return 3\n"
+        "\n"
+        "public struct Other:\n"
+        "    base: int\n"
+        "\n"
+        "extending Other:\n"
+        "    public function BONUS() -> int:\n"
+        "        return this.base\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    let t = a.Other(base = 13)\n"
+        "    return t.BONUS() + a.BONUS()\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def check_exported_owner():
+    """Cross-module exported method vs free function, same-line calls.
+
+    The importer line `t.BONUS() + a.BONUS()` has two same-spelling calls
+    with different owners (Other method vs module free function).  Each
+    cursor must bind to its own declaration and rename only its own spans;
+    the method declaration cursor must not be captured by the free function.
+    """
+    files = exported_owner_files()
+
+    free_decl = ("left.mt", 0, 16, 0, 21)
+    free_spans = [
+        free_decl,
+        ("main.mt", 4, 25, 4, 30),   # a.BONUS() module-qualified free call
+    ]
+    method_decl = ("left.mt", 7, 20, 7, 25)
+    method_spans = [
+        method_decl,                # exported Other.BONUS declaration
+        ("main.mt", 4, 13, 4, 18),   # t.BONUS() receiver-bound method call
+    ]
+
+    origins = [
+        ("free-decl",   "left.mt", 0, 16, "free"),
+        ("method-decl", "left.mt", 7, 20, "method"),
+        ("method-call", "main.mt", 4, 13, "method"),
+        ("free-call",   "main.mt", 4, 25, "free"),
+    ]
+
+    return owner_identity_suite(
+        "exported-owner", files, origins,
+        free_decl, free_spans,
+        method_decl, method_spans,
+        16,
+    )
 
 
 def main():
@@ -819,6 +950,9 @@ def main():
     own_ok, own_lines = check_ownership()
     ok = ok and own_ok
     lines = lines + own_lines
+    exp_ok, exp_lines = check_exported_owner()
+    ok = ok and exp_ok
+    lines = lines + exp_lines
     for line in lines:
         print(line, flush=True)
     sys.exit(0 if ok else 1)
