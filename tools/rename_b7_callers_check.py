@@ -6,10 +6,10 @@ over the reviewer's additional B7 matrix (the kit's callers.py/check_callers.py)
 
   2 layouts (free function, instance method)
   x 6 dependency modes (safe, open, closed, deep, unrelated, other-owner)
-  x 2 cursors (use, declaration) = 24 rows.
+  x 2 cursors (use, declaration), plus both other.mt open starts = 26 rows.
 
 The provider `left.mt` exports `BONUS` and, in every mode except `unrelated`,
-also defines `internal()` which calls `BONUS` (recursion / same-document
+also defines `internal()` which calls `BONUS` (same-document
 internal caller).  `main.mt` is the open importer; `other.mt` is a second,
 usually-closed importer.  The modes are:
 
@@ -215,6 +215,12 @@ def generate_rows():
                         ("use", cursor_params(root, files, src, layout, "use")),
                         ("decl", cursor_params(root, files, src, layout, "decl")),
                     ]
+                    if mode == "open":
+                        other_line = 4 if layout == "method" else 3
+                        cursors.append(("other", dict(
+                            textDocument=dict(uri=(root / "other.mt").as_uri()),
+                            position=dict(line=other_line, character=13),
+                        )))
                     for cursor_label, params in cursors:
                         replies = {}
                         requests = [
@@ -292,7 +298,7 @@ def check_rows(rows):
         (layout, mode, cursor)
         for layout in LAYOUTS
         for mode in MODES
-        for cursor in CURSORS
+        for cursor in (CURSORS + ("other",) if mode == "open" else CURSORS)
     )
     actual_keys = sorted(
         (r["layout"], r["mode"], r["cursor"]) for r in rows
@@ -339,6 +345,24 @@ def check_rows(rows):
                     _at("other.mt", 3 + (1 if is_method else 0), 13)
                 )
 
+            origin = {"decl": decl, "use": use, "other": expected[-1]}[cursor]
+            def location(item):
+                if not isinstance(item, dict) or "uri" not in item or "range" not in item:
+                    return None
+                return _span(item["uri"].rsplit("/", 1)[-1], item)
+            def exact_locations(items, wanted):
+                if not isinstance(items, list):
+                    return False
+                actual = [location(item) for item in items]
+                return None not in actual and sorted(actual) == sorted(wanted)
+            checks["definition"] = location(row["definition"]) == decl
+            checks["references"] = exact_locations(row["references"], expected)
+            checks["uses"] = exact_locations(row["uses"], expected[1:])
+            prep = row["prepareRename"]
+            checks["prepare"] = (
+                isinstance(prep, dict) and "range" in prep
+                and _span(origin[0], prep) == origin
+            )
             changes = (wire.get("result") or {}).get("changes", {})
             normalized = {}
             for uri, edits in changes.items():
