@@ -2688,7 +2688,16 @@ public function resolve_cursor(
     # a name/field chain (`read(p).get_object`) has no text path; the analyzer's
     # recorded receiver type answers it (a self-better extension: the host
     # requires an identifier immediately before the dot).
-    if cursor.member_dot_at(source, line, character):
+    # Once the parser establishes a member selection (`X.name`), a bare
+    # free-function lookup is never an authorized fallback: `(t).BONUS()` is
+    # a method selection on `t`, not a call to a module-level `BONUS()`.
+    # Conservative safety checkpoint: an unproven receiver stays unresolved
+    # instead of silently binding to an unrelated bare function (which can
+    # publish a valid-looking but behavior-changing rename).  Import aliases
+    # and enum/static members above already resolved through their own
+    # module-qualified paths.
+    let member_selection = cursor.member_dot_at(source, line, character)
+    if member_selection:
         var receiver_path: str = ""
         match cursor.dot_receiver_at(source, line, character):
             Option.some as recv:
@@ -2721,6 +2730,9 @@ public function resolve_cursor(
                     pass
         Option.none:
             pass
+
+    if member_selection:
+        return Option[CursorResult].none
 
     # A builtin primitive type name (`str`, `int`, `vec3`, …) is a *registered*
     # type in the host's facts, so it answers its `type <name>` docs before the

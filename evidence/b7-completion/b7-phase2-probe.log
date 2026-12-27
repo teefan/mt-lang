@@ -1,0 +1,31 @@
+PASS t occupied False left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied False left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied False main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied False left.mt 14 13 after 11 [('left.mt', 8, 13), ('left.mt', 14, 13)] 
+PASS t occupied False left.mt 8 13 after 11 [('left.mt', 8, 13), ('left.mt', 14, 13)] 
+PASS t occupied True left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied True left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied True main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS t occupied True left.mt 14 13 after None [] rename/incomplete
+PASS t occupied True left.mt 8 13 after None [] rename/incomplete
+PASS (t) occupied False left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS (t) occupied False left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS (t) occupied False main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+FAIL (t) occupied False left.mt 14 13 after None [] rename/incomplete
+FAIL (t) occupied False left.mt 8 15 after None [] rename/incomplete
+PASS (t) occupied True left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS (t) occupied True left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS (t) occupied True main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS (t) occupied True left.mt 14 13 after None [] rename/incomplete
+PASS (t) occupied True left.mt 8 15 after None [] rename/incomplete
+PASS ((t)) occupied False left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS ((t)) occupied False left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS ((t)) occupied False main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+FAIL ((t)) occupied False left.mt 14 13 after None [] rename/incomplete
+FAIL ((t)) occupied False left.mt 8 17 after None [] rename/incomplete
+PASS ((t)) occupied True left.mt 0 16 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS ((t)) occupied True left.mt 4 11 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS ((t)) occupied True main.mt 3 13 after 11 [('left.mt', 0, 16), ('left.mt', 4, 11), ('main.mt', 3, 13)] 
+PASS ((t)) occupied True left.mt 14 13 after None [] rename/incomplete
+PASS ((t)) occupied True left.mt 8 17 after None [] rename/incomplete
+failed 4 of 30
