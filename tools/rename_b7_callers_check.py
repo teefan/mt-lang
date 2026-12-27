@@ -927,6 +927,41 @@ def exported_owner_hover_files():
         "extending Second:\n"
         "    public function BONUS(n: int) -> int:\n"
         "        return this.base + n\n"
+        "    public function BONUS2() -> int:\n"
+        "        return this.base + 100\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    let t = a.Other(base = 13)\n"
+        "    let u = a.Second(base = 7)\n"
+        "    return u.BONUS(2) + t.BONUS() + a.BONUS()\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def exported_owner_hover_reversed_files():
+    """Phase-5 reversed-order/suffix-decoy fixture."""
+    left = (
+        "public struct Second:\n"
+        "    base: int\n"
+        "\n"
+        "extending Second:\n"
+        "    public function BONUS(n: int) -> int:\n"
+        "        return this.base + n\n"
+        "    public function BONUS2() -> int:\n"
+        "        return this.base + 100\n"
+        "\n"
+        "public struct Other:\n"
+        "    base: int\n"
+        "\n"
+        "extending Other:\n"
+        "    public function BONUS() -> int:\n"
+        "        return this.base\n"
+        "\n"
+        "public function BONUS() -> int:\n"
+        "    return 3\n"
     )
     main = (
         "import left as a\n"
@@ -940,57 +975,74 @@ def exported_owner_hover_files():
 
 
 def check_exported_owner_hover():
-    """Phase-5 hover/def parity (prompt fixture): Other.BONUS() vs Second.BONUS(n:int) vs free BONUS()."""
+    """Phase-5 hover/def parity (prompt fixture): exact owner-qualified signature+position."""
+    def run_queries(files, expected_runtime, queries, name):
+        out=[]
+        bad=0
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for n,t in files.items(): (root/n).write_text(t)
+            got = run_app(root)
+            if got != expected_runtime:
+                return False, [f"{name} runtime {got!r} != {expected_runtime!r}"]
+            srv = rmc.Server(str(root))
+            try:
+                srv.send('initialize', dict(rootUri=root.as_uri(), capabilities={}, processId=None))
+                srv.send('initialized', {}, False)
+                for n,t in files.items():
+                    srv.send('textDocument/didOpen', dict(textDocument=dict(uri=(root/n).as_uri(),version=1,languageId='milktea',text=t)), False)
+                for fn,line,col,label,expect_def,expect_hover in queries:
+                    p = dict(textDocument=dict(uri=(root/fn).as_uri()), position=dict(line=line,character=col))
+                    d = srv.send('textDocument/definition', p).get('result')
+                    h = srv.send('textDocument/hover', p).get('result')
+                    ds = _owner_def_spans(d)[0] if _owner_def_spans(d) else d
+                    hv = None
+                    contents = (h or {}).get('contents')
+                    value = contents.get('value') if isinstance(contents, dict) else contents
+                    if isinstance(value, str):
+                        for raw in value.splitlines():
+                            ln = raw.strip()
+                            if ln.startswith('```'):
+                                continue
+                            if ln:
+                                hv = ln
+                                break
+                    if ds != expect_def:
+                        out.append(f"{name} {label} def FAIL {ds}")
+                        bad += 1
+                    elif hv != expect_hover:
+                        out.append(f"{name} {label} hover FAIL {hv!r}")
+                        bad += 1
+                    else:
+                        out.append(f"{name} {label} PASS")
+            finally:
+                srv.close()
+        return bad==0, out
+
     files = exported_owner_hover_files()
-    output = []
-    failures = 0
-    with tempfile.TemporaryDirectory() as td:
-        root = Path(td)
-        for n,t in files.items(): (root/n).write_text(t)
-        got = run_app(root)
-        if got != 25:
-            return False, [f"exported-owner-hover runtime {got!r} != 25"]
-        srv = rmc.Server(str(root))
-        try:
-            srv.send('initialize', dict(rootUri=root.as_uri(), capabilities={}, processId=None))
-            srv.send('initialized', {}, False)
-            for n,t in files.items():
-                srv.send('textDocument/didOpen', dict(textDocument=dict(uri=(root/n).as_uri(),version=1,languageId='milktea',text=t)), False)
-            queries = [
-                ('left.mt', 7, 20, 'Other.decl', ('left.mt',7,20,7,25), 'function BONUS() -> int'),
-                ('main.mt', 5, 26, 'Other.call', ('left.mt',7,20,7,25), 'function BONUS() -> int'),
-                ('left.mt', 14, 20, 'Second.decl', ('left.mt',14,20,14,25), 'function BONUS(n: int) -> int'),
-                ('main.mt', 5, 13, 'Second.call', ('left.mt',14,20,14,25), 'function BONUS(n: int) -> int'),
-                ('left.mt', 0, 16, 'free.decl', ('left.mt',0,16,0,21), 'function BONUS() -> int'),
-                ('main.mt', 5, 38, 'free.call', ('left.mt',0,16,0,21), 'function BONUS() -> int'),
-            ]
-            for fn,line,col,label,expect_def,expect_hover in queries:
-                p = dict(textDocument=dict(uri=(root/fn).as_uri()), position=dict(line=line,character=col))
-                d = srv.send('textDocument/definition', p).get('result')
-                h = srv.send('textDocument/hover', p).get('result')
-                ds = _owner_def_spans(d)[0] if _owner_def_spans(d) else d
-                hv = None
-                contents = (h or {}).get('contents')
-                value = contents.get('value') if isinstance(contents, dict) else contents
-                if isinstance(value, str):
-                    for raw in value.splitlines():
-                        ln = raw.strip()
-                        if ln.startswith('```'):
-                            continue
-                        if ln:
-                            hv = ln
-                            break
-                if ds != expect_def:
-                    output.append(f"exported-owner-hover {label} def FAIL {ds}")
-                    failures += 1
-                elif hv != expect_hover:
-                    output.append(f"exported-owner-hover {label} hover FAIL {hv!r}")
-                    failures += 1
-                else:
-                    output.append(f"exported-owner-hover {label} PASS")
-        finally:
-            srv.close()
-    return failures == 0, output
+    queries = [
+        ('left.mt', 7, 20, 'Other.decl', ('left.mt',7,20,7,25), 'function BONUS() -> int'),
+        ('main.mt', 5, 26, 'Other.call', ('left.mt',7,20,7,25), 'function BONUS() -> int'),
+        ('left.mt', 14, 20, 'Second.decl', ('left.mt',14,20,14,25), 'function BONUS(n: int) -> int'),
+        ('main.mt', 5, 13, 'Second.call', ('left.mt',14,20,14,25), 'function BONUS(n: int) -> int'),
+        ('left.mt', 0, 16, 'free.decl', ('left.mt',0,16,0,21), 'function BONUS() -> int'),
+        ('main.mt', 5, 38, 'free.call', ('left.mt',0,16,0,21), 'function BONUS() -> int'),
+        ('left.mt', 16, 20, 'BONUS2.decl', ('left.mt',16,20,16,26), 'function BONUS2() -> int'),
+    ]
+    ok, lines = run_queries(files, 25, queries, 'exported-owner-hover')
+
+    rfiles = exported_owner_hover_reversed_files()
+    rqueries = [
+        ('left.mt', 4, 20, 'Second.decl', ('left.mt',4,20,4,25), 'function BONUS(n: int) -> int'),
+        ('main.mt', 5, 13, 'Second.call', ('left.mt',4,20,4,25), 'function BONUS(n: int) -> int'),
+        ('left.mt', 13, 20, 'Other.decl', ('left.mt',13,20,13,25), 'function BONUS() -> int'),
+        ('main.mt', 5, 26, 'Other.call', ('left.mt',13,20,13,25), 'function BONUS() -> int'),
+        ('left.mt', 16, 16, 'free.decl', ('left.mt',16,16,16,21), 'function BONUS() -> int'),
+        ('main.mt', 5, 38, 'free.call', ('left.mt',16,16,16,21), 'function BONUS() -> int'),
+        ('left.mt', 6, 20, 'BONUS2.decl', ('left.mt',6,20,6,26), 'function BONUS2() -> int'),
+    ]
+    ok2, lines2 = run_queries(rfiles, 25, rqueries, 'exported-owner-hover-reversed')
+    return ok and ok2, lines + lines2
 
 
 def check_exported_owner():
