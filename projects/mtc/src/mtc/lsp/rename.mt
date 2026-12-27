@@ -351,6 +351,165 @@ function resolve_rename_identity(
     ))
 
 
+## Rename the resolved declaration token in a frozen provider source, mapping the
+## exact identity span (1-based line, 0-based LSP column) to a byte offset.  Returns
+## an empty string when the span cannot be proven (unresolved identity or the bytes
+## at the offset are not the target name); callers treat that as fail-closed.
+function rename_identity_decl_in_source(
+    source: str,
+    identity: RenameIdentity,
+    old_name: str,
+    new_name: str,
+) -> string.String:
+    if identity.line == 0 or old_name.len == 0:
+        return string.String.create()
+    let start_byte = utils.position_to_byte_utf8(source, identity.line - 1, identity.column)
+    if start_byte + old_name.len > source.len:
+        return string.String.create()
+    let probe = source.slice(start_byte, old_name.len)
+    if not probe.equal(old_name):
+        return string.String.create()
+    var result = string.String.create()
+    if start_byte > 0:
+        result.append(source.slice(0, start_byte))
+    result.append(new_name)
+    let tail_start = start_byte + old_name.len
+    if tail_start < source.len:
+        result.append(source.slice(tail_start, source.len - tail_start))
+    return result
+
+
+## Frozen-snapshot closed-dependency safety for free-function (kind 2) and method
+## (kind 1) identity renames.  The open-document edit path cannot see a closed
+## importer; this probes every reachable closed importer with isolated original and
+## candidate (provider declaration renamed) programs built from fully frozen
+## overrides for every reachable local input.  A new candidate diagnostic means the
+## closed caller actually references the target and cannot be edited: refuse
+## atomically with zero edits.  An unrelated closed importer (no target reference,
+## or another provider/owner's same-named symbol) stays clean, so the proven local
+## edits proceed.  With no reachable closed importer this is a strict no-op.
+function closed_caller_gate_blocks_rename(
+    ws: ref[workspace.Workspace],
+    identity: RenameIdentity,
+    name: str,
+    new_name: str,
+    incomplete: ref[bool],
+    partial: ref[bool],
+) -> bool:
+    var open_paths = ws.open_paths_in_order()
+    var snap = navigation.build_frozen_program_snapshot(ws, identity.path.as_str(), open_paths)
+    defer: snap.release()
+    if snap.incomplete or not snap.has_provider:
+        read(incomplete) = true
+        return true
+    var closed_roots = vec.Vec[ptr_uint].create()
+    defer: closed_roots.release()
+    var cri: ptr_uint = 0
+    while cri < snap.rev_indices.len():
+        let ridx = unsafe: read(snap.rev_indices.data + cri)
+        cri += 1
+        if ridx == snap.provider_index:
+            continue
+        let rdoc = unsafe: read(snap.docs.data + ridx)
+        if rdoc.is_open:
+            continue
+        closed_roots.push(ridx)
+    if closed_roots.len() == 0:
+        return false
+    let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
+    var renamed_prov = rename_identity_decl_in_source(
+        prov_doc.source.as_str(), identity, name, new_name
+    )
+    defer: renamed_prov.release()
+    if renamed_prov.len() == 0:
+        read(partial) = true
+        return true
+    var orig_overrides = map_mod.Map[string.String, string.String].create()
+    defer: workspace.release_string_string_map(ref_of(orig_overrides))
+    var cand_overrides = map_mod.Map[string.String, string.String].create()
+    defer: workspace.release_string_string_map(ref_of(cand_overrides))
+    var di: ptr_uint = 0
+    while di < snap.docs.len():
+        let doc = unsafe: read(snap.docs.data + di)
+        let is_prov = di == snap.provider_index
+        di += 1
+        if not doc.has_source:
+            continue
+        workspace.set_owned_string_map_entry(
+            ref_of(orig_overrides),
+            string.String.from_str(doc.path.as_str()),
+            string.String.from_str(doc.source.as_str()),
+        )
+        if not doc.canonical_path.as_str().equal(doc.path.as_str()):
+            workspace.set_owned_string_map_entry(
+                ref_of(orig_overrides),
+                string.String.from_str(doc.canonical_path.as_str()),
+                string.String.from_str(doc.source.as_str()),
+            )
+        var cand_src = if is_prov:
+            string.String.from_str(renamed_prov.as_str())
+        else:
+            string.String.from_str(doc.source.as_str())
+        if not doc.canonical_path.as_str().equal(doc.path.as_str()):
+            var cand_canon = if is_prov: renamed_prov.as_str() else: doc.source.as_str()
+            workspace.set_owned_string_map_entry(
+                ref_of(cand_overrides),
+                string.String.from_str(doc.canonical_path.as_str()),
+                string.String.from_str(cand_canon),
+            )
+        workspace.set_owned_string_map_entry(
+            ref_of(cand_overrides),
+            string.String.from_str(doc.path.as_str()),
+            cand_src,
+        )
+    var ri2: ptr_uint = 0
+    while ri2 < closed_roots.len():
+        let root_idx = unsafe: read(closed_roots.data + ri2)
+        ri2 += 1
+        let doc = unsafe: read(snap.docs.data + root_idx)
+        var root_views = vec.Vec[str].create()
+        var rvi: ptr_uint = 0
+        while rvi < doc.roots.len():
+            root_views.push(unsafe: read(doc.roots.data + rvi).as_str())
+            rvi += 1
+        var gate_region = heap.create_region()
+        let prev_gate = heap.begin_region(ptr_of(gate_region))
+        var orig_prog = loader.check_program_with_source(
+            doc.path.as_str(),
+            root_views.as_span(),
+            snap.platform,
+            doc.source.as_str(),
+            true,
+            null,
+            ptr_of(orig_overrides),
+        )
+        var cand_prog = loader.check_program_with_source(
+            doc.path.as_str(),
+            root_views.as_span(),
+            snap.platform,
+            doc.source.as_str(),
+            true,
+            null,
+            ptr_of(cand_overrides),
+        )
+        var blocks = false
+        if orig_prog.unresolved_import_paths.len() > 0 or orig_prog.root_index >= orig_prog.analyses.len():
+            blocks = true
+        else if cand_prog.root_index >= cand_prog.analyses.len():
+            blocks = true
+        else if not compare_diagnostics_non_regressing(ref_of(orig_prog), ref_of(cand_prog)):
+            blocks = true
+        cand_prog.release()
+        orig_prog.release()
+        heap.end_region(prev_gate)
+        gate_region.release_all()
+        root_views.release()
+        if blocks:
+            read(partial) = true
+            return true
+    return false
+
+
 ## The `{"changes":{…}}` edit set: every occurrence of `name` in the seed
 ## document and in each open document whose own definition resolves to
 ## `identity`.  Empty when no occurrence matches, so the caller can fall back.
@@ -458,6 +617,17 @@ function build_identity_edits_json(
         return handle_module_value_identity_rename(
             ws, name, new_name, identity, incomplete, closed_def, partial, collision, hook
         )
+    # Free functions (kind 2) and instance methods (kind 1) publish through the
+    # proven local/open-document edit path below.  First enforce the same
+    # frozen-snapshot closed-dependency safety the value pipeline has: a reachable
+    # closed importer that actually calls the target cannot be edited, so renaming
+    # the provider would leave it on the old name.  The hermetic orig-vs-candidate
+    # probe refuses atomically only when a closed caller breaks (or a relevant fact
+    # is unresolved); an unrelated closed importer yields no new diagnostics, so
+    # the proven local edits proceed.  No reachable closed importer is a no-op.
+    if kind == 1z or kind == 2z:
+        if closed_caller_gate_blocks_rename(ws, identity, name, new_name, incomplete, partial):
+            return string.String.create()
 
     var result = string.String.create()
     result.append("{\"changes\":{")
