@@ -508,7 +508,7 @@ function snapshot_add_doc(
             version = ver.value
         Option.none:
             pass
-    if is_open and has_source:
+    if has_source:
         workspace.set_owned_string_map_entry(
             ref_of(snap.open_overrides),
             string.String.from_str(path),

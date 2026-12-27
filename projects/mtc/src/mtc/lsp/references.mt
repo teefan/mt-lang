@@ -245,8 +245,57 @@ public function handle_references(
 
     # Everything else: the workspace identifier index (the host's
     # `find_all_references`), with the definition token dropped when the client
-    # asked for no declaration.
-    collect_global_entries(ws, target.text, ref_of(entries))
+    # asked for no declaration.  The index dump is spelling-based, so unify it
+    # with resolved declaration identity: when the queried cursor resolves to a
+    # concrete declaration, drop entries that provably bind to a different
+    # owner/declaration (an unrelated Other.BONUS co-located with the imported
+    # free function).  Fail open when resolution is unavailable so unmodeled or
+    # global names keep the host's spelling-based behavior.
+    var global_raw = vec.Vec[refidx.ReferenceEntry].create()
+    defer: global_raw.release()
+    collect_global_entries(ws, target.text, ref_of(global_raw))
+
+    var g_have = false
+    var g_path = string_mod.String.create()
+    var g_line: ptr_uint = 0
+    var g_col: ptr_uint = 0
+    match navigation.resolve_cursor_at(ws, uri, line, character, false):
+        Option.some as gdef_opt:
+            var gdef = gdef_opt.value
+            gdef.hover_text.release()
+            gdef.docs.release()
+            gdef.from_modules.release()
+            if gdef.line != 0:
+                g_have = true
+                g_line = gdef.line
+                g_col = gdef.column
+                if gdef.target_uri.len() > 0:
+                    match uri_ops.file_uri_to_path(gdef.target_uri.as_str()):
+                        Option.some as gp:
+                            g_path.append(gp.value.as_str())
+                            gp.value.release()
+                        Option.none:
+                            g_path.append(gdef.target_uri.as_str())
+                else:
+                    g_path.append(file_path.as_str())
+            gdef.target_uri.release()
+        Option.none:
+            pass
+
+    var gi: ptr_uint = 0
+    while gi < global_raw.len():
+        let ge = unsafe: read(global_raw.data + gi)
+        gi += 1
+        if g_have:
+            let gprobe = probe_entry_identity(
+                ws, ge.path, ge.line, ge.column, target.text,
+                g_path.as_str(), g_line, g_col, true,
+            )
+            if gprobe.drop:
+                continue
+        entries.push(ge)
+    g_path.release()
+
     var skip = SkipLocation(active = false, path = string_mod.String.create(), line = 0, column = 0)
     if not include_declaration:
         match navigation.find_definition_global(ws, target.text, uri, line + 1, character + 1):
@@ -539,7 +588,29 @@ function collect_module_level_references(
     have_target_span: bool,
     results: ref[vec.Vec[refidx.ReferenceEntry]],
 ) -> void:
-    collect_ast_entries(source, file_path, file_ast, bindings, name, include_declaration, results)
+    # The same-file AST scan is spelling + local-scope based.  When the request
+    # resolved a concrete target declaration, run each same-file entry through
+    # the same resolved-declaration identity predicate as the cross-file index
+    # candidates below, so a co-located same-spelling member of a different
+    # owner (the free function BONUS next to an unrelated Other.BONUS method in
+    # the provider) is not reported as a reference.  Entries the resolver cannot
+    # model are kept (the AST scan stays the baseline); the code-lens count path
+    # passes no target span and keeps the unfiltered scan.
+    var ast_entries = vec.Vec[refidx.ReferenceEntry].create()
+    defer: ast_entries.release()
+    collect_ast_entries(source, file_path, file_ast, bindings, name, include_declaration, ref_of(ast_entries))
+    var ai: ptr_uint = 0
+    while ai < ast_entries.len():
+        let ae = unsafe: read(ast_entries.data + ai)
+        ai += 1
+        if have_target_span:
+            let ast_probe = probe_entry_identity(
+                ws, ae.path, ae.line, ae.column, name,
+                file_path, target_line, target_col, true,
+            )
+            if ast_probe.drop:
+                continue
+        push_reference(results, ae.path, ae.line, ae.column, ae.length)
 
     var candidates = vec.Vec[string_mod.String].create()
     defer: release_paths(ref_of(candidates))
@@ -1182,6 +1253,98 @@ function collect_candidate_entries(
     refidx.entries_named_in(ref_of(ws.reference_index), name, paths.as_span(), results)
 
 
+struct ResolvedIdentityProbe:
+    resolved: bool
+    matches: bool
+    drop: bool
+
+
+## Single resolved-declaration identity predicate unifying same-file AST,
+## cross-file index and global index reference collection.
+##
+## Use sites are matched by their own cursor resolution: an entry is a target
+## reference only when it resolves to the queried provider declaration
+## (`provider_path` + resolved declaration span).  Declaration name tokens are
+## different: resolving a same-spelling method declaration can conflate it with
+## the queried free function, so a keyword-introduced declaration is matched by
+## its authoritative parsed owner + path instead (a co-located `Other.BONUS`
+## method has owner `Other`, the exported free function has no type owner).
+##
+## `drop` is the definitive "proven not the target" decision for the fail-open
+## same-file/global scans (unresolved use sites are not dropped); the cross-file
+## index caller additionally requires `resolved && matches`, so its unresolved
+## candidates stay fail-closed.
+function probe_entry_identity(
+    ws: ref[workspace.Workspace],
+    entry_path: str,
+    entry_line: ptr_uint,
+    entry_column: ptr_uint,
+    member_name: str,
+    provider_path: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
+) -> ResolvedIdentityProbe:
+    var decl_kind = navigation.definition_symbol_kind(ws, entry_path, entry_line, member_name)
+    if decl_kind != -1 and have_target_span:
+        var entry_owner = string_mod.String.create()
+        match navigation.definition_owner_name(ws, entry_path, entry_line):
+            Option.some as eo:
+                entry_owner.append(eo.value.as_str())
+                eo.value.release()
+            Option.none:
+                pass
+        var target_owner = string_mod.String.create()
+        match navigation.definition_owner_name(ws, provider_path, target_line):
+            Option.some as to:
+                target_owner.append(to.value.as_str())
+                to.value.release()
+            Option.none:
+                pass
+        let same_path = entry_path.equal(provider_path)
+        let same_owner = entry_owner.as_str().equal(target_owner.as_str())
+        let decl_keep = same_path and same_owner
+        entry_owner.release()
+        target_owner.release()
+        return ResolvedIdentityProbe(resolved = true, matches = decl_keep, drop = not decl_keep)
+
+    var did_resolve = false
+    var identity_match = false
+    var mismatch = false
+    if entry_line != 0 and entry_column != 0:
+        var cand_uri = navigation.file_uri_for_path(entry_path)
+        match navigation.resolve_cursor_at(ws, cand_uri.as_str(), entry_line - 1, entry_column - 1, false):
+            Option.some as cand_opt:
+                did_resolve = true
+                var c = cand_opt.value
+                c.hover_text.release()
+                c.docs.release()
+                c.from_modules.release()
+                var resolved_path = string_mod.String.create()
+                if c.target_uri.len() > 0:
+                    match uri_ops.file_uri_to_path(c.target_uri.as_str()):
+                        Option.some as rp:
+                            resolved_path.append(rp.value.as_str())
+                            rp.value.release()
+                        Option.none:
+                            resolved_path.append(c.target_uri.as_str())
+                else:
+                    resolved_path.append(entry_path)
+                let path_ok = resolved_path.as_str().equal(provider_path)
+                let span_ok = if have_target_span:
+                    (c.line == target_line and c.column == target_col)
+                else:
+                    true
+                identity_match = path_ok and span_ok
+                mismatch = not identity_match
+                c.target_uri.release()
+                resolved_path.release()
+            Option.none:
+                did_resolve = false
+        cand_uri.release()
+    return ResolvedIdentityProbe(resolved = did_resolve, matches = identity_match, drop = mismatch)
+
+
 ## Index-discovered candidate entries filtered through resolved declaration and
 ## owner identity.  The name index is discovery only: an entry is kept exactly
 ## when its own cursor resolution targets the queried provider declaration
@@ -1226,36 +1389,13 @@ function collect_identity_filtered_candidates(
         ri += 1
         if entry.line == 0 or entry.column == 0:
             continue
-        var keep = false
-        var cand_uri = navigation.file_uri_for_path(entry.path)
-        match navigation.resolve_cursor_at(ws, cand_uri.as_str(), entry.line - 1, entry.column - 1, false):
-            Option.some as cand_opt:
-                var c = cand_opt.value
-                c.hover_text.release()
-                c.docs.release()
-                c.from_modules.release()
-                var resolved_path = string_mod.String.create()
-                if c.target_uri.len() > 0:
-                    match uri_ops.file_uri_to_path(c.target_uri.as_str()):
-                        Option.some as rp:
-                            resolved_path.append(rp.value.as_str())
-                            rp.value.release()
-                        Option.none:
-                            resolved_path.append(c.target_uri.as_str())
-                else:
-                    resolved_path.append(entry.path)
-                let path_ok = resolved_path.as_str().equal(provider_path)
-                let span_ok = if have_target_span:
-                    (c.line == target_line and c.column == target_col)
-                else:
-                    true
-                keep = path_ok and span_ok
-                c.target_uri.release()
-                resolved_path.release()
-            Option.none:
-                keep = false
-        cand_uri.release()
-        if keep:
+        let idp = probe_entry_identity(
+            ws, entry.path, entry.line, entry.column, name,
+            provider_path, target_line, target_col, have_target_span,
+        )
+        # Cross-file index candidates fail closed: only resolved target-identity
+        # entries (and the target's own declaration) are reported.
+        if idp.resolved and idp.matches:
             push_reference(results, entry.path, entry.line, entry.column, entry.length)
 
 

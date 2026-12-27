@@ -13252,6 +13252,14 @@ public function try_imported_member(
                 # shape a local function reference gets.
                 let fn_sig_ptr = read(binding_ptr).functions.get(member)
                 if fn_sig_ptr != null:
+                    record_imported_value_site_dedup(
+                        ctx,
+                        member_line,
+                        member_column,
+                        reinterpret[ptr_uint](receiver),
+                        read(module_name_ptr),
+                        member,
+                    )
                     let fn_sig = read(fn_sig_ptr)
                     var fn_params = vec.Vec[types.Type].create()
                     var fn_param_names = vec.Vec[str].create()

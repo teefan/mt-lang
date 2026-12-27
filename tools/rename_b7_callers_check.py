@@ -389,9 +389,436 @@ def check_rows(rows):
     return failures == 0, output
 
 
+def recursion_files():
+    left = (
+        "public function BONUS(depth: int) -> int:\n"
+        "    if depth <= 0:\n"
+        "        return 3\n"
+        "    return BONUS(depth - 1)\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    return a.BONUS(2)\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def occurrence_spans(files):
+    spans = []
+    for name, text in files.items():
+        for li, line in enumerate(text.splitlines()):
+            start = 0
+            while True:
+                col = line.find(TARGET, start)
+                if col < 0:
+                    break
+                before = line[col - 1] if col > 0 else ""
+                after_idx = col + len(TARGET)
+                after = line[after_idx] if after_idx < len(line) else ""
+                if not (before.isalnum() or before == "_") and not (
+                    after.isalnum() or after == "_"
+                ):
+                    spans.append((name, li, col, li, col + len(TARGET)))
+                start = col + len(TARGET)
+    return sorted(spans)
+
+
+def check_recursion():
+    """Self-recursive target call: BONUS calls its own name in its body.
+
+    The matrix internal()->BONUS() case is a separate caller; this is genuine
+    recursion and must still publish the declaration + recursive-use edits
+    rather than atomically refuse, with the renamed program building and
+    returning the same value.
+    """
+    files = recursion_files()
+    output = []
+    failures = 0
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        for name, text in files.items():
+            (root / name).write_text(text)
+
+        before = run_app(root)
+        if before != 3:
+            return False, [
+                f"recursion fixture invalid: app exit {before}, expected 3"
+            ]
+
+        expected = occurrence_spans(files)
+        decl_span = next(s for s in expected if s[0] == "left.mt" and s[1] == 0)
+        use_spans = [s for s in expected if s != decl_span]
+        if len(expected) != 3 or len(use_spans) != 2:
+            return False, [
+                f"recursion fixture expected decl + 2 uses, found {expected}"
+            ]
+
+        srv = rmc.Server(str(root))
+        try:
+            srv.send(
+                "initialize",
+                dict(rootUri=root.as_uri(), capabilities={}, processId=None),
+            )
+            srv.send("initialized", {}, False)
+            for name, text in files.items():
+                srv.send(
+                    "textDocument/didOpen",
+                    dict(
+                        textDocument=dict(
+                            uri=(root / name).as_uri(),
+                            version=1,
+                            languageId="milktea",
+                            text=text,
+                        )
+                    ),
+                    False,
+                )
+
+            main_lines = files["main.mt"].splitlines()
+            use_line = next(i for i, l in enumerate(main_lines) if TARGET in l)
+            use_col = main_lines[use_line].index(TARGET)
+            left0 = files["left.mt"].splitlines()[0]
+            cursors = [
+                ("use", dict(
+                    textDocument=dict(uri=(root / "main.mt").as_uri()),
+                    position=dict(line=use_line, character=use_col),
+                )),
+                ("decl", dict(
+                    textDocument=dict(uri=(root / "left.mt").as_uri()),
+                    position=dict(line=0, character=left0.index(TARGET)),
+                )),
+            ]
+
+            for cursor_label, params in cursors:
+                wire = {}
+                refs_decl = None
+                refs_uses = None
+                for method, extra in [
+                    ("definition", {}),
+                    ("references", dict(context=dict(includeDeclaration=True))),
+                    ("references", dict(context=dict(includeDeclaration=False))),
+                    ("prepareRename", {}),
+                    ("rename", dict(newName=NEW_NAME)),
+                ]:
+                    resp = srv.send(
+                        "textDocument/" + method, dict(**params, **extra)
+                    )
+                    if method == "rename":
+                        wire = resp if isinstance(resp, dict) else {}
+                    elif method == "references" and refs_decl is None:
+                        refs_decl = (
+                            resp.get("result", resp.get("error"))
+                            if isinstance(resp, dict) else None
+                        )
+                    elif method == "references":
+                        refs_uses = (
+                            resp.get("result", resp.get("error"))
+                            if isinstance(resp, dict) else None
+                        )
+
+                checks = {}
+                result = wire.get("result") if isinstance(wire, dict) else None
+                changes = (
+                    (result or {}).get("changes", {})
+                    if isinstance(result, dict) else {}
+                )
+                normalized = {}
+                for uri, edits in changes.items():
+                    normalized[uri.split("/")[-1]] = edits
+                actual_edits = sorted(
+                    (_span(fn, ed), ed.get("newText"))
+                    for fn, edits in normalized.items()
+                    for ed in edits
+                )
+                checks["edits"] = (
+                    "error" not in wire
+                    and actual_edits == [(sp, NEW_NAME) for sp in expected]
+                )
+
+                def ref_spans(items):
+                    if not isinstance(items, list):
+                        return None
+                    out = []
+                    for it in items:
+                        if (
+                            not isinstance(it, dict)
+                            or "uri" not in it
+                            or "range" not in it
+                        ):
+                            return None
+                        out.append(_span(it["uri"].rsplit("/", 1)[-1], it))
+                    return sorted(out)
+
+                checks["references-decl"] = ref_spans(refs_decl) == sorted(expected)
+                checks["references-uses"] = ref_spans(refs_uses) == sorted(use_spans)
+
+                after = before
+                if changes:
+                    for uri, edits in changes.items():
+                        name = uri.split("/")[-1]
+                        lines = files[name].splitlines(True)
+                        for edit in sorted(
+                            edits,
+                            key=lambda e: tuple(e["range"]["start"].values()),
+                            reverse=True,
+                        ):
+                            st, en = edit["range"]["start"], edit["range"]["end"]
+                            ln = st["line"]
+                            lines[ln] = (
+                                lines[ln][: st["character"]]
+                                + edit["newText"]
+                                + lines[ln][en["character"]:]
+                            )
+                        (root / name).write_text("".join(lines))
+                    after = run_app(root)
+                    for name, text in files.items():
+                        (root / name).write_text(text)
+                checks["runtime"] = after == before
+
+                bad = [k for k, ok in checks.items() if not ok]
+                if bad:
+                    output.append(f"recursion {cursor_label} FAIL {','.join(bad)}")
+                    failures += 1
+                else:
+                    output.append(f"recursion {cursor_label} PASS")
+        finally:
+            srv.close()
+
+    return failures == 0, output
+
+
+def ownership_files():
+    """Provider co-locates a free function BONUS() and an unrelated Other.BONUS().
+
+    The free function has exactly two real callers (left.internal and main via
+    a.BONUS); Other.BONUS is a different declaration identity with its own
+    caller (other_extra -> t.BONUS) and must never be counted or renamed as the
+    free function.
+    """
+    left = (
+        "public function BONUS() -> int:\n"
+        "    return 3\n"
+        "\n"
+        "public function internal() -> int:\n"
+        "    return BONUS()\n"
+        "\n"
+        "public function other_extra() -> int:\n"
+        "    let t = Other(base = 5)\n"
+        "    return t.BONUS()\n"
+        "\n"
+        "struct Other:\n"
+        "    base: int\n"
+        "\n"
+        "extending Other:\n"
+        "    function BONUS() -> int:\n"
+        "        return this.base\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    return a.BONUS() + a.internal() + a.other_extra()\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def check_ownership():
+    """Same-provider owner identity: free BONUS vs Other.BONUS.
+
+    From both the declaration cursor and a qualified use cursor, references
+    for the exported free function are exactly the declaration plus its two
+    callers (three including the declaration, two excluding it); the unrelated
+    Other.BONUS method declaration and its own caller are excluded.  The rename
+    edits exactly those three spans, applies, and preserves runtime.
+    """
+    files = ownership_files()
+    output = []
+    failures = 0
+
+    free_expected = [
+        ("left.mt", 0, 16, 0, 21),   # free function BONUS declaration
+        ("left.mt", 4, 11, 4, 16),   # internal() bare call to free BONUS
+        ("main.mt", 3, 13, 3, 18),   # qualified a.BONUS() call
+    ]
+    other_expected = [
+        ("left.mt", 8, 13, 8, 18),   # other_extra(): t.BONUS() on Other
+        ("left.mt", 14, 13, 14, 18), # Other.BONUS method declaration
+    ]
+    use_expected = free_expected[1:]
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        for name, text in files.items():
+            (root / name).write_text(text)
+
+        before = run_app(root)
+        if before != 11:
+            return False, [
+                f"ownership fixture invalid: app exit {before}, expected 11"
+            ]
+
+        all_spans = occurrence_spans(files)
+        if sorted(all_spans) != sorted(free_expected + other_expected):
+            return False, [
+                "ownership fixture textual spans mismatch: expected "
+                f"{sorted(free_expected + other_expected)}, found {sorted(all_spans)}"
+            ]
+
+        srv = rmc.Server(str(root))
+        try:
+            srv.send(
+                "initialize",
+                dict(rootUri=root.as_uri(), capabilities={}, processId=None),
+            )
+            srv.send("initialized", {}, False)
+            for name, text in files.items():
+                srv.send(
+                    "textDocument/didOpen",
+                    dict(
+                        textDocument=dict(
+                            uri=(root / name).as_uri(),
+                            version=1,
+                            languageId="milktea",
+                            text=text,
+                        )
+                    ),
+                    False,
+                )
+
+            main_lines = files["main.mt"].splitlines()
+            use_line = next(i for i, l in enumerate(main_lines) if "a.BONUS" in l)
+            use_col = main_lines[use_line].index(TARGET)
+            left_lines = files["left.mt"].splitlines()
+            decl_line = 0
+            decl_col = left_lines[decl_line].index(TARGET)
+            cursors = [
+                ("use", dict(
+                    textDocument=dict(uri=(root / "main.mt").as_uri()),
+                    position=dict(line=use_line, character=use_col),
+                )),
+                ("decl", dict(
+                    textDocument=dict(uri=(root / "left.mt").as_uri()),
+                    position=dict(line=decl_line, character=decl_col),
+                )),
+            ]
+
+            for cursor_label, params in cursors:
+                wire = {}
+                refs_decl = None
+                refs_uses = None
+                for method, extra in [
+                    ("definition", {}),
+                    ("references", dict(context=dict(includeDeclaration=True))),
+                    ("references", dict(context=dict(includeDeclaration=False))),
+                    ("prepareRename", {}),
+                    ("rename", dict(newName=NEW_NAME)),
+                ]:
+                    resp = srv.send(
+                        "textDocument/" + method, dict(**params, **extra)
+                    )
+                    if method == "rename":
+                        wire = resp if isinstance(resp, dict) else {}
+                    elif method == "references" and refs_decl is None:
+                        refs_decl = (
+                            resp.get("result", resp.get("error"))
+                            if isinstance(resp, dict) else None
+                        )
+                    elif method == "references":
+                        refs_uses = (
+                            resp.get("result", resp.get("error"))
+                            if isinstance(resp, dict) else None
+                        )
+
+                checks = {}
+                result = wire.get("result") if isinstance(wire, dict) else None
+                changes = (
+                    (result or {}).get("changes", {})
+                    if isinstance(result, dict) else {}
+                )
+                normalized = {}
+                for uri, edits in changes.items():
+                    normalized[uri.split("/")[-1]] = edits
+                actual_edits = sorted(
+                    (_span(fn, ed), ed.get("newText"))
+                    for fn, edits in normalized.items()
+                    for ed in edits
+                )
+                checks["edits"] = (
+                    "error" not in wire
+                    and actual_edits == [(sp, NEW_NAME) for sp in sorted(free_expected)]
+                )
+
+                def ref_spans(items):
+                    if not isinstance(items, list):
+                        return None
+                    out = []
+                    for it in items:
+                        if (
+                            not isinstance(it, dict)
+                            or "uri" not in it
+                            or "range" not in it
+                        ):
+                            return None
+                        out.append(_span(it["uri"].rsplit("/", 1)[-1], it))
+                    return sorted(out)
+
+                decl_spans = ref_spans(refs_decl)
+                use_spans = ref_spans(refs_uses)
+                checks["references-decl"] = decl_spans == sorted(free_expected)
+                checks["references-uses"] = use_spans == sorted(use_expected)
+                checks["other-owner-excluded"] = (
+                    decl_spans is not None
+                    and all(sp not in decl_spans for sp in other_expected)
+                    and (use_spans is None or all(sp not in use_spans for sp in other_expected))
+                )
+
+                after = before
+                if changes:
+                    for uri, edits in changes.items():
+                        name = uri.split("/")[-1]
+                        lines = files[name].splitlines(True)
+                        for edit in sorted(
+                            edits,
+                            key=lambda e: tuple(e["range"]["start"].values()),
+                            reverse=True,
+                        ):
+                            st, en = edit["range"]["start"], edit["range"]["end"]
+                            ln = st["line"]
+                            lines[ln] = (
+                                lines[ln][: st["character"]]
+                                + edit["newText"]
+                                + lines[ln][en["character"]:]
+                            )
+                        (root / name).write_text("".join(lines))
+                    after = run_app(root)
+                    for name, text in files.items():
+                        (root / name).write_text(text)
+                checks["runtime"] = after == before
+
+                bad = [k for k, ok in checks.items() if not ok]
+                if bad:
+                    output.append(f"ownership {cursor_label} FAIL {','.join(bad)}")
+                    failures += 1
+                else:
+                    output.append(f"ownership {cursor_label} PASS")
+        finally:
+            srv.close()
+
+    return failures == 0, output
+
+
 def main():
     rows = generate_rows()
     ok, lines = check_rows(rows)
+    rec_ok, rec_lines = check_recursion()
+    ok = ok and rec_ok
+    lines = lines + rec_lines
+    own_ok, own_lines = check_ownership()
+    ok = ok and own_ok
+    lines = lines + own_lines
     for line in lines:
         print(line, flush=True)
     sys.exit(0 if ok else 1)

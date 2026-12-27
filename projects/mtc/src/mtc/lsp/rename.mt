@@ -100,6 +100,7 @@ struct RenamePlanEdit:
     provider_doc_index: ptr_uint
 
 struct RenamePlan:
+    callable: bool
     edits: vec.Vec[RenamePlanEdit]
     old_name: str
     new_name: str
@@ -351,165 +352,6 @@ function resolve_rename_identity(
     ))
 
 
-## Rename the resolved declaration token in a frozen provider source, mapping the
-## exact identity span (1-based line, 0-based LSP column) to a byte offset.  Returns
-## an empty string when the span cannot be proven (unresolved identity or the bytes
-## at the offset are not the target name); callers treat that as fail-closed.
-function rename_identity_decl_in_source(
-    source: str,
-    identity: RenameIdentity,
-    old_name: str,
-    new_name: str,
-) -> string.String:
-    if identity.line == 0 or old_name.len == 0:
-        return string.String.create()
-    let start_byte = utils.position_to_byte_utf8(source, identity.line - 1, identity.column)
-    if start_byte + old_name.len > source.len:
-        return string.String.create()
-    let probe = source.slice(start_byte, old_name.len)
-    if not probe.equal(old_name):
-        return string.String.create()
-    var result = string.String.create()
-    if start_byte > 0:
-        result.append(source.slice(0, start_byte))
-    result.append(new_name)
-    let tail_start = start_byte + old_name.len
-    if tail_start < source.len:
-        result.append(source.slice(tail_start, source.len - tail_start))
-    return result
-
-
-## Frozen-snapshot closed-dependency safety for free-function (kind 2) and method
-## (kind 1) identity renames.  The open-document edit path cannot see a closed
-## importer; this probes every reachable closed importer with isolated original and
-## candidate (provider declaration renamed) programs built from fully frozen
-## overrides for every reachable local input.  A new candidate diagnostic means the
-## closed caller actually references the target and cannot be edited: refuse
-## atomically with zero edits.  An unrelated closed importer (no target reference,
-## or another provider/owner's same-named symbol) stays clean, so the proven local
-## edits proceed.  With no reachable closed importer this is a strict no-op.
-function closed_caller_gate_blocks_rename(
-    ws: ref[workspace.Workspace],
-    identity: RenameIdentity,
-    name: str,
-    new_name: str,
-    incomplete: ref[bool],
-    partial: ref[bool],
-) -> bool:
-    var open_paths = ws.open_paths_in_order()
-    var snap = navigation.build_frozen_program_snapshot(ws, identity.path.as_str(), open_paths)
-    defer: snap.release()
-    if snap.incomplete or not snap.has_provider:
-        read(incomplete) = true
-        return true
-    var closed_roots = vec.Vec[ptr_uint].create()
-    defer: closed_roots.release()
-    var cri: ptr_uint = 0
-    while cri < snap.rev_indices.len():
-        let ridx = unsafe: read(snap.rev_indices.data + cri)
-        cri += 1
-        if ridx == snap.provider_index:
-            continue
-        let rdoc = unsafe: read(snap.docs.data + ridx)
-        if rdoc.is_open:
-            continue
-        closed_roots.push(ridx)
-    if closed_roots.len() == 0:
-        return false
-    let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
-    var renamed_prov = rename_identity_decl_in_source(
-        prov_doc.source.as_str(), identity, name, new_name
-    )
-    defer: renamed_prov.release()
-    if renamed_prov.len() == 0:
-        read(partial) = true
-        return true
-    var orig_overrides = map_mod.Map[string.String, string.String].create()
-    defer: workspace.release_string_string_map(ref_of(orig_overrides))
-    var cand_overrides = map_mod.Map[string.String, string.String].create()
-    defer: workspace.release_string_string_map(ref_of(cand_overrides))
-    var di: ptr_uint = 0
-    while di < snap.docs.len():
-        let doc = unsafe: read(snap.docs.data + di)
-        let is_prov = di == snap.provider_index
-        di += 1
-        if not doc.has_source:
-            continue
-        workspace.set_owned_string_map_entry(
-            ref_of(orig_overrides),
-            string.String.from_str(doc.path.as_str()),
-            string.String.from_str(doc.source.as_str()),
-        )
-        if not doc.canonical_path.as_str().equal(doc.path.as_str()):
-            workspace.set_owned_string_map_entry(
-                ref_of(orig_overrides),
-                string.String.from_str(doc.canonical_path.as_str()),
-                string.String.from_str(doc.source.as_str()),
-            )
-        var cand_src = if is_prov:
-            string.String.from_str(renamed_prov.as_str())
-        else:
-            string.String.from_str(doc.source.as_str())
-        if not doc.canonical_path.as_str().equal(doc.path.as_str()):
-            var cand_canon = if is_prov: renamed_prov.as_str() else: doc.source.as_str()
-            workspace.set_owned_string_map_entry(
-                ref_of(cand_overrides),
-                string.String.from_str(doc.canonical_path.as_str()),
-                string.String.from_str(cand_canon),
-            )
-        workspace.set_owned_string_map_entry(
-            ref_of(cand_overrides),
-            string.String.from_str(doc.path.as_str()),
-            cand_src,
-        )
-    var ri2: ptr_uint = 0
-    while ri2 < closed_roots.len():
-        let root_idx = unsafe: read(closed_roots.data + ri2)
-        ri2 += 1
-        let doc = unsafe: read(snap.docs.data + root_idx)
-        var root_views = vec.Vec[str].create()
-        var rvi: ptr_uint = 0
-        while rvi < doc.roots.len():
-            root_views.push(unsafe: read(doc.roots.data + rvi).as_str())
-            rvi += 1
-        var gate_region = heap.create_region()
-        let prev_gate = heap.begin_region(ptr_of(gate_region))
-        var orig_prog = loader.check_program_with_source(
-            doc.path.as_str(),
-            root_views.as_span(),
-            snap.platform,
-            doc.source.as_str(),
-            true,
-            null,
-            ptr_of(orig_overrides),
-        )
-        var cand_prog = loader.check_program_with_source(
-            doc.path.as_str(),
-            root_views.as_span(),
-            snap.platform,
-            doc.source.as_str(),
-            true,
-            null,
-            ptr_of(cand_overrides),
-        )
-        var blocks = false
-        if orig_prog.unresolved_import_paths.len() > 0 or orig_prog.root_index >= orig_prog.analyses.len():
-            blocks = true
-        else if cand_prog.root_index >= cand_prog.analyses.len():
-            blocks = true
-        else if not compare_diagnostics_non_regressing(ref_of(orig_prog), ref_of(cand_prog)):
-            blocks = true
-        cand_prog.release()
-        orig_prog.release()
-        heap.end_region(prev_gate)
-        gate_region.release_all()
-        root_views.release()
-        if blocks:
-            read(partial) = true
-            return true
-    return false
-
-
 ## The `{"changes":{…}}` edit set: every occurrence of `name` in the seed
 ## document and in each open document whose own definition resolves to
 ## `identity`.  Empty when no occurrence matches, so the caller can fall back.
@@ -617,17 +459,8 @@ function build_identity_edits_json(
         return handle_module_value_identity_rename(
             ws, name, new_name, identity, incomplete, closed_def, partial, collision, hook
         )
-    # Free functions (kind 2) and instance methods (kind 1) publish through the
-    # proven local/open-document edit path below.  First enforce the same
-    # frozen-snapshot closed-dependency safety the value pipeline has: a reachable
-    # closed importer that actually calls the target cannot be edited, so renaming
-    # the provider would leave it on the old name.  The hermetic orig-vs-candidate
-    # probe refuses atomically only when a closed caller breaks (or a relevant fact
-    # is unresolved); an unrelated closed importer yields no new diagnostics, so
-    # the proven local edits proceed.  No reachable closed importer is a no-op.
     if kind == 1z or kind == 2z:
-        if closed_caller_gate_blocks_rename(ws, identity, name, new_name, incomplete, partial):
-            return string.String.create()
+        return plan_callable_rename(ws, identity, name, new_name, exclude_bare, incomplete, partial, collision, hook)
 
     var result = string.String.create()
     result.append("{\"changes\":{")
@@ -943,22 +776,102 @@ function handle_module_value_identity_rename(
 
     var plan = build_module_value_plan(ref_of(snapshot), ref_of(occs), name, new_name, decl_id, identity)
     defer: plan.edits.release()
+    return publish_identity_plan(ws, ref_of(snapshot), ref_of(plan), incomplete, partial, hook)
+
+
+function publish_identity_plan(
+    ws: ref[workspace.Workspace],
+    snapshot: ref[navigation.FrozenProgramSnapshot],
+    plan: ref[RenamePlan],
+    incomplete: ref[bool],
+    partial: ref[bool],
+    hook: ptr[RenameTestHook]?,
+) -> string.String:
     if hook != null:
-        inject_pre_validation_fault(ref_of(plan), ref_of(snapshot), unsafe: read(hook).fault_kind)
-    if not validate_rename_plan(ref_of(plan), ref_of(snapshot)):
+        inject_pre_validation_fault(plan, snapshot, unsafe: read(hook).fault_kind)
+    if not validate_rename_plan(plan, snapshot):
         read(partial) = true
         return string.String.create()
     if hook != null:
-        inject_post_validation_fault(ref_of(plan), ref_of(snapshot), unsafe: read(hook).fault_kind)
-    if not verify_rename_plan_original_vs_candidate(ref_of(snapshot), ref_of(plan), hook):
+        inject_post_validation_fault(plan, snapshot, unsafe: read(hook).fault_kind)
+    if not verify_rename_plan_original_vs_candidate(snapshot, plan, hook):
         read(partial) = true
         return string.String.create()
     if hook != null and unsafe: read(hook).fault_kind == FAULT_STALE_FRESHNESS:
         unsafe: read(snapshot.docs.data + snapshot.provider_index).content_hash ^= 1
-    if not snapshot_is_fresh(ws, ref_of(snapshot)):
+    if not snapshot_is_fresh(ws, snapshot):
         read(incomplete) = true
         return string.String.create()
-    return serialize_validated_plan(ref_of(plan), ref_of(snapshot))
+    return serialize_validated_plan(plan, snapshot)
+
+
+## Transitional collector. Verify the complete open edit set against every
+## affected root, including closed importers, before serializing any edits.
+function plan_callable_rename(
+    ws: ref[workspace.Workspace],
+    identity: RenameIdentity,
+    name: str,
+    new_name: str,
+    exclude_bare: bool,
+    incomplete: ref[bool],
+    partial: ref[bool],
+    collision: ref[bool],
+    hook: ptr[RenameTestHook]?,
+) -> string.String:
+    let paths = ws.open_paths_in_order()
+    var snap = navigation.build_frozen_program_snapshot(ws, identity.path.as_str(), paths)
+    defer: snap.release()
+    if snap.incomplete or not snap.has_provider:
+        read(incomplete) = true
+        return string.String.create()
+    var plan = RenamePlan(
+        callable = true, edits = vec.Vec[RenamePlanEdit].create(),
+        old_name = name, new_name = new_name, decl_doc_index = snap.provider_index,
+        decl_line = identity.line, decl_column = identity.column + 1z,
+        has_decl = false, validated = false,
+    )
+    defer: plan.edits.release()
+    var di: ptr_uint = 0
+    while di < snap.docs.len():
+        let idx = di
+        di += 1
+        let doc = unsafe: read(snap.docs.data + idx)
+        if not doc.is_open:
+            continue
+        let src = doc.source.as_str()
+        let path = doc.path.as_str()
+        var uri = navigation.file_uri_for_path(path)
+        defer: uri.release()
+        var lines = utils.split_lines(src)
+        defer: lines.release()
+        var tokens = cursor.identifier_occurrences(src, name)
+        defer: tokens.release()
+        var ti: ptr_uint = 0
+        while ti < tokens.len():
+            let tok = unsafe: read(tokens.data + ti)
+            ti += 1
+            let role = occurrence_member_role(ref_of(lines), tok)
+            let decl = idx == snap.provider_index and tok.line == plan.decl_line and tok.column == plan.decl_column
+            if (exclude_bare and role == 0z) or (role == 2z and not decl):
+                continue
+            if not occurrence_matches_identity(ws, path, uri.as_str(), src, tok, identity):
+                continue
+            if role == 0z and navigation.local_name_captures_at(ws, path, tok.line, new_name):
+                read(collision) = true
+                return string.String.create()
+            var edit_role = PLAN_ROLE_QUALIFIED
+            if decl:
+                plan.has_decl = true
+                edit_role = PLAN_ROLE_DECL
+            else if role == 0z:
+                edit_role = PLAN_ROLE_BARE_READ
+            plan.edits.push(RenamePlanEdit(
+                doc_index = idx, line = tok.line, column = tok.column,
+                start_byte = utils.position_to_byte_utf8(src, tok.line - 1, tok.column - 1),
+                length = tok.length, role = edit_role,
+                binding_id = 0, provider_doc_index = snap.provider_index,
+            ))
+    return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook)
 
 
 function map_occ_role_to_plan_role(occ_role: ptr_uint) -> ptr_uint:
@@ -982,6 +895,7 @@ function build_module_value_plan(
     identity: RenameIdentity,
 ) -> RenamePlan:
     var plan = RenamePlan(
+        callable = false,
         edits = vec.Vec[RenamePlanEdit].create(),
         old_name = old_name,
         new_name = new_name,
@@ -1631,6 +1545,62 @@ function compare_module_imported_sites(
     return cand_target_count == read(matched_qualified)
 
 
+## Production orig-vs-cand verification for callable (function/method) rename
+## plans.  Module values are proven through value binding ids; callables carry
+## no such id (bare call sites record id 0), so the proof is identity/span based
+## and reuses the id-free imported-site join:
+##
+##  1. Every planned edit in this root maps to an applied orig->cand change
+##     (completeness + count closure; map_orig_span_to_cand also rejects overlap
+##     and stale offsets).
+##  2. compare_module_imported_sites proves bidirectional cross-file semantic
+##     binding: target qualified sites become (provider, new_name) and are
+##     edited, non-target sites (other owners such as an unrelated Other.BONUS)
+##     stay on their original module/member and are unedited, and the candidate
+##     target count reverse-matches.
+##
+## Diagnostic non-regression runs in the caller before this point; a closed
+## importer whose unedited call would break against the renamed provider is
+## refused there (atomic empty plan), not faked clean by the old early return.
+function verify_callable_root(
+    snap: ref[navigation.FrozenProgramSnapshot],
+    plan: ref[RenamePlan],
+    root_idx: ptr_uint,
+    orig_src: str,
+    cand_root_src: str,
+    orig_starts: span[ptr_uint],
+    cand_starts: span[ptr_uint],
+    orig_root_ana: ref[analyzer.Analysis],
+    cand_root_ana: ref[analyzer.Analysis],
+) -> bool:
+    var planned = count_plan_edits_for_doc(plan, root_idx)
+    var applied: ptr_uint = 0
+    var ei: ptr_uint = 0
+    while ei < plan.edits.len():
+        let ed = unsafe: read(plan.edits.data + ei)
+        ei += 1
+        if ed.doc_index != root_idx:
+            continue
+        let mapped = map_orig_span_to_cand(
+            orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+            plan, root_idx, ed.line, ed.column,
+        )
+        if not mapped.ok or not mapped.is_edited:
+            return false
+        applied += 1
+    if applied != planned:
+        return false
+
+    var qual_targets: ptr_uint = 0
+    if not compare_module_imported_sites(
+        orig_root_ana, cand_root_ana, snap, root_idx,
+        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+        plan, ref_of(qual_targets),
+    ):
+        return false
+    return true
+
+
 function compare_orig_and_cand_programs(
     orig_prog: ref[loader.Program],
     cand_prog: ref[loader.Program],
@@ -1656,6 +1626,20 @@ function compare_orig_and_cand_programs(
     var cand_starts = utils.build_line_starts(cand_root_src)
     let orig_root_ana = unsafe: read(orig_prog.analyses.data + orig_prog.root_index)
     let cand_root_ana = unsafe: read(cand_prog.analyses.data + cand_prog.root_index)
+
+    # Callable (function/method) plans carry no module-value binding id (bare
+    # call sites record id 0), so the value binding/bare-site proof below does
+    # not apply.  Verify callables through resolved-identity edit mapping plus
+    # the id-free imported-site semantic join, instead of the old provisional
+    # clean-program shortcut (which could not prove edit completeness or
+    # owner/identity preservation on an internally-consistent wrong rename).
+    if plan.callable:
+        return verify_callable_root(
+            snap, plan, root_idx, orig_src, cand_root_src,
+            orig_starts.as_span(), cand_starts.as_span(),
+            ref_of(orig_root_ana), ref_of(cand_root_ana),
+        )
+
     var matched_edits: ptr_uint = 0
 
     if root_idx == snap.provider_index:
@@ -1731,7 +1715,7 @@ function verify_single_root_orig_vs_cand(
     root_idx: ptr_uint,
 ) -> bool:
     let doc = unsafe: read(snap.docs.data + root_idx)
-    if not doc.is_open or not doc.has_source:
+    if not doc.has_source:
         return false
     var key = string.String.from_str(doc.path.as_str())
     let cand_ptr = cand_overrides.get(key)
@@ -1793,7 +1777,7 @@ function verify_rename_plan_original_vs_candidate(
     var di: ptr_uint = 0
     while di < snap.docs.len():
         let doc = unsafe: read(snap.docs.data + di)
-        if doc.is_open and doc.has_source:
+        if doc.has_source:
             var cand_src = if count_plan_edits_for_doc(plan, di) > 0z: apply_plan_edits_to_source(doc.source.as_str(), plan, di) else: string.String.from_str(doc.source.as_str())
             if not doc.canonical_path.as_str().equal(doc.path.as_str()):
                 workspace.set_owned_string_map_entry(
@@ -1814,7 +1798,7 @@ function verify_rename_plan_original_vs_candidate(
     while ri < snap.rev_indices.len():
         let idx = unsafe: read(snap.rev_indices.data + ri)
         ri += 1
-        if unsafe: read(snap.docs.data + idx).is_open:
+        if plan.callable or unsafe: read(snap.docs.data + idx).is_open:
             affected_roots.push(idx)
     var ei: ptr_uint = 0
     while ei < plan.edits.len():
@@ -1839,7 +1823,7 @@ function verify_rename_plan_original_vs_candidate(
     return true
 
 
-## Recheck every open document in `snap` against live workspace buffers and
+## Recheck every frozen document in `snap` against live workspace buffers and
 ## versions immediately before serializing a verified plan.
 function snapshot_is_fresh(
     ws: ref[workspace.Workspace],
@@ -1849,8 +1833,8 @@ function snapshot_is_fresh(
     while i < snap.docs.len():
         let doc = unsafe: read(snap.docs.data + i)
         i += 1
-        if not doc.is_open:
-            continue
+        if ws.is_open_path(doc.path.as_str()) != doc.is_open:
+            return false
         var cur_src = ws.document_source(doc.path.as_str()) else:
             return false
         let hash_ok = workspace.source_content_hash(cur_src.as_str()) == doc.content_hash
