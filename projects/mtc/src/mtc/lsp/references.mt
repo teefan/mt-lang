@@ -1300,6 +1300,22 @@ function probe_entry_identity(
     target_col: ptr_uint,
     have_target_span: bool,
 ) -> ResolvedIdentityProbe:
+    # Primary authority for callable identities: semantic site key equality.
+    if have_target_span:
+        let prov_opt = workspace.analysis_entry_for(ws, provider_path)
+        let cand_opt = workspace.analysis_entry_for(ws, entry_path)
+        if prov_opt.is_some() and cand_opt.is_some():
+            let prov = unsafe: read(prov_opt.unwrap())
+            let cand = unsafe: read(cand_opt.unwrap())
+            let tkey = analyzer.callable_key_at_site(ref_of(prov.analysis), target_line, target_col + 1)
+            let ckey = analyzer.callable_key_at_site(ref_of(cand.analysis), entry_line, entry_column)
+            if tkey.is_some():
+                if ckey.is_some():
+                    let same = analyzer.callable_decl_key_equal(tkey.unwrap(), ckey.unwrap())
+                    return ResolvedIdentityProbe(resolved = true, matches = same, drop = not same)
+                # No callable key at candidate: definitive non-match for this callable target.
+                return ResolvedIdentityProbe(resolved = true, matches = false, drop = true)
+
     var decl_kind = navigation.definition_symbol_kind(ws, entry_path, entry_line, member_name)
     if decl_kind != -1 and have_target_span:
         var entry_owner = string_mod.String.create()
