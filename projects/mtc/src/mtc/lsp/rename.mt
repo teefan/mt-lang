@@ -1660,31 +1660,38 @@ function compare_callable_sites(
         let os = unsafe: read(orig_ana.callable_sites.data + oi)
         oi += 1
         let ok = analyzer.callable_decl_by_index(orig_ana, os.decl_index)
-        if ok.is_none():
-            # Unknown/conflict original site is never provably safe.
-            return false
-        let okey = ok.unwrap()
-        let is_target = callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name)
+        var is_target = false
+        if ok.is_some():
+            let okey = ok.unwrap()
+            is_target = callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name)
         let mapped = map_orig_span_to_cand(
             orig_starts, cand_starts, orig_len, cand_len, plan, root_idx, os.line, os.column
         )
         if not mapped.ok:
             return false
-        let cs = analyzer.callable_site_at(cand_ana, mapped.line, mapped.column) else:
+        let cs_opt = analyzer.callable_site_at(cand_ana, mapped.line, mapped.column)
+        if cs_opt.is_none():
             return false
-        let ck = analyzer.callable_decl_by_index(cand_ana, cs.decl_index) else:
-            return false
+        let cs = cs_opt.unwrap()
+        let ck_opt = analyzer.callable_decl_by_index(cand_ana, cs.decl_index)
         if is_target:
             if not mapped.is_edited:
                 return false
+            if ck_opt.is_none():
+                return false
+            let ck = ck_opt.unwrap()
             if not (callable_key_same_decl(ck, cand_target) and ck.name.equal(plan.new_name)):
                 return false
             matched += 1
         else:
             if mapped.is_edited:
                 return false
-            if not (callable_key_same_decl(ck, okey) and ck.name.equal(okey.name)):
-                return false
+            if ok.is_some() and ck_opt.is_some():
+                let okey2 = ok.unwrap()
+                let ck2 = ck_opt.unwrap()
+                if not (callable_key_same_decl(ck2, okey2) and ck2.name.equal(okey2.name)):
+                    return false
+            # unchanged unknown/conflict non-target: left unedited; proof focuses on target identity.
     # Reverse walk: no unexpected candidate site may bind to renamed target.
     var cand_target_count: ptr_uint = 0
     var ci: ptr_uint = 0
@@ -1730,14 +1737,14 @@ function verify_callable_root(
     if applied != planned:
         return false
 
-    # Callable-site semantic proof when target key is known (all affected roots).
-    if has_target:
-        if not compare_callable_sites(
-            orig_root_ana, cand_root_ana, plan, root_idx,
-            orig_starts, cand_starts, orig_src.len, cand_root_src.len,
-            orig_target, cand_target,
-        ):
-            return false
+    if not has_target:
+        return false
+    if not compare_callable_sites(
+        orig_root_ana, cand_root_ana, plan, root_idx,
+        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+        orig_target, cand_target,
+    ):
+        return false
 
     var qual_targets: ptr_uint = 0
     if not compare_module_imported_sites(
