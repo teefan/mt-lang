@@ -4263,6 +4263,25 @@ function function_name_hover(
     return Option[CursorResult].none
 
 
+function method_owner_for_decl(file: ast.SourceFile, name: str, line: ptr_uint, column: ptr_uint) -> Option[str]:
+    var di: ptr_uint = 0
+    while di < file.declarations.len:
+        let d = unsafe: read(file.declarations.data + di)
+        match d:
+            ast.Decl.decl_extending_block as ex:
+                var mi: ptr_uint = 0
+                while mi < ex.methods.len:
+                    let m = unsafe: read(ex.methods.data + mi)
+                    if m.name.equal(name) and m.line == line and m.column == column:
+                        unsafe:
+                            return Option[str].some(value = analyzer.qname_to_str(read(ex.type_name).name))
+                    mi += 1
+            _:
+                pass
+        di += 1
+    return Option[str].none
+
+
 function method_name_hover(
     file: ast.SourceFile,
     analysis: ref[analyzer.Analysis],
@@ -4273,64 +4292,109 @@ function method_name_hover(
     cursor_column: ptr_uint,
 ) -> Option[CursorResult]:
     unsafe:
-        # Extending-block or interface method: search method_keys for "*.name".
+        # Exact declaration cursor: resolve owner and signature from the same entry.
+        let matched_decl = method_declaration_at(file, name, cursor_line, cursor_column)
+        match matched_decl:
+            Option.some as matched:
+                var owner_name: str = ""
+                match method_owner_for_decl(file, name, matched.value.line, cursor_column):
+                    Option.some as owner:
+                        owner_name = owner.value
+                    Option.none:
+                        pass
+                var sig_opt: Option[analyzer.FnSig] = Option[analyzer.FnSig].none
+                if owner_name.len > 0:
+                    let key = analyzer.method_key(owner_name, name)
+                    let sig_p = read(analysis).method_sigs.get(key)
+                    if sig_p != null:
+                        sig_opt = Option[analyzer.FnSig].some(value = read(sig_p))
+                if sig_opt.is_none():
+                    # fallback scan but keep matched line
+                    var method_entries = read(analysis).method_keys.entries()
+                    var m_next = method_entries.next()
+                    while m_next:
+                        let m_entry = method_entries.current()
+                        let mkey = read(m_entry.key)
+                        if mkey.ends_with(name) and mkey.len > name.len:
+                            let sig_p = read(analysis).method_sigs.get(mkey)
+                            if sig_p != null:
+                                sig_opt = Option[analyzer.FnSig].some(value = read(sig_p))
+                                break
+                        m_next = method_entries.next()
+                let m_sig = sig_opt else:
+                    return Option[CursorResult].none
+                var full = string.String.create()
+                if matched.value.prefix.len > 0:
+                    full.append(matched.value.prefix)
+                else:
+                    full.append("function")
+                full.append(" ")
+                full.append(name)
+                full.append("(")
+                var pi: ptr_uint = 0
+                while pi < m_sig.params.len:
+                    let p = read(m_sig.params.data + pi)
+                    if pi > 0:
+                        full.append(", ")
+                    full.append(p.name)
+                    full.append(": ")
+                    var param_text = type_render.qualified_name(p.ty, current_module)
+                    full.append(param_text.as_str())
+                    param_text.release()
+                    pi += 1
+                full.append(")")
+                full.append(" -> ")
+                var return_text = type_render.qualified_name(m_sig.return_type, current_module)
+                full.append(return_text.as_str())
+                return_text.release()
+                let method_result = make_shortened_result(matched.value.line, name, source, full.as_str())
+                full.release()
+                return Option[CursorResult].some(value = method_result)
+            Option.none:
+                pass
+
+        # Non-declaration fallback: search method_keys for "*.name".
         var method_entries = read(analysis).method_keys.entries()
         var m_next = method_entries.next()
         while m_next:
             let m_entry = method_entries.current()
-            let method_key = unsafe: read(m_entry.key)
+            let method_key = read(m_entry.key)
             if method_key.ends_with(name) and method_key.len > name.len:
-                let sig_p = read(analysis).method_sigs.get(method_key)
-                if sig_p != null:
-                    # A cursor *on* a method's declaration answers that
-                    # declaration: the host's `method_binding_at_token` matches
-                    # the binding's AST line/column against the token, so an
-                    # interface method's own token reports the interface's line
-                    # even when an extending block implements it.
-                    let matched_decl = method_declaration_at(file, name, cursor_line, cursor_column)
-                    var mline: ptr_uint = 0
-                    var prefix_text: str = ""
-                    match matched_decl:
-                        Option.some as matched:
-                            mline = matched.value.line
-                            prefix_text = matched.value.prefix
-                        Option.none:
-                            mline = find_method_line(file, name)
-                    if mline > 0:
-                        let m_sig = read(sig_p)
-                        var full = string.String.create()
-                        if prefix_text.len > 0:
-                            full.append(prefix_text)
-                        else:
+                let dot = method_key.len - name.len - 1
+                if method_key.byte_at(dot) == '.':
+                    let sig_p = read(analysis).method_sigs.get(method_key)
+                    if sig_p != null:
+                        let mline = find_method_line(file, name)
+                        if mline > 0:
+                            let m_sig = read(sig_p)
+                            var full = string.String.create()
                             match classify_method(file, name):
                                 Option.some as prefix:
                                     full.append(prefix.value)
                                 Option.none:
                                     full.append("function")
-                        full.append(" ")
-                        full.append(name)
-                        full.append("(")
-                        var pi: ptr_uint = 0
-                        while pi < m_sig.params.len:
-                            let p = unsafe: read(m_sig.params.data + pi)
-                            if pi > 0:
-                                full.append(", ")
-                            full.append(p.name)
-                            full.append(": ")
-                            var param_text = type_render.qualified_name(p.ty, current_module)
-                            full.append(param_text.as_str())
-                            param_text.release()
-                            pi += 1
-                        full.append(")")
-                        # The host's `method_signature` always prints the return
-                        # type, `-> void` for a method whose declaration omits it.
-                        full.append(" -> ")
-                        var return_text = type_render.qualified_name(m_sig.return_type, current_module)
-                        full.append(return_text.as_str())
-                        return_text.release()
-                        let method_result = make_shortened_result(mline, name, source, full.as_str())
-                        full.release()
-                        return Option[CursorResult].some(value = method_result)
+                            full.append(" ")
+                            full.append(name)
+                            full.append("(")
+                            var pi: ptr_uint = 0
+                            while pi < m_sig.params.len:
+                                let p = read(m_sig.params.data + pi)
+                                if pi > 0:
+                                    full.append(", ")
+                                full.append(p.name)
+                                full.append(": ")
+                                var param_text = type_render.qualified_name(p.ty, current_module)
+                                full.append(param_text.as_str())
+                                param_text.release()
+                                pi += 1
+                            full.append(")")
+                            full.append(" -> ")
+                            var return_text = type_render.qualified_name(m_sig.return_type, current_module)
+                            full.append(return_text.as_str())
+                            return_text.release()
+                            let method_result = make_shortened_result(mline, name, source, full.as_str())
+                            full.release()
+                            return Option[CursorResult].some(value = method_result)
             m_next = method_entries.next()
     return Option[CursorResult].none
 
