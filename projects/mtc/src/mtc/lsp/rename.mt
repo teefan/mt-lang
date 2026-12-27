@@ -1708,6 +1708,9 @@ function verify_callable_root(
     cand_starts: span[ptr_uint],
     orig_root_ana: ref[analyzer.Analysis],
     cand_root_ana: ref[analyzer.Analysis],
+    has_target: bool,
+    orig_target: analyzer.CallableDeclKey,
+    cand_target: analyzer.CallableDeclKey,
 ) -> bool:
     var planned = count_plan_edits_for_doc(plan, root_idx)
     var applied: ptr_uint = 0
@@ -1727,24 +1730,14 @@ function verify_callable_root(
     if applied != planned:
         return false
 
-    # Callable-site semantic proof when target key is known (provider root).
-    if root_idx == snap.provider_index:
-        let odecl = analyzer.callable_site_at(orig_root_ana, plan.decl_line, plan.decl_column)
-        match odecl:
-            Option.some as osite:
-                let ok = analyzer.callable_decl_by_index(orig_root_ana, osite.value.decl_index)
-                if ok.is_some():
-                    let orig_target = ok.unwrap()
-                    var cand_target = orig_target
-                    cand_target.name = plan.new_name
-                    if not compare_callable_sites(
-                        orig_root_ana, cand_root_ana, plan, root_idx,
-                        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
-                        orig_target, cand_target,
-                    ):
-                        return false
-            Option.none:
-                pass
+    # Callable-site semantic proof when target key is known (all affected roots).
+    if has_target:
+        if not compare_callable_sites(
+            orig_root_ana, cand_root_ana, plan, root_idx,
+            orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+            orig_target, cand_target,
+        ):
+            return false
 
     var qual_targets: ptr_uint = 0
     if not compare_module_imported_sites(
@@ -1789,10 +1782,26 @@ function compare_orig_and_cand_programs(
     # clean-program shortcut (which could not prove edit completeness or
     # owner/identity preservation on an internally-consistent wrong rename).
     if plan.callable:
+        var has_target = false
+        var orig_target = analyzer.CallableDeclKey(provider_module = "", line = 0, column = 0, name = "", kind = 0, owner_module = "", owner_name = "")
+        var cand_target = orig_target
+        let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
+        let op_mi = find_program_module_index(orig_prog, prov_doc.path.as_str(), prov_doc.canonical_path.as_str())
+        if op_mi.is_some() and op_mi.unwrap() < orig_prog.analyses.len():
+            let oa = unsafe: read(orig_prog.analyses.data + op_mi.unwrap())
+            let odecl = analyzer.callable_site_at(ref_of(oa), plan.decl_line, plan.decl_column)
+            if odecl.is_some():
+                let ok = analyzer.callable_decl_by_index(ref_of(oa), odecl.unwrap().decl_index)
+                if ok.is_some():
+                    orig_target = ok.unwrap()
+                    cand_target = orig_target
+                    cand_target.name = plan.new_name
+                    has_target = true
         return verify_callable_root(
             snap, plan, root_idx, orig_src, cand_root_src,
             orig_starts.as_span(), cand_starts.as_span(),
             ref_of(orig_root_ana), ref_of(cand_root_ana),
+            has_target, orig_target, cand_target,
         )
 
     var matched_edits: ptr_uint = 0
