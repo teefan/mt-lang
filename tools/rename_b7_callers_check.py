@@ -941,6 +941,135 @@ def check_exported_owner():
     )
 
 
+def reversed_order_files():
+    """Method declared before the same-named free function (order reversed).
+
+    ownership_files() has the free BONUS at line 0 and Other.BONUS later; here
+    struct + extending method come first, then the free function.  MilkTea
+    resolves module-wide names, so calls still bind; this pins declaration
+    order independence of the exact-self method resolution.
+    """
+    left = (
+        "struct Other:\n"
+        "    base: int\n"
+        "\n"
+        "extending Other:\n"
+        "    function BONUS() -> int:\n"
+        "        return this.base\n"
+        "\n"
+        "public function BONUS() -> int:\n"
+        "    return 3\n"
+        "\n"
+        "public function internal() -> int:\n"
+        "    return BONUS()\n"
+        "\n"
+        "public function other_extra() -> int:\n"
+        "    let t = Other(base = 5)\n"
+        "    return t.BONUS()\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    return a.BONUS() + a.internal() + a.other_extra()\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def check_reversed_order():
+    """Method-first declaration order must not change owner identity."""
+    files = reversed_order_files()
+
+    free_decl = ("left.mt", 7, 16, 7, 21)
+    free_spans = [
+        free_decl,
+        ("left.mt", 11, 11, 11, 16),   # internal() bare call to free BONUS
+        ("main.mt", 3, 13, 3, 18),     # qualified a.BONUS() call
+    ]
+    method_decl = ("left.mt", 4, 13, 4, 18)
+    method_spans = [
+        ("left.mt", 15, 13, 15, 18),  # other_extra(): t.BONUS() on Other
+        method_decl,                  # Other.BONUS method declaration
+    ]
+
+    origins = [
+        ("use",         "main.mt", 3, 13,  "free"),
+        ("free-decl",   "left.mt", 7, 16,  "free"),
+        ("internal",    "left.mt", 11, 11, "free"),
+        ("method-call", "left.mt", 15, 13, "method"),
+        ("method-decl", "left.mt", 4, 13,  "method"),
+    ]
+
+    return owner_identity_suite(
+        "reversed-order", files, origins,
+        free_decl, free_spans,
+        method_decl, method_spans,
+        11,
+    )
+
+
+def recursive_method_files():
+    """Co-located free BONUS and a recursive Calc.BONUS(depth) method.
+
+    The method recurses through this.BONUS(depth - 1); the self-call and the
+    importer's t.BONUS(2) bind to the method while a.BONUS() binds to the free
+    function, with both calls on main's return line.
+    """
+    left = (
+        "public function BONUS() -> int:\n"
+        "    return 3\n"
+        "\n"
+        "public struct Calc:\n"
+        "    base: int\n"
+        "\n"
+        "extending Calc:\n"
+        "    public function BONUS(depth: int) -> int:\n"
+        "        if depth <= 0:\n"
+        "            return this.base\n"
+        "        return this.BONUS(depth - 1)\n"
+    )
+    main = (
+        "import left as a\n"
+        "\n"
+        "function main() -> int:\n"
+        "    let t = a.Calc(base = 7)\n"
+        "    return t.BONUS(2) + a.BONUS()\n"
+    )
+    return {"left.mt": left, "main.mt": main}
+
+
+def check_recursive_method():
+    """Recursive this.BONUS self-call + external t.BONUS vs free a.BONUS."""
+    files = recursive_method_files()
+
+    free_decl = ("left.mt", 0, 16, 0, 21)
+    free_spans = [
+        free_decl,
+        ("main.mt", 4, 26, 4, 31),     # a.BONUS() module-qualified free call
+    ]
+    method_decl = ("left.mt", 7, 20, 7, 25)
+    method_spans = [
+        method_decl,                  # Calc.BONUS(depth) declaration
+        ("left.mt", 10, 20, 10, 25),  # this.BONUS(depth - 1) recursive self-call
+        ("main.mt", 4, 13, 4, 18),    # t.BONUS(2) receiver-bound call
+    ]
+
+    origins = [
+        ("free-decl",      "left.mt", 0, 16,  "free"),
+        ("method-decl",    "left.mt", 7, 20,  "method"),
+        ("recursive-call", "left.mt", 10, 20, "method"),
+        ("method-call",    "main.mt", 4, 13,  "method"),
+        ("free-call",      "main.mt", 4, 26,  "free"),
+    ]
+
+    return owner_identity_suite(
+        "recursive-method", files, origins,
+        free_decl, free_spans,
+        method_decl, method_spans,
+        10,
+    )
+
+
 def main():
     rows = generate_rows()
     ok, lines = check_rows(rows)
@@ -953,6 +1082,12 @@ def main():
     exp_ok, exp_lines = check_exported_owner()
     ok = ok and exp_ok
     lines = lines + exp_lines
+    rev_ok, rev_lines = check_reversed_order()
+    ok = ok and rev_ok
+    lines = lines + rev_lines
+    rmet_ok, rmet_lines = check_recursive_method()
+    ok = ok and rmet_ok
+    lines = lines + rmet_lines
     for line in lines:
         print(line, flush=True)
     sys.exit(0 if ok else 1)
