@@ -2009,18 +2009,6 @@ public function find_callable_decl_by_name(
     return CALLABLE_DECL_UNKNOWN
 
 
-## Cross-graph lookup: the index of `key` in one analysis' declaration table.
-public function callable_decl_index_for_key(
-    analysis: ref[Analysis], key: CallableDeclKey
-) -> ptr_uint:
-    var i: ptr_uint = 0
-    while i < analysis.callable_decls.len():
-        if callable_decl_key_equal(unsafe: read(analysis.callable_decls.data + i), key):
-            return i + 1z
-        i += 1
-    return CALLABLE_DECL_UNKNOWN
-
-
 public function callable_decl_by_index(
     analysis: ref[Analysis], index: ptr_uint
 ) -> Option[CallableDeclKey]:
