@@ -1785,18 +1785,23 @@ function compare_orig_and_cand_programs(
         var has_target = false
         var orig_target = analyzer.CallableDeclKey(provider_module = "", line = 0, column = 0, name = "", kind = 0, owner_module = "", owner_name = "")
         var cand_target = orig_target
-        let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
-        let op_mi = find_program_module_index(orig_prog, prov_doc.path.as_str(), prov_doc.canonical_path.as_str())
-        if op_mi.is_some() and op_mi.unwrap() < orig_prog.analyses.len():
-            let oa = unsafe: read(orig_prog.analyses.data + op_mi.unwrap())
+        var ai: ptr_uint = 0
+        while ai < orig_prog.analyses.len():
+            let oa = unsafe: read(orig_prog.analyses.data + ai)
             let odecl = analyzer.callable_site_at(ref_of(oa), plan.decl_line, plan.decl_column)
             if odecl.is_some():
                 let ok = analyzer.callable_decl_by_index(ref_of(oa), odecl.unwrap().decl_index)
                 if ok.is_some():
-                    orig_target = ok.unwrap()
-                    cand_target = orig_target
-                    cand_target.name = plan.new_name
-                    has_target = true
+                    let k = ok.unwrap()
+                    if k.name.equal(plan.old_name):
+                        orig_target = k
+                        cand_target = orig_target
+                        cand_target.name = plan.new_name
+                        has_target = true
+                        break
+            ai += 1
+        if not has_target:
+            return false
         return verify_callable_root(
             snap, plan, root_idx, orig_src, cand_root_src,
             orig_starts.as_span(), cand_starts.as_span(),
