@@ -807,6 +807,23 @@ function publish_identity_plan(
 
 ## Transitional collector. Verify the complete open edit set against every
 ## affected root, including closed importers, before serializing any edits.
+function find_callable_identity_key(
+    ws: ref[workspace.Workspace],
+    identity: RenameIdentity,
+    name: str,
+) -> Option[analyzer.CallableDeclKey]:
+    let entry_opt = workspace.analysis_entry_for(ws, identity.path.as_str()) else:
+        return Option[analyzer.CallableDeclKey].none
+    let entry = unsafe: read(entry_opt)
+    var ana = entry.analysis
+    let decl_col = identity.column + 1z
+    let site = analyzer.callable_site_at(ref_of(ana), identity.line, decl_col) else:
+        return Option[analyzer.CallableDeclKey].none
+    if site.length != name.len:
+        return Option[analyzer.CallableDeclKey].none
+    return analyzer.callable_decl_by_index(ref_of(ana), site.decl_index)
+
+
 function plan_callable_rename(
     ws: ref[workspace.Workspace],
     identity: RenameIdentity,
@@ -831,6 +848,60 @@ function plan_callable_rename(
         has_decl = false, validated = false,
     )
     defer: plan.edits.release()
+
+    # Semantic-table plan (authoritative): required edit set is all callable
+    # sites bound to the resolved declaration key.
+    let target_key_opt = find_callable_identity_key(ws, identity, name)
+    if target_key_opt.is_some():
+        let target_key = target_key_opt.unwrap()
+        var di: ptr_uint = 0
+        while di < snap.docs.len():
+            let idx = di
+            di += 1
+            let doc = unsafe: read(snap.docs.data + idx)
+            if not doc.is_open:
+                continue
+            let src = doc.source.as_str()
+            let path = doc.path.as_str()
+            let entry_opt = workspace.analysis_entry_for(ws, path) else:
+                continue
+            let entry = unsafe: read(entry_opt)
+            var ana = entry.analysis
+            var si: ptr_uint = 0
+            while si < ana.callable_sites.len():
+                let site = unsafe: read(ana.callable_sites.data + si)
+                si += 1
+                if site.length != name.len:
+                    continue
+                let key = analyzer.callable_decl_by_index(ref_of(ana), site.decl_index) else:
+                    # Unknown/conflict site: cannot prove rename safety.
+                    read(partial) = true
+                    return string.String.create()
+                if not analyzer.callable_decl_key_equal(key, target_key):
+                    continue
+                let decl = site.role == analyzer.CALLABLE_ROLE_DECL and idx == snap.provider_index and site.line == plan.decl_line and site.column == plan.decl_column
+                var lines = utils.split_lines(src)
+                defer: lines.release()
+                let occ = cursor.CursorToken(line = site.line, column = site.column, length = site.length, text = name)
+                let occ_role = occurrence_member_role(ref_of(lines), occ)
+                if occ_role == 0z and navigation.local_name_captures_at(ws, path, site.line, new_name):
+                    read(collision) = true
+                    return string.String.create()
+                var edit_role = PLAN_ROLE_QUALIFIED
+                if site.role == analyzer.CALLABLE_ROLE_DECL:
+                    plan.has_decl = true
+                    edit_role = PLAN_ROLE_DECL
+                else if site.role == analyzer.CALLABLE_ROLE_BARE_CALL or site.role == analyzer.CALLABLE_ROLE_CALLABLE_VALUE or site.role == analyzer.CALLABLE_ROLE_RECURSION:
+                    edit_role = PLAN_ROLE_BARE_READ
+                plan.edits.push(RenamePlanEdit(
+                    doc_index = idx, line = site.line, column = site.column,
+                    start_byte = utils.position_to_byte_utf8(src, site.line - 1, site.column - 1),
+                    length = site.length, role = edit_role,
+                    binding_id = 0, provider_doc_index = snap.provider_index,
+                ))
+        return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook)
+
+    # Fallback: legacy occurrence scan (kept for unresolved callable identities).
     var di: ptr_uint = 0
     while di < snap.docs.len():
         let idx = di
@@ -1562,6 +1633,71 @@ function compare_module_imported_sites(
 ## Diagnostic non-regression runs in the caller before this point; a closed
 ## importer whose unedited call would break against the renamed provider is
 ## refused there (atomic empty plan), not faked clean by the old early return.
+function callable_key_same_decl(a: analyzer.CallableDeclKey, b: analyzer.CallableDeclKey) -> bool:
+    return a.provider_module.equal(b.provider_module) and
+        a.line == b.line and
+        a.column == b.column and
+        a.kind == b.kind and
+        a.owner_module.equal(b.owner_module) and
+        a.owner_name.equal(b.owner_name)
+
+
+function compare_callable_sites(
+    orig_ana: ref[analyzer.Analysis],
+    cand_ana: ref[analyzer.Analysis],
+    plan: ref[RenamePlan],
+    root_idx: ptr_uint,
+    orig_starts: span[ptr_uint],
+    cand_starts: span[ptr_uint],
+    orig_len: ptr_uint,
+    cand_len: ptr_uint,
+    orig_target: analyzer.CallableDeclKey,
+    cand_target: analyzer.CallableDeclKey,
+) -> bool:
+    var matched: ptr_uint = 0
+    var oi: ptr_uint = 0
+    while oi < orig_ana.callable_sites.len():
+        let os = unsafe: read(orig_ana.callable_sites.data + oi)
+        oi += 1
+        let ok = analyzer.callable_decl_by_index(orig_ana, os.decl_index)
+        if ok.is_none():
+            # Unknown/conflict original site is never provably safe.
+            return false
+        let okey = ok.unwrap()
+        let is_target = callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name)
+        let mapped = map_orig_span_to_cand(
+            orig_starts, cand_starts, orig_len, cand_len, plan, root_idx, os.line, os.column
+        )
+        if not mapped.ok:
+            return false
+        let cs = analyzer.callable_site_at(cand_ana, mapped.line, mapped.column) else:
+            return false
+        let ck = analyzer.callable_decl_by_index(cand_ana, cs.decl_index) else:
+            return false
+        if is_target:
+            if not mapped.is_edited:
+                return false
+            if not (callable_key_same_decl(ck, cand_target) and ck.name.equal(plan.new_name)):
+                return false
+            matched += 1
+        else:
+            if mapped.is_edited:
+                return false
+            if not (callable_key_same_decl(ck, okey) and ck.name.equal(okey.name)):
+                return false
+    # Reverse walk: no unexpected candidate site may bind to renamed target.
+    var cand_target_count: ptr_uint = 0
+    var ci: ptr_uint = 0
+    while ci < cand_ana.callable_sites.len():
+        let cs2 = unsafe: read(cand_ana.callable_sites.data + ci)
+        ci += 1
+        let ck2 = analyzer.callable_decl_by_index(cand_ana, cs2.decl_index) else:
+            continue
+        if callable_key_same_decl(ck2, cand_target) and ck2.name.equal(plan.new_name):
+            cand_target_count += 1
+    return cand_target_count == matched
+
+
 function verify_callable_root(
     snap: ref[navigation.FrozenProgramSnapshot],
     plan: ref[RenamePlan],
@@ -1590,6 +1726,25 @@ function verify_callable_root(
         applied += 1
     if applied != planned:
         return false
+
+    # Callable-site semantic proof when target key is known (provider root).
+    if root_idx == snap.provider_index:
+        let odecl = analyzer.callable_site_at(orig_root_ana, plan.decl_line, plan.decl_column)
+        match odecl:
+            Option.some as osite:
+                let ok = analyzer.callable_decl_by_index(orig_root_ana, osite.value.decl_index)
+                if ok.is_some():
+                    let orig_target = ok.unwrap()
+                    var cand_target = orig_target
+                    cand_target.name = plan.new_name
+                    if not compare_callable_sites(
+                        orig_root_ana, cand_root_ana, plan, root_idx,
+                        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+                        orig_target, cand_target,
+                    ):
+                        return false
+            Option.none:
+                pass
 
     var qual_targets: ptr_uint = 0
     if not compare_module_imported_sites(
