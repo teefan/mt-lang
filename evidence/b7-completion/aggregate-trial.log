@@ -1,0 +1,316 @@
+aggregate trial start 2026-12-27T10:39:47+07:00
+=== B5 regressions (new 18 + extra 16) ===
+new unary use PASS
+new unary decl PASS
+new nested use PASS
+new nested decl PASS
+new chain use PASS
+new chain decl PASS
+new transitive use PASS
+new transitive decl PASS
+new innocent use PASS
+new innocent decl PASS
+new string use PASS
+new string decl PASS
+new alias-method use PASS
+new alias-method decl PASS
+new alias-method call PASS
+new alias-method method PASS
+new alias-field use PASS
+new alias-field decl PASS
+new: 18 passed, 0 failed
+extra qualified use PASS
+extra qualified decl PASS
+extra bare-capture use PASS
+extra bare-capture decl PASS
+extra method use PASS
+extra method decl PASS
+extra field use PASS
+extra field decl PASS
+extra field member PASS
+extra field label PASS
+extra derived use PASS
+extra derived decl PASS
+extra write use PASS
+extra write decl PASS
+extra closed use PASS
+extra closed decl PASS
+extra: 16 passed, 0 failed
+=== B6 declaration/type site regressions (24 sites + extended) ===
+sites assert use PASS
+sites assert decl PASS
+sites default use PASS
+sites default decl PASS
+sites nested-default use PASS
+sites nested-default decl PASS
+sites array use PASS
+sites array decl PASS
+sites double-array use PASS
+sites double-array decl PASS
+sites imp-default use PASS
+sites imp-default decl PASS
+sites imp-assert use PASS
+sites imp-assert decl PASS
+sites imp-init use PASS
+sites imp-init decl PASS
+sites imp-array use PASS
+sites imp-array decl PASS
+sites diamond use PASS
+sites diamond decl PASS
+sites diamond-safe use PASS
+sites diamond-safe decl PASS
+sites local use PASS
+sites local decl PASS
+sites summary: 24 passed, 0 failed
+extended direct-default site PASS
+extended direct-nested-default site PASS
+extended direct-array site PASS
+extended direct-double-array-2 site PASS
+extended direct-imp-default site PASS
+extended direct-imp-array site PASS
+extended method-default decl PASS
+extended method-default site PASS
+extended local-array decl PASS
+extended local-array site-local-ty PASS
+extended local-array site-imp-ty PASS
+extended sig-return-array decl PASS
+extended sig-return-array ret-site PASS
+extended sig-return-array imp-ret-site PASS
+extended union-variant-var-array decl PASS
+extended union-variant-var-array union-site PASS
+extended union-variant-var-array variant-site PASS
+extended generic-value-arg decl PASS
+extended generic-value-arg struct-arg PASS
+extended generic-value-arg fn-arg PASS
+extended utf16-positions decl PASS
+extended utf16-positions u16-default PASS
+extended utf16-positions u16-use PASS
+extended dirty-provider-importer decl PASS
+extended dirty-provider-importer dirty-default PASS
+extended dirty-provider-importer dirty-array PASS
+extended unrelated-field-and-label decl PASS
+extended unrelated-field-and-label use PASS
+extended unrelated-param-and-label decl PASS
+extended unrelated-param-and-label use PASS
+extended type-arg-vs-value-arg decl PASS
+extended type-arg-vs-value-arg use PASS
+extended neg-cursor-field PASS
+extended summary: fail=0
+rename_b6_sites_check: PASS
+=== B7 closed-dependency edge matrix (24) + caller/internal/other-owner matrix (24) ===
+function closed use PASS
+function closed decl PASS
+function deep use PASS
+function deep decl PASS
+function safe use PASS
+function safe decl PASS
+function open use PASS
+function open decl PASS
+method closed use PASS
+method closed decl PASS
+method deep use PASS
+method deep decl PASS
+method safe use PASS
+method safe decl PASS
+method open use PASS
+method open decl PASS
+constant closed use PASS
+constant closed decl PASS
+constant deep use PASS
+constant deep decl PASS
+constant safe use PASS
+constant safe decl PASS
+constant open use PASS
+constant open decl PASS
+24 passed, 0 failed
+function safe use PASS
+function safe decl PASS
+function open use PASS
+function open decl PASS
+function closed use PASS
+function closed decl PASS
+function deep use PASS
+function deep decl PASS
+function unrelated use PASS
+function unrelated decl PASS
+function other-owner use PASS
+function other-owner decl PASS
+method safe use PASS
+method safe decl PASS
+method open use PASS
+method open decl PASS
+method closed use PASS
+method closed decl PASS
+method deep use PASS
+method deep decl PASS
+method unrelated use PASS
+method unrelated decl PASS
+method other-owner use PASS
+method other-owner decl PASS
+24 passed, 0 failed
+=== B3 permanent semantic identity (20) ===
+bare decl PASS
+bare use PASS
+bare bare PASS
+bare extra PASS
+split-field decl PASS
+split-field use PASS
+split-field extra PASS
+other-field decl PASS
+other-field use PASS
+other-field extra PASS
+local-name decl PASS
+local-name use PASS
+local-name extra PASS
+local-name local_bare PASS
+self-field decl PASS
+self-field use PASS
+self-field extra PASS
+plain decl PASS
+plain use PASS
+plain extra PASS
+20 passed, 0 failed
+=== Navigation (6) ===
+inline decl PASS
+inline use PASS
+inline field PASS
+split decl PASS
+split use PASS
+split field PASS
+=== Navigation scope (4) ===
+scope navigation: 4/4 cases PASS (includeDeclaration=false, inner-block shadow, after-block scope exit)
+=== Rename review (24 + CLI + diagnostic control) ===
+Results in /tmp/tmp.81tAlxO0Sw
+/tmp/tmp.QUTAenaRI8
+built main.mt -> shadow
+saved C to /tmp/tmp.QUTAenaRI8/shadow.c
+shadow exit=5
+typedef struct main_Box main_Box;
+struct main_Box {
+  int32_t BONUS;
+  main_Box a = { .BONUS = 5 };
+  return a.BONUS;
+built main.mt -> distinct
+saved C to /tmp/tmp.QUTAenaRI8/distinct.c
+distinct exit=5
+typedef struct main_Box main_Box;
+struct main_Box {
+  int32_t BONUS;
+  main_Box box = { .BONUS = 5 };
+  return box.BONUS;
+PASS let-BONUS-decl 5 5 
+PASS let-BONUS-use 5 5 
+PASS var-BONUS-decl 5 5 
+PASS var-BONUS-use 5 5 
+PASS let-OTHER-decl 5 5 
+PASS let-OTHER-use 5 5 
+PASS var-OTHER-decl 5 5 
+PASS var-OTHER-use 5 5 
+PASS twins-decl 10 10 
+PASS twins-use 10 10 
+PASS dirty-switch-decl 10 10 
+PASS dirty-switch-use 10 10 
+PASS split-decl 10 10 
+PASS split-use 10 10 
+PASS shadow-decl 15 15 
+PASS shadow-use 15 15 
+PASS two-importers-decl 13 13 
+PASS two-importers-use 13 13 
+PASS utf16-decl 10 10 
+PASS utf16-use 10 10 
+PASS distinct-decl 15 15 
+PASS distinct-use 15 15 
+PASS both-fields-decl 15 15 
+PASS both-fields-use 15 15 
+Passed 24 of 24
+{'jsonrpc': '2.0', 'id': 4, 'result': {'kind': 'full', 'resultId': 'a1abeb10', 'items': [{'range': {'start': {'line': 1, 'character': 11}, 'end': {'line': 1, 'character': 25}}, 'severity': 1, 'source': 'milk-tea', 'code': 'sema/error', 'message': 'unknown name DOES_NOT_EXIST', 'data': {'stage': 'sema'}}]}}
+PASS: helper rejected known error
+=== Regression suite (76) ===
+Results in /tmp/tmp.WE9m1C4WSC
+PASS single-safe-decl 4 4
+PASS single-safe-use 4 4
+PASS single-capture-decl 4 4
+PASS single-capture-use 4 4
+PASS single-equal-decl 4 4
+PASS single-equal-use 4 4
+PASS group-safe-decl 4 4
+PASS group-safe-use 4 4
+PASS group-capture-decl 4 4
+PASS group-capture-use 4 4
+PASS group-equal-decl 4 4
+PASS group-equal-use 4 4
+PASS call-safe-decl 4 4
+PASS call-safe-use 4 4
+PASS call-capture-decl 4 4
+PASS call-capture-use 4 4
+PASS call-equal-decl 4 4
+PASS call-equal-use 4 4
+PASS single-safe-decl 4 4
+PASS single-safe-use 4 4
+PASS single-capture-decl 4 4
+PASS single-capture-use 4 4
+PASS group-safe-decl 4 4
+PASS group-safe-use 4 4
+PASS group-capture-decl 4 4
+PASS group-capture-use 4 4
+PASS call-safe-decl 4 4
+PASS call-safe-use 4 4
+PASS call-capture-decl 4 4
+PASS call-capture-use 4 4
+PASS single-safe-decl 4 4
+PASS single-safe-use 4 4
+PASS single-capture-decl 4 4
+PASS single-capture-use 4 4
+PASS group-safe-decl 4 4
+PASS group-safe-use 4 4
+PASS group-capture-decl 4 4
+PASS group-capture-use 4 4
+PASS call-safe-decl 4 4
+PASS call-safe-use 4 4
+PASS call-capture-decl 4 4
+PASS call-capture-use 4 4
+PASS pad0-decl 3 3 
+PASS pad0-use 3 3 
+PASS pad6-decl 3 3 
+PASS pad6-use 3 3 
+PASS pad8-decl 3 3 
+PASS pad8-use 3 3 
+PASS pad9-decl 3 3 
+PASS pad9-use 3 3 
+PASS pad10-decl 3 3 
+PASS pad10-use 3 3 
+Dirty overlay results in /tmp/tmp.ukUThUuJUY
+shift-0-decl PASS 3 3 2 
+shift-0-use PASS 3 3 2 
+shift-1-decl PASS 3 3 2 
+shift-1-use PASS 3 3 2 
+new-0-decl PASS 3 3 2 
+new-0-use PASS 3 3 2 
+new-1-decl PASS 3 3 2 
+new-1-use PASS 3 3 2 
+both-0-decl PASS 3 3 2 
+both-0-use PASS 3 3 2 
+both-1-decl PASS 3 3 2 
+both-1-use PASS 3 3 2 
+consumer-0-decl PASS 6 6 2 
+consumer-0-use PASS 6 6 2 
+consumer-1-decl PASS 6 6 2 
+consumer-1-use PASS 6 6 2 
+alias-0-decl PASS 3 3 2 
+alias-0-use PASS 3 3 2 
+alias-1-decl PASS 3 3 2 
+alias-1-use PASS 3 3 2 
+local-0-decl PASS 12 12 2 
+local-0-use PASS 12 12 2 
+local-1-decl PASS 12 12 2 
+local-1-use PASS 12 12 2 
+24 of 24
+=== B6 fault injection (18 faults + 2 controls) & counter frame check (1001 frames) ===
+fault-injection: 18/18 faults refused with zero edits, 2/2 controls exact, cache=stable
+counter-check: 1001/1001 refusal frames validated, PASS early=0/0 late=1000/1000 cache=stable
+rename_b6_fault_injection_check: PASS
+=== Cache isolation ===
+built /tmp/tmp.C6DilDRwor/control.mt -> /tmp/tmp.C6DilDRwor/control
+virtual valid plan accepted True bad plan refused True
+disk valid plan accepted True bad plan refused True
+AGGREGATE rc=0 end 2026-12-27T10:42:54+07:00

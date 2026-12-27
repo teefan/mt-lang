@@ -1,0 +1,27 @@
+function safe use FAIL edits,runtime
+function safe decl FAIL edits,runtime
+function open use PASS
+function open decl PASS
+function open other PASS
+function closed use PASS
+function closed decl PASS
+function deep use PASS
+function deep decl PASS
+function unrelated use PASS
+function unrelated decl PASS
+function other-owner use FAIL edits,runtime
+function other-owner decl FAIL references,uses,edits,runtime
+method safe use FAIL edits,runtime
+method safe decl FAIL edits,runtime
+method open use PASS
+method open decl PASS
+method open other PASS
+method closed use PASS
+method closed decl PASS
+method deep use PASS
+method deep decl PASS
+method unrelated use PASS
+method unrelated decl PASS
+method other-owner use FAIL edits,runtime
+method other-owner decl FAIL edits,runtime
+18 passed, 8 failed
