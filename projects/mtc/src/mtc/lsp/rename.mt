@@ -1691,6 +1691,10 @@ function compare_callable_sites(
     orig_target: analyzer.CallableDeclKey,
     cand_target: analyzer.CallableDeclKey,
 ) -> bool:
+    # One-to-one correspondence by mapped span. Linear scans (O(n*m) per root,
+    # bounded by per-analysis site count; no retained cache/index).
+    var matched_cand = vec.Vec[ptr_uint].create()
+    defer: matched_cand.release()
     var matched: ptr_uint = 0
     var oi: ptr_uint = 0
     while oi < orig_ana.callable_sites.len():
@@ -1706,10 +1710,31 @@ function compare_callable_sites(
         )
         if not mapped.ok:
             return false
-        let cs_opt = analyzer.callable_site_at(cand_ana, mapped.line, mapped.column)
-        if cs_opt.is_none():
+        var found_ci: ptr_uint = cand_ana.callable_sites.len()
+        var ci: ptr_uint = 0
+        while ci < cand_ana.callable_sites.len():
+            let cs_scan = unsafe: read(cand_ana.callable_sites.data + ci)
+            if cs_scan.line == mapped.line and cs_scan.column == mapped.column:
+                if found_ci != cand_ana.callable_sites.len():
+                    return false
+                found_ci = ci
+            ci += 1
+        if found_ci >= cand_ana.callable_sites.len():
             return false
-        let cs = cs_opt.unwrap()
+        var dup_i: ptr_uint = 0
+        while dup_i < matched_cand.len():
+            if unsafe: read(matched_cand.data + dup_i) == found_ci:
+                return false
+            dup_i += 1
+        let cs = unsafe: read(cand_ana.callable_sites.data + found_ci)
+        if cs.role != os.role:
+            return false
+        if is_target:
+            if os.length != plan.old_name.len or cs.length != plan.new_name.len:
+                return false
+        else:
+            if cs.length != os.length:
+                return false
         let ck_opt = analyzer.callable_decl_by_index(cand_ana, cs.decl_index)
         if is_target:
             if not mapped.is_edited:
@@ -1730,17 +1755,11 @@ function compare_callable_sites(
             let ck2 = ck_opt.unwrap()
             if not (callable_key_same_decl(ck2, okey2) and ck2.name.equal(okey2.name)):
                 return false
-    # Reverse walk: no unexpected candidate site may bind to renamed target.
-    var cand_target_count: ptr_uint = 0
-    var ci: ptr_uint = 0
-    while ci < cand_ana.callable_sites.len():
-        let cs2 = unsafe: read(cand_ana.callable_sites.data + ci)
-        ci += 1
-        let ck2 = analyzer.callable_decl_by_index(cand_ana, cs2.decl_index) else:
-            continue
-        if callable_key_same_decl(ck2, cand_target) and ck2.name.equal(plan.new_name):
-            cand_target_count += 1
-    return cand_target_count == matched
+        matched_cand.push(found_ci)
+    # Every candidate site must be consumed (no unmatched extras).
+    if matched_cand.len() != cand_ana.callable_sites.len():
+        return false
+    return true
 
 
 function verify_callable_root(
