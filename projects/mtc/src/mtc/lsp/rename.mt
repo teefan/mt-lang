@@ -115,6 +115,7 @@ struct RenamePlanEdit:
 ## user-requested declaration/cursor, not to a plan that may have been mutated.
 struct CallableRequest:
     request_path: string.String
+    request_doc_index: ptr_uint
     request_line: ptr_uint
     request_column: ptr_uint
     request_length: ptr_uint
@@ -936,8 +937,22 @@ function plan_callable_rename(
             else if hk == FAULT_ORIGIN_WRONG_LENGTH:
                 req_len = request_length + 1z
         let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
+        var req_doc_index = snap.docs.len()
+        var rdi: ptr_uint = 0
+        while rdi < snap.docs.len():
+            let d = unsafe: read(snap.docs.data + rdi)
+            if d.path.as_str().equal(request_path) or d.canonical_path.as_str().equal(request_path):
+                if req_doc_index != snap.docs.len() and req_doc_index != rdi:
+                    read(partial) = true
+                    return string.String.create()
+                req_doc_index = rdi
+            rdi += 1
+        if req_doc_index >= snap.docs.len():
+            read(partial) = true
+            return string.String.create()
         var req = CallableRequest(
             request_path = string.String.from_str(request_path),
+            request_doc_index = req_doc_index,
             request_line = req_line,
             request_column = req_col,
             request_length = req_len,
@@ -1291,6 +1306,8 @@ function validate_rename_plan(
         return false
     if not snap.has_provider or snap.incomplete or not plan.has_decl:
         return false
+    if plan.decl_doc_index != snap.provider_index:
+        return false
     var ci: ptr_uint = 0
     while ci < plan.edits.len():
         let e = unsafe: read(plan.edits.data + ci)
@@ -1494,31 +1511,39 @@ function find_program_module_index(
     target_path: str,
     target_canon: str,
 ) -> Option[ptr_uint]:
+    var found: ptr_uint = 0
+    var has = false
     var i: ptr_uint = 0
     while i < prog.modules.len():
         let m = unsafe: read(prog.modules.data + i)
-        if m.path.as_str().equal(target_path) or m.path.as_str().equal(target_canon):
-            return Option[ptr_uint].some(value = i)
-        i += 1
-    var j: ptr_uint = 0
-    while j < prog.modules.len():
-        let m = unsafe: read(prog.modules.data + j)
         var mc = navigation.canonical_path_string(m.path.as_str())
-        let eq = mc.as_str().equal(target_canon)
+        let eq = m.path.as_str().equal(target_path) or m.path.as_str().equal(target_canon) or mc.as_str().equal(target_canon)
         mc.release()
         if eq:
-            return Option[ptr_uint].some(value = j)
-        j += 1
-    return Option[ptr_uint].none
+            if has and found != i:
+                return Option[ptr_uint].none
+            found = i
+            has = true
+        i += 1
+    if not has:
+        return Option[ptr_uint].none
+    return Option[ptr_uint].some(value = found)
 
 
 function find_program_analysis_by_name(prog: ref[loader.Program], mod_name: str) -> Option[ptr_uint]:
+    var found: ptr_uint = 0
+    var has = false
     var i: ptr_uint = 0
     while i < prog.analyses.len():
         if unsafe: read(prog.analyses.data + i).module_name.equal(mod_name):
-            return Option[ptr_uint].some(value = i)
+            if has and found != i:
+                return Option[ptr_uint].none
+            found = i
+            has = true
         i += 1
-    return Option[ptr_uint].none
+    if not has:
+        return Option[ptr_uint].none
+    return Option[ptr_uint].some(value = found)
 
 
 function collect_unique_bare_sites(
@@ -2062,7 +2087,7 @@ function compare_orig_and_cand_programs(
             if not cand_target.owner_module.equal(orig_target.owner_module) or not cand_target.owner_name.equal(orig_target.owner_name):
                 return false
         # Independently verify the frozen original request cursor on its own root.
-        if root_doc.path.as_str().equal(req.request_path.as_str()) or root_doc.canonical_path.as_str().equal(req.request_path.as_str()):
+        if root_idx == req.request_doc_index:
             let origin = analyzer.callable_site_at(ref_of(orig_root_ana), req.request_line, req.request_column) else:
                 return false
             if origin.length != req.request_length:
@@ -2274,9 +2299,8 @@ function verify_rename_plan_original_vs_candidate(
         let root_idx = unsafe: read(affected_roots.data + vi)
         vi += 1
         if plan.callable and callable_req != null:
-            let doc = unsafe: read(snap.docs.data + root_idx)
             let req = unsafe: read(callable_req)
-            if doc.path.as_str().equal(req.request_path.as_str()) or doc.canonical_path.as_str().equal(req.request_path.as_str()):
+            if root_idx == req.request_doc_index:
                 origin_seen = true
         if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx, callable_req):
             return false
