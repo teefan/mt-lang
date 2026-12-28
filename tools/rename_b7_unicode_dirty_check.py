@@ -61,10 +61,14 @@ def run(exe):
         try:
             srv.send('initialize', dict(rootUri=root.as_uri(), capabilities=dict(general=dict(positionEncodings=['utf-16'])), processId=None))
             srv.send('initialized', {}, False)
-            # didOpen with version 1 (open text differs from disk)
-            for n,t in opened.items():
+            # Open disk text first so a stale v1 analysis cannot pass.
+            for n,t in disk.items():
                 srv.send('textDocument/didOpen', dict(textDocument=dict(uri=(root/n).as_uri(), version=1, languageId='milktea', text=t)), False)
-            # didChange with monotonically increasing version to same open text (ensures version bump path)
+            # Warm both documents before changing the declaration line and call column.
+            for n,l,c in [('left.mt',0,16),('main.mt',6,utf16_col(disk['main.mt'].splitlines()[6], 'BONUS'))]:
+                reply = srv.send('textDocument/definition', dict(textDocument=dict(uri=(root/n).as_uri()),position=dict(line=l,character=c)))
+                if not reply.get('result'):
+                    raise AssertionError(reply)
             for n,t in opened.items():
                 srv.send('textDocument/didChange', dict(textDocument=dict(uri=(root/n).as_uri(), version=2), contentChanges=[dict(text=t)]), False)
 
@@ -86,19 +90,16 @@ def run(exe):
                     expected = sorted([('left.mt',1,16,1,21,name), ('main.mt',6,col,6,col+5,name)])
                     if spans != expected:
                         raise AssertionError(f"rename spans wrong for {n} {name}:\n got={spans}\n exp={expected}")
-                # apply edits against open text and compile
-                # get edits from one response (use last resp)
-                # rebuild expected changes
-                new_left = opened['left.mt'].replace('BONUS', name, 1)
-                # only replace the identifier occurrence on call line
-                mline = opened['main.mt'].splitlines()
-                prefix = mline[6].split('BONUS')[0]
-                mline[6] = prefix + name + mline[6].split('BONUS')[1]
-                new_main = "\n".join(mline)
-                # sanity: apply_changes produces same
-                # (we already verified spans; now compile the applied result)
-                (root/'left.mt').write_text(new_left, encoding='utf-8')
-                (root/'main.mt').write_text(new_main, encoding='utf-8')
+                    if set(changes) != {(root/doc).as_uri() for doc in opened}:
+                        raise AssertionError('wrong document URI set')
+                    if 'documentChanges' in resp['result']:
+                        raise AssertionError('unexpected second edit representation')
+                    applied = {doc: apply_changes(source, changes[(root/doc).as_uri()]) for doc,source in opened.items()}
+                    if applied != {doc: source.replace('BONUS',name) for doc,source in opened.items()}:
+                        raise AssertionError(applied)
+                # Both origins produced identical transformed bytes. Compile those bytes.
+                for doc,source in applied.items():
+                    (root/doc).write_text(source, encoding='utf-8')
                 build = subprocess.run([exe,'build', str(root/'main.mt'), '-I', str(root), '--single-file','--no-cache','-o', str(root/('out_'+name))], capture_output=True, text=True, timeout=120)
                 if build.returncode != 0:
                     raise AssertionError(f"compile after rename {name} failed:\n{build.stdout}\n{build.stderr}")

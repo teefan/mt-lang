@@ -92,6 +92,12 @@ public const FAULT_POST_OUT_OF_ORDER_EXTRA: ptr_uint = 17
 public const FAULT_POST_PERMUTED_EDITS: ptr_uint = 18
 public const FAULT_PROVIDER_SWAP: ptr_uint = 19
 
+public const SWAP_REFUSAL_NONE: ptr_uint = 0
+public const SWAP_REFUSAL_NO_ALTERNATE: ptr_uint = 1
+public const SWAP_REFUSAL_ORIGIN_KEY_MISMATCH: ptr_uint = 2
+public const SWAP_REFUSAL_ORIGIN_MISSING: ptr_uint = 3
+public const SWAP_REFUSAL_ORIGIN_WRONG_LENGTH: ptr_uint = 4
+
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
 ## global counter writes.
@@ -99,6 +105,52 @@ public struct RenameTestHook:
     fault_kind: ptr_uint
     candidate_entries: ptr_uint
     candidate_completions: ptr_uint
+    swap_attempted: ptr_uint
+    swap_applied: ptr_uint
+    swap_refusal_stage: ptr_uint
+    swap_expected_provider: string.String
+    swap_actual_provider: string.String
+    swap_expected_owner_module: string.String
+    swap_expected_owner_name: string.String
+    swap_actual_owner_module: string.String
+    swap_actual_owner_name: string.String
+    swap_expected_kind: ptr_uint
+    swap_actual_kind: ptr_uint
+    swap_expected_decl_line: ptr_uint
+    swap_expected_decl_column: ptr_uint
+    swap_actual_decl_line: ptr_uint
+    swap_actual_decl_column: ptr_uint
+
+public function make_rename_test_hook(fault_kind: ptr_uint) -> RenameTestHook:
+    return RenameTestHook(
+        fault_kind = fault_kind,
+        candidate_entries = 0,
+        candidate_completions = 0,
+        swap_attempted = 0,
+        swap_applied = 0,
+        swap_refusal_stage = SWAP_REFUSAL_NONE,
+        swap_expected_provider = string.String.create(),
+        swap_actual_provider = string.String.create(),
+        swap_expected_owner_module = string.String.create(),
+        swap_expected_owner_name = string.String.create(),
+        swap_actual_owner_module = string.String.create(),
+        swap_actual_owner_name = string.String.create(),
+        swap_expected_kind = 0,
+        swap_actual_kind = 0,
+        swap_expected_decl_line = 0,
+        swap_expected_decl_column = 0,
+        swap_actual_decl_line = 0,
+        swap_actual_decl_column = 0,
+    )
+
+public function release_rename_test_hook(hook: ref[RenameTestHook]) -> void:
+    hook.swap_expected_provider.release()
+    hook.swap_actual_provider.release()
+    hook.swap_expected_owner_module.release()
+    hook.swap_expected_owner_name.release()
+    hook.swap_actual_owner_module.release()
+    hook.swap_actual_owner_name.release()
+
 
 const PLAN_ROLE_UNKNOWN: ptr_uint = 0
 const PLAN_ROLE_DECL: ptr_uint = 1
@@ -106,7 +158,7 @@ const PLAN_ROLE_BARE_READ: ptr_uint = 2
 const PLAN_ROLE_BARE_WRITE: ptr_uint = 3
 const PLAN_ROLE_QUALIFIED: ptr_uint = 4
 
-struct RenamePlanEdit:
+public struct RenamePlanEdit:
     doc_index: ptr_uint
     line: ptr_uint
     column: ptr_uint
@@ -119,7 +171,7 @@ struct RenamePlanEdit:
 ## Frozen original request identity for callable rename verification.
 ## Kept separate from the mutable plan so verification binds to the
 ## user-requested declaration/cursor, not to a plan that may have been mutated.
-struct CallableRequest:
+public struct CallableRequest:
     request_path: string.String
     request_doc_index: ptr_uint
     request_line: ptr_uint
@@ -145,7 +197,7 @@ extending CallableRequest:
         this.owner_module.release()
         this.owner_name.release()
 
-struct RenamePlan:
+public struct RenamePlan:
     callable: bool
     edits: vec.Vec[RenamePlanEdit]
     old_name: str
@@ -212,11 +264,8 @@ public function handle_rename_test_inject_bad_plan(
         src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
     ) -> RenameServiceResult,
 ) -> void:
-    var hook = RenameTestHook(
-        fault_kind = FAULT_EXTRA_EDIT,
-        candidate_entries = 0,
-        candidate_completions = 0,
-    )
+    var hook = make_rename_test_hook(FAULT_EXTRA_EDIT)
+    defer: release_rename_test_hook(ref_of(hook))
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, ptr_of(hook))
 
 function handle_rename_with_hook(
@@ -833,7 +882,7 @@ function handle_module_value_identity_rename(
     return publish_identity_plan(ws, ref_of(snapshot), ref_of(plan), incomplete, partial, hook, null)
 
 
-function publish_identity_plan(
+public function publish_identity_plan(
     ws: ref[workspace.Workspace],
     snapshot: ref[navigation.FrozenProgramSnapshot],
     plan: ref[RenamePlan],
@@ -893,6 +942,68 @@ function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint, line0:
     let line_len = line_end - start
     return start + (if col0 < line_len: col0 else: line_len)
 
+
+public function collect_callable_plan_edits(
+    ws: ref[workspace.Workspace],
+    snap: ref[navigation.FrozenProgramSnapshot],
+    plan: ref[RenamePlan],
+    target_key: analyzer.CallableDeclKey,
+    name: str,
+    new_name: str,
+    provider_doc_index: ptr_uint,
+    incomplete: ref[bool],
+    partial: ref[bool],
+    collision: ref[bool],
+) -> bool:
+    var di: ptr_uint = 0
+    while di < snap.docs.len():
+        let idx = di
+        di += 1
+        let doc = unsafe: read(snap.docs.data + idx)
+        if not doc.is_open:
+            continue
+        let src = doc.source.as_str()
+        let path = doc.path.as_str()
+        let entry_opt = workspace.analysis_entry_for(ws, path) else:
+            continue
+        let entry = unsafe: read(entry_opt)
+        var ana = entry.analysis
+        var lines = utils.split_lines(src)
+        var line_starts = utils.build_line_starts(src)
+        var bindings = scope_mod.collect_bindings(src, ana.source_file)
+        defer:
+            lines.release()
+            line_starts.release()
+            bindings.release()
+        var si: ptr_uint = 0
+        while si < ana.callable_sites.len():
+            let site = unsafe: read(ana.callable_sites.data + si)
+            si += 1
+            if site.length != name.len:
+                continue
+            let key = analyzer.callable_decl_by_index(ref_of(ana), site.decl_index) else:
+                read(partial) = true
+                return false
+            if not analyzer.callable_decl_key_equal(key, target_key):
+                continue
+            let occ = cursor.CursorToken(line = site.line, column = site.column, length = site.length, text = name)
+            let occ_role = occurrence_member_role(ref_of(lines), occ)
+            if occ_role == 0z and scope_mod.local_binding_line(ref_of(bindings), new_name, site.line).is_some():
+                read(collision) = true
+                return false
+            let edit_role = callable_role_to_plan_role(site.role)
+            if edit_role == PLAN_ROLE_UNKNOWN:
+                read(partial) = true
+                return false
+            if edit_role == PLAN_ROLE_DECL:
+                plan.has_decl = true
+            plan.edits.push(RenamePlanEdit(
+                doc_index = idx, line = site.line, column = site.column,
+                start_byte = line_col_to_byte_fast(line_starts.as_span(), src.len, site.line - 1, site.column - 1),
+                length = site.length, role = edit_role,
+                binding_id = 0, provider_doc_index = provider_doc_index,
+            ))
+    return true
 function plan_callable_rename(
     ws: ref[workspace.Workspace],
     identity: RenameIdentity,
@@ -928,6 +1039,25 @@ function plan_callable_rename(
     if target_key_opt.is_some():
         var target_key = target_key_opt.unwrap()
         if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+            unsafe:
+                read(hook).swap_attempted = 1
+                read(hook).swap_applied = 0
+                read(hook).swap_refusal_stage = SWAP_REFUSAL_NONE
+                read(hook).swap_expected_provider.clear()
+                read(hook).swap_expected_provider.append(request_path)
+                read(hook).swap_actual_provider.clear()
+                read(hook).swap_expected_owner_module.clear()
+                read(hook).swap_expected_owner_module.append(target_key.owner_module)
+                read(hook).swap_expected_owner_name.clear()
+                read(hook).swap_expected_owner_name.append(target_key.owner_name)
+                read(hook).swap_actual_owner_module.clear()
+                read(hook).swap_actual_owner_name.clear()
+                read(hook).swap_expected_kind = target_key.kind
+                read(hook).swap_actual_kind = 0
+                read(hook).swap_expected_decl_line = target_key.line
+                read(hook).swap_expected_decl_column = target_key.column
+                read(hook).swap_actual_decl_line = 0
+                read(hook).swap_actual_decl_column = 0
             var swapped = false
             var di_swap: ptr_uint = 0
             while di_swap < snap.docs.len() and not swapped:
@@ -947,25 +1077,48 @@ function plan_callable_rename(
                     if d2.name.equal(name) and not analyzer.callable_decl_key_equal(d2, target_key):
                         target_key = d2
                         swapped = true
+                        unsafe:
+                            read(hook).swap_applied = 1
+                            read(hook).swap_actual_provider.clear()
+                            read(hook).swap_actual_provider.append(doc_swap.path.as_str())
+                            read(hook).swap_actual_owner_module.clear()
+                            read(hook).swap_actual_owner_module.append(d2.owner_module)
+                            read(hook).swap_actual_owner_name.clear()
+                            read(hook).swap_actual_owner_name.append(d2.owner_name)
+                            read(hook).swap_actual_kind = d2.kind
+                            read(hook).swap_actual_decl_line = d2.line
+                            read(hook).swap_actual_decl_column = d2.column
                         break
             if not swapped:
+                if hook != null:
+                    unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
                 read(partial) = true
                 return string.String.create()
         # Anchor the original request cursor before any mutable-plan fault injection.
         let req_entry = workspace.analysis_entry_for(ws, request_path) else:
+            if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_ORIGIN_MISSING
             read(partial) = true
             return string.String.create()
         var req_ana = unsafe: read(req_entry).analysis
         let origin_site = analyzer.callable_site_at(ref_of(req_ana), request_line, request_column) else:
+            if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_ORIGIN_MISSING
             read(partial) = true
             return string.String.create()
         if origin_site.length != request_length:
+            if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_ORIGIN_WRONG_LENGTH
             read(partial) = true
             return string.String.create()
         let origin_key = analyzer.callable_decl_by_index(ref_of(req_ana), origin_site.decl_index) else:
+            if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_ORIGIN_MISSING
             read(partial) = true
             return string.String.create()
         if not analyzer.callable_decl_key_equal(origin_key, target_key):
+            if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_ORIGIN_KEY_MISMATCH
             read(partial) = true
             return string.String.create()
         # Test-only origin faults: mutate the frozen request AFTER anchor.
@@ -1011,55 +1164,8 @@ function plan_callable_rename(
             owner_name = string.String.from_str(target_key.owner_name),
         )
         defer: req.release()
-        var di: ptr_uint = 0
-        while di < snap.docs.len():
-            let idx = di
-            di += 1
-            let doc = unsafe: read(snap.docs.data + idx)
-            if not doc.is_open:
-                continue
-            let src = doc.source.as_str()
-            let path = doc.path.as_str()
-            let entry_opt = workspace.analysis_entry_for(ws, path) else:
-                continue
-            let entry = unsafe: read(entry_opt)
-            var ana = entry.analysis
-            var lines = utils.split_lines(src)
-            var line_starts = utils.build_line_starts(src)
-            var bindings = scope_mod.collect_bindings(src, ana.source_file)
-            defer:
-                lines.release()
-                line_starts.release()
-                bindings.release()
-            var si: ptr_uint = 0
-            while si < ana.callable_sites.len():
-                let site = unsafe: read(ana.callable_sites.data + si)
-                si += 1
-                if site.length != name.len:
-                    continue
-                let key = analyzer.callable_decl_by_index(ref_of(ana), site.decl_index) else:
-                    # Unknown/conflict site: cannot prove rename safety.
-                    read(partial) = true
-                    return string.String.create()
-                if not analyzer.callable_decl_key_equal(key, target_key):
-                    continue
-                let occ = cursor.CursorToken(line = site.line, column = site.column, length = site.length, text = name)
-                let occ_role = occurrence_member_role(ref_of(lines), occ)
-                if occ_role == 0z and scope_mod.local_binding_line(ref_of(bindings), new_name, site.line).is_some():
-                    read(collision) = true
-                    return string.String.create()
-                let edit_role = callable_role_to_plan_role(site.role)
-                if edit_role == PLAN_ROLE_UNKNOWN:
-                    read(partial) = true
-                    return string.String.create()
-                if edit_role == PLAN_ROLE_DECL:
-                    plan.has_decl = true
-                plan.edits.push(RenamePlanEdit(
-                    doc_index = idx, line = site.line, column = site.column,
-                    start_byte = line_col_to_byte_fast(line_starts.as_span(), src.len, site.line - 1, site.column - 1),
-                    length = site.length, role = edit_role,
-                    binding_id = 0, provider_doc_index = snap.provider_index,
-                ))
+        if not collect_callable_plan_edits(ws, snap, plan, target_key, name, new_name, snap.provider_index, incomplete, partial, collision):
+            return string.String.create()
         return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, ptr_of(req))
 
     # An unproven callable cannot authorize a lexical edit.
@@ -1432,7 +1538,7 @@ function inject_post_validation_fault(
 
 ## Sort, deduplicate identical facts, and validate every edit in `plan` against
 ## `snap` once before verification and serialization.
-function validate_rename_plan(
+public function validate_rename_plan(
     plan: ref[RenamePlan],
     snap: ref[navigation.FrozenProgramSnapshot],
 ) -> bool:
@@ -1442,6 +1548,9 @@ function validate_rename_plan(
         return false
     if plan.decl_doc_index != snap.provider_index:
         return false
+    var cached_doc = snap.docs.len()
+    var starts = vec.Vec[ptr_uint].create()
+    defer: starts.release()
     var ci: ptr_uint = 0
     while ci < plan.edits.len():
         let e = unsafe: read(plan.edits.data + ci)
@@ -1456,7 +1565,11 @@ function validate_rename_plan(
         if not doc.is_open or not doc.has_source:
             return false
         let src = doc.source.as_str()
-        let expected_byte = utils.position_to_byte_utf8(src, e.line - 1, e.column - 1)
+        if cached_doc != e.doc_index:
+            starts.release()
+            starts = utils.build_line_starts(src)
+            cached_doc = e.doc_index
+        let expected_byte = line_col_to_byte_fast(starts.as_span(), src.len, e.line - 1, e.column - 1)
         if e.start_byte != expected_byte or e.start_byte + e.length > src.len:
             return false
         if not bytes_match_at_lsp(src, e.start_byte, plan.old_name):
@@ -2479,7 +2592,7 @@ function verify_single_root_orig_vs_cand(
 ## Verify `plan` across isolated original and candidate programs for every
 ## affected open root (provider + every open reverse-dependency importer + any
 ## open doc touched by `plan.edits`) with zero live workspace cache mutation.
-function verify_rename_plan_original_vs_candidate(
+public function verify_rename_plan_original_vs_candidate(
     snap: ref[navigation.FrozenProgramSnapshot],
     plan: ref[RenamePlan],
     hook: ptr[RenameTestHook]?,
