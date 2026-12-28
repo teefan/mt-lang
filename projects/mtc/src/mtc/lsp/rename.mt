@@ -81,6 +81,10 @@ public const FAULT_EXTRA_COMMENT_EDIT: ptr_uint = 10
 ## Injects a structurally valid extra edit pointing at an old-name token that
 ## appears inside a string literal (not a callable site).
 public const FAULT_EXTRA_STRING_EDIT: ptr_uint = 11
+## Mutates frozen request cursor after anchor (test-only): missing/shifted/wrong length.
+public const FAULT_ORIGIN_MISSING: ptr_uint = 12
+public const FAULT_ORIGIN_SHIFTED: ptr_uint = 13
+public const FAULT_ORIGIN_WRONG_LENGTH: ptr_uint = 14
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -919,12 +923,24 @@ function plan_callable_rename(
         if not analyzer.callable_decl_key_equal(origin_key, target_key):
             read(partial) = true
             return string.String.create()
+        # Test-only origin faults: mutate the frozen request AFTER anchor.
+        var req_line = request_line
+        var req_col = request_column
+        var req_len = request_length
+        if hook != null:
+            let hk = unsafe: read(hook).fault_kind
+            if hk == FAULT_ORIGIN_MISSING:
+                req_line = 9999z
+            else if hk == FAULT_ORIGIN_SHIFTED:
+                req_col = request_column + 1z
+            else if hk == FAULT_ORIGIN_WRONG_LENGTH:
+                req_len = request_length + 1z
         let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
         var req = CallableRequest(
             request_path = string.String.from_str(request_path),
-            request_line = request_line,
-            request_column = request_column,
-            request_length = request_length,
+            request_line = req_line,
+            request_column = req_col,
+            request_length = req_len,
             provider_path = string.String.from_str(prov_doc.path.as_str()),
             provider_canonical_path = string.String.from_str(prov_doc.canonical_path.as_str()),
             decl_line = identity.line,
