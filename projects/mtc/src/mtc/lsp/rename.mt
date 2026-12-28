@@ -85,6 +85,10 @@ public const FAULT_EXTRA_STRING_EDIT: ptr_uint = 11
 public const FAULT_ORIGIN_MISSING: ptr_uint = 12
 public const FAULT_ORIGIN_SHIFTED: ptr_uint = 13
 public const FAULT_ORIGIN_WRONG_LENGTH: ptr_uint = 14
+## Post-validation faults (test-only): injected after validation, before verification.
+public const FAULT_POST_ROLE_SUBSTITUTION: ptr_uint = 15
+public const FAULT_POST_DUPLICATE_EDIT: ptr_uint = 16
+public const FAULT_POST_OUT_OF_ORDER_EXTRA: ptr_uint = 17
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -1296,6 +1300,60 @@ function inject_post_validation_fault(
                     provider_doc_index = e.provider_doc_index,
                 )
             return
+    else if fault_kind == FAULT_POST_ROLE_SUBSTITUTION:
+        var si: ptr_uint = plan.edits.len()
+        while si > 0:
+            si -= 1
+            let e = unsafe: read(plan.edits.data + si)
+            if e.role == PLAN_ROLE_DECL:
+                continue
+            var bad_role = PLAN_ROLE_BARE_WRITE
+            if e.role == PLAN_ROLE_BARE_WRITE:
+                bad_role = PLAN_ROLE_QUALIFIED
+            unsafe:
+                read(plan.edits.data + si).role = bad_role
+            return
+    else if fault_kind == FAULT_POST_DUPLICATE_EDIT:
+        let first = unsafe: read(plan.edits.data + 0)
+        plan.edits.push(first)
+        return
+    else if fault_kind == FAULT_POST_OUT_OF_ORDER_EXTRA:
+        let doc = unsafe: read(snap.docs.data + snap.provider_index)
+        let src = doc.source.as_str()
+        var scan: ptr_uint = 0
+        while scan + plan.old_name.len <= src.len:
+            if bytes_match_at_lsp(src, scan, plan.old_name):
+                var already_planned = false
+                var pi: ptr_uint = 0
+                while pi < plan.edits.len():
+                    let pe = unsafe: read(plan.edits.data + pi)
+                    if pe.doc_index == snap.provider_index and pe.start_byte == scan:
+                        already_planned = true
+                        break
+                    pi += 1
+                if not already_planned:
+                    var starts = utils.build_line_starts(src)
+                    var al: ptr_uint = 1
+                    var ac: ptr_uint = 1
+                    byte_offset_to_line_col_fast(starts.as_span(), scan, ref_of(al), ref_of(ac))
+                    starts.release()
+                    plan.edits.push(RenamePlanEdit(
+                        doc_index = snap.provider_index,
+                        line = al,
+                        column = ac,
+                        start_byte = scan,
+                        length = plan.old_name.len,
+                        role = PLAN_ROLE_BARE_READ,
+                        binding_id = 0z,
+                        provider_doc_index = snap.provider_index,
+                    ))
+                    return
+            scan += 1
+        let first2 = unsafe: read(plan.edits.data + 0)
+        plan.edits.push(first2)
+        return
+
+
 ## Sort, deduplicate identical facts, and validate every edit in `plan` against
 ## `snap` once before verification and serialization.
 function validate_rename_plan(

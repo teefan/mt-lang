@@ -16,6 +16,14 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+def _no_dup_object_pairs_hook(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise AssertionError(f"duplicate JSON key: {k}")
+        out[k] = v
+    return out
+
 def parse_frames_and_tail(raw: bytes):
     frames = []
     pos = 0
@@ -29,7 +37,7 @@ def parse_frames_and_tail(raw: bytes):
         body_end = body_start + cl
         if body_end > n:
             raise AssertionError(f"truncated LSP body at byte {pos}")
-        frames.append(json.loads(raw[body_start:body_end].decode("utf-8")))
+        frames.append(json.loads(raw[body_start:body_end].decode("utf-8"), object_pairs_hook=_no_dup_object_pairs_hook))
         pos = body_end
     tail = raw[pos:].decode("utf-8", errors="replace").strip()
     return frames, tail
