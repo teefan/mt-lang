@@ -89,6 +89,7 @@ public const FAULT_ORIGIN_WRONG_LENGTH: ptr_uint = 14
 public const FAULT_POST_ROLE_SUBSTITUTION: ptr_uint = 15
 public const FAULT_POST_DUPLICATE_EDIT: ptr_uint = 16
 public const FAULT_POST_OUT_OF_ORDER_EXTRA: ptr_uint = 17
+public const FAULT_POST_PERMUTED_EDITS: ptr_uint = 18
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -1352,6 +1353,37 @@ function inject_post_validation_fault(
         let first2 = unsafe: read(plan.edits.data + 0)
         plan.edits.push(first2)
         return
+    else if fault_kind == FAULT_POST_PERMUTED_EDITS:
+        # Pure permutation (no add/remove/change): interleave the two documents so
+        # the same doc_index appears twice non-adjacently. This keeps every edit
+        # identical but breaks canonical doc grouping.
+        if plan.edits.len() == 3z:
+            let e0 = unsafe: read(plan.edits.data + 0)
+            let e1 = unsafe: read(plan.edits.data + 1)
+            let e2 = unsafe: read(plan.edits.data + 2)
+            # Find which doc appears twice.
+            if e0.doc_index == e1.doc_index and e0.doc_index != e2.doc_index:
+                # [A,A,B] -> [A,B,A]
+                unsafe:
+                    read(plan.edits.data + 0) = e0
+                    read(plan.edits.data + 1) = e2
+                    read(plan.edits.data + 2) = e1
+                return
+            if e1.doc_index == e2.doc_index and e0.doc_index != e1.doc_index:
+                # [A,B,B] -> [B,A,B]
+                unsafe:
+                    read(plan.edits.data + 0) = e1
+                    read(plan.edits.data + 1) = e0
+                    read(plan.edits.data + 2) = e2
+                return
+            if e0.doc_index == e2.doc_index and e0.doc_index != e1.doc_index:
+                # already interleaved [A,B,A] -> [A,A,B] (reverse interleave) to still be a permutation
+                unsafe:
+                    read(plan.edits.data + 0) = e0
+                    read(plan.edits.data + 1) = e2
+                    read(plan.edits.data + 2) = e1
+                return
+        return
 
 
 ## Sort, deduplicate identical facts, and validate every edit in `plan` against
@@ -2309,6 +2341,37 @@ function verify_rename_plan_original_vs_candidate(
     defer:
         if hook != null:
             unsafe: read(hook).candidate_completions += 1
+    # Canonical-order/shape invariant: validation sorts and dedupes once, then a
+    # post-validation fault hook may mutate. Reject any corruption here (read-only)
+    # before building overlays or serializing. Never resort/repair.
+    if not plan.validated or plan.edits.len() == 0:
+        return false
+    var order_i: ptr_uint = 0
+    while order_i < plan.edits.len():
+        let ed = unsafe: read(plan.edits.data + order_i)
+        if ed.doc_index >= snap.docs.len() or ed.provider_doc_index != snap.provider_index:
+            return false
+        if ed.role == PLAN_ROLE_UNKNOWN or ed.length == 0z or ed.line == 0z or ed.column == 0z:
+            return false
+        if ed.length != plan.old_name.len:
+            return false
+        let doc = unsafe: read(snap.docs.data + ed.doc_index)
+        if not doc.is_open or not doc.has_source:
+            return false
+        let src_len = doc.source.as_str().len
+        if ed.start_byte > src_len or ed.length > src_len - ed.start_byte:
+            return false
+        if ed.role == PLAN_ROLE_DECL and (ed.doc_index != plan.decl_doc_index or ed.line != plan.decl_line or ed.column != plan.decl_column):
+            return false
+        if order_i > 0:
+            let prev = unsafe: read(plan.edits.data + (order_i - 1))
+            if prev.doc_index > ed.doc_index:
+                return false
+            if prev.doc_index == ed.doc_index and prev.start_byte >= ed.start_byte:
+                return false
+            if prev.doc_index == ed.doc_index and prev.start_byte + prev.length > ed.start_byte:
+                return false
+        order_i += 1
     var cand_overrides = map_mod.Map[string.String, string.String].create()
     defer: workspace.release_string_string_map(ref_of(cand_overrides))
     var di: ptr_uint = 0
