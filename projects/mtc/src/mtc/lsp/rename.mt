@@ -1571,6 +1571,106 @@ function apply_plan_edits_to_source(
     return result
 
 
+struct DocDeltaIndex:
+    starts: vec.Vec[ptr_uint]
+    ends: vec.Vec[ptr_uint]
+    delta_before: vec.Vec[int]
+
+function release_doc_delta_index(idx: ref[DocDeltaIndex]) -> void:
+    idx.starts.release()
+    idx.ends.release()
+    idx.delta_before.release()
+
+function build_doc_delta_index(plan: ref[RenamePlan], doc_index: ptr_uint) -> DocDeltaIndex:
+    var starts = vec.Vec[ptr_uint].create()
+    var ends = vec.Vec[ptr_uint].create()
+    var deltas = vec.Vec[int].create()
+    var delta: int = 0
+    var i: ptr_uint = 0
+    while i < plan.edits.len():
+        let e = unsafe: read(plan.edits.data + i)
+        i += 1
+        if e.doc_index < doc_index:
+            continue
+        if e.doc_index > doc_index:
+            break
+        starts.push(e.start_byte)
+        let endb = e.start_byte + e.length
+        ends.push(endb)
+        deltas.push(delta)
+        let new_len = plan.new_name.len
+        if new_len >= e.length:
+            delta += int<-(new_len - e.length)
+        else:
+            delta -= int<-(e.length - new_len)
+    return DocDeltaIndex(starts = starts, ends = ends, delta_before = deltas)
+
+function map_orig_span_to_cand_indexed(
+    orig_starts: span[ptr_uint],
+    cand_starts: span[ptr_uint],
+    orig_len: ptr_uint,
+    cand_len: ptr_uint,
+    plan: ref[RenamePlan],
+    idx: ref[DocDeltaIndex],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> MappedPosition:
+    var fail = MappedPosition(ok = false, line = 0, column = 0, is_edited = false)
+    if line == 0 or column == 0 or line > orig_starts.len:
+        return fail
+    let off = unsafe: read(orig_starts.data + (line - 1)) + (column - 1)
+    if off > orig_len:
+        return fail
+    # Binary search: number of edits with start_byte <= off
+    var lo: ptr_uint = 0
+    var hi: ptr_uint = idx.starts.len()
+    while lo < hi:
+        let mid = lo + ((hi - lo) / 2z)
+        if unsafe: read(idx.starts.data + mid) <= off:
+            lo = mid + 1
+        else:
+            hi = mid
+    # lo is count of starts <= off
+    var is_edited = false
+    var delta: int = 0
+    if lo > 0:
+        let j = lo - 1
+        let s = unsafe: read(idx.starts.data + j)
+        let eend = unsafe: read(idx.ends.data + j)
+        let d_before = unsafe: read(idx.delta_before.data + j)
+        if s == off:
+            is_edited = true
+            delta = d_before
+        else if off < eend:
+            # inside an edit (s < off < eend)
+            return fail
+        else:
+            # after this edit
+            let new_len = plan.new_name.len
+            let old_len = eend - s
+            var d_after = d_before
+            if new_len >= old_len:
+                d_after = d_before + int<-(new_len - old_len)
+            else:
+                d_after = d_before - int<-(old_len - new_len)
+            delta = d_after
+    else:
+        delta = 0
+    var cand_off: ptr_uint = off
+    if delta >= 0:
+        cand_off = off + ptr_uint<-delta
+    else:
+        let sub = ptr_uint<-(0 - delta)
+        if sub > off:
+            return fail
+        cand_off = off - sub
+    if cand_off > cand_len:
+        return fail
+    var cl: ptr_uint = 0
+    var cc: ptr_uint = 0
+    byte_offset_to_line_col_fast(cand_starts, cand_off, ref_of(cl), ref_of(cc))
+    return MappedPosition(ok = true, line = cl, column = cc, is_edited = is_edited)
+
 function map_orig_span_to_cand(
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
@@ -1968,10 +2068,13 @@ function compare_callable_sites(
     orig_target: analyzer.CallableDeclKey,
     cand_target: analyzer.CallableDeclKey,
 ) -> bool:
-    # One-to-one correspondence by mapped span. Linear scans (O(n*m) per root,
-    # bounded by per-analysis site count; no retained cache/index).
+    # One-to-one correspondence by mapped span. Use a document-local edit index
+    # (sorted offsets + prefix deltas) so mapping is O(log n) per site.
     var matched_cand = vec.Vec[ptr_uint].create()
-    defer: matched_cand.release()
+    var edit_idx = build_doc_delta_index(plan, root_idx)
+    defer:
+        matched_cand.release()
+        release_doc_delta_index(ref_of(edit_idx))
     var matched: ptr_uint = 0
     var oi: ptr_uint = 0
     while oi < orig_ana.callable_sites.len():
@@ -1982,8 +2085,8 @@ function compare_callable_sites(
         if ok.is_some():
             let okey = ok.unwrap()
             is_target = callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name)
-        let mapped = map_orig_span_to_cand(
-            orig_starts, cand_starts, orig_len, cand_len, plan, root_idx, os.line, os.column
+        let mapped = map_orig_span_to_cand_indexed(
+            orig_starts, cand_starts, orig_len, cand_len, plan, ref_of(edit_idx), os.line, os.column
         )
         if not mapped.ok:
             return false
