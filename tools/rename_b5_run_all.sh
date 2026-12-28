@@ -29,6 +29,23 @@ python3 tools/rename_b7_hover_check.py "$EXE" || rc=1
 echo "=== B7 cross-module same-position providers (32) ==="
 python3 tools/rename_b7_providers_check.py "$EXE" || rc=1
 
+echo "=== B7 callable fault injection ==="
+python3 tools/rename_b7_callable_fault_check.py "$EXE" || rc=1
+
+echo "=== B7 post-validation faults (permutation + extra span) ==="
+python3 tools/rename_b7_postval_fault_check.py "$EXE" || rc=1
+python3 tools/rename_b7_postval_permute_method_check.py "$EXE" || rc=1
+
+echo "=== B7 origin faults ==="
+python3 tools/rename_b7_origin_fault_check.py "$EXE" || rc=1
+
+echo "=== B7 string/comment edit faults ==="
+python3 tools/rename_b7_string_fault_check.py "$EXE" || rc=1
+
+echo "=== B7 unicode dirty-buffer ==="
+python3 tools/rename_b7_unicode_check.py "$EXE" || rc=1
+python3 tools/rename_b7_unicode_dirty_check.py "$EXE" || rc=1
+
 echo "=== B3 permanent semantic identity (20) ==="
 python3 tools/rename_semantic_identity_check.py "$EXE" || rc=1
 
