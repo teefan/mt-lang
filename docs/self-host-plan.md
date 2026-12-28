@@ -14780,3 +14780,10 @@ target errors), `21a1438b` (trailing-comma-aware width-72 wrap fixed point),
   `projects/mtc/src/mtc/lsp/diagnostics.mt`,
   `projects/mtc/src/mtc/lsp/{completion,navigation,symbols}.mt`,
   `tools/refactor_baseline.json`.  `docs/index.html` untouched.
+
+## Session 385 (B7 callable-rename verifier hardening, feat/m5.1-semantic-rename, in progress)
+
+- **Goal:** continue B7 from af112b80; close exact edit authorization/origin-verification gaps and land adversarial regressions without merge/release/seed rotation/M5.2.
+- **Changes:** committed red comment-edit fault regression (`97da78a1`); fixed callable verifier to require one-to-one original target callable-site edits with canonical role/length/byte-start checks and no lexical fallback for unresolved callable plans; anchored/rechecked frozen request cursor on its own root (`63154553`); added string-literal extra-edit fault + unicode dirty-buffer shorter/longer rename regressions (`11805bd3`); added explicit post-anchor origin-mutation fault kinds (missing/shifted/wrong length) (`4abeaf94`).
+- **Verification (evidence):** comment/string extra-edit faults refused with zero edits, controls exact; B7 callable fault 20/20 refused + 2/2 controls; B7 callers 26/0, capture 40/0, edges 24/0, hover PASS, providers 32 rows; B5 extra 16/0; B6 fault injection 18/18 + 1001/1001 counter-check PASS, sites fail=0 PASS, memory stress PASS. Origin-mutation probe: missing/shifted/wrong-length refused with candidate_entries/completions 1/1.
+- **Open:** step 4 still needs same-coordinate provider swap/symmetric + post-validation role-substitution/duplicate/out-of-order + duplicate-JSON-key cases; step 3 needs frozen request-doc index normalization + module/analysis lookup uniqueness proof; refactor_guard still fails (line-shifted dead-export seams + pre-existing ratchet drift, baseline not refreshed); scale profile/optimization and split-compilation isolated fix/regression pending; full gate matrix/bootstrap/repo tests not fully run.
