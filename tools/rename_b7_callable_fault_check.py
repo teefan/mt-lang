@@ -2,8 +2,9 @@
 """B7 callable fault-injection probe (function + method).
 
 Runs tools/rename_b7_callable_fault_check.mt which exercises the 9 hook
-fault classes over cross-file callable renames (use-origin). Asserts
-exact control edits and zero-edit refusals for all fault frames.
+fault classes over cross-file callable renames (use-origin), plus explicit
+comment-edit fault cases. Asserts exact control edits and zero-edit refusals
+for all fault frames.
 
 Usage: python3 tools/rename_b7_callable_fault_check.py /abs/path/to/mtc
 """
@@ -61,7 +62,7 @@ def run_suite(exe):
             f.write("import left as a\n\nfunction main() -> int:\n    return a.BONUS()\n")
         # B fixture
         with open(os.path.join(r2, "left.mt"), "w") as f:
-            f.write("public struct Box:\n    base: int\n\nextending Box:\n    public function BONUS() -> int:\n        return this.base\n")
+            f.write("public struct Box:\n    base: int\n\nextending Box:\n    public function BONUS() -> int:\n        return this.base\n# BONUS mention\n")
         with open(os.path.join(r2, "main.mt"), "w") as f:
             f.write("import left as a\n\nfunction main() -> int:\n    let x = a.Box(base = 3)\n    return x.BONUS()\n")
 
@@ -77,12 +78,12 @@ def run_suite(exe):
         if run.returncode != 0:
             raise AssertionError(f"run failed ({run.returncode}):\n{run.stdout.decode(errors='replace')}\n{run.stderr.decode(errors='replace')}")
         frames, tail = parse_frames_and_tail(run.stdout)
-        if tail != "PASS faults=18 controls=2 cache=stable":
+        if tail != "PASS faults=20 controls=2 cache=stable":
             raise AssertionError(f"unexpected tail: {tail!r}")
-        if len(frames) != 20:
-            raise AssertionError(f"expected 20 frames, got {len(frames)}")
+        if len(frames) != 22:
+            raise AssertionError(f"expected 22 frames, got {len(frames)}")
 
-        # Suite A (function), frames 0..9
+        # Suite A (function), frames 0..10: control + 9 faults + 1 comment fault
         a_ctrl = edits_of(frames[0])
         expected_a = sorted([
             ("left.mt", 0, 16, 0, 21, "REWARD"),
@@ -92,19 +93,21 @@ def run_suite(exe):
             raise AssertionError(f"suite A control edits wrong: {a_ctrl} != {expected_a}")
         for i in range(1, 10):
             assert_refusal(frames[i], f"suiteA fault#{i}")
+        assert_refusal(frames[10], "suiteA comment-edit fault")
 
-        # Suite B (method), frames 10..19
-        b_ctrl = edits_of(frames[10])
+        # Suite B (method), frames 11..21
+        b_ctrl = edits_of(frames[11])
         expected_b = sorted([
             ("left.mt", 4, 20, 4, 25, "REWARD"),
             ("main.mt", 4, 13, 4, 18, "REWARD"),
         ])
         if b_ctrl != expected_b:
             raise AssertionError(f"suite B control edits wrong: {b_ctrl} != {expected_b}")
-        for i in range(11, 20):
-            assert_refusal(frames[i], f"suiteB fault#{i-10}")
+        for i in range(12, 21):
+            assert_refusal(frames[i], f"suiteB fault#{i-11}")
+        assert_refusal(frames[21], "suiteB comment-edit fault")
 
-        print("PASS callable fault-injection: 18/18 refused with zero edits, 2/2 controls exact, cache=stable")
+        print("PASS callable fault-injection: 20/20 refused with zero edits, 2/2 controls exact, cache=stable")
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

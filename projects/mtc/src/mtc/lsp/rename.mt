@@ -74,6 +74,10 @@ public const FAULT_UNKNOWN_FACT: ptr_uint = 6
 public const FAULT_CONFLICTING_ROLE: ptr_uint = 7
 public const FAULT_OVERLAP: ptr_uint = 8
 public const FAULT_STALE_FRESHNESS: ptr_uint = 9
+## Injects a structurally valid extra edit pointing at an old-name token that
+## appears inside a provider comment (not a callable site). Caller-owned test
+## fault; injection is generic over the frozen snapshot/plan.
+public const FAULT_EXTRA_COMMENT_EDIT: ptr_uint = 10
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -1108,6 +1112,49 @@ function inject_pre_validation_fault(
             binding_id = first.binding_id,
             provider_doc_index = first.provider_doc_index,
         ))
+    else if fault_kind == FAULT_EXTRA_COMMENT_EDIT:
+        let doc = unsafe: read(snap.docs.data + snap.provider_index)
+        let src = doc.source.as_str()
+        var scan: ptr_uint = 0
+        while scan + plan.old_name.len <= src.len:
+            if bytes_match_at_lsp(src, scan, plan.old_name):
+                var already_planned = false
+                var pi: ptr_uint = 0
+                while pi < plan.edits.len():
+                    let pe = unsafe: read(plan.edits.data + pi)
+                    if pe.doc_index == snap.provider_index and pe.start_byte == scan:
+                        already_planned = true
+                        break
+                    pi += 1
+                if not already_planned:
+                    var line_start = scan
+                    while line_start > 0 and src.byte_at(line_start - 1) != 10:
+                        line_start -= 1
+                    var is_comment = false
+                    var cj: ptr_uint = line_start
+                    while cj < scan:
+                        if src.byte_at(cj) == 35:
+                            is_comment = true
+                            break
+                        cj += 1
+                    if is_comment:
+                        var starts = utils.build_line_starts(src)
+                        var al: ptr_uint = 1
+                        var ac: ptr_uint = 1
+                        byte_offset_to_line_col_fast(starts.as_span(), scan, ref_of(al), ref_of(ac))
+                        starts.release()
+                        plan.edits.push(RenamePlanEdit(
+                            doc_index = snap.provider_index,
+                            line = al,
+                            column = ac,
+                            start_byte = scan,
+                            length = plan.old_name.len,
+                            role = PLAN_ROLE_BARE_READ,
+                            binding_id = 0z,
+                            provider_doc_index = snap.provider_index,
+                        ))
+                        return
+            scan += 1
 
 
 function inject_post_validation_fault(
@@ -1184,8 +1231,6 @@ function inject_post_validation_fault(
                     provider_doc_index = e.provider_doc_index,
                 )
             return
-
-
 ## Sort, deduplicate identical facts, and validate every edit in `plan` against
 ## `snap` once before verification and serialization.
 function validate_rename_plan(
