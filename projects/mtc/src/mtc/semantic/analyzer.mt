@@ -1912,6 +1912,13 @@ public function insert_callable_decl(ctx: ref[Context], key: CallableDeclKey) ->
 ## identical discoveries at one exact byte span; incompatible discoveries at
 ## the same span become an explicit conflict, never a silent first-wins pick.
 ## Passing `CALLABLE_DECL_UNKNOWN` records an explicitly unproven occurrence.
+## Legitimate role normalization for duplicate callable-site facts at the same
+## source span.  Only an identical role coalesces; a different role means the
+## two recordings disagree about what the token is (e.g. decl vs use, bare call
+## vs callable value), so the site becomes conflicted rather than guessed.
+function callable_roles_compatible(existing: ptr_uint, incoming: ptr_uint) -> bool:
+    return existing == incoming
+
 public function insert_callable_site(
     ctx: ref[Context],
     line: ptr_uint,
@@ -1928,9 +1935,18 @@ public function insert_callable_site(
         unsafe:
             let ex = read(at)
             if ex.line == line and ex.column == column:
-                if ex.decl_index == decl_index or ex.decl_index == CALLABLE_DECL_CONFLICT:
+                # Same start but different extent is not the same site.
+                if ex.length != length:
+                    read(at).decl_index = CALLABLE_DECL_CONFLICT
                     return
-                read(at).decl_index = CALLABLE_DECL_CONFLICT
+                # Existing conflict stays conflicted.
+                if ex.decl_index == CALLABLE_DECL_CONFLICT:
+                    return
+                # Different resolved declaration or incompatible role => conflict.
+                if ex.decl_index != decl_index or not callable_roles_compatible(ex.role, role):
+                    read(at).decl_index = CALLABLE_DECL_CONFLICT
+                    return
+                # Identical fact (same span, decl, compatible role): coalesce.
                 return
         i += 1
     ctx.callable_sites.push(CallableSite(
@@ -13958,6 +13974,8 @@ function method_decl_key_for(
 
 ## Search visible modules for a method declaration key when a receiver's type
 ## carries no explicit owner module (`str`, primitives, prelude types).
+## Returns none when multiple distinct imported namesakes match: an arbitrary
+## namesake is never proof of identity.
 function method_decl_key_anywhere(
     ctx: ref[Context], owner_name: str, method_name: str
 ) -> Option[CallableDeclKey]:
@@ -13966,6 +13984,7 @@ function method_decl_key_anywhere(
             return Option[CallableDeclKey].some(value = local.value)
         Option.none:
             pass
+    var found: Option[CallableDeclKey] = Option[CallableDeclKey].none
     var i: ptr_uint = 0
     while i < ctx.import_order.len():
         let mod_name = unsafe: read(ctx.import_order.data + i)
@@ -13974,9 +13993,16 @@ function method_decl_key_anywhere(
         if bp == null:
             continue
         let dkp = unsafe: read(bp).callable_method_decl_keys.get(method_key(owner_name, method_name))
-        if dkp != null:
-            return Option[CallableDeclKey].some(value = unsafe: read(dkp))
-    return Option[CallableDeclKey].none
+        if dkp == null:
+            continue
+        let cand = unsafe: read(dkp)
+        if found.is_some():
+            let prev = found.unwrap()
+            if not callable_decl_key_equal(prev, cand):
+                return Option[CallableDeclKey].none
+            continue
+        found = Option[CallableDeclKey].some(value = cand)
+    return found
 
 
 ## The semantic owner declaration key chosen for a receiver method call.
@@ -13993,6 +14019,12 @@ public function resolve_method_decl_key(
             return Option[CallableDeclKey].some(value = found.value)
         Option.none:
             pass
+    # Authoritative owner (known module): an exact miss is unknown, not proof
+    # that an arbitrary imported namesake is the same method.
+    if owner_module.len > 0:
+        return Option[CallableDeclKey].none
+    # No authoritative owner module (str/primitive/prelude-style): only an
+    # unambiguous visible declaration may be used as proof.
     return method_decl_key_anywhere(ctx, owner_name, method_name)
 
 

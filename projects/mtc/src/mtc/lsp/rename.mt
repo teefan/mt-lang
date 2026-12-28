@@ -99,6 +99,29 @@ struct RenamePlanEdit:
     binding_id: ptr_uint
     provider_doc_index: ptr_uint
 
+## Frozen original request identity for callable rename verification.
+## Kept separate from the mutable plan so verification binds to the
+## user-requested declaration, not to a plan that may have been mutated.
+struct CallableRequest:
+    provider_path: string.String
+    provider_canonical_path: string.String
+    decl_line: ptr_uint
+    decl_column: ptr_uint
+    old_name: string.String
+    new_name: string.String
+    kind: ptr_uint
+    owner_module: string.String
+    owner_name: string.String
+
+extending CallableRequest:
+    public editable function release() -> void:
+        this.provider_path.release()
+        this.provider_canonical_path.release()
+        this.old_name.release()
+        this.new_name.release()
+        this.owner_module.release()
+        this.owner_name.release()
+
 struct RenamePlan:
     callable: bool
     edits: vec.Vec[RenamePlanEdit]
@@ -776,7 +799,7 @@ function handle_module_value_identity_rename(
 
     var plan = build_module_value_plan(ref_of(snapshot), ref_of(occs), name, new_name, decl_id, identity)
     defer: plan.edits.release()
-    return publish_identity_plan(ws, ref_of(snapshot), ref_of(plan), incomplete, partial, hook)
+    return publish_identity_plan(ws, ref_of(snapshot), ref_of(plan), incomplete, partial, hook, null)
 
 
 function publish_identity_plan(
@@ -786,6 +809,7 @@ function publish_identity_plan(
     incomplete: ref[bool],
     partial: ref[bool],
     hook: ptr[RenameTestHook]?,
+    callable_req: ptr[CallableRequest]?,
 ) -> string.String:
     if hook != null:
         inject_pre_validation_fault(plan, snapshot, unsafe: read(hook).fault_kind)
@@ -794,7 +818,7 @@ function publish_identity_plan(
         return string.String.create()
     if hook != null:
         inject_post_validation_fault(plan, snapshot, unsafe: read(hook).fault_kind)
-    if not verify_rename_plan_original_vs_candidate(snapshot, plan, hook):
+    if not verify_rename_plan_original_vs_candidate(snapshot, plan, hook, callable_req):
         read(partial) = true
         return string.String.create()
     if hook != null and unsafe: read(hook).fault_kind == FAULT_STALE_FRESHNESS:
@@ -854,6 +878,19 @@ function plan_callable_rename(
     let target_key_opt = find_callable_identity_key(ws, identity, name)
     if target_key_opt.is_some():
         let target_key = target_key_opt.unwrap()
+        let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
+        var req = CallableRequest(
+            provider_path = string.String.from_str(prov_doc.path.as_str()),
+            provider_canonical_path = string.String.from_str(prov_doc.canonical_path.as_str()),
+            decl_line = identity.line,
+            decl_column = identity.column + 1z,
+            old_name = string.String.from_str(name),
+            new_name = string.String.from_str(new_name),
+            kind = target_key.kind,
+            owner_module = string.String.from_str(target_key.owner_module),
+            owner_name = string.String.from_str(target_key.owner_name),
+        )
+        defer: req.release()
         var di: ptr_uint = 0
         while di < snap.docs.len():
             let idx = di
@@ -899,7 +936,7 @@ function plan_callable_rename(
                     length = site.length, role = edit_role,
                     binding_id = 0, provider_doc_index = snap.provider_index,
                 ))
-        return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook)
+        return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, ptr_of(req))
 
     # Fallback: legacy occurrence scan (kept for unresolved callable identities).
     var di: ptr_uint = 0
@@ -942,7 +979,7 @@ function plan_callable_rename(
                 length = tok.length, role = edit_role,
                 binding_id = 0, provider_doc_index = snap.provider_index,
             ))
-    return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook)
+    return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, null)
 
 
 function map_occ_role_to_plan_role(occ_role: ptr_uint) -> ptr_uint:
@@ -1716,7 +1753,6 @@ function verify_callable_root(
     cand_starts: span[ptr_uint],
     orig_root_ana: ref[analyzer.Analysis],
     cand_root_ana: ref[analyzer.Analysis],
-    has_target: bool,
     orig_target: analyzer.CallableDeclKey,
     cand_target: analyzer.CallableDeclKey,
 ) -> bool:
@@ -1738,8 +1774,6 @@ function verify_callable_root(
     if applied != planned:
         return false
 
-    if not has_target:
-        return false
     if not compare_callable_sites(
         orig_root_ana, cand_root_ana, plan, root_idx,
         orig_starts, cand_starts, orig_src.len, cand_root_src.len,
@@ -1764,6 +1798,7 @@ function compare_orig_and_cand_programs(
     plan: ref[RenamePlan],
     root_idx: ptr_uint,
     cand_root_src: str,
+    callable_req: ptr[CallableRequest]?,
 ) -> bool:
     if orig_prog.unresolved_import_paths.len() > 0 or cand_prog.unresolved_import_paths.len() > 0:
         return false
@@ -1786,35 +1821,80 @@ function compare_orig_and_cand_programs(
     # Callable (function/method) plans carry no module-value binding id (bare
     # call sites record id 0), so the value binding/bare-site proof below does
     # not apply.  Verify callables through resolved-identity edit mapping plus
-    # the id-free imported-site semantic join, instead of the old provisional
-    # clean-program shortcut (which could not prove edit completeness or
-    # owner/identity preservation on an internally-consistent wrong rename).
+    # the id-free imported-site semantic join.  The original request identity is
+    # frozen separately from the mutable plan; verification binds to that request.
     if plan.callable:
-        var has_target = false
-        var orig_target = analyzer.CallableDeclKey(provider_module = "", line = 0, column = 0, name = "", kind = 0, owner_module = "", owner_name = "")
-        var cand_target = orig_target
-        var ai: ptr_uint = 0
-        while ai < orig_prog.analyses.len():
-            let oa = unsafe: read(orig_prog.analyses.data + ai)
-            let odecl = analyzer.callable_site_at(ref_of(oa), plan.decl_line, plan.decl_column)
-            if odecl.is_some():
-                let ok = analyzer.callable_decl_by_index(ref_of(oa), odecl.unwrap().decl_index)
-                if ok.is_some():
-                    let k = ok.unwrap()
-                    if k.name.equal(plan.old_name):
-                        orig_target = k
-                        cand_target = orig_target
-                        cand_target.name = plan.new_name
-                        has_target = true
-                        break
-            ai += 1
-        if not has_target:
+        if callable_req == null:
             return false
+        let req = unsafe: read(callable_req)
+        # Reject plan/provider/declaration substitutions.
+        if plan.decl_line != req.decl_line or plan.decl_column != req.decl_column:
+            return false
+        if not plan.old_name.equal(req.old_name.as_str()) or not plan.new_name.equal(req.new_name.as_str()):
+            return false
+        let provider = unsafe: read(snap.docs.data + snap.provider_index)
+        if not provider.canonical_path.as_str().equal(req.provider_canonical_path.as_str()):
+            return false
+        # Original: canonical provider module + analysis must be unambiguous and paired.
+        let omi = find_program_module_index(orig_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()) else:
+            return false
+        let omod = unsafe: read(orig_prog.modules.data + omi)
+        let oai = find_program_analysis_by_name(orig_prog, omod.module_name.as_str()) else:
+            return false
+        let oa = unsafe: read(orig_prog.analyses.data + oai)
+        let osite = analyzer.callable_site_at(ref_of(oa), req.decl_line, req.decl_column) else:
+            return false
+        if osite.role != analyzer.CALLABLE_ROLE_DECL or osite.length != req.old_name.len:
+            return false
+        let orig_target = analyzer.callable_decl_by_index(ref_of(oa), osite.decl_index) else:
+            return false
+        if not orig_target.name.equal(req.old_name.as_str()) or orig_target.kind != req.kind:
+            return false
+        if req.kind == analyzer.CALLABLE_KIND_METHOD:
+            if not orig_target.owner_module.equal(req.owner_module.as_str()) or not orig_target.owner_name.equal(req.owner_name.as_str()):
+                return false
+        # Candidate: independently locate same canonical provider and map the
+        # requested declaration through provider-local edit deltas to obtain the
+        # real candidate declaration key (never a synthetic renamed copy).
+        let cmi = find_program_module_index(cand_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()) else:
+            return false
+        let cmod = unsafe: read(cand_prog.modules.data + cmi)
+        let cai = find_program_analysis_by_name(cand_prog, cmod.module_name.as_str()) else:
+            return false
+        let ca = unsafe: read(cand_prog.analyses.data + cai)
+        let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
+        let prov_orig_src = prov_doc.source.as_str()
+        var prov_orig_starts = utils.build_line_starts(prov_orig_src)
+        var prov_cand_src = if count_plan_edits_for_doc(plan, snap.provider_index) > 0z: apply_plan_edits_to_source(prov_orig_src, plan, snap.provider_index) else: string.String.from_str(prov_orig_src)
+        defer: prov_cand_src.release()
+        var prov_cand_starts = utils.build_line_starts(prov_cand_src.as_str())
+        let mapped_decl = map_orig_span_to_cand(
+            prov_orig_starts.as_span(), prov_cand_starts.as_span(),
+            prov_orig_src.len, prov_cand_src.as_str().len,
+            plan, snap.provider_index, req.decl_line, req.decl_column,
+        )
+        prov_cand_starts.release()
+        prov_orig_starts.release()
+        if not mapped_decl.ok:
+            return false
+        let csite = analyzer.callable_site_at(ref_of(ca), mapped_decl.line, mapped_decl.column) else:
+            return false
+        if csite.role != analyzer.CALLABLE_ROLE_DECL or csite.length != req.new_name.len:
+            return false
+        let cand_target = analyzer.callable_decl_by_index(ref_of(ca), csite.decl_index) else:
+            return false
+        if not cand_target.name.equal(req.new_name.as_str()) or cand_target.kind != orig_target.kind:
+            return false
+        if not cand_target.provider_module.equal(orig_target.provider_module):
+            return false
+        if cand_target.kind == analyzer.CALLABLE_KIND_METHOD:
+            if not cand_target.owner_module.equal(orig_target.owner_module) or not cand_target.owner_name.equal(orig_target.owner_name):
+                return false
         return verify_callable_root(
             snap, plan, root_idx, orig_src, cand_root_src,
             orig_starts.as_span(), cand_starts.as_span(),
             ref_of(orig_root_ana), ref_of(cand_root_ana),
-            has_target, orig_target, cand_target,
+            orig_target, cand_target,
         )
 
     var matched_edits: ptr_uint = 0
@@ -1890,6 +1970,7 @@ function verify_single_root_orig_vs_cand(
     plan: ref[RenamePlan],
     cand_overrides: ref[map_mod.Map[string.String, string.String]],
     root_idx: ptr_uint,
+    callable_req: ptr[CallableRequest]?,
 ) -> bool:
     let doc = unsafe: read(snap.docs.data + root_idx)
     if not doc.has_source:
@@ -1926,7 +2007,7 @@ function verify_single_root_orig_vs_cand(
         ptr_of(cand_overrides),
     )
     let ok = compare_orig_and_cand_programs(
-        ref_of(orig_prog), ref_of(cand_prog), snap, plan, root_idx, cand_root_src
+        ref_of(orig_prog), ref_of(cand_prog), snap, plan, root_idx, cand_root_src, callable_req
     )
     cand_prog.release()
     orig_prog.release()
@@ -1943,6 +2024,7 @@ function verify_rename_plan_original_vs_candidate(
     snap: ref[navigation.FrozenProgramSnapshot],
     plan: ref[RenamePlan],
     hook: ptr[RenameTestHook]?,
+    callable_req: ptr[CallableRequest]?,
 ) -> bool:
     if hook != null:
         unsafe: read(hook).candidate_entries += 1
@@ -1995,7 +2077,7 @@ function verify_rename_plan_original_vs_candidate(
     while vi < affected_roots.len():
         let root_idx = unsafe: read(affected_roots.data + vi)
         vi += 1
-        if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx):
+        if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx, callable_req):
             return false
     return true
 
