@@ -78,6 +78,9 @@ public const FAULT_STALE_FRESHNESS: ptr_uint = 9
 ## appears inside a provider comment (not a callable site). Caller-owned test
 ## fault; injection is generic over the frozen snapshot/plan.
 public const FAULT_EXTRA_COMMENT_EDIT: ptr_uint = 10
+## Injects a structurally valid extra edit pointing at an old-name token that
+## appears inside a string literal (not a callable site).
+public const FAULT_EXTRA_STRING_EDIT: ptr_uint = 11
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -1126,6 +1129,49 @@ function inject_pre_validation_fault(
                             break
                         cj += 1
                     if is_comment:
+                        var starts = utils.build_line_starts(src)
+                        var al: ptr_uint = 1
+                        var ac: ptr_uint = 1
+                        byte_offset_to_line_col_fast(starts.as_span(), scan, ref_of(al), ref_of(ac))
+                        starts.release()
+                        plan.edits.push(RenamePlanEdit(
+                            doc_index = snap.provider_index,
+                            line = al,
+                            column = ac,
+                            start_byte = scan,
+                            length = plan.old_name.len,
+                            role = PLAN_ROLE_BARE_READ,
+                            binding_id = 0z,
+                            provider_doc_index = snap.provider_index,
+                        ))
+                        return
+            scan += 1
+    else if fault_kind == FAULT_EXTRA_STRING_EDIT:
+        let doc = unsafe: read(snap.docs.data + snap.provider_index)
+        let src = doc.source.as_str()
+        var scan: ptr_uint = 0
+        while scan + plan.old_name.len <= src.len:
+            if bytes_match_at_lsp(src, scan, plan.old_name):
+                var already_planned = false
+                var pi: ptr_uint = 0
+                while pi < plan.edits.len():
+                    let pe = unsafe: read(plan.edits.data + pi)
+                    if pe.doc_index == snap.provider_index and pe.start_byte == scan:
+                        already_planned = true
+                        break
+                    pi += 1
+                if not already_planned:
+                    var line_start = scan
+                    while line_start > 0 and src.byte_at(line_start - 1) != 10:
+                        line_start -= 1
+                    var in_string = false
+                    var cj: ptr_uint = line_start
+                    while cj < scan:
+                        let b = src.byte_at(cj)
+                        if b == 34 or b == 39:
+                            in_string = true
+                        cj += 1
+                    if in_string:
                         var starts = utils.build_line_starts(src)
                         var al: ptr_uint = 1
                         var ac: ptr_uint = 1
