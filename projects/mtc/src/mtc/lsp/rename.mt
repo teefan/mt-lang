@@ -878,6 +878,20 @@ function find_callable_identity_key(
     return analyzer.callable_decl_by_index(ref_of(ana), site.decl_index)
 
 
+
+function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint, line0: ptr_uint, col0: ptr_uint) -> ptr_uint:
+    if line0 >= starts.len:
+        return src_len
+    let start = unsafe: read(starts.data + line0)
+    var line_end = src_len
+    if line0 + 1 < starts.len:
+        let next = unsafe: read(starts.data + (line0 + 1))
+        line_end = if next > 0z: next - 1 else: 0z
+    if line_end < start:
+        line_end = start
+    let line_len = line_end - start
+    return start + (if col0 < line_len: col0 else: line_len)
+
 function plan_callable_rename(
     ws: ref[workspace.Workspace],
     identity: RenameIdentity,
@@ -986,7 +1000,12 @@ function plan_callable_rename(
             let entry = unsafe: read(entry_opt)
             var ana = entry.analysis
             var lines = utils.split_lines(src)
-            defer: lines.release()
+            var line_starts = utils.build_line_starts(src)
+            var bindings = scope_mod.collect_bindings(src, ana.source_file)
+            defer:
+                lines.release()
+                line_starts.release()
+                bindings.release()
             var si: ptr_uint = 0
             while si < ana.callable_sites.len():
                 let site = unsafe: read(ana.callable_sites.data + si)
@@ -1001,7 +1020,7 @@ function plan_callable_rename(
                     continue
                 let occ = cursor.CursorToken(line = site.line, column = site.column, length = site.length, text = name)
                 let occ_role = occurrence_member_role(ref_of(lines), occ)
-                if occ_role == 0z and navigation.local_name_captures_at(ws, path, site.line, new_name):
+                if occ_role == 0z and scope_mod.local_binding_line(ref_of(bindings), new_name, site.line).is_some():
                     read(collision) = true
                     return string.String.create()
                 let edit_role = callable_role_to_plan_role(site.role)
@@ -1012,7 +1031,7 @@ function plan_callable_rename(
                     plan.has_decl = true
                 plan.edits.push(RenamePlanEdit(
                     doc_index = idx, line = site.line, column = site.column,
-                    start_byte = utils.position_to_byte_utf8(src, site.line - 1, site.column - 1),
+                    start_byte = line_col_to_byte_fast(line_starts.as_span(), src.len, site.line - 1, site.column - 1),
                     length = site.length, role = edit_role,
                     binding_id = 0, provider_doc_index = snap.provider_index,
                 ))
@@ -1549,8 +1568,10 @@ function map_orig_span_to_cand(
     while i < plan.edits.len():
         let e = unsafe: read(plan.edits.data + i)
         i += 1
-        if e.doc_index != doc_index:
+        if e.doc_index < doc_index:
             continue
+        if e.doc_index > doc_index:
+            break
         if e.start_byte == off:
             is_edited = true
         else if e.start_byte < off and off < e.start_byte + e.length:
@@ -2025,7 +2046,7 @@ function verify_callable_root(
             return false
         if ed.length != fact.length:
             return false
-        if ed.start_byte != utils.position_to_byte_utf8(orig_src, fact.line - 1, fact.column - 1):
+        if ed.start_byte != line_col_to_byte_fast(orig_starts, orig_src.len, fact.line - 1, fact.column - 1):
             return false
         let expected_role = callable_role_to_plan_role(fact.role)
         if expected_role == PLAN_ROLE_UNKNOWN or ed.role != expected_role:
