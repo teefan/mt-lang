@@ -101,8 +101,12 @@ struct RenamePlanEdit:
 
 ## Frozen original request identity for callable rename verification.
 ## Kept separate from the mutable plan so verification binds to the
-## user-requested declaration, not to a plan that may have been mutated.
+## user-requested declaration/cursor, not to a plan that may have been mutated.
 struct CallableRequest:
+    request_path: string.String
+    request_line: ptr_uint
+    request_column: ptr_uint
+    request_length: ptr_uint
     provider_path: string.String
     provider_canonical_path: string.String
     decl_line: ptr_uint
@@ -115,6 +119,7 @@ struct CallableRequest:
 
 extending CallableRequest:
     public editable function release() -> void:
+        this.request_path.release()
         this.provider_path.release()
         this.provider_canonical_path.release()
         this.old_name.release()
@@ -291,6 +296,10 @@ function handle_rename_with_hook(
                     target.text,
                     new_name,
                     identity.value,
+                    file_path.as_str(),
+                    target.line,
+                    target.column,
+                    target.length,
                     ref_of(incomplete),
                     ref_of(closed_def),
                     ref_of(partial),
@@ -385,6 +394,10 @@ function build_identity_edits_json(
     name: str,
     new_name: str,
     identity: RenameIdentity,
+    request_path: str,
+    request_line: ptr_uint,
+    request_column: ptr_uint,
+    request_length: ptr_uint,
     incomplete: ref[bool],
     closed_def: ref[bool],
     partial: ref[bool],
@@ -483,7 +496,7 @@ function build_identity_edits_json(
             ws, name, new_name, identity, incomplete, closed_def, partial, collision, hook
         )
     if kind == 1z or kind == 2z:
-        return plan_callable_rename(ws, identity, name, new_name, exclude_bare, incomplete, partial, collision, hook)
+        return plan_callable_rename(ws, identity, name, new_name, exclude_bare, request_path, request_line, request_column, request_length, incomplete, partial, collision, hook)
 
     var result = string.String.create()
     result.append("{\"changes\":{")
@@ -854,6 +867,10 @@ function plan_callable_rename(
     name: str,
     new_name: str,
     exclude_bare: bool,
+    request_path: str,
+    request_line: ptr_uint,
+    request_column: ptr_uint,
+    request_length: ptr_uint,
     incomplete: ref[bool],
     partial: ref[bool],
     collision: ref[bool],
@@ -880,6 +897,10 @@ function plan_callable_rename(
         let target_key = target_key_opt.unwrap()
         let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
         var req = CallableRequest(
+            request_path = string.String.from_str(request_path),
+            request_line = request_line,
+            request_column = request_column,
+            request_length = request_length,
             provider_path = string.String.from_str(prov_doc.path.as_str()),
             provider_canonical_path = string.String.from_str(prov_doc.canonical_path.as_str()),
             decl_line = identity.line,
