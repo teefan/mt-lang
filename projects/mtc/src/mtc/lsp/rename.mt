@@ -98,6 +98,18 @@ public const SWAP_REFUSAL_ORIGIN_KEY_MISMATCH: ptr_uint = 2
 public const SWAP_REFUSAL_ORIGIN_MISSING: ptr_uint = 3
 public const SWAP_REFUSAL_ORIGIN_WRONG_LENGTH: ptr_uint = 4
 
+## Test-only observation for orig-vs-cand callable verification.  Records the
+## actual checks performed so probes can prove which guard fired without relying
+## on counters alone.  Allocation-free (integers only).
+public const VERIFY_REFUSAL_NONE: ptr_uint = 0
+public const VERIFY_REFUSAL_ORIGINAL_KEY_MISMATCH: ptr_uint = 1
+public const VERIFY_REFUSAL_ORIGIN_NOT_VISITED: ptr_uint = 2
+
+public struct RenameVerifyObservation:
+    origin_visited: ptr_uint
+    original_comparisons: ptr_uint
+    refusal_reason: ptr_uint
+
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
 ## global counter writes.
@@ -898,7 +910,7 @@ public function publish_identity_plan(
         return string.String.create()
     if hook != null:
         inject_post_validation_fault(plan, snapshot, unsafe: read(hook).fault_kind)
-    if not verify_rename_plan_original_vs_candidate(snapshot, plan, hook, callable_req):
+    if not verify_rename_plan_original_vs_candidate(snapshot, plan, hook, callable_req, null):
         read(partial) = true
         return string.String.create()
     if hook != null and unsafe: read(hook).fault_kind == FAULT_STALE_FRESHNESS:
@@ -1044,7 +1056,8 @@ function plan_callable_rename(
                 read(hook).swap_applied = 0
                 read(hook).swap_refusal_stage = SWAP_REFUSAL_NONE
                 read(hook).swap_expected_provider.clear()
-                read(hook).swap_expected_provider.append(request_path)
+                let expected_provider_doc = unsafe: read(snap.docs.data + snap.provider_index)
+                read(hook).swap_expected_provider.append(expected_provider_doc.path.as_str())
                 read(hook).swap_actual_provider.clear()
                 read(hook).swap_expected_owner_module.clear()
                 read(hook).swap_expected_owner_module.append(target_key.owner_module)
@@ -1077,10 +1090,21 @@ function plan_callable_rename(
                     if d2.name.equal(name) and not analyzer.callable_decl_key_equal(d2, target_key):
                         target_key = d2
                         swapped = true
+                        var actual_provider_path = doc_swap.path.as_str()
+                        var di_ap: ptr_uint = 0
+                        while di_ap < snap.docs.len():
+                            let dp = unsafe: read(snap.docs.data + di_ap)
+                            di_ap += 1
+                            let ep_opt = workspace.analysis_entry_for(ws, dp.path.as_str()) else:
+                                continue
+                            let ep = unsafe: read(ep_opt)
+                            if ep.analysis.module_name.equal(d2.provider_module):
+                                actual_provider_path = dp.path.as_str()
+                                break
                         unsafe:
                             read(hook).swap_applied = 1
                             read(hook).swap_actual_provider.clear()
-                            read(hook).swap_actual_provider.append(doc_swap.path.as_str())
+                            read(hook).swap_actual_provider.append(actual_provider_path)
                             read(hook).swap_actual_owner_module.clear()
                             read(hook).swap_actual_owner_module.append(d2.owner_module)
                             read(hook).swap_actual_owner_name.clear()
@@ -1689,6 +1713,42 @@ struct DocDeltaIndex:
     ends: vec.Vec[ptr_uint]
     delta_before: vec.Vec[int]
 
+struct LineColByte:
+    ok: bool
+    offset: ptr_uint
+
+function line_col_to_checked_byte(
+    starts: span[ptr_uint],
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> LineColByte:
+    if line == 0 or column == 0 or line > starts.len:
+        return LineColByte(ok = false, offset = 0)
+    let line0 = line - 1
+    let start = unsafe: read(starts.data + line0)
+    if start > source.len:
+        return LineColByte(ok = false, offset = 0)
+    var logical_end = source.len
+    if line0 + 1 < starts.len:
+        logical_end = unsafe: read(starts.data + (line0 + 1))
+        if logical_end > source.len:
+            logical_end = source.len
+        if logical_end > start and logical_end > 0 and source.byte_at(logical_end - 1) == '\n':
+            logical_end = logical_end - 1
+            if logical_end > start and logical_end > 0 and source.byte_at(logical_end - 1) == '\r':
+                logical_end = logical_end - 1
+    let col0 = column - 1
+    let line_width = if logical_end >= start: logical_end - start else: 0
+    if col0 > line_width:
+        return LineColByte(ok = false, offset = 0)
+    if col0 > source.len - start:
+        return LineColByte(ok = false, offset = 0)
+    let off = start + col0
+    if off > source.len:
+        return LineColByte(ok = false, offset = 0)
+    return LineColByte(ok = true, offset = off)
+
 function release_doc_delta_index(idx: ref[DocDeltaIndex]) -> void:
     idx.starts.release()
     idx.ends.release()
@@ -1721,18 +1781,19 @@ function build_doc_delta_index(plan: ref[RenamePlan], doc_index: ptr_uint) -> Do
 function map_orig_span_to_cand_indexed(
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     plan: ref[RenamePlan],
     idx: ref[DocDeltaIndex],
     line: ptr_uint,
     column: ptr_uint,
 ) -> MappedPosition:
     var fail = MappedPosition(ok = false, line = 0, column = 0, is_edited = false)
-    if line == 0 or column == 0 or line > orig_starts.len:
+    let pos = line_col_to_checked_byte(orig_starts, orig_src, line, column)
+    if not pos.ok:
         return fail
-    let off = unsafe: read(orig_starts.data + (line - 1)) + (column - 1)
-    if off > orig_len:
+    let off = pos.offset
+    if off > orig_src.len:
         return fail
     # Binary search: number of edits with start_byte <= off
     var lo: ptr_uint = 0
@@ -1777,7 +1838,7 @@ function map_orig_span_to_cand_indexed(
         if sub > off:
             return fail
         cand_off = off - sub
-    if cand_off > cand_len:
+    if cand_off > cand_src.len:
         return fail
     var cl: ptr_uint = 0
     var cc: ptr_uint = 0
@@ -1787,18 +1848,19 @@ function map_orig_span_to_cand_indexed(
 function map_orig_span_to_cand(
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     plan: ref[RenamePlan],
     doc_index: ptr_uint,
     line: ptr_uint,
     column: ptr_uint,
 ) -> MappedPosition:
     var fail = MappedPosition(ok = false, line = 0, column = 0, is_edited = false)
-    if line == 0 or column == 0 or line > orig_starts.len:
+    let pos = line_col_to_checked_byte(orig_starts, orig_src, line, column)
+    if not pos.ok:
         return fail
-    let off = unsafe: read(orig_starts.data + (line - 1)) + (column - 1)
-    if off > orig_len:
+    let off = pos.offset
+    if off > orig_src.len:
         return fail
     var delta: int = 0
     var is_edited = false
@@ -1827,7 +1889,7 @@ function map_orig_span_to_cand(
         if sub > off:
             return fail
         cand_off = off - sub
-    if cand_off > cand_len:
+    if cand_off > cand_src.len:
         return fail
     var cl: ptr_uint = 0
     var cc: ptr_uint = 0
@@ -1993,8 +2055,8 @@ function compare_provider_bare_sites(
     cand_decl_id: ptr_uint,
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     plan: ref[RenamePlan],
     provider_idx: ptr_uint,
     matched_targets: ref[ptr_uint],
@@ -2010,7 +2072,7 @@ function compare_provider_bare_sites(
         let os = unsafe: read(orig_sites.data + oi)
         oi += 1
         let mapped = map_orig_span_to_cand(
-            orig_starts, cand_starts, orig_len, cand_len, plan, provider_idx, os.line, os.column
+            orig_starts, cand_starts, orig_src, cand_src, plan, provider_idx, os.line, os.column
         )
         if not mapped.ok:
             return false
@@ -2041,8 +2103,8 @@ function compare_importer_bare_sites(
     cand_ana: ref[analyzer.Analysis],
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     plan: ref[RenamePlan],
     doc_idx: ptr_uint,
 ) -> bool:
@@ -2057,7 +2119,7 @@ function compare_importer_bare_sites(
         let os = unsafe: read(orig_sites.data + oi)
         oi += 1
         let mapped = map_orig_span_to_cand(
-            orig_starts, cand_starts, orig_len, cand_len, plan, doc_idx, os.line, os.column
+            orig_starts, cand_starts, orig_src, cand_src, plan, doc_idx, os.line, os.column
         )
         if not mapped.ok or mapped.is_edited:
             return false
@@ -2078,8 +2140,8 @@ function compare_module_imported_sites(
     doc_idx: ptr_uint,
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     plan: ref[RenamePlan],
     matched_qualified: ref[ptr_uint],
 ) -> bool:
@@ -2090,7 +2152,7 @@ function compare_module_imported_sites(
         let os = unsafe: read(orig_ana.imported_value_sites.data + oi)
         oi += 1
         let mapped = map_orig_span_to_cand(
-            orig_starts, cand_starts, orig_len, cand_len, plan, doc_idx, os.member_line, os.member_column
+            orig_starts, cand_starts, orig_src, cand_src, plan, doc_idx, os.member_line, os.member_column
         )
         if not mapped.ok:
             return false
@@ -2176,8 +2238,8 @@ function compare_callable_sites(
     root_idx: ptr_uint,
     orig_starts: span[ptr_uint],
     cand_starts: span[ptr_uint],
-    orig_len: ptr_uint,
-    cand_len: ptr_uint,
+    orig_src: str,
+    cand_src: str,
     orig_target: analyzer.CallableDeclKey,
     cand_target: analyzer.CallableDeclKey,
 ) -> bool:
@@ -2199,7 +2261,7 @@ function compare_callable_sites(
             let okey = ok.unwrap()
             is_target = callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name)
         let mapped = map_orig_span_to_cand_indexed(
-            orig_starts, cand_starts, orig_len, cand_len, plan, ref_of(edit_idx), os.line, os.column
+            orig_starts, cand_starts, orig_src, cand_src, plan, ref_of(edit_idx), os.line, os.column
         )
         if not mapped.ok:
             return false
@@ -2324,7 +2386,7 @@ function verify_callable_root(
 
     if not compare_callable_sites(
         orig_root_ana, cand_root_ana, plan, root_idx,
-        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+        orig_starts, cand_starts, orig_src, cand_root_src,
         orig_target, cand_target,
     ):
         return false
@@ -2332,7 +2394,7 @@ function verify_callable_root(
     var qual_targets: ptr_uint = 0
     if not compare_module_imported_sites(
         orig_root_ana, cand_root_ana, snap, root_idx,
-        orig_starts, cand_starts, orig_src.len, cand_root_src.len,
+        orig_starts, cand_starts, orig_src, cand_root_src,
         plan, ref_of(qual_targets),
     ):
         return false
@@ -2347,6 +2409,7 @@ function compare_orig_and_cand_programs(
     root_idx: ptr_uint,
     cand_root_src: str,
     callable_req: ptr[CallableRequest]?,
+    obs: ptr[RenameVerifyObservation]?,
 ) -> bool:
     if orig_prog.unresolved_import_paths.len() > 0 or cand_prog.unresolved_import_paths.len() > 0:
         return false
@@ -2418,7 +2481,7 @@ function compare_orig_and_cand_programs(
         var prov_cand_starts = utils.build_line_starts(prov_cand_src.as_str())
         let mapped_decl = map_orig_span_to_cand(
             prov_orig_starts.as_span(), prov_cand_starts.as_span(),
-            prov_orig_src.len, prov_cand_src.as_str().len,
+            prov_orig_src, prov_cand_src.as_str(),
             plan, snap.provider_index, req.decl_line, req.decl_column,
         )
         prov_cand_starts.release()
@@ -2446,11 +2509,15 @@ function compare_orig_and_cand_programs(
                 return false
             let bound = analyzer.callable_decl_by_index(ref_of(orig_root_ana), origin.decl_index) else:
                 return false
+            if obs != null:
+                unsafe: read(obs).original_comparisons += 1
             if not analyzer.callable_decl_key_equal(bound, orig_target):
+                if obs != null:
+                    unsafe: read(obs).refusal_reason = VERIFY_REFUSAL_ORIGINAL_KEY_MISMATCH
                 return false
             let mapped_origin = map_orig_span_to_cand(
                 orig_starts.as_span(), cand_starts.as_span(),
-                orig_src.len, cand_root_src.len,
+                orig_src, cand_root_src,
                 plan, root_idx, req.request_line, req.request_column,
             )
             if not mapped_origin.ok:
@@ -2488,7 +2555,7 @@ function compare_orig_and_cand_programs(
         if orig_decl_occ.line != plan.decl_line or orig_decl_occ.column != plan.decl_column:
             return false
         let mapped_decl = map_orig_span_to_cand(
-            orig_starts.as_span(), cand_starts.as_span(), orig_src.len, cand_root_src.len, plan, root_idx, orig_decl_occ.line, orig_decl_occ.column
+            orig_starts.as_span(), cand_starts.as_span(), orig_src, cand_root_src, plan, root_idx, orig_decl_occ.line, orig_decl_occ.column
         )
         if not mapped_decl.ok or not mapped_decl.is_edited or mapped_decl.line != cand_decl_occ.line or mapped_decl.column != cand_decl_occ.column:
             return false
@@ -2497,7 +2564,7 @@ function compare_orig_and_cand_programs(
         if not compare_provider_bare_sites(
             ref_of(orig_root_ana), ref_of(cand_root_ana),
             unsafe: read(orig_decl_id_ptr), unsafe: read(cand_decl_id_ptr),
-            orig_starts.as_span(), cand_starts.as_span(), orig_src.len, cand_root_src.len,
+            orig_starts.as_span(), cand_starts.as_span(), orig_src, cand_root_src,
             plan, root_idx, ref_of(bare_targets),
         ):
             return false
@@ -2521,7 +2588,7 @@ function compare_orig_and_cand_programs(
             return false
         if not compare_importer_bare_sites(
             ref_of(orig_root_ana), ref_of(cand_root_ana),
-            orig_starts.as_span(), cand_starts.as_span(), orig_src.len, cand_root_src.len,
+            orig_starts.as_span(), cand_starts.as_span(), orig_src, cand_root_src,
             plan, root_idx,
         ):
             return false
@@ -2529,7 +2596,7 @@ function compare_orig_and_cand_programs(
     var qual_targets: ptr_uint = 0
     if not compare_module_imported_sites(
         ref_of(orig_root_ana), ref_of(cand_root_ana), snap, root_idx,
-        orig_starts.as_span(), cand_starts.as_span(), orig_src.len, cand_root_src.len,
+        orig_starts.as_span(), cand_starts.as_span(), orig_src, cand_root_src,
         plan, ref_of(qual_targets),
     ):
         return false
@@ -2543,6 +2610,7 @@ function verify_single_root_orig_vs_cand(
     cand_overrides: ref[map_mod.Map[string.String, string.String]],
     root_idx: ptr_uint,
     callable_req: ptr[CallableRequest]?,
+    obs: ptr[RenameVerifyObservation]?,
 ) -> bool:
     let doc = unsafe: read(snap.docs.data + root_idx)
     if not doc.has_source:
@@ -2579,7 +2647,7 @@ function verify_single_root_orig_vs_cand(
         ptr_of(cand_overrides),
     )
     let ok = compare_orig_and_cand_programs(
-        ref_of(orig_prog), ref_of(cand_prog), snap, plan, root_idx, cand_root_src, callable_req
+        ref_of(orig_prog), ref_of(cand_prog), snap, plan, root_idx, cand_root_src, callable_req, obs
     )
     cand_prog.release()
     orig_prog.release()
@@ -2597,6 +2665,7 @@ public function verify_rename_plan_original_vs_candidate(
     plan: ref[RenamePlan],
     hook: ptr[RenameTestHook]?,
     callable_req: ptr[CallableRequest]?,
+    obs: ptr[RenameVerifyObservation]?,
 ) -> bool:
     if hook != null:
         unsafe: read(hook).candidate_entries += 1
@@ -2685,9 +2754,15 @@ public function verify_rename_plan_original_vs_candidate(
             let req = unsafe: read(callable_req)
             if root_idx == req.request_doc_index:
                 origin_seen = true
-        if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx, callable_req):
+                if obs != null:
+                    unsafe: read(obs).origin_visited = 1
+        if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx, callable_req, obs):
             return false
-    return not plan.callable or origin_seen
+    if plan.callable and not origin_seen:
+        if obs != null:
+            unsafe: read(obs).refusal_reason = VERIFY_REFUSAL_ORIGIN_NOT_VISITED
+        return false
+    return true
 
 
 ## Recheck every frozen document in `snap` against live workspace buffers and

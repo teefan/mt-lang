@@ -81,12 +81,12 @@ function main() -> int:
     var ws = workspace.Workspace.create("__ROOT__")
     defer: ws.release()
     ws.set_root("__ROOT__")
+    ws.open(main_u, main_s)
+    ws.set_document_version(main_p, 1)
     ws.open(left_u, left_s)
     ws.set_document_version(left_p, 1)
     ws.open(right_u, right_s)
     ws.set_document_version(right_p, 1)
-    ws.open(main_u, main_s)
-    ws.set_document_version(main_p, 1)
     # control: left use (true origin = left)
     rename.handle_rename(ref_of(ws), main_u, 3, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     # swap: origin is left use but target provider swapped to other same-named decl (right)
@@ -111,6 +111,12 @@ function main() -> int:
     if not _rp_ok:
         stdio.print("FAIL actual provider not right\n")
         return 13
+    var _lp_exp = string.String.from_str(left_p)
+    let _lp_exp_ok = h.swap_expected_provider.equal(_lp_exp)
+    _lp_exp.release()
+    if not _lp_exp_ok:
+        stdio.print("FAIL expected provider not left\n")
+        return 131
     if h.swap_expected_kind != h.swap_actual_kind:
         stdio.print("FAIL kind mismatch\n")
         return 14
@@ -164,6 +170,12 @@ function main() -> int:
     if not _lp_ok:
         stdio.print("FAIL reverse actual provider\n")
         return 22
+    var _rp_exp = string.String.from_str(right_p)
+    let _rp_exp_ok = h2.swap_expected_provider.equal(_rp_exp)
+    _rp_exp.release()
+    if not _rp_exp_ok:
+        stdio.print("FAIL reverse expected provider not right\n")
+        return 221
     stdio.print("PASS swap\n")
     return 0
 '''.replace("__ROOT__", r)

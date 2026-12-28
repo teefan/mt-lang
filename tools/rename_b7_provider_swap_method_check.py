@@ -82,12 +82,12 @@ function main() -> int:
     let main_p = "__ROOT__/main.mt"
     let main_u = "file://__ROOT__/main.mt"
     let main_s = "import left as a\n\nfunction main() -> int:\n    let x = a.Box(base = 3)\n    return x.BONUS()\n"
+    ws.open(main_u, main_s)
+    ws.set_document_version(main_p, 1)
     ws.open(left_u, left_s)
     ws.set_document_version(left_p, 1)
     ws.open(right_u, right_s)
     ws.set_document_version(right_p, 1)
-    ws.open(main_u, main_s)
-    ws.set_document_version(main_p, 1)
     rename.handle_rename(ref_of(ws), main_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     var h = rename.make_rename_test_hook(rename.FAULT_PROVIDER_SWAP)
     defer: rename.release_rename_test_hook(ref_of(h))
@@ -107,6 +107,12 @@ function main() -> int:
     if not _rp_ok:
         stdio.print("FAIL actual provider not right\n")
         return 12
+    var _lp_exp = string.String.from_str(left_p)
+    let _lp_exp_ok = h.swap_expected_provider.equal(_lp_exp)
+    _lp_exp.release()
+    if not _lp_exp_ok:
+        stdio.print("FAIL expected provider not left\n")
+        return 121
 
     # no-alternate setup failure (distinct)
     var ws2 = workspace.Workspace.create("__ROOT__")
@@ -144,6 +150,12 @@ function main() -> int:
     if not _lp_ok:
         stdio.print("FAIL reverse actual provider\n")
         return 21
+    var _rp_exp = string.String.from_str(right_p)
+    let _rp_exp_ok = h2.swap_expected_provider.equal(_rp_exp)
+    _rp_exp.release()
+    if not _rp_exp_ok:
+        stdio.print("FAIL reverse expected provider not right\n")
+        return 211
     stdio.print("PASS swap-method\n")
     return 0
 '''.replace("__ROOT__", r)
