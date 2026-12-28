@@ -50,6 +50,10 @@ echo "=== B7 unicode dirty-buffer ==="
 python3 tools/rename_b7_unicode_check.py "$EXE" || rc=1
 python3 tools/rename_b7_unicode_dirty_check.py "$EXE" || rc=1
 
+python3 tools/rename_b7_deltas_check.py "$EXE" || rc=1
+python3 tools/rename_b7_mapper_check.py "$EXE" || rc=1
+python3 tools/rename_b7_provider_swap_late_check.py "$EXE" || rc=1
+
 echo "=== B3 permanent semantic identity (20) ==="
 python3 tools/rename_semantic_identity_check.py "$EXE" || rc=1
 
