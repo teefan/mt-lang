@@ -100,7 +100,7 @@ def expected_edits(root, spans, new_name="REWARD"):
 
 
 def check_case(receiver, occupied, reward_body="99", expected_runtime=11):
-    """Return (passed, failures) for one (receiver, occupied) cell."""
+    """Return (results_count, failures) for one (receiver, occupied) cell."""
     files = b.ownership_files()
     files["left.mt"] = files["left.mt"].replace("t.BONUS()", receiver + ".BONUS()")
     if occupied:
@@ -121,7 +121,8 @@ def check_case(receiver, occupied, reward_body="99", expected_runtime=11):
             (root / n).write_text(t)
         before = b.run_app(root)
         if before != expected_runtime:
-            return False, [
+            # Count the invalid-fixture case in the reported total.
+            return 1, [
                 f"invalid baseline for {receiver!r} occupied={occupied}: {before!r}"
             ]
 
@@ -264,25 +265,28 @@ def check_case(receiver, occupied, reward_body="99", expected_runtime=11):
                         )
         finally:
             srv.close()
-    return not failures, failures
+    return results, failures
 
 
 def main():
     failures = []
     total = 0
+    # 3 receivers * 2 occupied states = 6 core cells * 5 origins (3 free + 2 method) = 30
+    core_cells = 0
     for receiver in ("t", "(t)", "((t))"):
         for occupied in (False, True):
-            total += 6
-            ok, bad = check_case(receiver, occupied)
+            core_cells += 1
+            count, bad = check_case(receiver, occupied)
+            total += count
             failures.extend(bad)
-            if ok:
+            if not bad:
                 print(
-                    f"PASS {receiver} occupied={occupied} (6 origins/checks)",
+                    f"PASS {receiver} occupied={occupied} ({count} origins/checks)",
                     flush=True,
                 )
             else:
                 print(
-                    f"FAIL {receiver} occupied={occupied} ({len(bad)} failures)",
+                    f"FAIL {receiver} occupied={occupied} ({len(bad)} failures, {count} origins)",
                     flush=True,
                 )
                 for line in bad[:12]:
@@ -290,18 +294,30 @@ def main():
     # Equal-return wrong-binding control: Other.REWARD returns this.base, so a
     # wrong plan that captures (t).BONUS() into Other.REWARD() still produces
     # runtime 11.  Exact identity/edit/definition assertions must still reject it.
+    # 2 controls * 5 origins = 10
+    control_cells = 0
     for receiver in ("(t)", "((t))"):
-        total += 6
-        ok, bad = check_case(
+        control_cells += 1
+        count, bad = check_case(
             receiver, True, reward_body="this.base", expected_runtime=11
         )
+        total += count
         failures.extend(bad)
-        print("PASS" if ok else "FAIL", f"equal-return control {receiver}", flush=True)
-        if not ok:
+        print(
+            ("PASS" if not bad else "FAIL")
+            + f" equal-return control {receiver} ({count} origins/checks)",
+            flush=True,
+        )
+        if bad:
             for line in bad[:12]:
                 print("   ", line, flush=True)
+    expected_total = 30 + 10
+    if core_cells != 6 or control_cells != 2 or total != expected_total:
+        failures.append(
+            f"completeness mismatch: core_cells={core_cells} control_cells={control_cells} total={total} expected={expected_total}"
+        )
     print(
-        f"capture checks: {total} origins checked, {len(failures)} assertion failures",
+        f"capture checks: {total} origins checked ({core_cells} core cells + {control_cells} controls), {len(failures)} assertion failures",
         flush=True,
     )
     sys.exit(1 if failures else 0)
