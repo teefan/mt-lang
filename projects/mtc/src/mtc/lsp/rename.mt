@@ -899,6 +899,23 @@ function plan_callable_rename(
     let target_key_opt = find_callable_identity_key(ws, identity, name)
     if target_key_opt.is_some():
         let target_key = target_key_opt.unwrap()
+        # Anchor the original request cursor before any mutable-plan fault injection.
+        let req_entry = workspace.analysis_entry_for(ws, request_path) else:
+            read(partial) = true
+            return string.String.create()
+        var req_ana = unsafe: read(req_entry).analysis
+        let origin_site = analyzer.callable_site_at(ref_of(req_ana), request_line, request_column) else:
+            read(partial) = true
+            return string.String.create()
+        if origin_site.length != request_length:
+            read(partial) = true
+            return string.String.create()
+        let origin_key = analyzer.callable_decl_by_index(ref_of(req_ana), origin_site.decl_index) else:
+            read(partial) = true
+            return string.String.create()
+        if not analyzer.callable_decl_key_equal(origin_key, target_key):
+            read(partial) = true
+            return string.String.create()
         let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
         var req = CallableRequest(
             request_path = string.String.from_str(request_path),
@@ -929,6 +946,8 @@ function plan_callable_rename(
                 continue
             let entry = unsafe: read(entry_opt)
             var ana = entry.analysis
+            var lines = utils.split_lines(src)
+            defer: lines.release()
             var si: ptr_uint = 0
             while si < ana.callable_sites.len():
                 let site = unsafe: read(ana.callable_sites.data + si)
@@ -941,20 +960,17 @@ function plan_callable_rename(
                     return string.String.create()
                 if not analyzer.callable_decl_key_equal(key, target_key):
                     continue
-                let decl = site.role == analyzer.CALLABLE_ROLE_DECL and idx == snap.provider_index and site.line == plan.decl_line and site.column == plan.decl_column
-                var lines = utils.split_lines(src)
-                defer: lines.release()
                 let occ = cursor.CursorToken(line = site.line, column = site.column, length = site.length, text = name)
                 let occ_role = occurrence_member_role(ref_of(lines), occ)
                 if occ_role == 0z and navigation.local_name_captures_at(ws, path, site.line, new_name):
                     read(collision) = true
                     return string.String.create()
-                var edit_role = PLAN_ROLE_QUALIFIED
-                if site.role == analyzer.CALLABLE_ROLE_DECL:
+                let edit_role = callable_role_to_plan_role(site.role)
+                if edit_role == PLAN_ROLE_UNKNOWN:
+                    read(partial) = true
+                    return string.String.create()
+                if edit_role == PLAN_ROLE_DECL:
                     plan.has_decl = true
-                    edit_role = PLAN_ROLE_DECL
-                else if site.role == analyzer.CALLABLE_ROLE_BARE_CALL or site.role == analyzer.CALLABLE_ROLE_CALLABLE_VALUE or site.role == analyzer.CALLABLE_ROLE_RECURSION:
-                    edit_role = PLAN_ROLE_BARE_READ
                 plan.edits.push(RenamePlanEdit(
                     doc_index = idx, line = site.line, column = site.column,
                     start_byte = utils.position_to_byte_utf8(src, site.line - 1, site.column - 1),
@@ -963,48 +979,9 @@ function plan_callable_rename(
                 ))
         return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, ptr_of(req))
 
-    # Fallback: legacy occurrence scan (kept for unresolved callable identities).
-    var di: ptr_uint = 0
-    while di < snap.docs.len():
-        let idx = di
-        di += 1
-        let doc = unsafe: read(snap.docs.data + idx)
-        if not doc.is_open:
-            continue
-        let src = doc.source.as_str()
-        let path = doc.path.as_str()
-        var uri = navigation.file_uri_for_path(path)
-        defer: uri.release()
-        var lines = utils.split_lines(src)
-        defer: lines.release()
-        var tokens = cursor.identifier_occurrences(src, name)
-        defer: tokens.release()
-        var ti: ptr_uint = 0
-        while ti < tokens.len():
-            let tok = unsafe: read(tokens.data + ti)
-            ti += 1
-            let role = occurrence_member_role(ref_of(lines), tok)
-            let decl = idx == snap.provider_index and tok.line == plan.decl_line and tok.column == plan.decl_column
-            if (exclude_bare and role == 0z) or (role == 2z and not decl):
-                continue
-            if not occurrence_matches_identity(ws, path, uri.as_str(), src, tok, identity):
-                continue
-            if role == 0z and navigation.local_name_captures_at(ws, path, tok.line, new_name):
-                read(collision) = true
-                return string.String.create()
-            var edit_role = PLAN_ROLE_QUALIFIED
-            if decl:
-                plan.has_decl = true
-                edit_role = PLAN_ROLE_DECL
-            else if role == 0z:
-                edit_role = PLAN_ROLE_BARE_READ
-            plan.edits.push(RenamePlanEdit(
-                doc_index = idx, line = tok.line, column = tok.column,
-                start_byte = utils.position_to_byte_utf8(src, tok.line - 1, tok.column - 1),
-                length = tok.length, role = edit_role,
-                binding_id = 0, provider_doc_index = snap.provider_index,
-            ))
-    return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, null)
+    # An unproven callable cannot authorize a lexical edit.
+    read(partial) = true
+    return string.String.create()
 
 
 function map_occ_role_to_plan_role(occ_role: ptr_uint) -> ptr_uint:
@@ -1015,6 +992,17 @@ function map_occ_role_to_plan_role(occ_role: ptr_uint) -> ptr_uint:
     if occ_role == navigation.MODULE_VALUE_BARE_WRITE:
         return PLAN_ROLE_BARE_WRITE
     if occ_role == navigation.MODULE_VALUE_QUALIFIED:
+        return PLAN_ROLE_QUALIFIED
+    return PLAN_ROLE_UNKNOWN
+
+
+## Canonical callable-site role conversion used by planning and verification.
+function callable_role_to_plan_role(site_role: ptr_uint) -> ptr_uint:
+    if site_role == analyzer.CALLABLE_ROLE_DECL:
+        return PLAN_ROLE_DECL
+    if site_role == analyzer.CALLABLE_ROLE_BARE_CALL or site_role == analyzer.CALLABLE_ROLE_CALLABLE_VALUE or site_role == analyzer.CALLABLE_ROLE_RECURSION:
+        return PLAN_ROLE_BARE_READ
+    if site_role == analyzer.CALLABLE_ROLE_QUALIFIED or site_role == analyzer.CALLABLE_ROLE_RECEIVER_CALL:
         return PLAN_ROLE_QUALIFIED
     return PLAN_ROLE_UNKNOWN
 
@@ -1841,7 +1829,9 @@ function verify_callable_root(
     orig_target: analyzer.CallableDeclKey,
     cand_target: analyzer.CallableDeclKey,
 ) -> bool:
-    var planned = count_plan_edits_for_doc(plan, root_idx)
+    # Every plan edit for this root must be exactly one original target site.
+    var matched_orig_sites = vec.Vec[ptr_uint].create()
+    defer: matched_orig_sites.release()
     var applied: ptr_uint = 0
     var ei: ptr_uint = 0
     while ei < plan.edits.len():
@@ -1849,14 +1839,48 @@ function verify_callable_root(
         ei += 1
         if ed.doc_index != root_idx:
             continue
-        let mapped = map_orig_span_to_cand(
-            orig_starts, cand_starts, orig_src.len, cand_root_src.len,
-            plan, root_idx, ed.line, ed.column,
-        )
-        if not mapped.ok or not mapped.is_edited:
-            return false
         applied += 1
-    if applied != planned:
+        let fact = analyzer.callable_site_at(orig_root_ana, ed.line, ed.column) else:
+            return false
+        let key = analyzer.callable_decl_by_index(orig_root_ana, fact.decl_index) else:
+            return false
+        if not analyzer.callable_decl_key_equal(key, orig_target):
+            return false
+        if ed.length != fact.length:
+            return false
+        if ed.start_byte != utils.position_to_byte_utf8(orig_src, fact.line - 1, fact.column - 1):
+            return false
+        let expected_role = callable_role_to_plan_role(fact.role)
+        if expected_role == PLAN_ROLE_UNKNOWN or ed.role != expected_role:
+            return false
+        var si: ptr_uint = 0
+        var found_si: ptr_uint = orig_root_ana.callable_sites.len()
+        while si < orig_root_ana.callable_sites.len():
+            let cs = unsafe: read(orig_root_ana.callable_sites.data + si)
+            if cs.line == fact.line and cs.column == fact.column and cs.role == fact.role and cs.length == fact.length and cs.decl_index == fact.decl_index:
+                found_si = si
+                break
+            si += 1
+        if found_si >= orig_root_ana.callable_sites.len():
+            return false
+        var di: ptr_uint = 0
+        while di < matched_orig_sites.len():
+            if unsafe: read(matched_orig_sites.data + di) == found_si:
+                return false
+            di += 1
+        matched_orig_sites.push(found_si)
+
+    var target_total: ptr_uint = 0
+    var oi: ptr_uint = 0
+    while oi < orig_root_ana.callable_sites.len():
+        let os = unsafe: read(orig_root_ana.callable_sites.data + oi)
+        oi += 1
+        let ok = analyzer.callable_decl_by_index(orig_root_ana, os.decl_index)
+        if ok.is_some():
+            let okey = ok.unwrap()
+            if callable_key_same_decl(okey, orig_target) and okey.name.equal(plan.old_name):
+                target_total += 1
+    if applied != target_total or matched_orig_sites.len() != target_total:
         return false
 
     if not compare_callable_sites(
@@ -1975,6 +1999,30 @@ function compare_orig_and_cand_programs(
         if cand_target.kind == analyzer.CALLABLE_KIND_METHOD:
             if not cand_target.owner_module.equal(orig_target.owner_module) or not cand_target.owner_name.equal(orig_target.owner_name):
                 return false
+        # Independently verify the frozen original request cursor on its own root.
+        if root_doc.path.as_str().equal(req.request_path.as_str()) or root_doc.canonical_path.as_str().equal(req.request_path.as_str()):
+            let origin = analyzer.callable_site_at(ref_of(orig_root_ana), req.request_line, req.request_column) else:
+                return false
+            if origin.length != req.request_length:
+                return false
+            let bound = analyzer.callable_decl_by_index(ref_of(orig_root_ana), origin.decl_index) else:
+                return false
+            if not analyzer.callable_decl_key_equal(bound, orig_target):
+                return false
+            let mapped_origin = map_orig_span_to_cand(
+                orig_starts.as_span(), cand_starts.as_span(),
+                orig_src.len, cand_root_src.len,
+                plan, root_idx, req.request_line, req.request_column,
+            )
+            if not mapped_origin.ok:
+                return false
+            let cand_origin = analyzer.callable_site_at(ref_of(cand_root_ana), mapped_origin.line, mapped_origin.column) else:
+                return false
+            let cand_bound = analyzer.callable_decl_by_index(ref_of(cand_root_ana), cand_origin.decl_index) else:
+                return false
+            if not analyzer.callable_decl_key_equal(cand_bound, cand_target):
+                return false
+
         return verify_callable_root(
             snap, plan, root_idx, orig_src, cand_root_src,
             orig_starts.as_span(), cand_starts.as_span(),
@@ -2158,13 +2206,19 @@ function verify_rename_plan_original_vs_candidate(
         if not seen:
             affected_roots.push(eidx)
 
+    var origin_seen = false
     var vi: ptr_uint = 0
     while vi < affected_roots.len():
         let root_idx = unsafe: read(affected_roots.data + vi)
         vi += 1
+        if plan.callable and callable_req != null:
+            let doc = unsafe: read(snap.docs.data + root_idx)
+            let req = unsafe: read(callable_req)
+            if doc.path.as_str().equal(req.request_path.as_str()) or doc.canonical_path.as_str().equal(req.request_path.as_str()):
+                origin_seen = true
         if not verify_single_root_orig_vs_cand(snap, plan, ref_of(cand_overrides), root_idx, callable_req):
             return false
-    return true
+    return not plan.callable or origin_seen
 
 
 ## Recheck every frozen document in `snap` against live workspace buffers and
