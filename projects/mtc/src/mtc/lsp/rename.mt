@@ -90,6 +90,7 @@ public const FAULT_POST_ROLE_SUBSTITUTION: ptr_uint = 15
 public const FAULT_POST_DUPLICATE_EDIT: ptr_uint = 16
 public const FAULT_POST_OUT_OF_ORDER_EXTRA: ptr_uint = 17
 public const FAULT_POST_PERMUTED_EDITS: ptr_uint = 18
+public const FAULT_PROVIDER_SWAP: ptr_uint = 19
 
 ## Caller-owned, test-scoped hook for fault injection and candidate-analysis
 ## entry/completion counters.  Production paths pass `null` and perform zero
@@ -925,7 +926,31 @@ function plan_callable_rename(
     # sites bound to the resolved declaration key.
     let target_key_opt = find_callable_identity_key(ws, identity, name)
     if target_key_opt.is_some():
-        let target_key = target_key_opt.unwrap()
+        var target_key = target_key_opt.unwrap()
+        if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
+            var swapped = false
+            var di_swap: ptr_uint = 0
+            while di_swap < snap.docs.len() and not swapped:
+                let idx_swap = di_swap
+                di_swap += 1
+                let doc_swap = unsafe: read(snap.docs.data + idx_swap)
+                if not doc_swap.is_open:
+                    continue
+                let entry_swap_opt = workspace.analysis_entry_for(ws, doc_swap.path.as_str()) else:
+                    continue
+                let entry_swap = unsafe: read(entry_swap_opt)
+                var ana_swap = entry_swap.analysis
+                var si_swap: ptr_uint = 0
+                while si_swap < ana_swap.callable_decls.len():
+                    let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
+                    si_swap += 1
+                    if d2.name.equal(name) and not analyzer.callable_decl_key_equal(d2, target_key):
+                        target_key = d2
+                        swapped = true
+                        break
+            if not swapped:
+                read(partial) = true
+                return string.String.create()
         # Anchor the original request cursor before any mutable-plan fault injection.
         let req_entry = workspace.analysis_entry_for(ws, request_path) else:
             read(partial) = true
