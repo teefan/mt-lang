@@ -1005,6 +1005,79 @@ public function collect_callable_plan_edits(
                 binding_id = 0, provider_doc_index = provider_doc_index,
             ))
     return true
+
+
+function select_test_alternate(
+    ws: ref[workspace.Workspace],
+    snap: ref[navigation.FrozenProgramSnapshot],
+    target_key: analyzer.CallableDeclKey,
+    hook: ptr[RenameTestHook],
+) -> Option[analyzer.CallableDeclKey]:
+    # Deterministic test-only injection: resolve the explicitly requested
+    # alternate identity once. Never scan for "any other same-named decl".
+    let req_provider = unsafe: read(hook).swap_requested_provider.as_str()
+    if req_provider.len == 0:
+        return Option[analyzer.CallableDeclKey].none
+    var alt_doc_index = snap.docs.len()
+    var alt_doc_matches: ptr_uint = 0
+    var di_swap: ptr_uint = 0
+    while di_swap < snap.docs.len():
+        let dp = unsafe: read(snap.docs.data + di_swap)
+        if dp.path.as_str().equal(req_provider) or dp.canonical_path.as_str().equal(req_provider):
+            alt_doc_matches += 1
+            alt_doc_index = di_swap
+        di_swap += 1
+    if alt_doc_matches != 1 or alt_doc_index >= snap.docs.len() or alt_doc_index == snap.provider_index:
+        return Option[analyzer.CallableDeclKey].none
+    let doc_swap = unsafe: read(snap.docs.data + alt_doc_index)
+    let entry_swap_opt = workspace.analysis_entry_for(ws, doc_swap.path.as_str()) else:
+        return Option[analyzer.CallableDeclKey].none
+    let entry_swap = unsafe: read(entry_swap_opt)
+    var ana_swap = entry_swap.analysis
+    let req_name = unsafe: read(hook).swap_requested_name.as_str()
+    let req_kind = unsafe: read(hook).swap_requested_kind
+    let req_line = unsafe: read(hook).swap_requested_decl_line
+    let req_col = unsafe: read(hook).swap_requested_decl_column
+    let req_owner_mod = unsafe: read(hook).swap_requested_owner_module.as_str()
+    let req_owner_name = unsafe: read(hook).swap_requested_owner_name.as_str()
+    var match_index: ptr_uint = 0
+    var match_count: ptr_uint = 0
+    var si_swap: ptr_uint = 0
+    while si_swap < ana_swap.callable_decls.len():
+        let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
+        let is_match = (
+            d2.name.equal(req_name)
+            and d2.provider_module.equal(ana_swap.module_name)
+            and d2.kind == target_key.kind
+            and d2.kind == req_kind
+            and d2.line == req_line
+            and d2.column == req_col
+            and d2.owner_module.equal(req_owner_mod)
+            and d2.owner_name.equal(req_owner_name)
+        )
+        if is_match:
+            match_index = si_swap
+            match_count += 1
+        si_swap += 1
+    if match_count != 1:
+        return Option[analyzer.CallableDeclKey].none
+    let d2 = unsafe: read(ana_swap.callable_decls.data + match_index)
+    if analyzer.callable_decl_key_equal(d2, target_key):
+        return Option[analyzer.CallableDeclKey].none
+    unsafe:
+        read(hook).swap_applied = 1
+        read(hook).swap_actual_provider.clear()
+        read(hook).swap_actual_provider.append(doc_swap.path.as_str())
+        read(hook).swap_actual_owner_module.clear()
+        read(hook).swap_actual_owner_module.append(d2.owner_module)
+        read(hook).swap_actual_owner_name.clear()
+        read(hook).swap_actual_owner_name.append(d2.owner_name)
+        read(hook).swap_actual_kind = d2.kind
+        read(hook).swap_actual_decl_line = d2.line
+        read(hook).swap_actual_decl_column = d2.column
+    return Option[analyzer.CallableDeclKey].some(value = d2)
+
+
 function plan_callable_rename(
     ws: ref[workspace.Workspace],
     identity: RenameIdentity,
@@ -1060,79 +1133,11 @@ function plan_callable_rename(
                 read(hook).swap_expected_decl_column = target_key.column
                 read(hook).swap_actual_decl_line = 0
                 read(hook).swap_actual_decl_column = 0
-            # Deterministic test-only injection: resolve the explicitly requested
-            # alternate identity once. Never scan for "any other same-named decl".
-            let req_provider = unsafe: read(hook).swap_requested_provider.as_str()
-            if req_provider.len == 0:
+            let alternate = select_test_alternate(ws, ref_of(snap), target_key, hook) else:
                 unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
                 read(partial) = true
                 return string.String.create()
-            var alt_doc_index = snap.docs.len()
-            var alt_doc_matches: ptr_uint = 0
-            var di_swap: ptr_uint = 0
-            while di_swap < snap.docs.len():
-                let dp = unsafe: read(snap.docs.data + di_swap)
-                if dp.path.as_str().equal(req_provider) or dp.canonical_path.as_str().equal(req_provider):
-                    alt_doc_matches += 1
-                    alt_doc_index = di_swap
-                di_swap += 1
-            if alt_doc_matches != 1 or alt_doc_index >= snap.docs.len() or alt_doc_index == snap.provider_index:
-                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
-                read(partial) = true
-                return string.String.create()
-            let doc_swap = unsafe: read(snap.docs.data + alt_doc_index)
-            let entry_swap_opt = workspace.analysis_entry_for(ws, doc_swap.path.as_str()) else:
-                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
-                read(partial) = true
-                return string.String.create()
-            let entry_swap = unsafe: read(entry_swap_opt)
-            var ana_swap = entry_swap.analysis
-            let req_name = unsafe: read(hook).swap_requested_name.as_str()
-            let req_kind = unsafe: read(hook).swap_requested_kind
-            let req_line = unsafe: read(hook).swap_requested_decl_line
-            let req_col = unsafe: read(hook).swap_requested_decl_column
-            let req_owner_mod = unsafe: read(hook).swap_requested_owner_module.as_str()
-            let req_owner_name = unsafe: read(hook).swap_requested_owner_name.as_str()
-            var match_index: ptr_uint = 0
-            var match_count: ptr_uint = 0
-            var si_swap: ptr_uint = 0
-            while si_swap < ana_swap.callable_decls.len():
-                let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
-                let is_match = (
-                    d2.name.equal(req_name)
-                    and d2.provider_module.equal(ana_swap.module_name)
-                    and d2.kind == target_key.kind
-                    and d2.kind == req_kind
-                    and d2.line == req_line
-                    and d2.column == req_col
-                    and d2.owner_module.equal(req_owner_mod)
-                    and d2.owner_name.equal(req_owner_name)
-                )
-                if is_match:
-                    match_index = si_swap
-                    match_count += 1
-                si_swap += 1
-            if match_count != 1:
-                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
-                read(partial) = true
-                return string.String.create()
-            let d2 = unsafe: read(ana_swap.callable_decls.data + match_index)
-            if analyzer.callable_decl_key_equal(d2, target_key):
-                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
-                read(partial) = true
-                return string.String.create()
-            target_key = d2
-            unsafe:
-                read(hook).swap_applied = 1
-                read(hook).swap_actual_provider.clear()
-                read(hook).swap_actual_provider.append(doc_swap.path.as_str())
-                read(hook).swap_actual_owner_module.clear()
-                read(hook).swap_actual_owner_module.append(d2.owner_module)
-                read(hook).swap_actual_owner_name.clear()
-                read(hook).swap_actual_owner_name.append(d2.owner_name)
-                read(hook).swap_actual_kind = d2.kind
-                read(hook).swap_actual_decl_line = d2.line
-                read(hook).swap_actual_decl_column = d2.column
+            target_key = alternate
         # Anchor the original request cursor before any mutable-plan fault injection.
         let req_entry = workspace.analysis_entry_for(ws, request_path) else:
             if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
