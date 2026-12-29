@@ -838,3 +838,5 @@ Commits added in this pass (on top of `fef1ac9d`):
 - Bootstrap fixed point: `timeout 1800 bash tools/bootstrap.sh > /tmp/opencode/b7review/bootstrap.log` PASS (`34 test file(s), 0 failed`, stage1/stage2/stage3 built; distributable stage2).
 - projects/mtc test4 (`timeout 1200 ... > mtc_test4.log`) was killed after appearing stuck (log stopped growing; tail showed passing debug-guard tests, no summary). projects/mtc test3 timed out exit 124. No complete projects/mtc summary captured.
 - Guard still FAIL (6): 2 unused real-probe hook exports + ratchets duplicated 11847>11541, files>=2000 22>21, functions>=200 78>74, total 215327>207885. No threshold relaxation.
+- Packaged compiler smoke (no MILK_TEA_STD_ROOT): `build/stage2/mtc build /tmp/opencode/b7review/pkgsmoke/hello.mt -o /tmp/opencode/b7review/pkgsmoke/hello && .../hello` => `ok`.
+- Strict guard (named SHA worktree): `tools/mtc-tools refactor_guard --check --strict --ratchet` EXIT:1 (FAIL 6: unused real-probe hook exports handle_rename_test_hook/handle_rename_test_inject_bad_plan; ratchets duplicated 11911>11541, files>=2000 22>21, functions>=200 78>74, total 215416>207885).
