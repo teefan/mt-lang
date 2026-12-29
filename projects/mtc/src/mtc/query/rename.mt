@@ -2026,14 +2026,11 @@ public function lsp_rename_service(
     )
     roots.release()
     var message = string.String.create()
-    if not plan.ok:
-        var di: ptr_uint = 0
-        while di < plan.diagnostics.len():
-            let diag_ptr = plan.diagnostics.get(di) else:
-                break
+    if not plan.ok and plan.diagnostics.len() > 0:
+        let diag_ptr = plan.diagnostics.get(0)
+        if diag_ptr != null:
             let diag = unsafe: read(diag_ptr)
             message.append(diag.message.as_str())
-            break
     var edits = vec.Vec[rename_mod.RenameServiceEdit].create()
     var ei: ptr_uint = 0
     while ei < plan.edits.len():
