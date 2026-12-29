@@ -1613,6 +1613,47 @@ function finalize_local_rename_plan(
     plan.evidence.push(references)
     plan.evidence.push(string.String.from_str(plan.validation.detail.as_str()))
 
+
+function verify_and_finalize_local_rename(
+    plan: ref[RenamePlan],
+    ws: ref[workspace.Workspace],
+    doc: ref[workspace.DocumentAnalysis],
+    analysis: ref[analyzer.Analysis],
+    rename_sites: ref[vec.Vec[RenameSite]],
+    uri: str,
+    path_abs: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+    options_key: str,
+    target_line: ptr_uint,
+    namesakes: ptr_uint,
+) -> void:
+    let before_entry_opt = workspace.parsed_analysis_entry_for(ws, path_abs, plan.source.as_str())
+    var before_parse: ptr_uint = 1
+    var before_lex: ptr_uint = 1
+    match before_entry_opt:
+        Option.some as entry_ptr:
+            let entry = unsafe: read(entry_ptr.value)
+            before_parse = entry.parse_diagnostics.len()
+            before_lex = entry.lex_diagnostics.len()
+        Option.none:
+            pass
+    var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
+    defer:
+        candidate.release()
+    plan.validation.release()
+    plan.validation = validate_candidate(plan, package_root, uri, rename_sites.as_span(), analysis.diagnostics.as_span(), before_parse, before_lex, candidate.as_str())
+    if not plan.validation.all_ok():
+        var detail = string.String.from_str("candidate validation failed")
+        if plan.validation.detail.as_str().len > 0:
+            detail.append(": ")
+            detail.append(plan.validation.detail.as_str())
+        refuse(plan, line, column, "rename/validation-failed", detail.as_str())
+        detail.release()
+        return
+    finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target_line, namesakes)
 function collect_and_finalize_local_rename(
     plan: ref[RenamePlan],
     ws: ref[workspace.Workspace],
@@ -1693,30 +1734,7 @@ function collect_and_finalize_local_rename(
     if capture_outward(sites, target.line, new_name, renamed_lines.as_span()):
         refuse(plan, line, column, "rename/capture", "a renamed occurrence would be captured by an inner binding of the new name")
         return
-    let before_entry_opt = workspace.parsed_analysis_entry_for(ws, path_abs, plan.source.as_str())
-    var before_parse: ptr_uint = 1
-    var before_lex: ptr_uint = 1
-    match before_entry_opt:
-        Option.some as entry_ptr:
-            let entry = unsafe: read(entry_ptr.value)
-            before_parse = entry.parse_diagnostics.len()
-            before_lex = entry.lex_diagnostics.len()
-        Option.none:
-            pass
-    var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
-    defer:
-        candidate.release()
-    plan.validation.release()
-    plan.validation = validate_candidate(plan, package_root, uri, rename_sites.as_span(), analysis.diagnostics.as_span(), before_parse, before_lex, candidate.as_str())
-    if not plan.validation.all_ok():
-        var detail = string.String.from_str("candidate validation failed")
-        if plan.validation.detail.as_str().len > 0:
-            detail.append(": ")
-            detail.append(plan.validation.detail.as_str())
-        refuse(plan, line, column, "rename/validation-failed", detail.as_str())
-        detail.release()
-        return
-    finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target.line, namesakes)
+    verify_and_finalize_local_rename(plan, ws, doc, analysis, ref_of(rename_sites), uri, path_abs, package_root, line, column, new_name, options_key, target.line, namesakes)
 public function inspect_source(
     source: str,
     path_abs: str,
