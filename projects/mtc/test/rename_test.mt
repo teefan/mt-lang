@@ -1000,6 +1000,13 @@ function stable_diag_case(
 
 @[test]
 function test_semantic_diagnostics_map_exact_columns_across_edits() -> void:
+    let max_size: ptr_uint = 0 - 1
+    expect(stable_diag_case(max_size - 4, max_size, 3, 5), "exact pointer-width limit")
+    expect(not stable_diag_case(max_size - 3, 0, 3, 5), "second shift must not wrap to zero")
+    expect(stable_diag_case(max_size, max_size - 4, 5, 3), "pointer-width shrink")
+    expect(stable_diag_case(11, 13, 3, 5), "second start shifts by first edit only")
+    expect(not stable_diag_case(12, 14, 3, 5), "second interior cannot shift by first edit only")
+
     # Growing: two 3-byte tokens become 5 bytes at columns 3 and 11.
     expect(stable_diag_case(1, 1, 3, 5), "before first edit stays put")
     expect(stable_diag_case(3, 3, 3, 5), "start of first edit stays put")
