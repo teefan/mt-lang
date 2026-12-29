@@ -37,6 +37,30 @@ function visible_fields(entries: span[analyzer.FieldEntry], ast_fields: span[ast
     return visible.as_span()
 
 
+## Export the exact callable declaration keys this module makes visible.
+## Importers bind qualified free calls and receiver method calls to these
+## canonical provider keys rather than reconstructing identity from spelling.
+function collect_callable_decl_keys(
+    analysis: analyzer.Analysis,
+    functions: map_mod.Map[str, analyzer.FnSig],
+    method_sigs: map_mod.Map[str, analyzer.FnSig],
+) -> (map_mod.Map[str, analyzer.CallableDeclKey], map_mod.Map[str, analyzer.CallableDeclKey]):
+    var fn_keys = map_mod.Map[str, analyzer.CallableDeclKey].create()
+    var method_keys = map_mod.Map[str, analyzer.CallableDeclKey].create()
+    var i: ptr_uint = 0
+    while i < analysis.callable_decls.len():
+        let d = unsafe: read(analysis.callable_decls.data + i)
+        i += 1
+        if d.kind == analyzer.CALLABLE_KIND_FUNCTION:
+            if functions.get(d.name) != null:
+                fn_keys.set(d.name, d)
+        else if d.kind == analyzer.CALLABLE_KIND_METHOD:
+            let key = analyzer.method_key(d.owner_name, d.name)
+            if method_sigs.get(key) != null:
+                method_keys.set(key, d)
+    return (fn_keys, method_keys)
+
+
 public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBinding:
     var functions = map_mod.Map[str, analyzer.FnSig].create()
     var structs = map_mod.Map[str, span[analyzer.FieldEntry]].create()
@@ -208,6 +232,9 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                 pass
         i += 1
 
+    let (callable_decl_keys, callable_method_decl_keys) = collect_callable_decl_keys(
+        analysis, functions, method_sigs
+    )
     return analyzer.ModuleBinding(
         functions = functions,
         structs = structs,
@@ -243,6 +270,8 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
         function_type_params = function_type_params,
         mutating_param_indices = analysis.mutating_param_indices,
         directional_param_modes = analysis.directional_param_modes,
+        callable_decl_keys = callable_decl_keys,
+        callable_method_decl_keys = callable_method_decl_keys,
         private_interfaces = private_interfaces,
     )
 
@@ -357,6 +386,8 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         function_type_params = map_mod.Map[str, span[ast.TypeParam]].create(),
         mutating_param_indices = map_mod.Map[str, map_mod.Map[ptr_uint, bool]].create(),
         directional_param_modes = map_mod.Map[str, map_mod.Map[ptr_uint, analyzer.DirectionalParamInfo]].create(),
+        callable_decl_keys = map_mod.Map[str, analyzer.CallableDeclKey].create(),
+        callable_method_decl_keys = map_mod.Map[str, analyzer.CallableDeclKey].create(),
         private_interfaces = private_interfaces,
     )
 

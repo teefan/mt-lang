@@ -7,7 +7,7 @@ import std.vec as vec
 
 @[test]
 function test_sync_value_dirty_tracking() -> void:
-    let hp = sync.SyncValue[float](value = 100.0, dirty = false)
+    var hp = sync.SyncValue[float](value = 100.0, dirty = false)
     expect(not hp.dirty)
     hp.set(90.0)
     expect(hp.dirty)
@@ -19,7 +19,7 @@ function test_sync_value_dirty_tracking() -> void:
 
 @[test]
 function test_sync_value_with_uint() -> void:
-    let score = sync.SyncValue[uint](value = 0, dirty = false)
+    var score = sync.SyncValue[uint](value = 0, dirty = false)
     expect(not score.has_changed())
     score.set(42)
     expect(score.has_changed())
@@ -31,7 +31,7 @@ function test_sync_value_with_uint() -> void:
 
 @[test]
 function test_sync_list_push_and_length() -> void:
-    let list = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
+    var list = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
     defer: list.items.release()
 
     expect(not list.dirty)
@@ -45,7 +45,7 @@ function test_sync_list_push_and_length() -> void:
         expect(false, "get(0) none")
         return
     var first = 0
-    first = int<-read(entity_ptr)
+    first = unsafe: int<-read(entity_ptr)
     expect_eq(first, 10)
 
     list.mark_clean()
@@ -58,7 +58,7 @@ function test_sync_list_push_and_length() -> void:
 
 @[test]
 function test_sync_list_multiple_items() -> void:
-    let events = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
+    var events = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
     defer: events.items.release()
 
     events.push(100)
@@ -80,9 +80,9 @@ function test_sync_list_multiple_items() -> void:
     var v0 = 0
     var v1 = 0
     var v2 = 0
-    v0 = int<-read(p0)
-    v1 = int<-read(p1)
-    v2 = int<-read(p2)
+    v0 = unsafe: int<-read(p0)
+    v1 = unsafe: int<-read(p1)
+    v2 = unsafe: int<-read(p2)
     expect_eq(v0, 100)
     expect_eq(v1, 200)
     expect_eq(v2, 300)
@@ -151,7 +151,7 @@ function test_sync_compressed_u8_roundtrip() -> void:
 
 @[test]
 function test_sync_tick_buffer_push_and_get() -> void:
-    let buf = sync.TickBuffer[uint](
+    var buf = sync.TickBuffer[uint](
         entries = vec.Vec[uint].create(),
         base_tick = 0,
     )

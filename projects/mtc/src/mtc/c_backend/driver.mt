@@ -231,6 +231,7 @@ function emit_generation(
     var span_types = c_backend.collect_span_types(program.functions)
     c_backend.collect_struct_span_types(program, ref_of(span_types))
     c_backend.collect_variant_span_types(program, ref_of(span_types))
+    c_backend.collect_global_span_types(program, ref_of(span_types))
 
     # Emit runtime helpers before forward declarations (mirrors Ruby order).
     c_backend.emit_runtime_helpers(ref_of(e), program, funcs)

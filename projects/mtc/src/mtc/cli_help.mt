@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 34
+    return 35
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -92,11 +92,13 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
         return CommandSummary(name = "verify", summary = "Verify a project with quick, changed or full checks")
     if index == 32:
         return CommandSummary(name = "repair", summary = "Preview and apply one compiler-verified prefer-let repair")
+    if index == 33:
+        return CommandSummary(name = "rename", summary = "Preview and apply a same-file local semantic rename")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 47
+    return 48
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -259,6 +261,11 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(
             command = "repair",
             text = "       mtc repair [PATH_OR_PACKAGE] [--format human|json] [--select N] [--apply PLAN_ID] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 46:
+        return UsageEntry(
+            command = "rename",
+            text = "       mtc rename PATH LINE COLUMN NEW_NAME [--format human|json] [--apply PLAN_ID] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -1107,9 +1114,37 @@ function print_repair_command_help(command: str, to_err: bool) -> bool:
     return true
 
 
+function print_rename_command_help(command: str, to_err: bool) -> bool:
+    if not command.equal("rename"):
+        return false
+    emit_line(to_err, "Usage: mtc rename PATH LINE COLUMN NEW_NAME [options]")
+    emit_line(to_err, "       mtc rename LINE COLUMN NEW_NAME --path PATH [options]")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Preview (default, read-only) or apply a same-file rename of one ordinary")
+    emit_line(to_err, "  function-local let/var binding.  LINE and COLUMN are 1-based.  The")
+    emit_line(to_err, "  deterministic mtc.rename.v1 plan carries the target identity, original")
+    emit_line(to_err, "  SHA-256, ordered non-overlapping byte edits, a bounded diff, evidence and")
+    emit_line(to_err, "  explicit refusal reasons.")
+    emit_line(to_err, "  Apply requires --apply PLAN_ID, revalidates the exact bytes and refuses")
+    emit_line(to_err, "  stale or replayed plans without writing.")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Options:")
+    emit_line(to_err, "    --apply PLAN_ID                 Apply exactly the previewed plan.")
+    emit_line(to_err, "    --format human|json             Output format (default human).")
+    emit_line(to_err, "    --path PATH                     Project file or package directory.")
+    emit_line(to_err, "    --platform PLATFORM             linux|windows|wasm|android.")
+    emit_line(to_err, "    --locked, --frozen              Package lock resolution modes.")
+    emit_line(to_err, "    -I PATH                         Additional module root (repeatable).")
+    if to_err:
+        let _ = terminal.flush_stderr()
+    return true
+
+
 ## The per-command help (`mtc help <command>`, `mtc <command> --help`).
 ## Returns false when the command has no help block.
 public function print_command_help(command: str, to_err: bool) -> bool:
+    if print_rename_command_help(command, to_err):
+        return true
     if print_repair_command_help(command, to_err):
         return true
     if print_cli_command_help(command, to_err):

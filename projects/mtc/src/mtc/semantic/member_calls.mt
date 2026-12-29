@@ -310,6 +310,11 @@ public function check_typed_method_call(
         return receiver_type
     match analyzer.resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
+            let role = if method_name.equal(ctx.current_function_key):
+                analyzer.CALLABLE_ROLE_RECURSION
+            else:
+                analyzer.CALLABLE_ROLE_RECEIVER_CALL
+            analyzer.record_method_callable_site(ctx, receiver_type, method_name, line, column, role)
             # Substitute receiver type arguments into parameter and return types
             # BEFORE checking call arguments so `Vec[int].push("wrong")` is caught.
             var checked_sig = sig.value
@@ -923,7 +928,7 @@ public function resolve_member_access(
                     pass
         Option.none:
             pass
-    match analyzer.try_imported_member(ctx, scope, receiver, member):
+    match analyzer.try_imported_member(ctx, scope, receiver, member, line, column):
         Option.some as imported_value:
             return imported_value.value
         Option.none:

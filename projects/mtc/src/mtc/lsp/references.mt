@@ -96,6 +96,70 @@ public function handle_references(
         Option.none:
             pass
 
+    # Qualified imported-value / local-field / local-method classification runs
+    # before bare local lookup: a qualified `alias.BONUS` member must not be
+    # hijacked by an unrelated local named BONUS (local-name case), a local
+    # shadow field read returns no module references, and a local method call
+    # (`a.BONUS()`) proceeds to owner-resolved method reference collection.
+    let imported_class = navigation.classify_imported_value(source, file_ast, ref_of(analysis), line, character, target)
+    if imported_class.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
+        proto.write_response_raw(id, "[]")
+        return
+    if imported_class.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+    # A non-call member access on a local receiver is a field, not a module/global
+    # name.  Do not fall through to spelling-based module/global fallback.
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(source, line, character) and not cursor.member_call_at(source, line, character):
+        match cursor.dot_receiver_at(source, line, character):
+            Option.some as recv_name:
+                var recv_bindings = scope_mod.collect_bindings(source, file_ast)
+                let recv_local = scope_mod.local_binding_line(ref_of(recv_bindings), recv_name.value, target.line)
+                recv_bindings.release()
+                match recv_local:
+                    Option.some:
+                        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+                        return
+                    Option.none:
+                        pass
+            Option.none:
+                pass
+
+    var imported_provider: str = ""
+    if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
+        imported_provider = imported_class.module_name
+    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
+        let provider_module = analysis.module_name
+        var probe_incomplete = false
+        var probe = navigation.collect_module_value_occurrences(
+            ws, file_path.as_str(), provider_module, target.text, true, ref_of(probe_incomplete)
+        )
+        if probe_incomplete:
+            probe.release()
+            proto.write_response_raw(id, "[]")
+            return
+        let cursor_in_set = navigation.occurrence_set_contains(ref_of(probe), file_path.as_str(), target.line, target.column)
+        probe.release()
+        if cursor_in_set:
+            imported_provider = provider_module
+    if imported_provider.len > 0:
+        var occs_incomplete = false
+        var occs = navigation.collect_module_value_occurrences(
+            ws, file_path.as_str(), imported_provider, target.text, include_declaration, ref_of(occs_incomplete)
+        )
+        if occs_incomplete:
+            occs.release()
+            proto.write_response_raw(id, "[]")
+            return
+        var oi: ptr_uint = 0
+        while oi < occs.len():
+            let occ = unsafe: read(occs.data + oi)
+            push_reference(ref_of(entries), occ.path, occ.line, occ.column, occ.length)
+            oi += 1
+        occs.release()
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+
     # A scoped local binding: the same-file, scope-aware occurrence list.
     var bindings = scope_mod.collect_bindings(source, file_ast)
     defer: bindings.release()
@@ -116,38 +180,149 @@ public function handle_references(
         Option.none:
             pass
 
+    # An instance method (reached through a method call or its own declaration
+    # inside an `extending Type:` block): collect only occurrences whose own
+    # cursor resolution matches the exact method declaration (path, line, col).
+    # Must run before `module_level_name`, which otherwise treats a method name
+    # as module-level and sweeps in unrelated same-named imported values/fields.
+    if try_collect_instance_method_references(ws, uri, file_path.as_str(), target.text, line, character, include_declaration, ref_of(entries)):
+        write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
+        return
+
     # A name this document declares at module level.
     if module_level_name(ref_of(analysis), target.text):
-        collect_module_level_references(
-            ws,
-            file_path.as_str(),
-            source,
-            file_ast,
-            ref_of(analysis),
-            ref_of(bindings),
-            target.text,
-            include_declaration,
-            ref_of(entries),
-        )
+        let vb_ml = analysis.value_binding_ids.get(target.text)
+        var allow_ml = vb_ml == null
+        if not allow_ml:
+            var ml_incomplete = false
+            var probe_ml = navigation.collect_module_value_occurrences(
+                ws, file_path.as_str(), analysis.module_name, target.text, true, ref_of(ml_incomplete)
+            )
+            if ml_incomplete:
+                probe_ml.release()
+                proto.write_response_raw(id, "[]")
+                return
+            let in_ml = navigation.occurrence_set_contains(ref_of(probe_ml), file_path.as_str(), target.line, target.column)
+            probe_ml.release()
+            allow_ml = in_ml
+        if allow_ml:
+            # Resolve the queried declaration once so the index-discovered
+            # candidate sweep below can filter same-spelling other owners by
+            # exact resolved target (path + declaration span), the same
+            # identity predicate the rename occurrence set uses.
+            var ml_def_line: ptr_uint = 0
+            var ml_def_col: ptr_uint = 0
+            var ml_have_span = false
+            match navigation.resolve_cursor_at(ws, uri, line, character, false):
+                Option.some as ml_def_opt:
+                    var ml_def = ml_def_opt.value
+                    ml_def.hover_text.release()
+                    ml_def.docs.release()
+                    ml_def.from_modules.release()
+                    if ml_def.line != 0:
+                        ml_def_line = ml_def.line
+                        ml_def_col = ml_def.column
+                        ml_have_span = true
+                    ml_def.target_uri.release()
+                Option.none:
+                    pass
+            collect_module_level_references(
+                ws,
+                file_path.as_str(),
+                source,
+                file_ast,
+                ref_of(analysis),
+                ref_of(bindings),
+                target.text,
+                include_declaration,
+                ml_def_line,
+                ml_def_col,
+                ml_have_span,
+                ref_of(entries),
+            )
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
 
     # Everything else: the workspace identifier index (the host's
     # `find_all_references`), with the definition token dropped when the client
-    # asked for no declaration.
-    collect_global_entries(ws, target.text, ref_of(entries))
+    # asked for no declaration.  The index dump is spelling-based, so unify it
+    # with resolved declaration identity: when the queried cursor resolves to a
+    # concrete declaration, drop entries that provably bind to a different
+    # owner/declaration (an unrelated Other.BONUS co-located with the imported
+    # free function).  Fail open when resolution is unavailable so unmodeled or
+    # global names keep the host's spelling-based behavior.
+    var global_raw = vec.Vec[refidx.ReferenceEntry].create()
+    defer: global_raw.release()
+    collect_global_entries(ws, target.text, ref_of(global_raw))
+
+    var g_have = false
+    var g_path = string_mod.String.create()
+    var g_line: ptr_uint = 0
+    var g_col: ptr_uint = 0
+    match navigation.resolve_cursor_at(ws, uri, line, character, false):
+        Option.some as gdef_opt:
+            var gdef = gdef_opt.value
+            gdef.hover_text.release()
+            gdef.docs.release()
+            gdef.from_modules.release()
+            if gdef.line != 0:
+                g_have = true
+                g_line = gdef.line
+                g_col = gdef.column
+                if gdef.target_uri.len() > 0:
+                    match uri_ops.file_uri_to_path(gdef.target_uri.as_str()):
+                        Option.some as gp:
+                            g_path.append(gp.value.as_str())
+                            gp.value.release()
+                        Option.none:
+                            g_path.append(gdef.target_uri.as_str())
+                else:
+                    g_path.append(file_path.as_str())
+            gdef.target_uri.release()
+        Option.none:
+            pass
+
+    var gi: ptr_uint = 0
+    while gi < global_raw.len():
+        let ge = unsafe: read(global_raw.data + gi)
+        gi += 1
+        if g_have:
+            let gprobe = probe_entry_identity(
+                ws, ge.path, ge.line, ge.column, target.text,
+                g_path.as_str(), g_line, g_col, true,
+            )
+            if gprobe.drop:
+                continue
+        entries.push(ge)
     var skip = SkipLocation(active = false, path = string_mod.String.create(), line = 0, column = 0)
     if not include_declaration:
-        match navigation.find_definition_global(ws, target.text, uri, line + 1, character + 1):
-            Option.some as payload:
-                var found = payload.value
-                skip.active = true
-                skip.path.append(found.path.as_str())
-                skip.line = found.line
-                skip.column = found.column
-                found.path.release()
-            Option.none:
-                pass
+        if g_have:
+            # Exclude the exact resolved declaration identity.  A fresh
+            # find_definition_global lexical lookup is order/owner-unsafe here:
+            # its non-preferred-document fallback returns the first same-spelling
+            # declaration, which can be an unrelated owner (Other.BONUS declared
+            # before the imported free BONUS), so the skip would miss the real
+            # declaration and leave it in the no-declaration references result.
+            # CursorResult is 1-based line / 0-based column, while reference
+            # entries are 1-based lexer positions: convert the column only.
+            skip.active = true
+            skip.path.append(g_path.as_str())
+            skip.line = g_line
+            skip.column = g_col + 1
+        if not g_have:
+            # Fail open to the host spelling-based lexical lookup only when
+            # semantic resolution produced no concrete declaration.
+            match navigation.find_definition_global(ws, target.text, uri, line + 1, character + 1):
+                Option.some as payload:
+                    var found = payload.value
+                    skip.active = true
+                    skip.path.append(found.path.as_str())
+                    skip.line = found.line
+                    skip.column = found.column
+                    found.path.release()
+                Option.none:
+                    pass
+    g_path.release()
     write_reference_entries(ws, ref_of(entries), target.text, skip, id)
     skip.path.release()
 
@@ -211,6 +386,9 @@ public function count_declaration_references(
         ref_of(bindings),
         name,
         true,
+        0z,
+        0z,
+        false,
         ref_of(entries),
     )
     return entries.len()
@@ -420,14 +598,46 @@ function collect_module_level_references(
     bindings: ref[vec.Vec[scope_mod.Binding]],
     name: str,
     include_declaration: bool,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
     results: ref[vec.Vec[refidx.ReferenceEntry]],
 ) -> void:
-    collect_ast_entries(source, file_path, file_ast, bindings, name, include_declaration, results)
+    # The same-file AST scan is spelling + local-scope based.  When the request
+    # resolved a concrete target declaration, run each same-file entry through
+    # the same resolved-declaration identity predicate as the cross-file index
+    # candidates below, so a co-located same-spelling member of a different
+    # owner (the free function BONUS next to an unrelated Other.BONUS method in
+    # the provider) is not reported as a reference.  Entries the resolver cannot
+    # model are kept (the AST scan stays the baseline); the code-lens count path
+    # passes no target span and keeps the unfiltered scan.
+    var ast_entries = vec.Vec[refidx.ReferenceEntry].create()
+    defer: ast_entries.release()
+    collect_ast_entries(source, file_path, file_ast, bindings, name, include_declaration, ref_of(ast_entries))
+    var ai: ptr_uint = 0
+    while ai < ast_entries.len():
+        let ae = unsafe: read(ast_entries.data + ai)
+        ai += 1
+        if have_target_span:
+            let ast_probe = probe_entry_identity(
+                ws, ae.path, ae.line, ae.column, name,
+                file_path, target_line, target_col, true,
+            )
+            if ast_probe.drop:
+                continue
+        push_reference(results, ae.path, ae.line, ae.column, ae.length)
 
     var candidates = vec.Vec[string_mod.String].create()
     defer: release_paths(ref_of(candidates))
     dependent_documents(ws, analysis.module_name, file_path, ref_of(candidates))
-    collect_candidate_entries(ws, name, ref_of(candidates), results)
+    # The name index is candidate discovery only.  Push only entries whose own
+    # cursor resolution proves they bind to the queried declaration + owner;
+    # otherwise a closed importer's same-spelling member of a different owner
+    # (e.g. Other.BONUS next to an imported left.BONUS) leaks into the set.
+    collect_identity_filtered_candidates(
+        ws, name, ref_of(candidates), file_path,
+        target_line, target_col, have_target_span, results,
+    )
 
 # =============================================================================
 #  The same-file AST scan
@@ -566,6 +776,90 @@ function push_reference(
     length: ptr_uint,
 ) -> void:
     results.push(refidx.ReferenceEntry(path = path, line = line, column = column, length = length))
+
+
+## Exact imported-value uses of `provider_module.member` across every open
+## document: each importer `ImportedValueSite` whose resolved provider and
+## member match.  Other providers' sites (`b.BONUS`/right), named-argument
+## labels, struct fields and shadowed local reads are not recorded as imported
+## value sites, so identity filtering drops them.  Returns the use-site count.
+function collect_importer_value_sites(
+    ws: ref[workspace.Workspace],
+    provider_module: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> ptr_uint:
+    var count: ptr_uint = 0
+    let paths = ws.open_paths_in_order()
+    var i: ptr_uint = 0
+    while i < paths.len:
+        let doc_path = unsafe: read(paths.data + i).as_str()
+        i += 1
+        match workspace.analysis_entry_for(ws, doc_path):
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                let sites = entry.analysis.imported_value_sites
+                var si: ptr_uint = 0
+                while si < sites.len():
+                    let site = unsafe: read(sites.data + si)
+                    si += 1
+                    if site.module_name.equal(provider_module) and site.member_name.equal(member):
+                        push_reference(results, doc_path, site.member_line, site.member_column, member.len)
+                        count += 1
+            Option.none:
+                pass
+    return count
+
+
+## Push the module-level value declaration named `member` in one source file's
+## AST (a `const` or module-level `var`).  True when found.
+function push_decl_named(
+    ast_file: ast.SourceFile,
+    path: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    var di: ptr_uint = 0
+    while di < ast_file.declarations.len:
+        unsafe:
+            match read(ast_file.declarations.data + di):
+                ast.Decl.decl_const as c:
+                    if c.name.equal(member):
+                        push_reference(results, path, c.line, c.column, member.len)
+                        return true
+                ast.Decl.decl_var as v:
+                    if v.name.equal(member):
+                        push_reference(results, path, v.line, v.column, member.len)
+                        return true
+                _:
+                    pass
+        di += 1
+    return false
+
+
+## Find the open provider document for `provider_module` and push its value
+## declaration of `member`.  The path and AST are borrowed from the workspace
+## and stay valid through the response write.
+function push_provider_value_decl(
+    ws: ref[workspace.Workspace],
+    provider_module: str,
+    member: str,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    let paths = ws.open_paths_in_order()
+    var i: ptr_uint = 0
+    while i < paths.len:
+        let doc_path = unsafe: read(paths.data + i).as_str()
+        i += 1
+        match workspace.analysis_entry_for(ws, doc_path):
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                if entry.analysis.module_name.equal(provider_module):
+                    if push_decl_named(entry.analysis.source_file, doc_path, member, results):
+                        return true
+            Option.none:
+                pass
+    return false
 
 
 function walk_reference_declarations(
@@ -974,9 +1268,262 @@ function collect_candidate_entries(
     refidx.entries_named_in(ref_of(ws.reference_index), name, paths.as_span(), results)
 
 
+struct ResolvedIdentityProbe:
+    resolved: bool
+    matches: bool
+    drop: bool
+
+
+## Single resolved-declaration identity predicate unifying same-file AST,
+## cross-file index and global index reference collection.
+##
+## Use sites are matched by their own cursor resolution: an entry is a target
+## reference only when it resolves to the queried provider declaration
+## (`provider_path` + resolved declaration span).  Declaration name tokens are
+## different: resolving a same-spelling method declaration can conflate it with
+## the queried free function, so a keyword-introduced declaration is matched by
+## its authoritative parsed owner + path instead (a co-located `Other.BONUS`
+## method has owner `Other`, the exported free function has no type owner).
+##
+## `drop` is the definitive "proven not the target" decision for the fail-open
+## same-file/global scans (unresolved use sites are not dropped); the cross-file
+## index caller additionally requires `resolved && matches`, so its unresolved
+## candidates stay fail-closed.
+function probe_entry_identity(
+    ws: ref[workspace.Workspace],
+    entry_path: str,
+    entry_line: ptr_uint,
+    entry_column: ptr_uint,
+    member_name: str,
+    provider_path: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
+) -> ResolvedIdentityProbe:
+    # Primary authority for callable identities: semantic site key equality.
+    if have_target_span:
+        let prov_opt = workspace.analysis_entry_for(ws, provider_path)
+        let cand_opt = workspace.analysis_entry_for(ws, entry_path)
+        if prov_opt.is_some() and cand_opt.is_some():
+            let prov = unsafe: read(prov_opt.unwrap())
+            let cand = unsafe: read(cand_opt.unwrap())
+            let tkey = analyzer.callable_key_at_site(ref_of(prov.analysis), target_line, target_col + 1)
+            let ckey = analyzer.callable_key_at_site(ref_of(cand.analysis), entry_line, entry_column)
+            if tkey.is_some():
+                if ckey.is_some():
+                    let same = analyzer.callable_decl_key_equal(tkey.unwrap(), ckey.unwrap())
+                    return ResolvedIdentityProbe(resolved = true, matches = same, drop = not same)
+                # No callable key at candidate: definitive non-match for this callable target.
+                return ResolvedIdentityProbe(resolved = true, matches = false, drop = true)
+
+    var decl_kind = navigation.definition_symbol_kind(ws, entry_path, entry_line, member_name)
+    if decl_kind != -1 and have_target_span:
+        var entry_owner = string_mod.String.create()
+        match navigation.definition_owner_name(ws, entry_path, entry_line):
+            Option.some as eo:
+                entry_owner.append(eo.value.as_str())
+                eo.value.release()
+            Option.none:
+                pass
+        var target_owner = string_mod.String.create()
+        match navigation.definition_owner_name(ws, provider_path, target_line):
+            Option.some as to:
+                target_owner.append(to.value.as_str())
+                to.value.release()
+            Option.none:
+                pass
+        let same_path = entry_path.equal(provider_path)
+        let same_owner = entry_owner.as_str().equal(target_owner.as_str())
+        let decl_keep = same_path and same_owner
+        entry_owner.release()
+        target_owner.release()
+        return ResolvedIdentityProbe(resolved = true, matches = decl_keep, drop = not decl_keep)
+
+    var did_resolve = false
+    var identity_match = false
+    var mismatch = false
+    if entry_line != 0 and entry_column != 0:
+        var cand_uri = navigation.file_uri_for_path(entry_path)
+        match navigation.resolve_cursor_at(ws, cand_uri.as_str(), entry_line - 1, entry_column - 1, false):
+            Option.some as cand_opt:
+                did_resolve = true
+                var c = cand_opt.value
+                c.hover_text.release()
+                c.docs.release()
+                c.from_modules.release()
+                var resolved_path = string_mod.String.create()
+                if c.target_uri.len() > 0:
+                    match uri_ops.file_uri_to_path(c.target_uri.as_str()):
+                        Option.some as rp:
+                            resolved_path.append(rp.value.as_str())
+                            rp.value.release()
+                        Option.none:
+                            resolved_path.append(c.target_uri.as_str())
+                else:
+                    resolved_path.append(entry_path)
+                let path_ok = resolved_path.as_str().equal(provider_path)
+                let span_ok = if have_target_span:
+                    (c.line == target_line and c.column == target_col)
+                else:
+                    true
+                identity_match = path_ok and span_ok
+                mismatch = not identity_match
+                c.target_uri.release()
+                resolved_path.release()
+            Option.none:
+                did_resolve = false
+        cand_uri.release()
+    return ResolvedIdentityProbe(resolved = did_resolve, matches = identity_match, drop = mismatch)
+
+
+## Index-discovered candidate entries filtered through resolved declaration and
+## owner identity.  The name index is discovery only: an entry is kept exactly
+## when its own cursor resolution targets the queried provider declaration
+## (`provider_path`, and the resolved declaration span when the request cursor
+## provided one).  A same-spelling member of a different owner in an importing
+## document (a closed importer's `Other.BONUS` next to the imported `left.BONUS`)
+## resolves elsewhere and is dropped, while a genuine closed qualified call to
+## the target resolves to the provider and is preserved.  Entries that cannot be
+## resolved to a loaded declaration fail closed rather than leak.
+function collect_identity_filtered_candidates(
+    ws: ref[workspace.Workspace],
+    name: str,
+    candidates: ref[vec.Vec[string_mod.String]],
+    provider_path: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+    have_target_span: bool,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> void:
+    var paths = vec.Vec[str].create()
+    defer: paths.release()
+    var ci: ptr_uint = 0
+    while ci < candidates.len():
+        let cp = candidates.get(ci) else:
+            break
+        ci += 1
+        let path = unsafe: read(cp).as_str()
+        if not refidx.is_indexed(ref_of(ws.reference_index), path):
+            ws.note_document_tokens(path)
+        paths.push(path)
+    if paths.len() == 0:
+        return
+    var raw = vec.Vec[refidx.ReferenceEntry].create()
+    defer: raw.release()
+    refidx.entries_named_in(ref_of(ws.reference_index), name, paths.as_span(), ref_of(raw))
+
+    var ri: ptr_uint = 0
+    while ri < raw.len():
+        let ep = raw.get(ri) else:
+            break
+        let entry = unsafe: read(ep)
+        ri += 1
+        if entry.line == 0 or entry.column == 0:
+            continue
+        let idp = probe_entry_identity(
+            ws, entry.path, entry.line, entry.column, name,
+            provider_path, target_line, target_col, have_target_span,
+        )
+        # Cross-file index candidates fail closed: only resolved target-identity
+        # entries (and the target's own declaration) are reported.
+        if idp.resolved and idp.matches:
+            push_reference(results, entry.path, entry.line, entry.column, entry.length)
+
+
 ## Append the global identifier index's occurrences of `name`, first tokenizing
 ## the open documents the index has not seen (the host's `find_all_references`
 ## over `all_documents`).
+function try_collect_instance_method_references(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    file_path: str,
+    name: str,
+    line: ptr_uint,
+    character: ptr_uint,
+    include_declaration: bool,
+    results: ref[vec.Vec[refidx.ReferenceEntry]],
+) -> bool:
+    var def_payload = navigation.resolve_cursor_at(ws, uri, line, character, false) else:
+        return false
+    def_payload.hover_text.release()
+    def_payload.docs.release()
+    def_payload.from_modules.release()
+    if def_payload.line == 0:
+        def_payload.target_uri.release()
+        return false
+    var def_path = string_mod.String.create()
+    if def_payload.target_uri.len() > 0:
+        match uri_ops.file_uri_to_path(def_payload.target_uri.as_str()):
+            Option.some as resolved_path:
+                def_path.append(resolved_path.value.as_str())
+                resolved_path.value.release()
+            Option.none:
+                def_path.append(def_payload.target_uri.as_str())
+    else:
+        def_path.append(file_path)
+    let def_line = def_payload.line
+    let def_col = def_payload.column
+    def_payload.target_uri.release()
+    let owner_opt = navigation.definition_owner_name(ws, def_path.as_str(), def_line)
+    if owner_opt.is_none():
+        def_path.release()
+        return false
+    var owner = owner_opt.unwrap()
+    owner.release()
+
+    let open_paths = ws.open_paths_in_order()
+    var pi: ptr_uint = 0
+    while pi < open_paths.len:
+        let doc_path = unsafe: read(open_paths.data + pi).as_str()
+        pi += 1
+        var doc_content = ws.document_source(doc_path) else:
+            continue
+        var doc_uri = navigation.file_uri_for_path(doc_path)
+        var occs = cursor.identifier_occurrences(doc_content.as_str(), name)
+        var oi: ptr_uint = 0
+        while oi < occs.len():
+            let op = occs.get(oi) else:
+                break
+            let occ = unsafe: read(op)
+            oi += 1
+            let at_decl = doc_path.equal(def_path.as_str()) and occ.line == def_line and occ.column == def_col + 1z
+            if at_decl:
+                if include_declaration:
+                    push_reference(results, doc_path, occ.line, occ.column, occ.length)
+                continue
+            if not cursor.member_dot_at(doc_content.as_str(), occ.line - 1, occ.column - 1):
+                continue
+            if not cursor.member_call_at(doc_content.as_str(), occ.line - 1, occ.column - 1):
+                continue
+            match navigation.resolve_cursor(ws, doc_uri.as_str(), doc_content.as_str(), occ.line - 1, occ.column - 1, false):
+                Option.some as cand:
+                    var c = cand.value
+                    c.hover_text.release()
+                    c.docs.release()
+                    c.from_modules.release()
+                    var c_matches = false
+                    if c.line == def_line and c.column == def_col:
+                        if c.target_uri.len() > 0:
+                            match uri_ops.file_uri_to_path(c.target_uri.as_str()):
+                                Option.some as cp:
+                                    c_matches = cp.value.as_str().equal(def_path.as_str())
+                                    cp.value.release()
+                                Option.none:
+                                    pass
+                        else:
+                            c_matches = doc_path.equal(def_path.as_str())
+                    c.target_uri.release()
+                    if c_matches:
+                        push_reference(results, doc_path, occ.line, occ.column, occ.length)
+                Option.none:
+                    pass
+        occs.release()
+        doc_uri.release()
+        doc_content.release()
+    def_path.release()
+    return true
+
+
 function collect_global_entries(
     ws: ref[workspace.Workspace],
     name: str,

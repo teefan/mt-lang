@@ -136,12 +136,75 @@ public struct CallableValueSite:
     line: ptr_uint
     column: ptr_uint
 
+## Analysis-owned callable binding identity.  A declaration is identified by
+## its canonical provider module, the exact byte span of its declared name,
+## its kind, and (for methods) the owning type's declared identity including
+## that type's own module.  None of these are arena pointers, binding ids or
+## source spellings that can be reused across program graphs.
+public const CALLABLE_KIND_FUNCTION: ptr_uint = 1
+public const CALLABLE_KIND_METHOD: ptr_uint = 2
+
+public const CALLABLE_ROLE_DECL: ptr_uint = 1
+public const CALLABLE_ROLE_BARE_CALL: ptr_uint = 2
+public const CALLABLE_ROLE_CALLABLE_VALUE: ptr_uint = 3
+public const CALLABLE_ROLE_QUALIFIED: ptr_uint = 4
+public const CALLABLE_ROLE_RECEIVER_CALL: ptr_uint = 5
+public const CALLABLE_ROLE_RECURSION: ptr_uint = 6
+
+public const CALLABLE_DECL_UNKNOWN: ptr_uint = 0
+public const CALLABLE_DECL_CONFLICT: ptr_uint = 18446744073709551615
+
+public struct CallableDeclKey:
+    provider_module: str
+    line: ptr_uint
+    column: ptr_uint
+    name: str
+    kind: ptr_uint
+    owner_module: str
+    owner_name: str
+
+## One exact callable identifier occurrence.  `decl_index` is an index into
+## this Analysis' `callable_decls` table (1-based): 0 means unknown receiver /
+## unresolved decision, CALLABLE_DECL_CONFLICT means incompatible discoveries
+## at one span.  Both leave a rename unproven rather than silently skipped.
+public struct CallableSite:
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+    role: ptr_uint
+    decl_index: ptr_uint
+
 ## One identifier use resolved to a scope binding: the identifier's node key
 ## and the binding's id, in resolution order (the host's
 ## `binding_resolution.identifier_binding_ids`).
 public struct BindingSite:
     node: ptr_uint
     id: ptr_uint
+
+## A qualified imported-value use (`alias.MEMBER`) whose member resolved to an
+## exported value of another module.  Records the importer-side join key
+## (`module_name`, `member_name`) and the member-access receiver node so the
+## rename overlay can prove the use binds to the provider declaration in the
+## same whole-program analysis.  `module_name` borrows the import-alias map and
+## `member_name`/the node borrow the AST/Program; all share the Analysis lifetime.
+public struct ImportedValueSite:
+    member_line: ptr_uint
+    member_column: ptr_uint
+    node: ptr_uint
+    module_name: str
+    member_name: str
+
+## A bare module-level value reference resolved inside a type-level value
+## argument position (e.g. `array[int, BONUS]`, `simd[float, LANES]`,
+## `str_buffer[CAP]`, `Fixed[BONUS]`, `size_of_n[BONUS]()`).  Recorded by
+## semantic type resolution (never spelling heuristics) with its exact source
+## token span and resolved module-value binding id.
+public struct TypeValueSite:
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+    name: str
+    binding_id: ptr_uint
 
 ## One binding id's type, in allocation order (the host's
 ## `binding_resolution.binding_types`).
@@ -263,6 +326,12 @@ public struct ModuleBinding:
     ## mode/name), so an importer's `alias.fn(...)` call can record
     ## `directional-ffi-arg` sites (the host's binding `passing_mode`).
     directional_param_modes: map_mod.Map[str, map_mod.Map[ptr_uint, DirectionalParamInfo]]
+    ## Canonical callable declaration keys exported by this module, keyed by
+    ## function name (`CALLABLE_KIND_FUNCTION`) and `<Type>.<method>`
+    ## (`CALLABLE_KIND_METHOD`).  Importers bind their call sites to these
+    ## exact provider declarations without storing per-site path copies.
+    callable_decl_keys: map_mod.Map[str, CallableDeclKey]
+    callable_method_decl_keys: map_mod.Map[str, CallableDeclKey]
     private_interfaces: map_mod.Map[str, span[ast.InterfaceMethod]]
 
 ## One entry of the analyzer's refinement record — the self's analogue of the
@@ -508,6 +577,14 @@ public struct Context:
     ## Declaration nodes (params, locals, match arms, for/else bindings) with
     ## their binding ids, in declaration order.
     declaration_sites: vec.Vec[BindingSite]
+    ## Qualified imported-value uses (`alias.MEMBER` that resolved to an
+    ## exported module value), in resolution order.
+    imported_value_sites: vec.Vec[ImportedValueSite]
+    ## Bare module-value uses in type-level value-argument positions.
+    type_value_sites: vec.Vec[TypeValueSite]
+    ## Node pointers for identifier expressions on the left side of an
+    ## assignment statement (used to distinguish bare writes from bare reads).
+    write_identifier_sites: vec.Vec[ptr_uint]
     ## Every binding's type, keyed by id (the host's `@binding_type_by_id`);
     ## the debug dump materializes the entries in id order.
     binding_type_by_id: map_mod.Map[ptr_uint, types.Type]
@@ -544,6 +621,9 @@ public struct Context:
     ## Distinct call-site instantiations recorded for the program-level
     ## specialization re-check (`record_specialization`).
     specialization_requests: vec.Vec[SpecializationRequest]
+    ## The analysis-owned callable declaration table and exact site table.
+    callable_decls: vec.Vec[CallableDeclKey]
+    callable_sites: vec.Vec[CallableSite]
     ## Dedupe keys for `specialization_requests` within this analysis.
     recorded_specializations: map_mod.Map[str, bool]
     ## Nesting depth of the specialization body being re-checked (0 during the
@@ -683,6 +763,14 @@ public struct Analysis:
     identifier_sites: vec.Vec[BindingSite]
     ## See `BindingSite`: declaration nodes → binding id, in declaration order.
     declaration_sites: vec.Vec[BindingSite]
+    ## See `ImportedValueSite`: qualified imported-value uses for cross-module
+    ## rename verification.
+    imported_value_sites: vec.Vec[ImportedValueSite]
+    ## See `TypeValueSite`: bare module-value uses in type-level value-argument
+    ## positions.
+    type_value_sites: vec.Vec[TypeValueSite]
+    ## Node pointers for identifier expressions assigned to directly.
+    write_identifier_sites: vec.Vec[ptr_uint]
     ## See `BindingTypeEntry`: every binding's type, in allocation order.
     binding_types: vec.Vec[BindingTypeEntry]
     ## See `Context.value_binding_ids`: module values → binding ids.
@@ -703,6 +791,11 @@ public struct Analysis:
     ## Distinct call-site instantiations this module requested; the loader
     ## re-checks them against each owner module once the program is analyzed.
     specialization_requests: vec.Vec[SpecializationRequest]
+    ## See `CallableDeclKey` and `CallableSite`: the authoritative callable
+    ## binding table, freed with this Analysis' region and isolated per
+    ## snapshot.
+    callable_decls: vec.Vec[CallableDeclKey]
+    callable_sites: vec.Vec[CallableSite]
 
 
 public function check_source_file(file: ast.SourceFile) -> Analysis:
@@ -1056,7 +1149,7 @@ function eval_type_function_body(
             while ti < f.type_params.len and ti < type_args.len:
                 var tp: ast.TypeParam = unsafe: read(f.type_params.data + ti)
                 let arg = unsafe: read(type_args.data + ti)
-                let arg_ty = resolve_type_at(ctx, unsafe: read(arg.value), depth + 1)
+                let arg_ty = resolve_type_at_mode(ctx, unsafe: read(arg.value), depth + 1, tp.is_value)
                 if tp.is_value:
                     match arg_ty:
                         types.Type.ty_literal_int as lit:
@@ -1476,6 +1569,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
     ctx.method_receiver_types = analysis.method_receiver_types
     ctx.uses_parallel_for = analysis.uses_parallel_for
     ctx.suppress_binding_records = true
+    ctx.callable_decls = analysis.callable_decls
     ctx.tooling_facts = false
     return ctx
 
@@ -1517,6 +1611,8 @@ public function check_module_opts(
     # (`declare_top_level_values`) then function/method parameters
     # (`declare_functions`) — before any body is checked.
     allocate_declaration_binding_ids(ref_of(ctx), source.declarations, when_extra)
+    finalize_type_value_sites(ref_of(ctx))
+    collect_callable_declaration_sites(ref_of(ctx), source, when_extra)
     check_top_level_const_initializers(ref_of(ctx), source.declarations, when_extra)
     check_functions(ref_of(ctx), source)
     check_extending_methods(ref_of(ctx), source)
@@ -1600,6 +1696,9 @@ public function check_module_opts(
         source_path = source_path,
         identifier_sites = ctx.identifier_sites,
         declaration_sites = ctx.declaration_sites,
+        imported_value_sites = ctx.imported_value_sites,
+        type_value_sites = ctx.type_value_sites,
+        write_identifier_sites = ctx.write_identifier_sites,
         binding_types = materialize_binding_types(ref_of(ctx)),
         value_binding_ids = ctx.value_binding_ids,
         param_id_base = ctx.param_id_base,
@@ -1609,6 +1708,8 @@ public function check_module_opts(
         method_receiver_types = ctx.method_receiver_types,
         import_symbol_counts = ctx.import_symbol_counts,
         specialization_requests = ctx.specialization_requests,
+        callable_decls = ctx.callable_decls,
+        callable_sites = ctx.callable_sites,
     )
 
 
@@ -1705,6 +1806,9 @@ function create_context(
         next_binding_id = 1,
         identifier_sites = vec.Vec[BindingSite].create(),
         declaration_sites = vec.Vec[BindingSite].create(),
+        imported_value_sites = vec.Vec[ImportedValueSite].create(),
+        type_value_sites = vec.Vec[TypeValueSite].create(),
+        write_identifier_sites = vec.Vec[ptr_uint].create(),
         binding_type_by_id = map_mod.Map[ptr_uint, types.Type].create(),
         preassigned_ids = map_mod.Map[ptr_uint, ptr_uint].create(),
         param_id_base = map_mod.Map[ptr_uint, ptr_uint].create(),
@@ -1717,6 +1821,8 @@ function create_context(
         suppress_binding_records = false,
         type_param_values = map_mod.Map[str, types.Type].create(),
         specialization_requests = vec.Vec[SpecializationRequest].create(),
+        callable_decls = vec.Vec[CallableDeclKey].create(),
+        callable_sites = vec.Vec[CallableSite].create(),
         recorded_specializations = map_mod.Map[str, bool].create(),
         specialization_depth = 0,
         module_name = module_name,
@@ -1772,6 +1878,268 @@ public function record_identifier_site(ctx: ref[Context], node: ptr_uint, id: pt
     if id == 0:
         return
     ctx.identifier_sites.push(BindingSite(node = node, id = id))
+
+
+## Two declaration keys denote the same callable iff their canonical provider
+## module, declaration name byte position, kind, and owner identity match.
+## Owner identity carries the declaring type's module as well as its name.
+## No pointer, binding id or spelling comparison is involved: this predicate
+## is the cross-graph identity boundary between an original and candidate
+## program snapshot.
+public function callable_decl_key_equal(a: CallableDeclKey, b: CallableDeclKey) -> bool:
+    return a.provider_module.equal(b.provider_module) and
+        a.line == b.line and
+        a.column == b.column and
+        a.kind == b.kind and
+        a.owner_module.equal(b.owner_module) and
+        a.owner_name.equal(b.owner_name)
+
+
+## Insert a declaration key once into this analysis' table and return its
+## 1-based index.  `CALLABLE_DECL_UNKNOWN` when tooling facts are disabled.
+public function insert_callable_decl(ctx: ref[Context], key: CallableDeclKey) -> ptr_uint:
+    if not ctx.tooling_facts:
+        return CALLABLE_DECL_UNKNOWN
+    var i: ptr_uint = 0
+    while i < ctx.callable_decls.len():
+        if callable_decl_key_equal(unsafe: read(ctx.callable_decls.data + i), key):
+            return i + 1z
+        i += 1
+    ctx.callable_decls.push(key)
+    return ctx.callable_decls.len()
+
+
+## The single insertion API for every semantic callable site.  Deduplicates
+## identical discoveries at one exact byte span; incompatible discoveries at
+## the same span become an explicit conflict, never a silent first-wins pick.
+## Passing `CALLABLE_DECL_UNKNOWN` records an explicitly unproven occurrence.
+## Legitimate role normalization for duplicate callable-site facts at the same
+## source span.  Only an identical role coalesces; a different role means the
+## two recordings disagree about what the token is (e.g. decl vs use, bare call
+## vs callable value), so the site becomes conflicted rather than guessed.
+function callable_roles_compatible(existing: ptr_uint, incoming: ptr_uint) -> bool:
+    return existing == incoming
+
+public function insert_callable_site(
+    ctx: ref[Context],
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    role: ptr_uint,
+    decl_index: ptr_uint,
+) -> void:
+    if not ctx.tooling_facts or line == 0 or column == 0 or length == 0:
+        return
+    var i: ptr_uint = 0
+    while i < ctx.callable_sites.len():
+        let at = ctx.callable_sites.data + i
+        unsafe:
+            let ex = read(at)
+            if ex.line == line and ex.column == column:
+                # Same start but different extent is not the same site.
+                if ex.length != length:
+                    read(at).decl_index = CALLABLE_DECL_CONFLICT
+                    return
+                # Existing conflict stays conflicted.
+                if ex.decl_index == CALLABLE_DECL_CONFLICT:
+                    return
+                # Different resolved declaration or incompatible role => conflict.
+                if ex.decl_index != decl_index or not callable_roles_compatible(ex.role, role):
+                    read(at).decl_index = CALLABLE_DECL_CONFLICT
+                    return
+                # Identical fact (same span, decl, compatible role): coalesce.
+                return
+        i += 1
+    ctx.callable_sites.push(CallableSite(
+        line = line, column = column, length = length, role = role, decl_index = decl_index
+    ))
+
+
+public function free_callable_decl_key(
+    ctx: ref[Context], name: str, line: ptr_uint, column: ptr_uint
+) -> CallableDeclKey:
+    return CallableDeclKey(
+        provider_module = ctx.module_name,
+        line = line,
+        column = column,
+        name = name,
+        kind = CALLABLE_KIND_FUNCTION,
+        owner_module = "",
+        owner_name = "",
+    )
+
+
+public function method_callable_decl_key(
+    provider_module: str,
+    owner_module: str,
+    owner_name: str,
+    name: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> CallableDeclKey:
+    return CallableDeclKey(
+        provider_module = provider_module,
+        line = line,
+        column = column,
+        name = name,
+        kind = CALLABLE_KIND_METHOD,
+        owner_module = owner_module,
+        owner_name = owner_name,
+    )
+
+
+## Derive a method's owner identity from its declared receiver type, carrying
+## the type's own module identity so same-named types in different modules are
+## distinct owners.
+public function callable_owner_of_type(ctx: ref[Context], ty: types.Type) -> (str, str):
+    match ty:
+        types.Type.ty_named as n:
+            let np = unsafe: read(n.payload)
+            return (np.name, if np.module_name.len > 0: np.module_name else: ctx.module_name)
+        types.Type.ty_imported as im:
+            let ip = unsafe: read(im.payload)
+            return (ip.name, ip.module_name)
+        types.Type.ty_generic as g:
+            let gp = unsafe: read(g.payload)
+            return (gp.name, ctx.module_name)
+        types.Type.ty_primitive as p:
+            return (p.name, "")
+        types.Type.ty_str:
+            return ("str", "")
+        _:
+            pass
+    return ("", "")
+
+
+## Find a declaration index by canonical module, kind and name.  Used where a
+## call's semantic decision names a function/method known to be declared in a
+## loaded analysis, without duplicating declaration position knowledge.
+public function find_callable_decl_by_name(
+    ctx: ref[Context], module_name: str, kind: ptr_uint, name: str
+) -> ptr_uint:
+    var i: ptr_uint = 0
+    while i < ctx.callable_decls.len():
+        let d = unsafe: read(ctx.callable_decls.data + i)
+        if d.provider_module.equal(module_name) and d.kind == kind and d.name.equal(name):
+            return i + 1z
+        i += 1
+    return CALLABLE_DECL_UNKNOWN
+
+
+public function callable_decl_by_index(
+    analysis: ref[Analysis], index: ptr_uint
+) -> Option[CallableDeclKey]:
+    if index == CALLABLE_DECL_UNKNOWN or index == CALLABLE_DECL_CONFLICT or index > analysis.callable_decls.len():
+        return Option[CallableDeclKey].none
+    return Option[CallableDeclKey].some(value = unsafe: read(analysis.callable_decls.data + (index - 1z)))
+
+
+## Exact-site lookup by 1-based line and 1-based byte column.
+public function callable_site_at(
+    analysis: ref[Analysis], line: ptr_uint, column: ptr_uint
+) -> Option[CallableSite]:
+    var i: ptr_uint = 0
+    while i < analysis.callable_sites.len():
+        let s = unsafe: read(analysis.callable_sites.data + i)
+        if s.line == line and s.column == column:
+            return Option[CallableSite].some(value = s)
+        i += 1
+    return Option[CallableSite].none
+
+
+## The resolved declaration key for a site, or none for unknown/conflict.
+public function callable_key_at_site(
+    analysis: ref[Analysis], line: ptr_uint, column: ptr_uint
+) -> Option[CallableDeclKey]:
+    let site = callable_site_at(analysis, line, column) else:
+        return Option[CallableDeclKey].none
+    return callable_decl_by_index(analysis, site.decl_index)
+
+
+function record_type_value_site(ctx: ref[Context], line: ptr_uint, column: ptr_uint, name: str) -> void:
+    if line == 0 or column == 0 or name.len == 0:
+        return
+    if ctx.specialization_depth > 0 or ctx.type_param_values.len() > 0:
+        return
+    var i: ptr_uint = 0
+    while i < ctx.type_value_sites.len():
+        let existing = unsafe: read(ctx.type_value_sites.data + i)
+        if existing.line == line and existing.column == column and existing.name.equal(name):
+            return
+        i += 1
+    let id_ptr = ctx.value_binding_ids.get(name)
+    let bid = if id_ptr != null: unsafe: read(id_ptr) else: 0z
+    ctx.type_value_sites.push(TypeValueSite(
+        line = line,
+        column = column,
+        length = name.len,
+        name = name,
+        binding_id = bid,
+    ))
+
+
+function record_imported_value_site_dedup(
+    ctx: ref[Context],
+    member_line: ptr_uint,
+    member_column: ptr_uint,
+    node: ptr_uint,
+    module_name: str,
+    member_name: str,
+) -> void:
+    if member_line == 0 or member_column == 0 or module_name.len == 0 or member_name.len == 0:
+        return
+    if ctx.specialization_depth > 0 or ctx.type_param_values.len() > 0:
+        return
+    var i: ptr_uint = 0
+    while i < ctx.imported_value_sites.len():
+        let existing = unsafe: read(ctx.imported_value_sites.data + i)
+        if (
+            existing.member_line == member_line
+            and existing.member_column == member_column
+            and existing.module_name.equal(module_name)
+            and existing.member_name.equal(member_name)
+        ):
+            return
+        i += 1
+    ctx.imported_value_sites.push(ImportedValueSite(
+        member_line = member_line,
+        member_column = member_column,
+        node = node,
+        module_name = module_name,
+        member_name = member_name,
+    ))
+
+
+## Backfill `binding_id` for `type_value_sites` recorded during declaration
+## passes (struct fields, signatures, aliases) that ran before
+## `allocate_declaration_binding_ids`.
+function finalize_type_value_sites(ctx: ref[Context]) -> void:
+    var i: ptr_uint = 0
+    while i < ctx.type_value_sites.len():
+        var site = unsafe: read(ctx.type_value_sites.data + i)
+        if site.binding_id == 0:
+            let id_ptr = ctx.value_binding_ids.get(site.name)
+            if id_ptr != null:
+                site.binding_id = unsafe: read(id_ptr)
+                unsafe:
+                    read(ctx.type_value_sites.data + i) = site
+        i += 1
+
+
+## True when positional argument `arg_index` (in AST `arguments` order, where
+## lifetime params are stored separately on `TypeRef.lifetime`) corresponds to a
+## compile-time value parameter (`[N: int]`).
+function is_value_arg_for_type_params(type_params: span[ast.TypeParam], arg_index: ptr_uint) -> bool:
+    var non_lt_idx: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < type_params.len:
+        let tp = unsafe: read(type_params.data + i)
+        if not tp.is_lifetime:
+            if non_lt_idx == arg_index:
+                return tp.is_value
+            non_lt_idx += 1
+        i += 1
+    return false
 
 
 ## Record a declaration node with its binding id (the host's
@@ -2762,6 +3130,8 @@ function record_decl_callable_sites(ctx: ref[Context], ep: ptr[ast.Expr]?) -> vo
             ast.Expr.expr_identifier as id:
                 if ctx.functions.contains(id.name):
                     if ctx.tooling_facts:
+                        let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name)
+                        insert_callable_site(ref_of(ctx), id.line, id.column, id.name.len, CALLABLE_ROLE_CALLABLE_VALUE, di)
                         ctx.callable_value_sites.push(CallableValueSite(line = id.line, column = id.column))
             ast.Expr.expr_specialization as sp:
                 # `int_with_bits[64]`: the specialization's callee is the value
@@ -4238,6 +4608,15 @@ function resolve_type_value(ctx: ref[Context], t: ast.TypeRef) -> types.Type:
 
 ## `depth` guards against cyclic type aliases (`type A = B; type B = A`).
 function resolve_type_at(ctx: ref[Context], t: ast.TypeRef, depth: int) -> types.Type:
+    return resolve_type_at_mode(ctx, t, depth, false)
+
+
+function resolve_type_at_mode(
+    ctx: ref[Context],
+    t: ast.TypeRef,
+    depth: int,
+    expect_value_arg: bool,
+) -> types.Type:
     if depth > 200:
         return types.Type.ty_error
     if t.is_fn or t.is_proc:
@@ -4283,6 +4662,50 @@ function resolve_type_at(ctx: ref[Context], t: ast.TypeRef, depth: int) -> types
         if t.tuple_field_names.len > 0:
             field_names = Option[span[str]].some(value = t.tuple_field_names)
         return types.tuple_type(elements = elems.as_span(), field_names = field_names)
+
+    # Record semantic module-value references in value-argument positions
+    # (`array[T, N]`, `simd[E, N]`, `str_buffer[N]`, `Fixed[N]`, `fn[N]()`).
+    # Type-argument positions (`Wrap[T]`) have `expect_value_arg == false` and
+    # never acquire a module-value identity.
+    if expect_value_arg and t.arguments.len == 0:
+        if t.name.parts.len == 1:
+            let bare = unsafe: read(t.name.parts.data + 0)
+            if (
+                not is_all_digits(bare)
+                and not is_primitive_type_name(bare)
+                and not is_generic_constructor_name(bare)
+                and ctx.type_param_values.get(bare) == null
+                and not ctx.type_params.contains(bare)
+                and not ctx.suppressed_type_names.contains(bare)
+                and not ctx.type_names.contains(bare)
+                and not ctx.type_aliases.contains(bare)
+                and ctx.type_const_values.get(bare) == null
+                and (
+                    ctx.const_values.contains(bare)
+                    or ctx.value_names.contains(bare)
+                    or ctx.value_binding_ids.contains(bare)
+                )
+            ):
+                let vl = if t.last_part_line > 0: t.last_part_line else: t.line
+                let vc = if t.last_part_column > 0: t.last_part_column else: t.column
+                record_type_value_site(ctx, vl, vc, bare)
+        else if t.name.parts.len == 2:
+            let alias = unsafe: read(t.name.parts.data + 0)
+            let member = unsafe: read(t.name.parts.data + 1)
+            let mod_ptr = ctx.import_aliases.get(alias)
+            if mod_ptr != null:
+                let target_module = unsafe: read(mod_ptr)
+                let binding_ptr = find_binding(ctx, target_module)
+                if binding_ptr != null:
+                    let binding = unsafe: read(binding_ptr)
+                    if (
+                        binding.value_types.contains(member)
+                        or binding.const_values.contains(member)
+                        or binding.const_names.contains(member)
+                    ):
+                        let ml = if t.last_part_line > 0: t.last_part_line else: t.line
+                        let mc = if t.last_part_column > 0: t.last_part_column else: t.column
+                        record_imported_value_site_dedup(ctx, ml, mc, 0z, target_module, member)
 
     # An `alias.Type` naming a type exported by an imported module resolves to a
     # concrete imported type (so its members are checkable); otherwise fall back
@@ -4350,13 +4773,21 @@ function imported_type_with_args(
     match imported:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
+            let own_binding = find_binding(ctx, im_bp.module_name)
+            let decl_binding = binding_declaring_type(ctx, own_binding, im_bp.name)
+            var tps = span[ast.TypeParam]()
+            if decl_binding != null:
+                let tps_ptr = unsafe: read(decl_binding).type_param_names.get(im_bp.name)
+                if tps_ptr != null:
+                    tps = unsafe: read(tps_ptr)
             var resolved_args = vec.Vec[types.Type].create()
             var i: ptr_uint = 0
             while i < arguments.len:
                 var a: ast.TypeRef
                 unsafe:
                     a = read(arguments.data + i)
-                resolved_args.push(resolve_type_at(ctx, a, depth + 1))
+                let is_val = is_value_arg_for_type_params(tps, i)
+                resolved_args.push(resolve_type_at_mode(ctx, a, depth + 1, is_val))
                 i += 1
             return types.imported_type(
                 module_name = im_bp.module_name,
@@ -4539,7 +4970,12 @@ function resolve_generic_type(
         var a: ast.TypeRef
         unsafe:
             a = read(arguments.data + i)
-        args.push(resolve_type_at(ctx, a, depth + 1))
+        let is_val = (
+            (name == "array" and i == 1)
+            or (name == "simd" and i == 1)
+            or (name == "str_buffer" and i == 0)
+        )
+        args.push(resolve_type_at_mode(ctx, a, depth + 1, is_val))
         i += 1
     return types.generic_type(name = name, args = args.as_span())
 
@@ -4565,13 +5001,18 @@ function resolve_registered_type(ctx: ref[Context], name: str, arguments: span[a
     # dropping the arguments would leave an unspecialized name in inferred
     # expression types (`Node[Context]` -> bare `Node`).
     if arguments.len > 0:
+        var tps = span[ast.TypeParam]()
+        let tps_ptr = ctx.type_param_names.get(name)
+        if tps_ptr != null:
+            tps = unsafe: read(tps_ptr)
         var args = vec.Vec[types.Type].create()
         var ai: ptr_uint = 0
         while ai < arguments.len:
             var a: ast.TypeRef
             unsafe:
                 a = read(arguments.data + ai)
-            args.push(resolve_type_at(ctx, a, depth + 1))
+            let is_val = is_value_arg_for_type_params(tps, ai)
+            args.push(resolve_type_at_mode(ctx, a, depth + 1, is_val))
             ai += 1
         return types.imported_type(module_name = ctx.module_name, name = name, args = args.as_span())
     return types.named_type(name = name, module_name = ctx.module_name, linkage_name = Option[str].none)
@@ -4675,6 +5116,55 @@ function is_non_callable_builtin_type_name(name: str) -> bool:
 # =============================================================================
 #  Function body checking
 # =============================================================================
+
+function collect_callable_declaration_sites(ctx: ref[Context], file: ast.SourceFile, extra: span[ast.Decl]) -> void:
+    if not ctx.tooling_facts:
+        return
+    var i: ptr_uint = 0
+    while i < file.declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(file.declarations.data + i)
+        match d:
+            ast.Decl.decl_function as fun:
+                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
+            ast.Decl.decl_extending_block as ex:
+                var base: str = ""
+                unsafe:
+                    base = qname_to_str(read(ex.type_name).name)
+                var j: ptr_uint = 0
+                while j < ex.methods.len:
+                    var m: ast.Method
+                    unsafe:
+                        m = read(ex.methods.data + j)
+                    # Owner identity uses declared extending target name in this module.
+                    # This is stable across graphs and sufficient for local/imported
+                    # type method owners (including generics like Vec[T]).
+                    let owner_name = base
+                    let owner_module = ctx.module_name
+                    let di = insert_callable_decl(
+                        ref_of(ctx),
+                        method_callable_decl_key(ctx.module_name, owner_module, owner_name, m.name, m.line, m.column),
+                    )
+                    insert_callable_site(ref_of(ctx), m.line, m.column, m.name.len, CALLABLE_ROLE_DECL, di)
+                    j += 1
+            _:
+                pass
+        i += 1
+    var ei: ptr_uint = 0
+    while ei < extra.len:
+        var ed: ast.Decl
+        unsafe:
+            ed = read(extra.data + ei)
+        match ed:
+            ast.Decl.decl_function as fun:
+                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
+            _:
+                pass
+        ei += 1
+
 
 function check_functions(ctx: ref[Context], file: ast.SourceFile) -> void:
     var i: ptr_uint = 0
@@ -4959,6 +5449,461 @@ function check_top_level_static_asserts(ctx: ref[Context], file: ast.SourceFile)
         i += 1
 
 
+function record_const_ident_sites_in_expr(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    ep: ptr[ast.Expr],
+) -> void:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                if scope_get(scope, id.name) != null:
+                    let local_id = scope_get_binding_id(scope, id.name)
+                    if local_id != 0:
+                        record_identifier_site(ctx, reinterpret[ptr_uint](ep), local_id)
+                else:
+                    let global_id = ctx.value_binding_ids.get(id.name)
+                    if global_id != null:
+                        record_identifier_site(ctx, reinterpret[ptr_uint](ep), unsafe: read(global_id))
+            ast.Expr.expr_unary_op as u:
+                record_const_ident_sites_in_expr(ctx, scope, u.operand)
+            ast.Expr.expr_binary_op as b:
+                record_const_ident_sites_in_expr(ctx, scope, b.left)
+                record_const_ident_sites_in_expr(ctx, scope, b.right)
+            ast.Expr.expr_member_access as ma:
+                let imported = try_imported_member(ctx, scope, ma.receiver, ma.member_name, ma.line, ma.column)
+                if imported.is_none():
+                    record_const_ident_sites_in_expr(ctx, scope, ma.receiver)
+            ast.Expr.expr_call as call:
+                record_const_ident_sites_in_expr(ctx, scope, call.callee)
+                var ai: ptr_uint = 0
+                while ai < call.args.len:
+                    let arg = read(call.args.data + ai)
+                    record_const_ident_sites_in_expr(ctx, scope, arg.arg_value)
+                    ai += 1
+            ast.Expr.expr_index_access as ix:
+                record_const_ident_sites_in_expr(ctx, scope, ix.receiver)
+                record_const_ident_sites_in_expr(ctx, scope, ix.index)
+            ast.Expr.expr_specialization as sp:
+                record_const_ident_sites_in_expr(ctx, scope, sp.callee)
+                record_const_specialization_type_args(ctx, scope, sp.callee, sp.arguments)
+            ast.Expr.expr_if as iff:
+                record_const_ident_sites_in_expr(ctx, scope, iff.condition)
+                record_const_ident_sites_in_expr(ctx, scope, iff.then_expr)
+                record_const_ident_sites_in_expr(ctx, scope, iff.else_expr)
+            ast.Expr.expr_match as m:
+                record_const_ident_sites_in_expr(ctx, scope, m.scrutinee)
+                var mi: ptr_uint = 0
+                while mi < m.arms.len:
+                    let arm = read(m.arms.data + mi)
+                    if arm.pattern != null:
+                        record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-arm.pattern)
+                    scope_enter(scope)
+                    match arm.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    record_const_ident_sites_in_expr(ctx, scope, arm.value)
+                    scope_leave(scope)
+                    mi += 1
+            ast.Expr.expr_format_string as fs:
+                var fi: ptr_uint = 0
+                while fi < fs.parts.len:
+                    match read(fs.parts.data + fi):
+                        ast.FormatStringPart.fmt_expr as fe:
+                            record_const_ident_sites_in_expr(ctx, scope, fe.expression)
+                        ast.FormatStringPart.fmt_text:
+                            pass
+                    fi += 1
+            ast.Expr.expr_await as aw:
+                record_const_ident_sites_in_expr(ctx, scope, aw.expression)
+            ast.Expr.expr_detach as de:
+                record_const_ident_sites_in_expr(ctx, scope, de.expression)
+            ast.Expr.expr_expression_list as el:
+                var ei: ptr_uint = 0
+                while ei < el.elements.len:
+                    record_const_ident_sites_in_expr(ctx, scope, el.elements.data + ei)
+                    ei += 1
+            ast.Expr.expr_named as nm:
+                record_const_ident_sites_in_expr(ctx, scope, nm.value)
+            ast.Expr.expr_range as rg:
+                record_const_ident_sites_in_expr(ctx, scope, rg.start_expr)
+                record_const_ident_sites_in_expr(ctx, scope, rg.end_expr)
+            ast.Expr.expr_prefix_cast as pc:
+                let _ = resolve_type(ctx, pc.target_type)
+                record_const_ident_sites_in_expr(ctx, scope, pc.expression)
+            ast.Expr.expr_unsafe as un:
+                record_const_ident_sites_in_expr(ctx, scope, un.expression)
+            ast.Expr.expr_proc as pr:
+                record_param_default_sites(ctx, span[ast.TypeParam](), pr.method_params)
+                scope_enter(scope)
+                var pi: ptr_uint = 0
+                while pi < pr.method_params.len:
+                    let p = read(pr.method_params.data + pi)
+                    let _ = resolve_type_value(ctx, p.param_type)
+                    scope_set(scope, p.name, types.Type.ty_error)
+                    pi += 1
+                if pr.return_type != null:
+                    let _ = resolve_type(ctx, ptr[ast.TypeRef]<-pr.return_type)
+                record_const_ident_sites_in_stmt(ctx, scope, pr.body)
+                scope_leave(scope)
+            ast.Expr.expr_integer_literal:
+                pass
+            ast.Expr.expr_float_literal:
+                pass
+            ast.Expr.expr_string_literal:
+                pass
+            ast.Expr.expr_char_literal:
+                pass
+            ast.Expr.expr_bool_literal:
+                pass
+            ast.Expr.expr_null_literal as nl:
+                if nl.target_type != null:
+                    let _ = resolve_type(ctx, ptr[ast.TypeRef]<-nl.target_type)
+            ast.Expr.expr_sizeof as sz:
+                let _ = resolve_type(ctx, sz.target_type)
+            ast.Expr.expr_alignof as al:
+                let _ = resolve_type(ctx, al.target_type)
+            ast.Expr.expr_offsetof as off:
+                let _ = resolve_type(ctx, off.target_type)
+            ast.Expr.expr_error:
+                pass
+
+
+function record_const_specialization_type_args(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    callee: ptr[ast.Expr],
+    type_args: span[ast.TypeArgument],
+) -> void:
+    if type_args.len == 0:
+        return
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_identifier as id:
+                if scope_get(scope, id.name) == null:
+                    if id.name == "array" or id.name == "simd":
+                        var ai: ptr_uint = 0
+                        while ai < type_args.len:
+                            let tref = read(type_args.data + ai).value
+                            let _ = resolve_type_at_mode(ctx, read(tref), 0, ai == 1)
+                            ai += 1
+                        return
+                    if id.name == "str_buffer":
+                        var ai2: ptr_uint = 0
+                        while ai2 < type_args.len:
+                            let tref = read(type_args.data + ai2).value
+                            let _ = resolve_type_at_mode(ctx, read(tref), 0, ai2 == 0)
+                            ai2 += 1
+                        return
+                    let ftps = ctx.function_type_params.get(id.name)
+                    if ftps != null:
+                        let _ = resolve_type_arguments_for_params(ctx, read(ftps), type_args)
+                        return
+                    let ttps = ctx.type_param_names.get(id.name)
+                    if ttps != null:
+                        let _ = resolve_type_arguments_for_params(ctx, read(ttps), type_args)
+                        return
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as alias_id:
+                        if scope_get(scope, alias_id.name) == null:
+                            let mod_ptr = ctx.import_aliases.get(alias_id.name)
+                            if mod_ptr != null:
+                                let binding_ptr = find_binding(ctx, read(mod_ptr))
+                                if binding_ptr != null:
+                                    let ftps = read(binding_ptr).function_type_params.get(ma.member_name)
+                                    if ftps != null:
+                                        let _ = resolve_type_arguments_for_params(ctx, read(ftps), type_args)
+                                        return
+                                    let decl_b = binding_declaring_type(ctx, binding_ptr, ma.member_name)
+                                    if decl_b != null:
+                                        let ttps = read(decl_b).type_param_names.get(ma.member_name)
+                                        if ttps != null:
+                                            let _ = resolve_type_arguments_for_params(ctx, read(ttps), type_args)
+                                            return
+                    _:
+                        pass
+            _:
+                pass
+        let _ = resolve_type_arguments(ctx, type_args)
+
+
+function record_const_ident_sites_in_stmt(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    sp: ptr[ast.Stmt]?,
+) -> void:
+    if sp == null:
+        return
+    unsafe:
+        let stmt_ptr = ptr[ast.Stmt]<-sp
+        match read(stmt_ptr):
+            ast.Stmt.stmt_block as blk:
+                scope_enter(scope)
+                var i: ptr_uint = 0
+                while i < blk.statements.len:
+                    record_const_ident_sites_in_stmt(ctx, scope, blk.statements.data + i)
+                    i += 1
+                scope_leave(scope)
+            ast.Stmt.stmt_local as loc:
+                if loc.stmt_type != null:
+                    let _ = resolve_type(ctx, ptr[ast.TypeRef]<-loc.stmt_type)
+                if loc.value != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-loc.value)
+                if loc.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, loc.else_body)
+                scope_set(scope, loc.name, types.Type.ty_error)
+            ast.Stmt.stmt_ret as ret:
+                if ret.value != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-ret.value)
+            ast.Stmt.stmt_expression as ex:
+                record_const_ident_sites_in_expr(ctx, scope, ex.expression)
+            ast.Stmt.stmt_assignment as a:
+                match read(a.target):
+                    ast.Expr.expr_identifier:
+                        ctx.write_identifier_sites.push(reinterpret[ptr_uint](a.target))
+                    _:
+                        pass
+                record_const_ident_sites_in_expr(ctx, scope, a.target)
+                record_const_ident_sites_in_expr(ctx, scope, a.value)
+            ast.Stmt.stmt_if as iff:
+                var ib: ptr_uint = 0
+                while ib < iff.branches.len:
+                    let br = read(iff.branches.data + ib)
+                    record_const_ident_sites_in_expr(ctx, scope, br.condition)
+                    record_const_ident_sites_in_stmt(ctx, scope, br.body)
+                    ib += 1
+                if iff.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, iff.else_body)
+            ast.Stmt.stmt_while as wh:
+                record_const_ident_sites_in_expr(ctx, scope, wh.condition)
+                record_const_ident_sites_in_stmt(ctx, scope, wh.body)
+            ast.Stmt.stmt_for as fr:
+                var iti: ptr_uint = 0
+                while iti < fr.iterables.len:
+                    record_const_ident_sites_in_expr(ctx, scope, fr.iterables.data + iti)
+                    iti += 1
+                scope_enter(scope)
+                var bi: ptr_uint = 0
+                while bi < fr.bindings.len:
+                    let binding = read(fr.bindings.data + bi)
+                    scope_set(scope, binding.name, types.Type.ty_error)
+                    bi += 1
+                record_const_ident_sites_in_stmt(ctx, scope, fr.body)
+                scope_leave(scope)
+            ast.Stmt.stmt_match as m:
+                record_const_ident_sites_in_expr(ctx, scope, m.scrutinee)
+                var mi: ptr_uint = 0
+                while mi < m.arms.len:
+                    let arm = read(m.arms.data + mi)
+                    if arm.pattern != null:
+                        record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-arm.pattern)
+                    scope_enter(scope)
+                    match arm.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    record_const_ident_sites_in_stmt(ctx, scope, arm.body)
+                    scope_leave(scope)
+                    mi += 1
+            ast.Stmt.stmt_when as whn:
+                var wi: ptr_uint = 0
+                while wi < whn.branches.len:
+                    let br = read(whn.branches.data + wi)
+                    record_const_ident_sites_in_expr(ctx, scope, br.pattern)
+                    scope_enter(scope)
+                    match br.binding_name:
+                        Option.some as bn:
+                            scope_set(scope, bn.value, types.Type.ty_error)
+                        Option.none:
+                            pass
+                    var bi2: ptr_uint = 0
+                    while bi2 < br.body.len:
+                        record_const_ident_sites_in_stmt(ctx, scope, br.body.data + bi2)
+                        bi2 += 1
+                    scope_leave(scope)
+                    wi += 1
+                if whn.else_body != null:
+                    record_const_ident_sites_in_stmt(ctx, scope, whn.else_body)
+            ast.Stmt.stmt_unsafe as uns:
+                record_const_ident_sites_in_stmt(ctx, scope, uns.body)
+            ast.Stmt.stmt_defer as dfr:
+                if dfr.expression != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-dfr.expression)
+                record_const_ident_sites_in_stmt(ctx, scope, dfr.body)
+            ast.Stmt.stmt_static_assert as sa:
+                record_const_ident_sites_in_expr(ctx, scope, sa.condition)
+                if sa.message != null:
+                    record_const_ident_sites_in_expr(ctx, scope, ptr[ast.Expr]<-sa.message)
+            ast.Stmt.stmt_gather as gt:
+                var gi: ptr_uint = 0
+                while gi < gt.handles.len:
+                    record_const_ident_sites_in_expr(ctx, scope, gt.handles.data + gi)
+                    gi += 1
+            ast.Stmt.stmt_parallel_block as pb:
+                var pbi: ptr_uint = 0
+                while pbi < pb.bodies.len:
+                    record_const_ident_sites_in_stmt(ctx, scope, pb.bodies.data + pbi)
+                    pbi += 1
+            ast.Stmt.stmt_error_block as eb:
+                record_const_ident_sites_in_stmt(ctx, scope, eb.body)
+            _:
+                pass
+
+
+function record_attr_arg_sites(ctx: ref[Context], attrs: span[ast.AttributeApplication]) -> void:
+    var i: ptr_uint = 0
+    while i < attrs.len:
+        let attr = unsafe: read(attrs.data + i)
+        if attr.arguments.len > 0:
+            var ascope = scope_create()
+            scope_enter(ref_of(ascope))
+            var ai: ptr_uint = 0
+            while ai < attr.arguments.len:
+                let arg = unsafe: read(attr.arguments.data + ai)
+                record_const_ident_sites_in_expr(ctx, ref_of(ascope), arg.arg_value)
+                ai += 1
+            scope_leave(ref_of(ascope))
+        i += 1
+
+
+function record_field_attr_sites(ctx: ref[Context], fields: span[ast.Field]) -> void:
+    var i: ptr_uint = 0
+    while i < fields.len:
+        let f = unsafe: read(fields.data + i)
+        record_attr_arg_sites(ctx, f.attributes)
+        i += 1
+
+
+function record_param_default_sites(
+    ctx: ref[Context],
+    type_params: span[ast.TypeParam],
+    params: span[ast.Param],
+) -> void:
+    var pi: ptr_uint = 0
+    while pi < params.len:
+        let p = unsafe: read(params.data + pi)
+        if p.default_value != null:
+            var dscope = scope_create()
+            scope_enter(ref_of(dscope))
+            var tpi: ptr_uint = 0
+            while tpi < type_params.len:
+                let tp = unsafe: read(type_params.data + tpi)
+                if tp.is_value:
+                    scope_set(ref_of(dscope), tp.name, types.Type.ty_error)
+                tpi += 1
+            record_const_ident_sites_in_expr(ctx, ref_of(dscope), unsafe: ptr[ast.Expr]<-p.default_value)
+            scope_leave(ref_of(dscope))
+        pi += 1
+
+
+function record_const_initializer_identifier_sites_in_decls(ctx: ref[Context], decls: span[ast.Decl]) -> void:
+    var i: ptr_uint = 0
+    while i < decls.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(decls.data + i)
+        match d:
+            ast.Decl.decl_const as c:
+                record_attr_arg_sites(ctx, c.attributes)
+                var cscope = scope_create()
+                scope_enter(ref_of(cscope))
+                if c.value != null:
+                    record_const_ident_sites_in_expr(ctx, ref_of(cscope), unsafe: ptr[ast.Expr]<-c.value)
+                if c.block_body != null:
+                    record_const_ident_sites_in_stmt(ctx, ref_of(cscope), c.block_body)
+                scope_leave(ref_of(cscope))
+            ast.Decl.decl_var as v:
+                record_attr_arg_sites(ctx, v.attributes)
+                if v.value != null:
+                    var vscope = scope_create()
+                    scope_enter(ref_of(vscope))
+                    record_const_ident_sites_in_expr(ctx, ref_of(vscope), unsafe: ptr[ast.Expr]<-v.value)
+                    scope_leave(ref_of(vscope))
+            ast.Decl.decl_function as fun:
+                record_attr_arg_sites(ctx, fun.attributes)
+                record_param_default_sites(ctx, fun.type_params, fun.method_params)
+            ast.Decl.decl_extending_block as ex:
+                var mi: ptr_uint = 0
+                while mi < ex.methods.len:
+                    let m = unsafe: read(ex.methods.data + mi)
+                    record_attr_arg_sites(ctx, m.attributes)
+                    record_param_default_sites(ctx, m.type_params, m.method_params)
+                    mi += 1
+            ast.Decl.decl_interface as iface:
+                var imi: ptr_uint = 0
+                while imi < iface.interface_methods.len:
+                    let im = unsafe: read(iface.interface_methods.data + imi)
+                    record_attr_arg_sites(ctx, im.attributes)
+                    record_param_default_sites(ctx, iface.type_params, im.method_params)
+                    imi += 1
+            ast.Decl.decl_attribute as attr:
+                record_param_default_sites(ctx, span[ast.TypeParam](), attr.attr_params)
+            ast.Decl.decl_struct as s:
+                record_attr_arg_sites(ctx, s.struct_attrs)
+                record_field_attr_sites(ctx, s.struct_fields)
+                record_const_initializer_identifier_sites_in_decls(ctx, s.nested_types)
+                record_const_initializer_identifier_sites_in_decls(ctx, s.struct_events)
+            ast.Decl.decl_union as u:
+                record_attr_arg_sites(ctx, u.union_attrs)
+                record_field_attr_sites(ctx, u.union_fields)
+            ast.Decl.decl_variant as vr:
+                record_attr_arg_sites(ctx, vr.variant_attrs)
+                var vai: ptr_uint = 0
+                while vai < vr.variant_arms.len:
+                    let arm = unsafe: read(vr.variant_arms.data + vai)
+                    record_field_attr_sites(ctx, arm.arm_fields)
+                    vai += 1
+            ast.Decl.decl_enum as e:
+                record_attr_arg_sites(ctx, e.enum_attrs)
+                var emi: ptr_uint = 0
+                while emi < e.enum_members.len:
+                    let em = unsafe: read(e.enum_members.data + emi)
+                    if em.value_explicit and em.value != null:
+                        var escope = scope_create()
+                        scope_enter(ref_of(escope))
+                        record_const_ident_sites_in_expr(ctx, ref_of(escope), unsafe: ptr[ast.Expr]<-em.value)
+                        scope_leave(ref_of(escope))
+                    emi += 1
+            ast.Decl.decl_flags as fl:
+                record_attr_arg_sites(ctx, fl.flags_attrs)
+                var fmi: ptr_uint = 0
+                while fmi < fl.flags_members.len:
+                    let fm = unsafe: read(fl.flags_members.data + fmi)
+                    if fm.value_explicit and fm.value != null:
+                        var fscope = scope_create()
+                        scope_enter(ref_of(fscope))
+                        record_const_ident_sites_in_expr(ctx, ref_of(fscope), unsafe: ptr[ast.Expr]<-fm.value)
+                        scope_leave(ref_of(fscope))
+                    fmi += 1
+            ast.Decl.decl_event as ev:
+                record_attr_arg_sites(ctx, ev.attrs)
+                if ev.payload_type != null:
+                    let _ = resolve_type(ctx, unsafe: ptr[ast.TypeRef]<-ev.payload_type)
+            ast.Decl.decl_static_assert as sa:
+                if sa.message != null:
+                    var sascope = scope_create()
+                    scope_enter(ref_of(sascope))
+                    record_const_ident_sites_in_expr(ctx, ref_of(sascope), unsafe: ptr[ast.Expr]<-sa.message)
+                    scope_leave(ref_of(sascope))
+            ast.Decl.decl_when as whn:
+                var wscope = scope_create()
+                scope_enter(ref_of(wscope))
+                record_const_ident_sites_in_expr(ctx, ref_of(wscope), whn.discriminant)
+                var wbi: ptr_uint = 0
+                while wbi < whn.branches.len:
+                    let br = unsafe: read(whn.branches.data + wbi)
+                    record_const_ident_sites_in_expr(ctx, ref_of(wscope), br.pattern)
+                    wbi += 1
+                scope_leave(ref_of(wscope))
+            _:
+                pass
+        i += 1
+
+
 ## Validate compile-time `attribute_arg` calls in top-level `const`
 ## initializers.  Their initializers are folded during lowering rather than
 ## checked as function bodies, so without this pass a bogus parameter name
@@ -4973,6 +5918,8 @@ function check_top_level_const_initializers(
     check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), decls)
     check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), extra)
     scope_leave(ref_of(empty_scope))
+    record_const_initializer_identifier_sites_in_decls(ctx, decls)
+    record_const_initializer_identifier_sites_in_decls(ctx, extra)
 
 
 function check_const_attribute_args_in_decls(
@@ -6005,6 +6952,7 @@ function check_assignment_stmt(
         match read(target):
             ast.Expr.expr_identifier as tid:
                 sscope.scope_clear_moved(scope, tid.name)
+                ctx.write_identifier_sites.push(reinterpret[ptr_uint](target))
             _:
                 pass
     let tt = infer_expr(ctx, scope, target)
@@ -6459,14 +7407,22 @@ function statements_last_line(stmts: span[ast.Stmt]) -> ptr_uint:
 
 
 ## The host's `expression_last_line`: the last line an expression occupies.
-function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
+public function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
     let ep = e else:
         return 0
     var line: ptr_uint = 0
     unsafe:
         match read(ep):
+            ast.Expr.expr_identifier as id:
+                line = id.line
+            ast.Expr.expr_char_literal as cl:
+                line = cl.line
+            ast.Expr.expr_bool_literal as bl:
+                line = bl.line
+            ast.Expr.expr_null_literal as nl:
+                line = nl.line
             ast.Expr.expr_member_access as ma:
-                line = expr_last_line(ma.receiver)
+                line = max_u(ma.line, expr_last_line(ma.receiver))
             ast.Expr.expr_index_access as ix:
                 line = max_u(expr_last_line(ix.receiver), expr_last_line(ix.index))
             ast.Expr.expr_specialization as sp:
@@ -6480,7 +7436,7 @@ function expr_last_line(e: ptr[ast.Expr]?) -> ptr_uint:
             ast.Expr.expr_unary_op as u:
                 line = expr_last_line(u.operand)
             ast.Expr.expr_binary_op as b:
-                line = max_u(expr_last_line(b.left), expr_last_line(b.right))
+                line = max_u(b.line, max_u(expr_last_line(b.left), expr_last_line(b.right)))
             ast.Expr.expr_if as ife:
                 line = max_u(expr_last_line(ife.condition), expr_last_line(ife.then_expr))
                 line = max_u(line, expr_last_line(ife.else_expr))
@@ -8905,6 +9861,7 @@ function infer_proc_type(
             param_types.push(resolve_type_value(ctx, p.param_type))
             param_names.push(p.name)
             pi += 1
+        record_param_default_sites(ctx, span[ast.TypeParam](), method_params)
         var ret = types.primitive("void")
         let rt = return_type
         if rt != null:
@@ -9152,6 +10109,8 @@ function infer_identifier(
         # type exists (the host errors "must be called" otherwise), which is
         # what the token scanner renders `function` for.
         if ctx.tooling_facts:
+            let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, name)
+            insert_callable_site(ref_of(ctx), line, column, name.len, CALLABLE_ROLE_CALLABLE_VALUE, di)
             ctx.callable_value_sites.push(CallableValueSite(line = line, column = column))
         # An UNSpecialized generic function is not a value (manual §13.7: "Method
         # names and unspecialized generic functions must be called").  Without
@@ -10900,10 +11859,14 @@ function check_specialization_call(
                     let fieldsp = ctx.structs.get(id.name)
                     if fieldsp != null:
                         check_construction(ctx, scope, id.name, read(fieldsp), arg_exprs, id.line, id.column)
+                        var stps = span[ast.TypeParam]()
+                        let stps_ptr = ctx.type_param_names.get(id.name)
+                        if stps_ptr != null:
+                            stps = read(stps_ptr)
                         return types.imported_type(
                             module_name = type_owner_module(ctx, id.name),
                             name = id.name,
-                            args = resolve_type_arguments(ctx, type_args),
+                            args = resolve_type_arguments_for_params(ctx, stps, type_args),
                         )
                 # A builtin construction with explicit type arguments
                 # (`array[int, 3](1, 2, 3)`, `span[int](data = …, len = 3)`): the
@@ -11141,6 +12104,24 @@ function check_imported_specialization_call(
                         let binding_ptr = find_binding(ctx, read(module_name_ptr)) else:
                             return types.Type.ty_error
                         let tps_ptr = read(binding_ptr).function_type_params.get(ma.member_name) else:
+                            # Imported generic struct construction (`a.Fixed[a.BONUS](...)`):
+                            # resolve its type/value arguments against the struct's declared
+                            # type parameters so value-arg sites are recorded semantically.
+                            let imp_fields_ptr = read(binding_ptr).structs.get(ma.member_name)
+                            if imp_fields_ptr != null:
+                                let decl_b = binding_declaring_type(ctx, binding_ptr, ma.member_name)
+                                var stps = span[ast.TypeParam]()
+                                if decl_b != null:
+                                    let stps_ptr = read(decl_b).type_param_names.get(ma.member_name)
+                                    if stps_ptr != null:
+                                        stps = read(stps_ptr)
+                                let resolved_st_args = resolve_type_arguments_for_params(ctx, stps, type_args)
+                                check_construction(ctx, scope, ma.member_name, read(imp_fields_ptr), arg_exprs, ma.line, ma.column)
+                                return types.imported_type(
+                                    module_name = read(module_name_ptr),
+                                    name = ma.member_name,
+                                    args = resolved_st_args,
+                                )
                             # The member may be a real function that declares no
                             # type parameters.  Saying so is the diagnostic
                             # lowering would otherwise abort for want of: an
@@ -11793,16 +12774,18 @@ function check_builtin_construction(
     line: ptr_uint,
     column: ptr_uint,
 ) -> types.Type:
-    let builtin_type = types.generic_type(name = name, args = resolve_type_arguments(ctx, type_args))
-
     if name.equal("array"):
         if type_args.len != 2:
             report(ctx, line, column, "array requires exactly two type arguments")
             return types.Type.ty_error
         let elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
         let length_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 1).value
-        let elem_ty = resolve_type(ctx, elem_ref)
-        let length_ty = resolve_type(ctx, length_ref)
+        let elem_ty = resolve_type_at_mode(ctx, unsafe: read(elem_ref), 0, false)
+        let length_ty = resolve_type_at_mode(ctx, unsafe: read(length_ref), 0, true)
+        var arr_args = vec.Vec[types.Type].create()
+        arr_args.push(elem_ty)
+        arr_args.push(length_ty)
+        let builtin_type = types.generic_type(name = name, args = arr_args.as_span())
         var length: long = 0
         match length_ty:
             types.Type.ty_literal_int as lit:
@@ -11852,6 +12835,7 @@ function check_builtin_construction(
         return types.Type.ty_error
     let span_elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
     let elem_ty = resolve_type(ctx, span_elem_ref)
+    let builtin_type = types.generic_type(name = name, args = alloc_one_type_arg(elem_ty))
     let data_ctor = if name.equal("const_span"): "const_ptr" else: "ptr"
     let data_ty = types.generic_type(name = data_ctor, args = alloc_one_type_arg(elem_ty))
     let len_ty = types.primitive("ptr_uint")
@@ -11931,8 +12915,8 @@ function check_simd_call(
     unsafe:
         elem_ref = read(type_args.data + 0).value
         lane_ref = read(type_args.data + 1).value
-    let elem_ty = resolve_type(ctx, elem_ref)
-    let lane_ty = resolve_type(ctx, lane_ref)
+    let elem_ty = resolve_type_at_mode(ctx, unsafe: read(elem_ref), 0, false)
+    let lane_ty = resolve_type_at_mode(ctx, unsafe: read(lane_ref), 0, true)
     var lanes: long = 0
     match lane_ty:
         types.Type.ty_literal_int as lit:
@@ -12009,7 +12993,18 @@ function validate_explicit_type_args(
     line: ptr_uint,
     column: ptr_uint,
 ) -> void:
-    if type_args.len != type_params.len or not all_plain_type_params(type_params):
+    if not all_plain_type_params(type_params):
+        # Still resolve positional arguments against `type_params` so value
+        # arguments (`[N: int]` instantiated with `BONUS` or `a.BONUS`) record
+        # their semantic value sites without misaligning lifetime params.
+        var ai: ptr_uint = 0
+        while ai < type_args.len:
+            let arg_ref = unsafe: read(type_args.data + ai).value
+            let is_val = is_value_arg_for_type_params(type_params, ai)
+            let _ = resolve_type_at_mode(ctx, unsafe: read(arg_ref), 0, is_val)
+            ai += 1
+        return
+    if type_args.len != type_params.len:
         return
     var i: ptr_uint = 0
     while i < type_params.len:
@@ -12406,6 +13401,10 @@ function try_imported_call(
 
                         let sig_ptr = read(binding_ptr).functions.get(ma.member_name)
                         if sig_ptr != null:
+                            if ctx.tooling_facts:
+                                let dk_ptr = read(binding_ptr).callable_decl_keys.get(ma.member_name)
+                                let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
+                                insert_callable_site(ref_of(ctx), ma.line, ma.column, ma.member_name.len, CALLABLE_ROLE_QUALIFIED, di)
                             let sig = read(sig_ptr)
                             check_signature_call(
                                 ctx,
@@ -12559,6 +13558,8 @@ public function try_imported_member(
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
     member: str,
+    member_line: ptr_uint,
+    member_column: ptr_uint,
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -12571,6 +13572,14 @@ public function try_imported_member(
                     return Option[types.Type].none
                 let value_ptr = read(binding_ptr).value_types.get(member)
                 if value_ptr != null:
+                    record_imported_value_site_dedup(
+                        ctx,
+                        member_line,
+                        member_column,
+                        reinterpret[ptr_uint](receiver),
+                        read(module_name_ptr),
+                        member,
+                    )
                     return Option[types.Type].some(value = read(value_ptr))
                 # A function referenced as a *value* (`rl.is_key_down` passed as a
                 # callback, or bound to a `fn(...)` local).  The binding holds the
@@ -12580,6 +13589,18 @@ public function try_imported_member(
                 # shape a local function reference gets.
                 let fn_sig_ptr = read(binding_ptr).functions.get(member)
                 if fn_sig_ptr != null:
+                    if ctx.tooling_facts:
+                        let dk_ptr = read(binding_ptr).callable_decl_keys.get(member)
+                        let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
+                        insert_callable_site(ctx, member_line, member_column, member.len, CALLABLE_ROLE_QUALIFIED, di)
+                    record_imported_value_site_dedup(
+                        ctx,
+                        member_line,
+                        member_column,
+                        reinterpret[ptr_uint](receiver),
+                        read(module_name_ptr),
+                        member,
+                    )
                     let fn_sig = read(fn_sig_ptr)
                     var fn_params = vec.Vec[types.Type].create()
                     var fn_param_names = vec.Vec[str].create()
@@ -12978,6 +13999,107 @@ public function const_storage_root(
             _:
                 pass
     return Option[ReceiverRoot].none
+
+
+## The canonical declaration key for `method_name` on `owner_module.owner_name`,
+## from this analysis' declaration table (local owner) or the owner module's
+## exported callable keys.  Never derived from the token before the dot.
+function method_decl_key_for(
+    ctx: ref[Context], owner_module: str, owner_name: str, method_name: str
+) -> Option[CallableDeclKey]:
+    if owner_module.equal(ctx.module_name):
+        var i: ptr_uint = 0
+        while i < ctx.callable_decls.len():
+            let d = unsafe: read(ctx.callable_decls.data + i)
+            if d.kind == CALLABLE_KIND_METHOD and d.name.equal(method_name) and
+                d.owner_name.equal(owner_name) and d.owner_module.equal(owner_module):
+                return Option[CallableDeclKey].some(value = d)
+            i += 1
+    let bp = find_binding(ctx, owner_module)
+    if bp != null:
+        let dkp = unsafe: read(bp).callable_method_decl_keys.get(method_key(owner_name, method_name))
+        if dkp != null:
+            return Option[CallableDeclKey].some(value = unsafe: read(dkp))
+    return Option[CallableDeclKey].none
+
+
+## Search visible modules for a method declaration key when a receiver's type
+## carries no explicit owner module (`str`, primitives, prelude types).
+## Returns none when multiple distinct imported namesakes match: an arbitrary
+## namesake is never proof of identity.
+function method_decl_key_anywhere(
+    ctx: ref[Context], owner_name: str, method_name: str
+) -> Option[CallableDeclKey]:
+    match method_decl_key_for(ctx, ctx.module_name, owner_name, method_name):
+        Option.some as local:
+            return Option[CallableDeclKey].some(value = local.value)
+        Option.none:
+            pass
+    var found: Option[CallableDeclKey] = Option[CallableDeclKey].none
+    var i: ptr_uint = 0
+    while i < ctx.import_order.len():
+        let mod_name = unsafe: read(ctx.import_order.data + i)
+        i += 1
+        let bp = find_binding(ctx, mod_name)
+        if bp == null:
+            continue
+        let dkp = unsafe: read(bp).callable_method_decl_keys.get(method_key(owner_name, method_name))
+        if dkp == null:
+            continue
+        let cand = unsafe: read(dkp)
+        if found.is_some():
+            let prev = found.unwrap()
+            if not callable_decl_key_equal(prev, cand):
+                return Option[CallableDeclKey].none
+            continue
+        found = Option[CallableDeclKey].some(value = cand)
+    return found
+
+
+## The semantic owner declaration key chosen for a receiver method call.
+## Mirrors `resolve_method_sig`'s receiver dispatch, so grouping/chaining of the
+## receiver expression cannot change the recorded binding identity.
+public function resolve_method_decl_key(
+    ctx: ref[Context], receiver: types.Type, method_name: str
+) -> Option[CallableDeclKey]:
+    let (owner_name, owner_module) = callable_owner_of_type(ctx, receiver)
+    if owner_name.len == 0:
+        return Option[CallableDeclKey].none
+    match method_decl_key_for(ctx, owner_module, owner_name, method_name):
+        Option.some as found:
+            return Option[CallableDeclKey].some(value = found.value)
+        Option.none:
+            pass
+    # Authoritative owner (known module): an exact miss is unknown, not proof
+    # that an arbitrary imported namesake is the same method.
+    if owner_module.len > 0:
+        return Option[CallableDeclKey].none
+    # No authoritative owner module (str/primitive/prelude-style): only an
+    # unambiguous visible declaration may be used as proof.
+    return method_decl_key_anywhere(ctx, owner_name, method_name)
+
+
+## Record a receiver method call (or recursive self-call) at the exact member
+## identifier token using the semantic decision's declaration key.  An unknown
+## receiver identity is recorded as an explicit unknown site so rename stays
+## unproven instead of silently skipping the occurrence.
+public function record_method_callable_site(
+    ctx: ref[Context],
+    receiver: types.Type,
+    method_name: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    role: ptr_uint,
+) -> void:
+    if not ctx.tooling_facts or line == 0 or column == 0 or method_name.len == 0:
+        return
+    var di: ptr_uint = CALLABLE_DECL_UNKNOWN
+    match resolve_method_decl_key(ctx, receiver, method_name):
+        Option.some as found:
+            di = insert_callable_decl(ref_of(ctx), found.value)
+        Option.none:
+            pass
+    insert_callable_site(ref_of(ctx), line, column, method_name.len, role, di)
 
 
 ## The signature of `method_name` on a receiver of struct type, whether the type
@@ -13380,10 +14502,16 @@ public function specialization_imported_receiver(
                                     and not read(binding_ptr).types.contains(ma.member_name)
                                 ):
                                     return Option[types.Type].none
+                                let decl_b = binding_declaring_type(ctx, binding_ptr, ma.member_name)
+                                var stps = span[ast.TypeParam]()
+                                if decl_b != null:
+                                    let stps_ptr = read(decl_b).type_param_names.get(ma.member_name)
+                                    if stps_ptr != null:
+                                        stps = read(stps_ptr)
                                 return Option[types.Type].some(value = types.imported_type(
                                     module_name = read(module_name_ptr),
                                     name = ma.member_name,
-                                    args = resolve_type_arguments(ctx, spec.arguments),
+                                    args = resolve_type_arguments_for_params(ctx, stps, spec.arguments),
                                 ))
                             _:
                                 return Option[types.Type].none
@@ -13423,10 +14551,14 @@ public function type_instance_receiver(
                             return Option[types.Type].none
                         if not ctx.structs.contains(id.name) and not ctx.static_member_types.contains(id.name):
                             return Option[types.Type].none
+                        var stps = span[ast.TypeParam]()
+                        let stps_ptr = ctx.type_param_names.get(id.name)
+                        if stps_ptr != null:
+                            stps = read(stps_ptr)
                         return Option[types.Type].some(value = types.imported_type(
                             module_name = type_owner_module(ctx, id.name),
                             name = id.name,
-                            args = resolve_type_arguments(ctx, spec.arguments),
+                            args = resolve_type_arguments_for_params(ctx, stps, spec.arguments),
                         ))
                     _:
                         return Option[types.Type].none
@@ -13494,6 +14626,23 @@ function resolve_type_arguments(ctx: ref[Context], type_args: span[ast.TypeArgum
         unsafe:
             ref_ptr = read(type_args.data + i).value
         resolved.push(resolve_type(ctx, ref_ptr))
+        i += 1
+    return resolved.as_span()
+
+
+function resolve_type_arguments_for_params(
+    ctx: ref[Context],
+    type_params: span[ast.TypeParam],
+    type_args: span[ast.TypeArgument],
+) -> span[types.Type]:
+    var resolved = vec.Vec[types.Type].create()
+    var i: ptr_uint = 0
+    while i < type_args.len:
+        var ref_ptr: ptr[ast.TypeRef]
+        unsafe:
+            ref_ptr = read(type_args.data + i).value
+        let is_val = is_value_arg_for_type_params(type_params, i)
+        resolved.push(resolve_type_at_mode(ctx, unsafe: read(ref_ptr), 0, is_val))
         i += 1
     return resolved.as_span()
 
@@ -13616,6 +14765,11 @@ public function imported_method_call_type(
             let own = find_binding(ctx, imported_bp.module_name)
             let sig_ptr = imported_method_signature(ctx, own, imported_bp.name, member) else:
                 return Option[types.Type].none
+            let role = if member.equal(ctx.current_function_key):
+                CALLABLE_ROLE_RECURSION
+            else:
+                CALLABLE_ROLE_RECEIVER_CALL
+            record_method_callable_site(ctx, recv, member, line, column, role)
             let sig = unsafe: read(sig_ptr)
             var subs = imported_type_substitution(
                 ctx,
@@ -13917,7 +15071,13 @@ public function check_imported_variant_arm_construction(
                                 let key = payload_struct_key(type_ma.member_name, arm_name)
                                 if not read(binding_ptr).variant_arm_fields.contains(key):
                                     return
-                                let resolved_args = resolve_type_arguments(ctx, spec.arguments)
+                                let decl_b = binding_declaring_type(ctx, binding_ptr, type_ma.member_name)
+                                var vtps = span[ast.TypeParam]()
+                                if decl_b != null:
+                                    let vtps_ptr = read(decl_b).type_param_names.get(type_ma.member_name)
+                                    if vtps_ptr != null:
+                                        vtps = read(vtps_ptr)
+                                let resolved_args = resolve_type_arguments_for_params(ctx, vtps, spec.arguments)
                                 check_variant_arm_fields(
                                     ctx,
                                     scope,
@@ -14841,6 +16001,13 @@ function check_call(
                     report(ctx, id.line, id.column, unknown_msg.as_str())
                     return types.Type.ty_error
                 let sig = read(sigp)
+                if ctx.tooling_facts:
+                    let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name)
+                    let role = if id.name.equal(ctx.current_function_key):
+                        CALLABLE_ROLE_RECURSION
+                    else:
+                        CALLABLE_ROLE_BARE_CALL
+                    insert_callable_site(ref_of(ctx), id.line, id.column, id.name.len, role, di)
                 record_mutating_argument_sites(ctx, id.name, args)
                 let dpm_ptr = ctx.directional_param_modes.get(id.name)
                 if dpm_ptr != null:

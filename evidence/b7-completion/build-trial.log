@@ -1,0 +1,4 @@
+build trial start 2026-12-27T10:35:54+07:00
+split: 0 object(s) reused, 282 compiled
+built projects/mtc -> tmp/b7/mtc-trial
+build trial end 2026-12-27T10:36:22+07:00 EXIT=0

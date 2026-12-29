@@ -195,7 +195,7 @@ public function lower_identifier_member(
                             pass
                 # Resolve `import_alias.member` through the imported module.
                 let mod_ptr = ctx.analysis.imports.get(id.name)
-                if mod_ptr != null:
+                if mod_ptr != null and not type_helpers.shadows_import_alias(ctx, id.name):
                     let target_module = read(mod_ptr)
                     match lowering.find_imported_analysis(ctx, target_module):
                         Option.some as imported:

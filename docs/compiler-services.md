@@ -1,4 +1,4 @@
-# Compiler services — `query`, `context`, `impact`, `verify` and `repair`
+# Compiler services — `query`, `context`, `impact`, `verify`, `repair` and `rename`
 
 `mtc` exposes compiler services over the same package resolution, platform
 selection, include roots, dependency graph, parser, analyzer and symbol facts
@@ -954,7 +954,174 @@ stdout, and refused diagnostics on stderr.
 
 ---
 
-## 7. Reuse and deliberate boundaries
+## 7. `mtc rename` (`mtc.rename.v1`)
+
+`mtc rename` is the semantic rename workflow: one file, one ordinary
+function-local `let`/`var` binding, renamed by binding identity.  It reuses the
+LSP's scope walk (`mtc.lsp.scope`), its format-string interpolation mapping
+(`mtc.lsp.fstring`), the workspace document/analysis pipeline
+(`mtc.lsp.workspace`) and the shared safe writer (`mtc.safe_write`); it does not
+fork the parser or add grammar.
+
+```sh
+mtc rename src/score.mt 6 9 total --format json
+mtc rename src/score.mt 6 9 total --format json --apply PLAN_ID
+mtc rename 6 9 total --path src/score.mt
+```
+
+Options: `PATH LINE COLUMN NEW_NAME` (or `--path PATH` with `LINE COLUMN
+NEW_NAME`), `--format human|json` (default human), `--apply PLAN_ID`,
+`--platform linux|windows|wasm|android`, `--locked`, `--frozen` and `-I PATH`.
+`LINE` and `COLUMN` are 1-based; `COLUMN` is a UTF-8 **byte** column (the
+compiler's diagnostic column unit), so a line containing Vietnamese text or
+emoji before the identifier needs the byte offset.  The position may be
+anywhere on an occurrence or on the declaration itself.
+
+The supported target is a binding declared by a plain top-of-line `let NAME` /
+`var NAME` statement in the same file.  Parameters, module-level declarations,
+destructuring, `for` and match-arm bindings, inline declarations, member names
+and named-argument labels are refused with `rename/unsupported-target`.
+Labels and member names are recognized from lexer token roles — the parser's
+own `name =` argument grammar and the `.member` form — using exact byte spans;
+classification crosses newlines, comments and CRLF, so a label on its own line
+after an opening paren (`g(\n        x = x,\n    )`) is still a label, not the
+local value.  References include reads, writes and identifiers inside `#{...}`
+format-string interpolations; same-named bindings in other scopes keep their
+name.  Scope identity is the lexer's block structure applied to the scope
+walk's binding lines, not a line-only approximation: a use inside a multi-line
+statement still belongs to its binding's block, and parameters are bounded by
+their enclosing declaration region so a callee defined before the caller does
+not leak a parameter scope over the caller's local.
+
+A proposed preview document is deterministic and versioned:
+
+```json
+{
+  "schema": "mtc.rename.v1",
+  "ok": true,
+  "complete": true,
+  "mode": "preview",
+  "status": "change-proposed",
+  "compiler": {"version": "0.46.0", "target": "linux-x86_64"},
+  "target": {"kind": "local-binding", "name": "total", "module": "score",
+    "path": "src/score.mt", "line": 6, "column": 9, "length": 5},
+  "new_name": "extra",
+  "original_sha256": "dee037fcf1069f96618ef7925f40f0d7ff47ac14b86ea58902598758e95d8140",
+  "plan_id": "10ee01039007e7aa9ef18261ad1b0342e9c7ea92ac08ed701d881f93730d1f44",
+  "edits": [
+    {"start_byte": 106, "end_byte": 111, "line": 6, "column": 9},
+    {"start_byte": 134, "end_byte": 139, "line": 7, "column": 8}
+  ],
+  "diff": "--- a/src/score.mt\n+++ b/src/score.mt\n@@ -4,10 +4,10 @@\n ...",
+  "evidence": [
+    "target: function-local binding at 6:9",
+    "references: 7 renamed, 0 same-name occurrences left unchanged",
+    "parse=ok; bindings=ok; types=ok; diagnostics=ok (0 parse/lex before, 0 after)"
+  ],
+  "validation": {"performed": true, "parse": "passed", "bindings": "passed",
+    "types": "passed", "diagnostics": "passed",
+    "detail": "parse=ok; bindings=ok; types=ok; diagnostics=ok (0 parse/lex before, 0 after)"},
+  "diagnostics": []
+}
+```
+
+Units and boundaries:
+
+- `path` and `target.path` are stable project-relative `/` paths; no absolute
+  host path, timestamp or source dump is emitted.
+- `target` identity names the local binding and its declaration: 1-based
+  `line`, 1-based UTF-8 byte `column`, byte `length`, module name and kind
+  `local-binding`.
+- `original_sha256` is lowercase hex SHA-256 of the exact original bytes.
+- `edits` are **zero-based half-open UTF-8 byte ranges** in the original file,
+  in source order, each with its 1-based source `line`/`column`.  They are
+  strictly ordered and non-overlapping; a partial or overlapping reference set
+  is refused before any output.
+- `diff` is a bounded unified diff (`--- a/PATH`, `+++ b/PATH`) with two
+  context lines, at most 4096 UTF-8 bytes, truncated on a UTF-8 boundary with
+  an ellipsis when needed.
+- `plan_id` is the SHA-256 of a canonical record of the schema, path, original
+  SHA-256, target declaration (`line:column:name`), new name, every edit range,
+  the normalized effective options (platform, dependency-resolution mode and
+  include roots — relative and host-path-free) and a content snapshot of the
+  resolved import closure (module names and source hashes).  It binds the exact
+  bytes, options and dependency context of the decision, so a source, target,
+  platform/mode/root or imported-dependency change produces a different id;
+  apply rechecks this before writing and refuses `rename/stale-plan` on mismatch
+  with the source bytes unchanged.
+
+**Validation.**  The proposed bytes are reanalyzed in memory before the plan is
+emitted: parse/lex diagnostics must be clean and unchanged; a fresh lexical
+scope rebuild must map every renamed occurrence back to the renamed
+declaration; the renamed declaration's rendered hover type (with the new name
+normalized to the old one) must be unchanged; and semantic diagnostics must
+match in position, severity and code (a diagnostic column on a renamed line may
+move with the name).  In addition, no edit may rewrite a named-argument label,
+callee or member name: the argument-to-parameter mapping, resolved field and
+unrelated bindings must be unchanged.  Protected references and roles come
+from one traversal that includes the expression parts inside `#{...}`
+interpolations, each classified as its own token group so context never joins
+across the `}` / `#{` boundary.  Validation then runs an independent
+before/after semantic comparison, `candidate_semantics_preserved`: the ordered
+label/member facts of the original source are compared against those of the
+fully re-parsed candidate, alongside the resolved-binding, hover-type and
+diagnostic checks.  This is not a second edit-overlap role scan — a candidate
+that retargets a named argument (`g(x = x)` -> `g(y = y)`, 32 -> 13) or a field
+(`p.x` -> `p.y`, 4 3 -> 9 3) changes those facts and is refused even when
+parse, bindings, types and diagnostics are all clean.  A clean parse alone is
+never accepted, and a binding, type, semantic-fact or diagnostic change is
+`rename/validation-failed`; post-write verification applies the same
+before/after fact comparison to the bytes on disk.
+
+**Apply.**  `--apply PLAN_ID` requires exactly the previewed id.  Apply
+re-inspects and revalidates the file, refuses when the id no longer matches
+(`rename/stale-plan`), and writes through the shared safe writer, which
+revalidates target bytes and metadata immediately before and after the atomic
+replacement and preserves file mode.  Replaying an applied plan, a concurrent
+edit, a multiply linked or read-only target, or a failed write is refused
+without clobbering the other bytes (`rename/concurrent-edit`,
+`rename/write-failed`).  The written file is re-read, reanalyzed and checked
+again; if that post-write verification fails, the original bytes are restored
+when the target still matches (`rename/rolled-back` or
+`rename/rollback-failed`).  CRLF/LF line endings, a missing final newline and
+unrelated bytes are preserved by construction (only identifier ranges are
+replaced).  The apply document is the same schema with `mode:"apply"`,
+`status:"applied"`, `plan_id`, `new_sha256`, `validation` and `diagnostics`.
+
+**Deliberate limits.**  One file, one ordinary local binding: no multi-file or
+project-wide rename, no moves, no signature or type changes, no parameters,
+destructuring, loop or arm bindings, and no inline declarations.  The scope
+model is line/block based: a declaration statement that contains another
+occurrence of the name (a self-referencing initializer, an inline branch) or a
+guarded `let ... else:` binding is refused (`rename/ambiguous-scope`) instead
+of guessed.  The LSP rename handler (`lsp/rename.mt`) is a separate
+implementation and does not yet share this in-memory edit/validation service.
+Its line scope under-approximates a statement that spans physical lines
+inside a bracket group, so for that unprovable multiline shape it now refuses
+the whole request with a JSON-RPC `rename/incomplete` error instead of sending
+a partial (declaration-only) WorkspaceEdit; simple, fully-scoped locals still
+return the complete edit set.  The refusal also applies to an unsaved/dirty
+buffer (the didChange document version is analyzed), and UTF-16 edit ranges are
+preserved.  `mtc rename` remains the authoritative workflow; sharing the full
+in-memory edit/validation service with LSP so the multiline case returns the
+complete set rather than a refusal is M5.2-scale follow-up.  Named-argument
+labels and member names inside `#{...}` format-string interpolations are
+classified and preserved like outer code; ordinary local references there are
+renamed when the rename starts from the declaration or a normal reference,
+but clicking directly on an interpolation token is not yet an offered cursor
+target.  No build or test suite is run automatically; the caller decides what
+to verify afterwards.
+
+Exit codes: `0` for a proposed preview or an applied plan; `1` for every
+refusal or failure.  JSON mode emits exactly one UTF-8 object followed by one
+LF on stdout, including failures (diagnostics inside the document); malformed
+command syntax prints usage diagnostics on stderr with empty stdout.  Human
+mode prints the plan, diff and apply hint (or apply summary) on stdout and
+refused diagnostics on stderr.
+
+---
+
+## 8. Reuse and deliberate boundaries
 
 The services reuse the loader's package/platform/include/dependency resolution,
 the parser AST, analyzer types/resolutions, `mtc inspect`'s source-coordinate
@@ -984,9 +1151,9 @@ limitation of the conservative model); compiler `std`/system headers are
 external toolchain inputs and not fingerprinted; verify does not install tools
 or fetch packages; and full verification records only the selected
 target/platform.  `mtc repair` deliberately covers only one file and a single
-proven `prefer-let` local edit; it does not offer semantic rename, arbitrary
-edits, multi-file edits, automatic test/build validation or automatic
-conflict resolution, and its plan binding covers the target snapshot/scope and
+proven `prefer-let` local edit; it does not offer semantic rename (that is
+`mtc rename`, §7), arbitrary edits, multi-file edits, automatic test/build
+validation or automatic conflict resolution, and its plan binding covers the target snapshot/scope and
 effective ignore configuration rather than the entire repository history.
 Project description, callers/callees and implementation-query slices are
 implemented in §2; they remain read-only snapshot projections and do not add
@@ -998,7 +1165,7 @@ modules rather than a resolved manifest version graph, and the project file
 target is a single active source module outside a package (not a recursive
 subtree).
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 - **Ambiguous symbol**: run `mtc query symbol NAME --format json`, then pass a
   qualified `module.name` or `--select N`.  `references` and `context` require

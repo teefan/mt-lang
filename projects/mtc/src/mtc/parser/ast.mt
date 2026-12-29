@@ -55,6 +55,10 @@ public struct TypeRef:
     lifetime: Option[str]
     line: ptr_uint
     column: ptr_uint
+    ## Position of the last segment of `name` (e.g. `BONUS` in `a.BONUS`),
+    ## or `(line, column)` for a single-part type name.
+    last_part_line: ptr_uint
+    last_part_column: ptr_uint
     ## Host `length` (0 => nil): set only by `parse_type_ref`.
     length: ptr_uint
     ## Position of an `@lifetime` token (0 when the type has none).

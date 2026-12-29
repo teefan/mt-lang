@@ -14,10 +14,13 @@ import std.vec as vec
 
 import std.log as log
 
+import std.mem.heap as heap
 import mtc.lexer.lexer as lexer_mod
 import mtc.lexer.token as token_mod
 import mtc.lexer.token_kinds as tk
 import mtc.parser.ast as ast
+import mtc.parser.parser as parser
+import mtc.parser.state as pstate
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.member_calls as member_calls
 import mtc.semantic.types as types
@@ -39,6 +42,796 @@ import mtc.pretty_printer.ast_formatter as ast_formatter
 struct LocalDeclSite:
     line: ptr_uint
     column: ptr_uint
+
+
+## M5.1.15B shared imported-value cursor identity.  One exact-span lookup over
+## `analysis.imported_value_sites`, plus positive local-shadow detection, shared
+## by definition, references, prepareRename and rename so every endpoint decides
+## imported-vs-local with the same facts instead of member spelling.
+public const IMPORTED_CURSOR_NOT_APPLICABLE: ptr_uint = 0
+public const IMPORTED_CURSOR_IMPORTED: ptr_uint = 1
+public const IMPORTED_CURSOR_LOCAL_FIELD: ptr_uint = 2
+public const IMPORTED_CURSOR_UNKNOWN: ptr_uint = 3
+public const IMPORTED_CURSOR_LOCAL_METHOD: ptr_uint = 4
+
+public const MODULE_VALUE_DECL: ptr_uint = 0
+public const MODULE_VALUE_BARE_READ: ptr_uint = 1
+public const MODULE_VALUE_BARE_WRITE: ptr_uint = 2
+public const MODULE_VALUE_QUALIFIED: ptr_uint = 3
+
+public struct ModuleValueOccurrence:
+    path: str
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+    role: ptr_uint
+
+
+public struct ImportedValueCursor:
+    kind: ptr_uint
+    ## Provider module name for an imported site (borrowed from the analysis).
+    module_name: str
+    ## Member token text (borrowed from the cursor token).
+    member_name: str
+    ## Member token 1-based line/column (the post-dot identifier span).
+    member_line: ptr_uint
+    member_column: ptr_uint
+
+
+public function module_value_decl_in_ast(ast_file: ast.SourceFile, name: str) -> Option[ModuleValueOccurrence]:
+    var i: ptr_uint = 0
+    while i < ast_file.declarations.len:
+        unsafe:
+            match read(ast_file.declarations.data + i):
+                ast.Decl.decl_const as c:
+                    if c.name.equal(name):
+                        return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
+                            path = "", line = c.line, column = c.column, length = name.len, role = MODULE_VALUE_DECL
+                        ))
+                ast.Decl.decl_var as v:
+                    if v.name.equal(name):
+                        return Option[ModuleValueOccurrence].some(value = ModuleValueOccurrence(
+                            path = "", line = v.line, column = v.column, length = name.len, role = MODULE_VALUE_DECL
+                        ))
+                _:
+                    pass
+        i += 1
+    return Option[ModuleValueOccurrence].none
+
+
+function push_module_value_occurrence(
+    results: ref[vec.Vec[ModuleValueOccurrence]],
+    path: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    role: ptr_uint,
+) -> void:
+    var i: ptr_uint = 0
+    while i < results.len():
+        let existing = unsafe: read(results.data + i)
+        if existing.path.equal(path) and existing.line == line and existing.column == column and existing.length == length:
+            return
+        i += 1
+    results.push(ModuleValueOccurrence(
+        path = path, line = line, column = column, length = length, role = role
+    ))
+
+
+public function occurrence_set_contains(
+    occs: ref[vec.Vec[ModuleValueOccurrence]],
+    path: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    var i: ptr_uint = 0
+    while i < occs.len():
+        let o = unsafe: read(occs.data + i)
+        if o.path.equal(path) and o.line == line and o.column == column:
+            return true
+        i += 1
+    return false
+
+
+## Collect exact semantic occurrences of a module-level value (const/var)
+## named `member` provided by module `provider_module`.  Uses actual import-edge
+## path resolution (from_path), provider binding ids and identifier sites for
+## bare uses, and importer imported_value_sites for qualified uses.  Only
+## module-level values with a provable value binding id are collected;
+## functions/types/statics return an empty set.
+public function collect_module_value_occurrences(
+    ws: ref[workspace.Workspace],
+    from_path: str,
+    provider_module: str,
+    member: str,
+    include_declaration: bool,
+    incomplete: ref[bool],
+) -> vec.Vec[ModuleValueOccurrence]:
+    return collect_module_value_occurrences_with_snapshot(
+        ws, from_path, provider_module, member, include_declaration, incomplete, null
+    )
+
+
+## Shared semantic module-value occurrence collector.  When `existing_snapshot`
+## is provided (rename path), reuses that frozen snapshot for per-document root
+## resolution and closed-importer policy instead of building a second snapshot.
+public function collect_module_value_occurrences_with_snapshot(
+    ws: ref[workspace.Workspace],
+    from_path: str,
+    provider_module: str,
+    member: str,
+    include_declaration: bool,
+    incomplete: ref[bool],
+    existing_snapshot: ptr[FrozenProgramSnapshot]?,
+) -> vec.Vec[ModuleValueOccurrence]:
+    var results = vec.Vec[ModuleValueOccurrence].create()
+    var provider_path_str: str = ""
+    let open_paths = ws.open_paths_in_order()
+    # Prefer from_path when it is the provider (avoids disk module lookup).
+    match workspace.analysis_entry_for(ws, from_path):
+        Option.some as epfp:
+            let efp = unsafe: read(epfp.value)
+            if efp.analysis.module_name.equal(provider_module):
+                var opi: ptr_uint = 0
+                while opi < open_paths.len:
+                    let dp = unsafe: read(open_paths.data + opi).as_str()
+                    if dp.equal(from_path):
+                        provider_path_str = dp
+                        break
+                    opi += 1
+        Option.none:
+            pass
+    if provider_path_str.len == 0:
+        var provider_path = resolve_module_source_path_for(ws, provider_module, from_path) else:
+            return results
+        defer: provider_path.release()
+        var prov_canon = canonical_path_string(provider_path.as_str())
+        defer: prov_canon.release()
+        var opi2: ptr_uint = 0
+        while opi2 < open_paths.len:
+            let dp = unsafe: read(open_paths.data + opi2).as_str()
+            var dp_canon = canonical_path_string(dp)
+            let is_same = dp.equal(provider_path.as_str()) or dp_canon.as_str().equal(prov_canon.as_str())
+            dp_canon.release()
+            if is_same:
+                provider_path_str = dp
+                break
+            opi2 += 1
+        if provider_path_str.len == 0:
+            return results
+
+    let provider_entry_ptr = workspace.analysis_entry_for(ws, provider_path_str) else:
+        return results
+    let provider = unsafe: read(provider_entry_ptr)
+    let provider_analysis = provider.analysis
+    let provider_ast = provider_analysis.source_file
+
+    let decl_id_ptr = provider_analysis.value_binding_ids.get(member)
+    if decl_id_ptr == null:
+        return results
+    let decl_id = unsafe: read(decl_id_ptr)
+
+    var has_decl = false
+    match module_value_decl_in_ast(provider_ast, member):
+        Option.some as decl_occ:
+            has_decl = true
+            if include_declaration:
+                push_module_value_occurrence(ref_of(results), provider_path_str, decl_occ.value.line, decl_occ.value.column, member.len, MODULE_VALUE_DECL)
+        Option.none:
+            pass
+    if not has_decl:
+        return results
+
+    var si: ptr_uint = 0
+    while si < provider_analysis.identifier_sites.len():
+        let site = unsafe: read(provider_analysis.identifier_sites.data + si)
+        si += 1
+        if site.id != decl_id:
+            continue
+        unsafe:
+            let node = reinterpret[ptr[ast.Expr]](site.node)
+            match read(node):
+                ast.Expr.expr_identifier as ident:
+                    if ident.name.equal(member):
+                        var role = MODULE_VALUE_BARE_READ
+                        var wi: ptr_uint = 0
+                        while wi < provider_analysis.write_identifier_sites.len():
+                            if read(provider_analysis.write_identifier_sites.data + wi) == site.node:
+                                role = MODULE_VALUE_BARE_WRITE
+                                break
+                            wi += 1
+                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, role)
+                _:
+                    pass
+
+    var tsi: ptr_uint = 0
+    while tsi < provider_analysis.type_value_sites.len():
+        let tsite = unsafe: read(provider_analysis.type_value_sites.data + tsi)
+        tsi += 1
+        if tsite.binding_id == decl_id and tsite.name.equal(member):
+            push_module_value_occurrence(ref_of(results), provider_path_str, tsite.line, tsite.column, member.len, MODULE_VALUE_BARE_READ)
+
+    var prov_canon_owned = canonical_path_string(provider_path_str)
+    defer: prov_canon_owned.release()
+    var pi: ptr_uint = 0
+    while pi < open_paths.len:
+        let doc_path = unsafe: read(open_paths.data + pi).as_str()
+        pi += 1
+        let entry_opt = workspace.analysis_entry_for(ws, doc_path)
+        match entry_opt:
+            Option.some as entry_payload:
+                let entry = unsafe: read(entry_payload.value)
+                let sites = entry.analysis.imported_value_sites
+                var doc_roots = ws.effective_module_roots_for(doc_path)
+                var vsi: ptr_uint = 0
+                while vsi < sites.len():
+                    let vsite = unsafe: read(sites.data + vsi)
+                    vsi += 1
+                    if not vsite.member_name.equal(member):
+                        continue
+                    match resolver.resolve_module_path(vsite.module_name, doc_roots.as_span(), ws.platform):
+                        Result.success as resolved:
+                            var res_canon = canonical_path_string(resolved.value.as_str())
+                            let same = resolved.value.as_str().equal(provider_path_str) or res_canon.as_str().equal(prov_canon_owned.as_str())
+                            res_canon.release()
+                            resolved.value.release()
+                            if same:
+                                push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
+                        Result.failure as failure_payload:
+                            var err = failure_payload.error
+                            err.release()
+                            read(incomplete) = true
+                            doc_roots.release()
+                            results.release()
+                            return vec.Vec[ModuleValueOccurrence].create()
+                doc_roots.release()
+            Option.none:
+                pass
+
+    # Cycle-safe frozen snapshot & reverse-dependency closed-importer policy.
+    var blocked = false
+    if existing_snapshot != null:
+        blocked = snapshot_has_affected_closed_importer(unsafe: ref_of(read(existing_snapshot)), member)
+    else:
+        var snap = build_frozen_program_snapshot(ws, provider_path_str, open_paths)
+        blocked = snapshot_has_affected_closed_importer(ref_of(snap), member)
+        snap.release()
+    if blocked:
+        read(incomplete) = true
+        results.release()
+        return vec.Vec[ModuleValueOccurrence].create()
+    return results
+
+
+## Canonicalize `path` when possible, falling back to a copy of `path` for
+## buffer-only/virtual documents that do not yet exist on disk.
+public function canonical_path_string(path: str) -> string.String:
+    match fs_mod.canonicalize(path):
+        Result.success as cp:
+            return cp.value
+        Result.failure as fp:
+            var err = fp.error
+            err.release()
+            return string.String.from_str(path)
+
+
+function path_within_dir_exact(path: str, dir: str) -> bool:
+    if path.len == 0 or dir.len == 0:
+        return false
+    var dlen = dir.len
+    while dlen > 1 and dir.byte_at(dlen - 1) == 47:
+        dlen -= 1
+    let norm_dir = dir.slice(0, dlen)
+    if norm_dir.equal("/"):
+        return path.byte_at(0) == 47
+    if path.equal(norm_dir):
+        return true
+    return path.len > norm_dir.len and path.starts_with(norm_dir) and path.byte_at(norm_dir.len) == 47
+
+
+## True when `path` is inside directory `dir` at a real path-segment boundary
+## (never matching sibling prefixes like `/tmp/proj2` against `/tmp/proj`).
+public function path_within_dir(path: str, dir: str) -> bool:
+    var cpath = canonical_path_string(path)
+    defer: cpath.release()
+    var cdir = canonical_path_string(dir)
+    defer: cdir.release()
+    return path_within_dir_exact(cpath.as_str(), cdir.as_str()) or path_within_dir_exact(path, dir)
+
+
+## True when `path` lies within any configured workspace root at a path-segment boundary.
+public function path_within_workspace_roots(ws: ref[workspace.Workspace], path: str) -> bool:
+    if ws.roots.len() == 0:
+        return path_within_dir(path, ws.root_path.as_str())
+    var i: ptr_uint = 0
+    while i < ws.roots.len():
+        let rp = unsafe: read(ws.roots.data + i).as_str()
+        if path_within_dir(path, rp):
+            return true
+        i += 1
+    return false
+
+
+## Request-owned immutable snapshot of one reachable document.
+public struct FrozenDoc:
+    path: string.String
+    canonical_path: string.String
+    is_open: bool
+    has_source: bool
+    source: string.String
+    content_hash: uint
+    has_version: bool
+    version: ptr_int
+    roots: vec.Vec[string.String]
+    has_unresolved_import: bool
+
+
+## One resolved import edge between frozen snapshot document indices.
+public struct FrozenEdge:
+    from_index: ptr_uint
+    to_index: ptr_uint
+    module_name: string.String
+
+
+## Request-owned frozen snapshot of reachable local documents, actual resolved
+## import edges, reverse dependency closure from the provider, and owned open
+## buffer overrides.
+public struct FrozenProgramSnapshot:
+    docs: vec.Vec[FrozenDoc]
+    edges: vec.Vec[FrozenEdge]
+    rev_indices: vec.Vec[ptr_uint]
+    open_overrides: map_mod.Map[string.String, string.String]
+    platform: resolver.Platform
+    dependency_resolution_mode: string.String
+    position_encoding_utf16: bool
+    provider_index: ptr_uint
+    has_provider: bool
+    incomplete: bool
+
+
+extending FrozenDoc:
+    public editable function release() -> void:
+        this.path.release()
+        this.canonical_path.release()
+        this.source.release()
+        var ri: ptr_uint = 0
+        while ri < this.roots.len():
+            let r = unsafe: read(this.roots.data + ri)
+            r.release()
+            ri += 1
+        this.roots.release()
+
+
+extending FrozenEdge:
+    public editable function release() -> void:
+        this.module_name.release()
+
+
+extending FrozenProgramSnapshot:
+    public editable function release() -> void:
+        var di: ptr_uint = 0
+        while di < this.docs.len():
+            var d = unsafe: read(this.docs.data + di)
+            d.release()
+            di += 1
+        this.docs.release()
+        var ei: ptr_uint = 0
+        while ei < this.edges.len():
+            var e = unsafe: read(this.edges.data + ei)
+            e.release()
+            ei += 1
+        this.edges.release()
+        this.rev_indices.release()
+        workspace.release_string_string_map(ref_of(this.open_overrides))
+        this.dependency_resolution_mode.release()
+
+
+## Resolve `module_name` strictly against a document's frozen roots and platform.
+public function resolve_module_with_roots(
+    module_name: str,
+    roots: ref[vec.Vec[string.String]],
+    platform: resolver.Platform,
+) -> Option[string.String]:
+    var views = vec.Vec[str].create()
+    defer: views.release()
+    var i: ptr_uint = 0
+    while i < roots.len():
+        views.push(unsafe: read(roots.data + i).as_str())
+        i += 1
+    match resolver.resolve_module_path(module_name, views.as_span(), platform):
+        Result.success as resolved:
+            return Option[string.String].some(value = resolved.value)
+        Result.failure as failure_payload:
+            var err = failure_payload.error
+            err.release()
+            return Option[string.String].none
+
+
+## Locate a document in `snap` by canonical or exact path.
+public function snapshot_find_doc_index(snap: ref[FrozenProgramSnapshot], path: str) -> Option[ptr_uint]:
+    var cpath = canonical_path_string(path)
+    defer: cpath.release()
+    var i: ptr_uint = 0
+    while i < snap.docs.len():
+        let d = unsafe: read(snap.docs.data + i)
+        if d.canonical_path.as_str().equal(cpath.as_str()) or d.path.as_str().equal(path):
+            return Option[ptr_uint].some(value = i)
+        i += 1
+    return Option[ptr_uint].none
+
+
+function index_vec_contains(v: ref[vec.Vec[ptr_uint]], needle: ptr_uint) -> bool:
+    var i: ptr_uint = 0
+    while i < v.len():
+        if unsafe: read(v.data + i) == needle:
+            return true
+        i += 1
+    return false
+
+
+function snapshot_add_doc(
+    ws: ref[workspace.Workspace],
+    snap: ref[FrozenProgramSnapshot],
+    path: str,
+    is_open: bool,
+) -> ptr_uint:
+    match snapshot_find_doc_index(snap, path):
+        Option.some as existing:
+            return existing.value
+        Option.none:
+            pass
+    var cpath = canonical_path_string(path)
+    var eff = ws.effective_module_roots_for(path)
+    var owned_roots = vec.Vec[string.String].create()
+    var ri: ptr_uint = 0
+    while ri < eff.len():
+        let rv = unsafe: read(eff.views.data + ri)
+        owned_roots.push(string.String.from_str(rv))
+        ri += 1
+    eff.release()
+    var has_source = false
+    var source = string.String.create()
+    var content_hash: uint = 0
+    match ws.document_source(path):
+        Option.some as src:
+            has_source = true
+            source.release()
+            source = src.value
+            content_hash = workspace.source_content_hash(source.as_str())
+        Option.none:
+            pass
+    var has_version = false
+    var version: ptr_int = 0
+    match ws.document_version(path):
+        Option.some as ver:
+            has_version = true
+            version = ver.value
+        Option.none:
+            pass
+    if has_source:
+        workspace.set_owned_string_map_entry(
+            ref_of(snap.open_overrides),
+            string.String.from_str(path),
+            string.String.from_str(source.as_str()),
+        )
+        if not cpath.as_str().equal(path):
+            workspace.set_owned_string_map_entry(
+                ref_of(snap.open_overrides),
+                string.String.from_str(cpath.as_str()),
+                string.String.from_str(source.as_str()),
+            )
+    let idx = snap.docs.len()
+    snap.docs.push(FrozenDoc(
+        path = string.String.from_str(path),
+        canonical_path = cpath,
+        is_open = is_open,
+        has_source = has_source,
+        source = source,
+        content_hash = content_hash,
+        has_version = has_version,
+        version = version,
+        roots = owned_roots,
+        has_unresolved_import = false,
+    ))
+    return idx
+
+
+## Build a request-owned frozen snapshot of the provider, all open documents,
+## every transitively reachable workspace-local dependency, actual resolved
+## import edges (per-document roots + workspace platform), and the reverse
+## dependency closure from the provider.
+public function build_frozen_program_snapshot(
+    ws: ref[workspace.Workspace],
+    provider_path: str,
+    open_paths: span[string.String],
+) -> FrozenProgramSnapshot:
+    var snap = FrozenProgramSnapshot(
+        docs = vec.Vec[FrozenDoc].create(),
+        edges = vec.Vec[FrozenEdge].create(),
+        rev_indices = vec.Vec[ptr_uint].create(),
+        open_overrides = map_mod.Map[string.String, string.String].create(),
+        platform = ws.platform,
+        dependency_resolution_mode = string.String.from_str(ws.dependency_resolution_mode.as_str()),
+        position_encoding_utf16 = ws.position_encoding_utf16,
+        provider_index = 0,
+        has_provider = false,
+        incomplete = false,
+    )
+    var oi: ptr_uint = 0
+    while oi < open_paths.len:
+        let op = unsafe: read(open_paths.data + oi).as_str()
+        oi += 1
+        let _ = snapshot_add_doc(ws, ref_of(snap), op, true)
+    if provider_path.len > 0:
+        let pidx = snapshot_add_doc(ws, ref_of(snap), provider_path, ws.is_open_path(provider_path))
+        snap.provider_index = pidx
+        snap.has_provider = true
+
+    # Forward cycle-safe BFS over reachable local documents using each doc's
+    # own frozen roots and workspace platform (independent of analysis_cache).
+    var di: ptr_uint = 0
+    while di < snap.docs.len():
+        let cur_has_source = unsafe: read(snap.docs.data + di).has_source
+        if not cur_has_source:
+            di += 1
+            continue
+        var pending_mods = vec.Vec[string.String].create()
+        var pending_deps = vec.Vec[string.String].create()
+        var doc_unresolved = false
+        var region = heap.create_region()
+        let prev = heap.begin_region(ptr_of(region))
+        var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+        var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+        let src_view = unsafe: read(snap.docs.data + di).source.as_str()
+        let owned_src = string.String.from_str(src_view)
+        let cur_ast = parser.parse_source_reporting(owned_src.as_str(), ref_of(parse_diags), ref_of(lex_diags))
+        heap.end_region(prev)
+        var ii: ptr_uint = 0
+        while ii < cur_ast.imports.len:
+            let imp_decl = unsafe: read(cur_ast.imports.data + ii)
+            ii += 1
+            match imp_decl:
+                ast.Decl.decl_import as imp:
+                    var mod_name = analyzer.qname_to_string(imp.path)
+                    let doc_ptr = unsafe: snap.docs.data + di
+                    match resolve_module_with_roots(mod_name.as_str(), unsafe: ref_of(read(doc_ptr).roots), snap.platform):
+                        Option.some as dep_path:
+                            pending_mods.push(mod_name)
+                            pending_deps.push(dep_path.value)
+                        Option.none:
+                            doc_unresolved = true
+                            mod_name.release()
+                _:
+                    pass
+        region.release_all()
+        if doc_unresolved:
+            unsafe: read(snap.docs.data + di).has_unresolved_import = true
+        var pi2: ptr_uint = 0
+        while pi2 < pending_deps.len():
+            let dp = unsafe: read(pending_deps.data + pi2).as_str()
+            let mn = unsafe: read(pending_mods.data + pi2).as_str()
+            var target_idx_opt = snapshot_find_doc_index(ref_of(snap), dp)
+            if target_idx_opt.is_none() and path_within_workspace_roots(ws, dp):
+                let new_idx = snapshot_add_doc(ws, ref_of(snap), dp, ws.is_open_path(dp))
+                target_idx_opt = Option[ptr_uint].some(value = new_idx)
+            match target_idx_opt:
+                Option.some as tidx:
+                    snap.edges.push(FrozenEdge(
+                        from_index = di,
+                        to_index = tidx.value,
+                        module_name = string.String.from_str(mn),
+                    ))
+                Option.none:
+                    pass
+            unsafe:
+                read(pending_deps.data + pi2).release()
+                read(pending_mods.data + pi2).release()
+            pi2 += 1
+        pending_deps.release()
+        pending_mods.release()
+        di += 1
+
+    # Reverse-dependency BFS from provider_index.
+    if snap.has_provider:
+        snap.rev_indices.push(snap.provider_index)
+        var ri: ptr_uint = 0
+        while ri < snap.rev_indices.len():
+            let target_idx = unsafe: read(snap.rev_indices.data + ri)
+            ri += 1
+            var ei: ptr_uint = 0
+            while ei < snap.edges.len():
+                let edge = unsafe: read(snap.edges.data + ei)
+                ei += 1
+                if edge.to_index == target_idx and not index_vec_contains(ref_of(snap.rev_indices), edge.from_index):
+                    snap.rev_indices.push(edge.from_index)
+        var ci: ptr_uint = 0
+        while ci < snap.rev_indices.len():
+            let idx = unsafe: read(snap.rev_indices.data + ci)
+            ci += 1
+            let d = unsafe: read(snap.docs.data + idx)
+            if not d.has_source or d.has_unresolved_import:
+                snap.incomplete = true
+    else:
+        snap.incomplete = true
+    return snap
+
+
+## True when any transitively reachable closed importer in `snap` references
+## `member` from the provider (or cannot be cleanly analyzed/resolved).
+public function snapshot_has_affected_closed_importer(
+    snap: ref[FrozenProgramSnapshot],
+    member: str,
+) -> bool:
+    if snap.incomplete or not snap.has_provider:
+        return true
+    let prov_canon = unsafe: read(snap.docs.data + snap.provider_index).canonical_path.as_str()
+    var ri: ptr_uint = 0
+    while ri < snap.rev_indices.len():
+        let doc_idx = unsafe: read(snap.rev_indices.data + ri)
+        ri += 1
+        if doc_idx == snap.provider_index:
+            continue
+        let doc = unsafe: read(snap.docs.data + doc_idx)
+        if doc.is_open:
+            continue
+        if not doc.has_source:
+            return true
+        var root_views = vec.Vec[str].create()
+        var rvi: ptr_uint = 0
+        while rvi < doc.roots.len():
+            root_views.push(unsafe: read(doc.roots.data + rvi).as_str())
+            rvi += 1
+        var imp_region = heap.create_region()
+        let prev_imp = heap.begin_region(ptr_of(imp_region))
+        var imp_prog = loader.check_program_with_source(
+            doc.path.as_str(),
+            root_views.as_span(),
+            snap.platform,
+            doc.source.as_str(),
+            true,
+            null,
+            ptr_of(snap.open_overrides),
+        )
+        var affected = false
+        var candidate_mods = vec.Vec[string.String].create()
+        if imp_prog.unresolved_import_paths.len() > 0 or imp_prog.root_index >= imp_prog.analyses.len():
+            affected = true
+        else:
+            let imp_analysis = unsafe: read(imp_prog.analyses.data + imp_prog.root_index)
+            var vsi: ptr_uint = 0
+            while vsi < imp_analysis.imported_value_sites.len():
+                let vsite = unsafe: read(imp_analysis.imported_value_sites.data + vsi)
+                vsi += 1
+                if vsite.member_name.equal(member):
+                    candidate_mods.push(string.String.from_str(vsite.module_name))
+        imp_prog.release()
+        heap.end_region(prev_imp)
+        var cmi: ptr_uint = 0
+        while not affected and cmi < candidate_mods.len():
+            let mod_s = unsafe: read(candidate_mods.data + cmi).as_str()
+            cmi += 1
+            let doc_ptr = unsafe: snap.docs.data + doc_idx
+            match resolve_module_with_roots(mod_s, unsafe: ref_of(read(doc_ptr).roots), snap.platform):
+                Option.some as resolved_mod:
+                    var res_canon = canonical_path_string(resolved_mod.value.as_str())
+                    let same = res_canon.as_str().equal(prov_canon)
+                    res_canon.release()
+                    resolved_mod.value.release()
+                    if same:
+                        affected = true
+                Option.none:
+                    affected = true
+        imp_region.release_all()
+        root_views.release()
+        if affected:
+            return true
+    return false
+
+
+## Classify the qualified value under the cursor.  Returns:
+## - `IMPORTED` for an exact `imported_value_sites` member span (unique provider;
+##   conflicting providers at one span are `UNKNOWN`),
+## - `LOCAL_FIELD` when the receiver is an import alias shadowed by a nearer
+##   local binding (`let a = Box(...); a.BONUS` where `a` is also an import
+##   alias) — sema's `scope_get != null -> none` and lowering's
+##   `shadows_import_alias` rule,
+## - `NOT_APPLICABLE` otherwise (no dot receiver, receiver not an import alias,
+##   or an import-alias type/static path with no value site); callers preserve
+##   the existing enum/static/type/module routes in that case.
+public function classify_imported_value(
+    source: str,
+    ast_file: ast.SourceFile,
+    analysis: ref[analyzer.Analysis],
+    line: ptr_uint,
+    character: ptr_uint,
+    target: cursor.CursorToken,
+) -> ImportedValueCursor:
+    var result = ImportedValueCursor(
+        kind = IMPORTED_CURSOR_NOT_APPLICABLE,
+        module_name = "",
+        member_name = target.text,
+        member_line = target.line,
+        member_column = target.column,
+    )
+
+    # Exact member-span lookup: the parser-recorded post-dot token span is exact
+    # across a dot-newline continuation, unlike the receiver node span.
+    let sites = read(analysis).imported_value_sites
+    var matched_module: str = ""
+    var found = false
+    var conflict = false
+    var si: ptr_uint = 0
+    while si < sites.len():
+        let site = unsafe: read(sites.data + si)
+        if site.member_line == target.line and site.member_column == target.column and site.member_name.equal(target.text):
+            if found and not matched_module.equal(site.module_name):
+                conflict = true
+            if not found:
+                matched_module = site.module_name
+                found = true
+        si += 1
+
+    if conflict:
+        result.kind = IMPORTED_CURSOR_UNKNOWN
+        return result
+    if found:
+        result.kind = IMPORTED_CURSOR_IMPORTED
+        result.module_name = matched_module
+        return result
+
+    # No imported value site: check whether the receiver is a local binding.
+    # A local receiver shadowing an import alias rules out the import route:
+    # a call (`a.BONUS()`) is a local method call (`LOCAL_METHOD`), while a
+    # non-call read (`a.BONUS`) is a local field (`LOCAL_FIELD`).
+    var local_field = false
+    var local_method = false
+    match cursor.dot_receiver_at(source, line, character):
+        Option.some as recv:
+            let is_import_alias = read(analysis).imports.get(recv.value) != null
+            var bindings = scope_mod.collect_bindings(source, ast_file)
+            match scope_mod.local_binding_line(ref_of(bindings), recv.value, target.line):
+                Option.some:
+                    if cursor.member_call_at(source, line, character):
+                        local_method = true
+                    else if is_import_alias:
+                        local_field = true
+                Option.none:
+                    pass
+            bindings.release()
+        Option.none:
+            pass
+
+    if local_method:
+        result.kind = IMPORTED_CURSOR_LOCAL_METHOD
+    else if local_field:
+        result.kind = IMPORTED_CURSOR_LOCAL_FIELD
+    return result
+
+
+## True when the cursor is a member read whose receiver is an import alias
+## shadowed by a nearer local — a local field, not the imported module value.
+## Definition/prepareRename use this to answer null and skip the module/index
+## fallbacks that otherwise manufacture the provider's declaration.
+public function local_shadow_field_at(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> bool:
+    var file_path = uri_ops.file_uri_to_path(uri) else:
+        return false
+    defer: file_path.release()
+    var content = ws.document_source(file_path.as_str()) else:
+        return false
+    defer: content.release()
+    let target = cursor.identifier_at(content.as_str(), line, character) else:
+        return false
+    let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
+        return false
+    var analysis = doc.analysis
+    let ast_file = doc.ast_file
+    let classified = classify_imported_value(content.as_str(), ast_file, ref_of(analysis), line, character, target)
+    return classified.kind == IMPORTED_CURSOR_LOCAL_FIELD
 
 
 ## True when the cursor's name resolves through the builtin arms — the host's
@@ -380,6 +1173,72 @@ public function handle_definition(
     # host's definition pipeline answers the module file itself (the same
     # position's hover stays null, so this is the definition path only).
     if result.is_none():
+        # M5.1.15B: a member read whose receiver is a nearer local shadowing an
+        # import alias is a local field.  resolve_cursor already declined the
+        # alias module; answer null and skip the alias-module, builtin, local
+        # and global-index fallbacks, which otherwise manufacture the imported
+        # provider's declaration (the leftover bogus module location).
+        if local_shadow_field_at(ws, uri, line, character):
+            proto.write_response(id, json.null_value())
+            return
+
+        # Local-receiver member access with no resolved cursor result: do not
+        # fall through to module/global spelling fallbacks.
+        var def_path_lr = uri_ops.file_uri_to_path(uri) else:
+            proto.write_response(id, json.null_value())
+            return
+        defer: def_path_lr.release()
+        let def_content_lr = ws.document_source(def_path_lr.as_str())
+        if def_content_lr.is_some():
+            var def_source_lr = def_content_lr.unwrap()
+            let target_lr = cursor.identifier_at(def_source_lr.as_str(), line, character)
+            let is_mem_lr = cursor.member_dot_at(def_source_lr.as_str(), line, character)
+            if is_mem_lr and not cursor.member_call_at(def_source_lr.as_str(), line, character):
+                match cursor.dot_receiver_at(def_source_lr.as_str(), line, character):
+                    Option.some as recv_lr:
+                        let doc_lr = workspace.document_analysis_for(ws, def_path_lr.as_str())
+                        if doc_lr.is_some():
+                            var da_lr = doc_lr.unwrap()
+                            var b_lr = scope_mod.collect_bindings(def_source_lr.as_str(), da_lr.ast_file)
+                            let ilr = scope_mod.local_binding_line(ref_of(b_lr), recv_lr.value, line + 1)
+                            b_lr.release()
+                            match ilr:
+                                Option.some:
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                                Option.none:
+                                    pass
+                    Option.none:
+                        pass
+            match target_lr:
+                Option.some as t_lr:
+                    let doc_lr2 = workspace.document_analysis_for(ws, def_path_lr.as_str())
+                    match doc_lr2:
+                        Option.some as da_lr2p:
+                            var da_lr2 = da_lr2p.value
+                            let vb_lr = da_lr2.analysis.value_binding_ids.get(t_lr.value.text)
+                            if vb_lr != null:
+                                var lr_incomplete = false
+                                var probe_lr = collect_module_value_occurrences(ws, def_path_lr.as_str(), da_lr2.analysis.module_name, t_lr.value.text, true, ref_of(lr_incomplete))
+                                if lr_incomplete:
+                                    probe_lr.release()
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                                let in_lr = occurrence_set_contains(ref_of(probe_lr), def_path_lr.as_str(), t_lr.value.line, t_lr.value.column)
+                                let probe_lr_len = probe_lr.len()
+                                probe_lr.release()
+                                if not in_lr and not lr_incomplete and probe_lr_len > 0:
+                                    def_source_lr.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                        Option.none:
+                            pass
+                Option.none:
+                    pass
+            def_source_lr.release()
+
         match alias_member_module_path(ws, uri, line, character):
             Option.some as member_module_path:
                 var member_module_uri = file_uri_for_path(member_module_path.value.as_str())
@@ -417,6 +1276,35 @@ public function handle_definition(
                 def_path.value.release()
             Option.none:
                 pass
+
+    match uri_ops.file_uri_to_path(uri):
+        Option.some as dp_chk2:
+            let src_chk2 = ws.document_source(dp_chk2.value.as_str())
+            if src_chk2.is_some():
+                var s_chk2 = src_chk2.unwrap()
+                match cursor.identifier_at(s_chk2.as_str(), line, character):
+                    Option.some as tchk2:
+                        let doc_chk2 = workspace.document_analysis_for(ws, dp_chk2.value.as_str())
+                        if doc_chk2.is_some():
+                            var da_chk2 = doc_chk2.unwrap()
+                            let vb_chk2 = da_chk2.analysis.value_binding_ids.get(tchk2.value.text)
+                            if vb_chk2 != null:
+                                var inc_chk2 = false
+                                var probe_chk2 = collect_module_value_occurrences(ws, dp_chk2.value.as_str(), da_chk2.analysis.module_name, tchk2.value.text, true, ref_of(inc_chk2))
+                                let in_chk2 = if not inc_chk2: occurrence_set_contains(ref_of(probe_chk2), dp_chk2.value.as_str(), tchk2.value.line, tchk2.value.column) else: false
+                                let probe_chk2_len = probe_chk2.len()
+                                probe_chk2.release()
+                                if not in_chk2 and not inc_chk2 and probe_chk2_len > 0:
+                                    s_chk2.release()
+                                    dp_chk2.value.release()
+                                    proto.write_response(id, json.null_value())
+                                    return
+                    Option.none:
+                        pass
+                s_chk2.release()
+            dp_chk2.value.release()
+        Option.none:
+            pass
 
     var target_uri = string.String.create()
     defer: target_uri.release()
@@ -1722,28 +2610,57 @@ public function resolve_cursor(
     var current_module = resolver.infer_module_name(file_path.as_str(), module_roots.as_span())
     defer: current_module.release()
 
-    # `alias.member`: resolve the member inside the imported module's file.
-    match cursor.dot_receiver_at(source, line, character):
-        Option.some as recv:
-            unsafe:
-                let module_ptr = analysis.imports.get(recv.value)
-                if module_ptr != null:
-                    return resolve_module_member(ws, read(module_ptr), target.text, file_path.as_str())
-            # `EnumType.member`: render the enum or flags member (`running: State
-            # = 1`) at its declaration — but a *variant*'s arms are not members
-            # with values; they resolve through the arm-name arms below, which
-            # render the constructor form (`Kind.ident(name: str)`).
-            if (
-                not analysis.variant_types.contains(recv.value)
-                and (analysis.static_member_types.contains(recv.value) or analysis.member_names.contains(recv.value))
-            ):
-                match resolve_enum_member(ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()):
-                    Option.some as member_hit:
-                        return Option[CursorResult].some(value = member_hit.value)
-                    Option.none:
-                        pass
+    # Semantic callable identity (authoritative): the analyzer records the
+    # exact declaration key chosen for this callable token (free decl/call,
+    # receiver method call, qualified free call, callable value).  Using it
+    # first makes member-selection binding independent of text receiver parsing
+    # and prevents fallback to an unrelated bare function.
+    match analyzer.callable_key_at_site(ref_of(analysis), target.line, target.column):
+        Option.some as ck:
+            match resolve_callable_key(ws, ref_of(analysis), ast_file, file_path.as_str(), ck.value, source, current_module.as_str()):
+                Option.some as hit:
+                    return Option[CursorResult].some(value = hit.value)
+                Option.none:
+                    pass
         Option.none:
             pass
+
+    # M5.1.15B: exact imported-value identity takes precedence over the
+    # name-based alias/enum arms.  An imported constant use resolves to its
+    # provider member (the recorded member span is exact across a dot-newline
+    # continuation); a receiver shadowed by a nearer local is that local's
+    # field, so skip the alias-module and enum/static fallbacks.
+    let imported_cursor = classify_imported_value(source, ast_file, ref_of(analysis), line, character, target)
+    if imported_cursor.kind == IMPORTED_CURSOR_IMPORTED:
+        return resolve_module_member(ws, imported_cursor.module_name, imported_cursor.member_name, file_path.as_str())
+    if imported_cursor.kind == IMPORTED_CURSOR_LOCAL_FIELD:
+        return Option[CursorResult].none
+
+    # `alias.member`: resolve the member inside the imported module's file.
+    # Skip when a local binding shadows the receiver (e.g. a local method call
+    # `let a = Box(...); a.BONUS()`).
+    if imported_cursor.kind != IMPORTED_CURSOR_LOCAL_METHOD:
+        match cursor.dot_receiver_at(source, line, character):
+            Option.some as recv:
+                unsafe:
+                    let module_ptr = analysis.imports.get(recv.value)
+                    if module_ptr != null:
+                        return resolve_module_member(ws, read(module_ptr), target.text, file_path.as_str())
+                # `EnumType.member`: render the enum or flags member (`running: State
+                # = 1`) at its declaration — but a *variant*'s arms are not members
+                # with values; they resolve through the arm-name arms below, which
+                # render the constructor form (`Kind.ident(name: str)`).
+                if (
+                    not analysis.variant_types.contains(recv.value)
+                    and (analysis.static_member_types.contains(recv.value) or analysis.member_names.contains(recv.value))
+                ):
+                    match resolve_enum_member(ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()):
+                        Option.some as member_hit:
+                            return Option[CursorResult].some(value = member_hit.value)
+                        Option.none:
+                            pass
+            Option.none:
+                pass
 
     # `alias.Type.arm` / an imported `Type.arm`: a variant arm declared in the
     # type's module (a self-better extension — the host answers only a local
@@ -1786,7 +2703,16 @@ public function resolve_cursor(
     # a name/field chain (`read(p).get_object`) has no text path; the analyzer's
     # recorded receiver type answers it (a self-better extension: the host
     # requires an identifier immediately before the dot).
-    if cursor.member_dot_at(source, line, character):
+    # Once the parser establishes a member selection (`X.name`), a bare
+    # free-function lookup is never an authorized fallback: `(t).BONUS()` is
+    # a method selection on `t`, not a call to a module-level `BONUS()`.
+    # Conservative safety checkpoint: an unproven receiver stays unresolved
+    # instead of silently binding to an unrelated bare function (which can
+    # publish a valid-looking but behavior-changing rename).  Import aliases
+    # and enum/static members above already resolved through their own
+    # module-qualified paths.
+    let member_selection = cursor.member_dot_at(source, line, character)
+    if member_selection:
         var receiver_path: str = ""
         match cursor.dot_receiver_at(source, line, character):
             Option.some as recv:
@@ -1819,6 +2745,9 @@ public function resolve_cursor(
                     pass
         Option.none:
             pass
+
+    if member_selection:
+        return Option[CursorResult].none
 
     # A builtin primitive type name (`str`, `int`, `vec3`, …) is a *registered*
     # type in the host's facts, so it answers its `type <name>` docs before the
@@ -3137,6 +4066,110 @@ function method_kind_prefix(kind: ast.MethodKind) -> str:
 ## `current_module` names the file being resolved, so a type the analysis
 ## recorded without an owning module still renders its qualifier and reports
 ## the host's `*From <module>*` line.
+## Resolve a semantic callable declaration key to a cursor result.
+## Same-snapshot authority: uses the current document/program facts only.
+function resolve_callable_key(
+    ws: ref[workspace.Workspace],
+    analysis: ref[analyzer.Analysis],
+    file: ast.SourceFile,
+    file_path: str,
+    key: analyzer.CallableDeclKey,
+    source: str,
+    current_module: str,
+) -> Option[CursorResult]:
+    # Same-module case (covers the P0 grouped-receiver capture).
+    if key.provider_module.equal(read(analysis).module_name):
+        if key.kind == analyzer.CALLABLE_KIND_METHOD:
+            var di: ptr_uint = 0
+            while di < file.declarations.len:
+                let d = unsafe: read(file.declarations.data + di)
+                match d:
+                    ast.Decl.decl_extending_block as ex:
+                        var mj: ptr_uint = 0
+                        while mj < ex.methods.len:
+                            let mm = unsafe: read(ex.methods.data + mj)
+                            if mm.name.equal(key.name) and mm.line == key.line and mm.column == key.column:
+                                let sig = method_sig_for_type(analysis, key.owner_name, key.name)
+                                var hover = string.String.from_str("function ")
+                                hover.append(key.name)
+                                hover.append("()")
+                                match sig:
+                                    Option.some as s:
+                                        hover.release()
+                                        hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                    Option.none:
+                                        pass
+                                let result = make_shortened_result(key.line, key.name, source, hover.as_str())
+                                hover.release()
+                                return Option[CursorResult].some(value = result)
+                            mj += 1
+                    _:
+                        pass
+                di += 1
+            return Option[CursorResult].none
+        let sigp = read(analysis).functions.get(key.name)
+        if sigp != null:
+            var fn_text = format_fn_signature(unsafe: read(sigp), key.name, current_module)
+            let result = make_shortened_result(key.line, key.name, source, fn_text.as_str())
+            fn_text.release()
+            return Option[CursorResult].some(value = result)
+        var hover = string.String.from_str("function ")
+        hover.append(key.name)
+        let result = make_result(key.line, key.name, source, hover)
+        return Option[CursorResult].some(value = result)
+
+    # Cross-module provider: resolve through loaded analysis/file.
+    var owner_path = resolve_module_source_path_for(ws, key.provider_module, file_path) else:
+        return Option[CursorResult].none
+    defer: owner_path.release()
+    var owner_source = ws.document_source(owner_path.as_str()) else:
+        return Option[CursorResult].none
+    defer: owner_source.release()
+    let owner_doc = workspace.document_analysis_for(ws, owner_path.as_str()) else:
+        return Option[CursorResult].none
+    let owner_file = owner_doc.ast_file
+    var owner_analysis = owner_doc.analysis
+    if key.kind == analyzer.CALLABLE_KIND_METHOD:
+        var di: ptr_uint = 0
+        while di < owner_file.declarations.len:
+            let d = unsafe: read(owner_file.declarations.data + di)
+            match d:
+                ast.Decl.decl_extending_block as ex:
+                    var mj: ptr_uint = 0
+                    while mj < ex.methods.len:
+                        let mm = unsafe: read(ex.methods.data + mj)
+                        if mm.name.equal(key.name) and mm.line == key.line and mm.column == key.column:
+                            let sig = method_sig_for_type(ref_of(owner_analysis), key.owner_name, key.name)
+                            var hover = string.String.from_str("function ")
+                            hover.append(key.name)
+                            hover.append("()")
+                            match sig:
+                                Option.some as s:
+                                    hover.release()
+                                    hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                Option.none:
+                                    pass
+                            var result = make_shortened_result(key.line, key.name, owner_source.as_str(), hover.as_str())
+                            hover.release()
+                            result.target_uri.release()
+                            result.target_uri = file_uri_for_path(owner_path.as_str())
+                            return Option[CursorResult].some(value = result)
+                        mj += 1
+                _:
+                    pass
+            di += 1
+        return Option[CursorResult].none
+    let sigp = owner_analysis.functions.get(key.name)
+    if sigp != null:
+        var fn_text = format_fn_signature(unsafe: read(sigp), key.name, current_module)
+        var result = make_shortened_result(key.line, key.name, owner_source.as_str(), fn_text.as_str())
+        fn_text.release()
+        result.target_uri.release()
+        result.target_uri = file_uri_for_path(owner_path.as_str())
+        return Option[CursorResult].some(value = result)
+    return Option[CursorResult].none
+
+
 function resolve_name_in_analysis(
     file: ast.SourceFile,
     analysis: ref[analyzer.Analysis],
@@ -3149,6 +4182,22 @@ function resolve_name_in_analysis(
     cursor_line: ptr_uint,
     cursor_column: ptr_uint,
 ) -> Option[CursorResult]:
+    # A cursor directly on an extending-block or interface method's own
+    # declaration resolves to that method before the free-function/name arms
+    # below.  Otherwise a same-named module-level function (`analysis.functions`
+    # plus the first `function <name>` declaration line) captures the method
+    # declaration, yielding a wrong-symbol definition, references and rename
+    # identity.  This is an exact self match only; every other cursor keeps the
+    # existing resolution order, so a free function or a receiver-bound call is
+    # unaffected (calls are already resolved by the receiver arms above).
+    let method_self_decl = method_declaration_at(file, name, cursor_line, cursor_column)
+    if not method_self_decl.is_none():
+        match method_name_hover(file, analysis, name, source, current_module, cursor_line, cursor_column):
+            Option.some as method_hit:
+                return Option[CursorResult].some(value = method_hit.value)
+            Option.none:
+                pass
+
     match function_name_hover(file, analysis, name, source, current_module):
         Option.some as found:
             return Option[CursorResult].some(value = found.value)
@@ -3214,6 +4263,25 @@ function function_name_hover(
     return Option[CursorResult].none
 
 
+function method_owner_for_decl(file: ast.SourceFile, name: str, line: ptr_uint, column: ptr_uint) -> Option[str]:
+    var di: ptr_uint = 0
+    while di < file.declarations.len:
+        let d = unsafe: read(file.declarations.data + di)
+        match d:
+            ast.Decl.decl_extending_block as ex:
+                var mi: ptr_uint = 0
+                while mi < ex.methods.len:
+                    let m = unsafe: read(ex.methods.data + mi)
+                    if m.name.equal(name) and m.line == line and m.column == column:
+                        unsafe:
+                            return Option[str].some(value = analyzer.qname_to_str(read(ex.type_name).name))
+                    mi += 1
+            _:
+                pass
+        di += 1
+    return Option[str].none
+
+
 function method_name_hover(
     file: ast.SourceFile,
     analysis: ref[analyzer.Analysis],
@@ -3224,64 +4292,109 @@ function method_name_hover(
     cursor_column: ptr_uint,
 ) -> Option[CursorResult]:
     unsafe:
-        # Extending-block or interface method: search method_keys for "*.name".
+        # Exact declaration cursor: resolve owner and signature from the same entry.
+        let matched_decl = method_declaration_at(file, name, cursor_line, cursor_column)
+        match matched_decl:
+            Option.some as matched:
+                var owner_name: str = ""
+                match method_owner_for_decl(file, name, matched.value.line, cursor_column):
+                    Option.some as owner:
+                        owner_name = owner.value
+                    Option.none:
+                        pass
+                var sig_opt: Option[analyzer.FnSig] = Option[analyzer.FnSig].none
+                if owner_name.len > 0:
+                    let key = analyzer.method_key(owner_name, name)
+                    let sig_p = read(analysis).method_sigs.get(key)
+                    if sig_p != null:
+                        sig_opt = Option[analyzer.FnSig].some(value = read(sig_p))
+                if sig_opt.is_none():
+                    # fallback scan but keep matched line
+                    var method_entries = read(analysis).method_keys.entries()
+                    var m_next = method_entries.next()
+                    while m_next:
+                        let m_entry = method_entries.current()
+                        let mkey = read(m_entry.key)
+                        if mkey.ends_with(name) and mkey.len > name.len:
+                            let sig_p = read(analysis).method_sigs.get(mkey)
+                            if sig_p != null:
+                                sig_opt = Option[analyzer.FnSig].some(value = read(sig_p))
+                                break
+                        m_next = method_entries.next()
+                let m_sig = sig_opt else:
+                    return Option[CursorResult].none
+                var full = string.String.create()
+                if matched.value.prefix.len > 0:
+                    full.append(matched.value.prefix)
+                else:
+                    full.append("function")
+                full.append(" ")
+                full.append(name)
+                full.append("(")
+                var pi: ptr_uint = 0
+                while pi < m_sig.params.len:
+                    let p = read(m_sig.params.data + pi)
+                    if pi > 0:
+                        full.append(", ")
+                    full.append(p.name)
+                    full.append(": ")
+                    var param_text = type_render.qualified_name(p.ty, current_module)
+                    full.append(param_text.as_str())
+                    param_text.release()
+                    pi += 1
+                full.append(")")
+                full.append(" -> ")
+                var return_text = type_render.qualified_name(m_sig.return_type, current_module)
+                full.append(return_text.as_str())
+                return_text.release()
+                let method_result = make_shortened_result(matched.value.line, name, source, full.as_str())
+                full.release()
+                return Option[CursorResult].some(value = method_result)
+            Option.none:
+                pass
+
+        # Non-declaration fallback: search method_keys for "*.name".
         var method_entries = read(analysis).method_keys.entries()
         var m_next = method_entries.next()
         while m_next:
             let m_entry = method_entries.current()
-            let method_key = unsafe: read(m_entry.key)
+            let method_key = read(m_entry.key)
             if method_key.ends_with(name) and method_key.len > name.len:
-                let sig_p = read(analysis).method_sigs.get(method_key)
-                if sig_p != null:
-                    # A cursor *on* a method's declaration answers that
-                    # declaration: the host's `method_binding_at_token` matches
-                    # the binding's AST line/column against the token, so an
-                    # interface method's own token reports the interface's line
-                    # even when an extending block implements it.
-                    let matched_decl = method_declaration_at(file, name, cursor_line, cursor_column)
-                    var mline: ptr_uint = 0
-                    var prefix_text: str = ""
-                    match matched_decl:
-                        Option.some as matched:
-                            mline = matched.value.line
-                            prefix_text = matched.value.prefix
-                        Option.none:
-                            mline = find_method_line(file, name)
-                    if mline > 0:
-                        let m_sig = read(sig_p)
-                        var full = string.String.create()
-                        if prefix_text.len > 0:
-                            full.append(prefix_text)
-                        else:
+                let dot = method_key.len - name.len - 1
+                if method_key.byte_at(dot) == '.':
+                    let sig_p = read(analysis).method_sigs.get(method_key)
+                    if sig_p != null:
+                        let mline = find_method_line(file, name)
+                        if mline > 0:
+                            let m_sig = read(sig_p)
+                            var full = string.String.create()
                             match classify_method(file, name):
                                 Option.some as prefix:
                                     full.append(prefix.value)
                                 Option.none:
                                     full.append("function")
-                        full.append(" ")
-                        full.append(name)
-                        full.append("(")
-                        var pi: ptr_uint = 0
-                        while pi < m_sig.params.len:
-                            let p = unsafe: read(m_sig.params.data + pi)
-                            if pi > 0:
-                                full.append(", ")
-                            full.append(p.name)
-                            full.append(": ")
-                            var param_text = type_render.qualified_name(p.ty, current_module)
-                            full.append(param_text.as_str())
-                            param_text.release()
-                            pi += 1
-                        full.append(")")
-                        # The host's `method_signature` always prints the return
-                        # type, `-> void` for a method whose declaration omits it.
-                        full.append(" -> ")
-                        var return_text = type_render.qualified_name(m_sig.return_type, current_module)
-                        full.append(return_text.as_str())
-                        return_text.release()
-                        let method_result = make_shortened_result(mline, name, source, full.as_str())
-                        full.release()
-                        return Option[CursorResult].some(value = method_result)
+                            full.append(" ")
+                            full.append(name)
+                            full.append("(")
+                            var pi: ptr_uint = 0
+                            while pi < m_sig.params.len:
+                                let p = read(m_sig.params.data + pi)
+                                if pi > 0:
+                                    full.append(", ")
+                                full.append(p.name)
+                                full.append(": ")
+                                var param_text = type_render.qualified_name(p.ty, current_module)
+                                full.append(param_text.as_str())
+                                param_text.release()
+                                pi += 1
+                            full.append(")")
+                            full.append(" -> ")
+                            var return_text = type_render.qualified_name(m_sig.return_type, current_module)
+                            full.append(return_text.as_str())
+                            return_text.release()
+                            let method_result = make_shortened_result(mline, name, source, full.as_str())
+                            full.release()
+                            return Option[CursorResult].some(value = method_result)
             m_next = method_entries.next()
     return Option[CursorResult].none
 
@@ -5427,6 +6540,138 @@ function this_receiver_type(
     return Option[types.Type].some(value = unsafe: read(receiver_type_ptr))
 
 
+## True when `owner_type` already declares a method named `method_name` in the
+## resolved definition document's semantic analysis — an owner/namespace-scoped
+## destination collision for a rename.  The `method_sigs` keys are
+## `Type.method`, so a same-named method on a different type does not match.
+## Returns false when the document or analysis is unavailable: callers refuse
+## only on a positive collision, never on lookup uncertainty.
+public function type_declares_method(
+    ws: ref[workspace.Workspace],
+    path: str,
+    owner_type: str,
+    method_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var analysis = doc.analysis
+    return method_sig_for_type(ref_of(analysis), owner_type, method_name).is_some()
+
+
+## The semantic owner of the resolved declaration at 1-based `line`: the
+## extended type name when the line belongs to an `extending Type:` block,
+## else none.  This is declaration ownership, independent of the implicit
+## `this` receiver: a static method has no `this`, and an unrelated instance
+## method elsewhere in the block must not change the answer, so the owner is
+## the parsed AST region that contains the line (the extending block), not
+## method kind or source order.  A column-zero comment between the extending
+## header and a method is not a declaration and does not split the region.
+## The returned string is an owned copy independent of the analysis cache;
+## callers release it.
+public function definition_owner_name(
+    ws: ref[workspace.Workspace],
+    path: str,
+    line: ptr_uint,
+) -> Option[string.String]:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return Option[string.String].none
+    let ast_file = doc.ast_file
+    let enclosing = enclosing_decl_index(ast_file, line) else:
+        return Option[string.String].none
+    var decl: ast.Decl
+    unsafe: decl = read(ast_file.declarations.data + enclosing)
+    var owner_name: str = ""
+    match decl:
+        ast.Decl.decl_extending_block as ext:
+            owner_name = unsafe: read(read(ext.type_name).name.parts.data)
+        _:
+            pass
+    if owner_name.len == 0:
+        return Option[string.String].none
+    return Option[string.String].some(value = string.String.from_str(owner_name))
+
+
+## True when the module/type-level namespace of `path` already declares
+## `new_name` as a top-level binding (a free function, module constant/global
+## or value, struct, etc.).  Methods live inside an extending block and are not
+## top-level bindings, so type-owned collisions use type_declares_method.  The
+## rename target itself is bound under the old spelling, so a positive
+## `new_name` match is a different pre-existing declaration.  Unavailable
+## analysis answers false; the closed-definition gate already refuses an
+## uneditable declaration document.
+public function module_declares_name(
+    ws: ref[workspace.Workspace],
+    path: str,
+    new_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var source = ws.document_source(path) else:
+        return false
+    defer: source.release()
+    var bindings = scope_mod.collect_bindings(source.as_str(), doc.ast_file)
+    defer: bindings.release()
+    var bi: ptr_uint = 0
+    while bi < bindings.len:
+        let bp = bindings.get(bi) else:
+            break
+        let b = unsafe: read(bp)
+        if b.is_toplevel and b.name.equal(new_name):
+            return true
+        bi += 1
+    return false
+
+
+## True when renaming a bare use at `use_line` to `new_name` would be captured
+## by a local/parameter of that name already in scope there: after the edit the
+## use would bind to that local instead of the module/type identity, silently
+## changing runtime behavior (e.g. const BONUS -> REWARD where main has
+## `let REWARD = 9`).  Scope ranges make a same-named local in an unrelated
+## function non-enclosing, so it does not block the rename; nested blocks and
+## dirty buffers follow the parsed scope model and the live document source.
+public function local_name_captures_at(
+    ws: ref[workspace.Workspace],
+    path: str,
+    use_line: ptr_uint,
+    new_name: str,
+) -> bool:
+    let doc = workspace.document_analysis_for(ws, path) else:
+        return false
+    var source = ws.document_source(path) else:
+        return false
+    defer: source.release()
+    var bindings = scope_mod.collect_bindings(source.as_str(), doc.ast_file)
+    defer: bindings.release()
+    return scope_mod.local_binding_line(ref_of(bindings), new_name, use_line).is_some()
+
+
+## The parsed keyword SymbolKind (see definition_index KIND_*) of the resolved
+## declaration at 1-based `line`/`name`, or -1 when it has no keyword symbol (a
+## field, label or unwarmed document).  Lets rename classify a module
+## constant/global separately from a type-owned field without source scanning.
+## Warms a lazily-indexed declaration document from the current buffer/disk
+## text when global lookup has not done so yet (a declaration-cursor hover can
+## resolve an identity through local scope without that lookup).
+public function definition_symbol_kind(
+    ws: ref[workspace.Workspace],
+    path: str,
+    line: ptr_uint,
+    name: str,
+) -> int:
+    var kind = defidx.symbol_kind_for_decl(
+        ref_of(ws.definition_index), path, line, name
+    )
+    if kind != -1:
+        return kind
+    var source = ws.document_source(path) else:
+        return -1
+    defer: source.release()
+    defidx.ensure_document(ref_of(ws.definition_index), path, source.as_str())
+    return defidx.symbol_kind_for_decl(
+        ref_of(ws.definition_index), path, line, name
+    )
+
+
 ## The hover for the implicit receiver of an instance method: the host binds
 ## `this` as a parameter of the receiver's type, so a `this` mention renders
 ## `parameter this: <receiver> (immutable)`.  The binding exists only inside an
@@ -6092,3 +7337,24 @@ function hover_path_label(ws: ref[workspace.Workspace], path: str) -> string.Str
             start += 1
         return string.String.from_str(path.slice(start, path.len - start))
     return string.String.from_str(path)
+
+
+## The rendered binding hover (signature) at a position, without protocol side
+## effects: `let x: int (immutable)`.  The rename engine compares it before and
+## after a proposed edit to prove the mapped occurrences keep their types.
+public function binding_hover_at(
+    ws: ref[workspace.Workspace],
+    file_path: str,
+    source: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> Option[string.String]:
+    match resolve_local_hover(ws, file_path, source, line, character):
+        Option.some as result:
+            var payload = result.value
+            payload.docs.release()
+            payload.from_modules.release()
+            payload.target_uri.release()
+            return Option[string.String].some(value = payload.hover_text)
+        Option.none:
+            return Option[string.String].none

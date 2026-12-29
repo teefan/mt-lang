@@ -2357,6 +2357,28 @@ public function collect_variant_span_types(program: ir.Program, collected: ref[v
         i += 1
 
 
+public function collect_global_span_types(program: ir.Program, collected: ref[vec.Vec[types.Type]]) -> void:
+    var seen = map_mod.Map[str, bool].create()
+    # Seed seen with already-collected types.
+    var ci: ptr_uint = 0
+    while ci < collected.len():
+        let ty_ptr = collected.get(ci) else:
+            break
+        unsafe:
+            seen.set(any_span_type_name(read(ty_ptr)), true)
+        ci += 1
+    var i: ptr_uint = 0
+    while i < program.globals.len:
+        unsafe:
+            maybe_add_span(read(program.globals.data + i).ty, ref_of(seen), collected)
+        i += 1
+    var j: ptr_uint = 0
+    while j < program.constants.len:
+        unsafe:
+            maybe_add_span(read(program.constants.data + j).ty, ref_of(seen), collected)
+        j += 1
+
+
 public function collect_struct_span_types(program: ir.Program, collected: ref[vec.Vec[types.Type]]) -> void:
     var seen = map_mod.Map[str, bool].create()
     # Seed seen with already-collected types.
