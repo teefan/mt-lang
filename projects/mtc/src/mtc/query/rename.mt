@@ -1570,6 +1570,48 @@ public function inspect_file(
 ## the current (possibly unsaved) document text.  The CLI reads disk and calls
 ## this; the LSP feeds its synchronized buffer through the same entry so both
 ## surfaces share one validated, completeness-checked plan and its edits.
+
+function finalize_local_rename_plan(
+    plan: ref[RenamePlan],
+    candidate: str,
+    options_key: str,
+    doc: ref[workspace.DocumentAnalysis],
+    target_line: ptr_uint,
+    namesakes: ptr_uint,
+) -> void:
+    plan.diff = build_rename_diff(plan.source.as_str(), candidate, plan.path_rel.as_str())
+    if plan.diff.as_str().len > RENAME_DIFF_LIMIT:
+        let bounded = output_mod.truncate_utf8_with_ellipsis(plan.diff.as_str(), RENAME_DIFF_LIMIT)
+        plan.diff.release()
+        plan.diff = bounded
+    var snapshot_key = string.String.create()
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            var mi: ptr_uint = 0
+            while mi < program.modules.len():
+                let module_ptr = program.modules.get(mi) else:
+                    break
+                unsafe:
+                    snapshot_key.append(read(module_ptr).module_name.as_str())
+                    snapshot_key.push_byte(58)
+                    snapshot_key.append(read(module_ptr).source_hash.as_str())
+                    snapshot_key.push_byte(59)
+                mi += 1
+        Option.none:
+            pass
+    defer:
+        snapshot_key.release()
+    plan.plan_id = compute_plan_id(plan, options_key, snapshot_key.as_str())
+    plan.ok = true
+    plan.status = "change-proposed"
+    var evidence = string.String.create()
+    evidence.append_format(f"target: function-local binding at #{target_line}:#{plan.target_column}")
+    plan.evidence.push(evidence)
+    var references = string.String.create()
+    references.append_format(f"references: #{plan.edits.len()} renamed, #{namesakes} same-name occurrences left unchanged")
+    plan.evidence.push(references)
+    plan.evidence.push(string.String.from_str(plan.validation.detail.as_str()))
 public function inspect_source(
     source: str,
     path_abs: str,
@@ -1907,39 +1949,7 @@ public function inspect_source(
         refuse(ref_of(plan), line, column, "rename/validation-failed", detail.as_str())
         detail.release()
         return plan
-    plan.diff = build_rename_diff(plan.source.as_str(), candidate.as_str(), plan.path_rel.as_str())
-    if plan.diff.as_str().len > RENAME_DIFF_LIMIT:
-        let bounded = output_mod.truncate_utf8_with_ellipsis(plan.diff.as_str(), RENAME_DIFF_LIMIT)
-        plan.diff.release()
-        plan.diff = bounded
-    var snapshot_key = string.String.create()
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            var mi: ptr_uint = 0
-            while mi < program.modules.len():
-                let module_ptr = program.modules.get(mi) else:
-                    break
-                unsafe:
-                    snapshot_key.append(read(module_ptr).module_name.as_str())
-                    snapshot_key.push_byte(58)
-                    snapshot_key.append(read(module_ptr).source_hash.as_str())
-                    snapshot_key.push_byte(59)
-                mi += 1
-        Option.none:
-            pass
-    defer:
-        snapshot_key.release()
-    plan.plan_id = compute_plan_id(ref_of(plan), options_key, snapshot_key.as_str())
-    plan.ok = true
-    plan.status = "change-proposed"
-    var evidence = string.String.create()
-    evidence.append_format(f"target: function-local binding at #{target.line}:#{plan.target_column}")
-    plan.evidence.push(evidence)
-    var references = string.String.create()
-    references.append_format(f"references: #{plan.edits.len()} renamed, #{namesakes} same-name occurrences left unchanged")
-    plan.evidence.push(references)
-    plan.evidence.push(string.String.from_str(plan.validation.detail.as_str()))
+    finalize_local_rename_plan(ref_of(plan), candidate.as_str(), options_key, ref_of(doc), target.line, namesakes)
     return plan
 
 
