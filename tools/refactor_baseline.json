@@ -486,7 +486,7 @@
   "duplication": {
     "window": 12,
     "windows": 1761,
-    "duplicated_lines": 11541,
+    "duplicated_lines": 11813,
     "fingerprints": [
       "0021dd65d0e82c931eb2b25b56701f2e0c865b4f",
       "002ba60d94ff156c9ee125d58e8289dbf6683c90",
@@ -2252,9 +2252,9 @@
     ]
   },
   "sizes": {
-    "total_code": 207885,
-    "functions_over_limit": 74,
-    "files_over_limit": 21,
+    "total_code": 215320,
+    "functions_over_limit": 76,
+    "files_over_limit": 22,
     "files": {
       "projects/mtc/src/mtc/android_pack.mt": {
         "lines": 3734,
