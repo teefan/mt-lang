@@ -3,6 +3,7 @@
 with observation; separate-importer case proves distinct origin-not-visited refusal."""
 from rename_b7_control import strict_changes
 import json, os, subprocess, sys, tempfile
+from contextlib import ExitStack
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def _no_dup(pairs):
@@ -146,7 +147,7 @@ def find_use(text, alias, name="BONUS"):
     col0 = (idx - line_start) + len(alias) + 1  # 0-based col of name within line
     return line0, col0
 
-def collect_suite(kind, shared):
+def collect_suite(kind, shared, stack):
     sources, decl_line, decl_col, decl_len = make_sources(kind, shared)
     left = sources["left.mt"]; right = sources["right.mt"]
     # compute use positions
@@ -178,12 +179,10 @@ def collect_suite(kind, shared):
         ]
         open_orders = [["left.mt","right.mt","main.mt","main2.mt"], ["main2.mt","main.mt","right.mt","left.mt"]]
 
-    td = tempfile.mkdtemp(prefix="mt_b7_late_")
+    td = stack.enter_context(tempfile.TemporaryDirectory(prefix="mt_b7_late_"))
     root = os.path.join(td, "r")
     os.makedirs(root)
-    for name, text in sources.items():
-        with open(os.path.join(root, name), "w") as f:
-            f.write(text)
+    def prepare_scenarios():
 
         # Expected LSP results for controls
         def expected_for(provider_name, importer_name, importer_text, alias):
@@ -469,7 +468,12 @@ function main() -> int:
                     "root": root, "provider_file": provider_file,
                     "req_importer": req_importer, "use_receiver": use_receiver,
                 })
-    return probe, scenarios
+        return probe, scenarios
+
+    for name, text in sources.items():
+        with open(os.path.join(root, name), "w") as f:
+            f.write(text)
+    return prepare_scenarios()
 
 def run_batched(exe, probe, all_scenarios):
     if len(all_scenarios) != 16:
@@ -495,40 +499,44 @@ def run_batched(exe, probe, all_scenarios):
         pieces = rrun.stdout.split(b"PASS late-swap\n")
         if len(pieces) != 17 or pieces[-1] != b"":
             raise AssertionError(f"expected 16 PASS late-swap frames, got {len(pieces)-1} tail={pieces[-1]!r}")
-        for raw, sc in zip(pieces, all_scenarios):
+        checked = 0
+        for raw, sc in zip(pieces[:-1], all_scenarios, strict=True):
             kind = sc["kind"]; shared = sc["shared"]; provider_name = sc["provider_name"]
             order = sc["order"]; expected = sc["expected"]; sources = sc["sources"]
             root = sc["root"]; provider_file = sc["provider_file"]; req_importer = sc["req_importer"]
             use_receiver = sc["use_receiver"]
-        frames, tail = parse_frames_and_tail(raw+b"PASS late-swap")
-        if tail != "PASS late-swap":
-            raise AssertionError(f"bad tail: {tail!r}\n{raw+b"PASS late-swap".decode(errors='replace')}")
-        # Strict LSP control frame
-        if len(frames) != 1:
-            raise AssertionError(f"expected 1 frame got {len(frames)}: {frames}")
-        strict_changes(frames[0], expected, f"{kind} shared={shared} prov={provider_name} order={order}")
-        # Apply edits to actual sources and compile each distinct control output, exit 8.
-        changes = frames[0]["result"]["changes"]
-        updated = dict(sources)
-        for name, text in sources.items():
-            uri = uri_for(os.path.join(root, name))
-            if uri in changes:
-                updated[name] = apply_edits_to_text(text, changes[uri])
-        # verify only targeted names changed
-        for name in sources:
-            if name == provider_file:
-                if updated[name] != sources[name].replace("BONUS", "REWARD"):
-                    raise AssertionError(f"provider not updated as expected: {name}")
-            elif name == req_importer:
-                expected_text = sources[name].replace(use_receiver + ".BONUS", use_receiver + ".REWARD")
-                if updated[name] != expected_text:
-                    raise AssertionError(f"importer not updated as expected: {name}\nexpected={expected_text!r}\nactual={updated[name]!r}")
-            else:
-                # other files unchanged (including other provider and other importer)
-                if updated[name] != sources[name]:
-                    raise AssertionError(f"unexpected change in {name}")
-        compile_and_run(updated, root, exe, f"{kind} shared={shared} prov={provider_name} order={order}")
-        print(f"PASS {kind} shared={shared} provider={provider_name} order={order[0]}")
+            frames, tail = parse_frames_and_tail(raw+b"PASS late-swap")
+            if tail != "PASS late-swap":
+                raise AssertionError(f"bad tail: {tail!r} raw={raw!r}")
+            # Strict LSP control frame
+            if len(frames) != 1:
+                raise AssertionError(f"expected 1 frame got {len(frames)}: {frames}")
+            strict_changes(frames[0], expected, f"{kind} shared={shared} prov={provider_name} order={order}")
+            # Apply edits to actual sources and compile each distinct control output, exit 8.
+            changes = frames[0]["result"]["changes"]
+            updated = dict(sources)
+            for name, text in sources.items():
+                uri = uri_for(os.path.join(root, name))
+                if uri in changes:
+                    updated[name] = apply_edits_to_text(text, changes[uri])
+            # verify only targeted names changed
+            for name in sources:
+                if name == provider_file:
+                    if updated[name] != sources[name].replace("BONUS", "REWARD"):
+                        raise AssertionError(f"provider not updated as expected: {name}")
+                elif name == req_importer:
+                    expected_text = sources[name].replace(use_receiver + ".BONUS", use_receiver + ".REWARD")
+                    if updated[name] != expected_text:
+                        raise AssertionError(f"importer not updated as expected: {name}\nexpected={expected_text!r}\nactual={updated[name]!r}")
+                else:
+                    # other files unchanged (including other provider and other importer)
+                    if updated[name] != sources[name]:
+                        raise AssertionError(f"unexpected change in {name}")
+            compile_and_run(updated, root, exe, f"{kind} shared={shared} prov={provider_name} order={order}")
+            print(f"PASS {kind} shared={shared} provider={provider_name} order={order[0]}")
+            checked += 1
+        if checked != 16:
+            raise AssertionError(f"checked only {checked} controls")
 
 
 if __name__ == "__main__":
@@ -536,15 +544,16 @@ if __name__ == "__main__":
         print("usage: rename_b7_provider_swap_late_check.py /abs/path/to/mtc", file=sys.stderr)
         sys.exit(2)
     exe = sys.argv[1]
-    probe = None
-    all_scenarios = []
-    for kind in ("function", "method"):
-        for shared in (True, False):
-            p, scenarios = collect_suite(kind, shared)
-            if probe is None:
-                probe = p
-            elif probe != p:
-                raise AssertionError("probe prefix mismatch across suites")
-            all_scenarios.extend(scenarios)
-    run_batched(exe, probe, all_scenarios)
+    with ExitStack() as stack:
+        probe = None
+        all_scenarios = []
+        for kind in ("function", "method"):
+            for shared in (True, False):
+                p, scenarios = collect_suite(kind, shared, stack)
+                if probe is None:
+                    probe = p
+                elif probe != p:
+                    raise AssertionError("probe prefix mismatch across suites")
+                all_scenarios.extend(scenarios)
+        run_batched(exe, probe, all_scenarios)
     print("PASS provider-swap late check (shared+separate, both kinds, both directions, both orders, batched)")

@@ -8,6 +8,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 cd "$REPO"
+# Test the checkout sources even if the dev binary was built outside the tree.
+export MILK_TEA_STD_ROOT="$REPO"
 rc=0
 
 echo "=== B5 regressions (new 18 + extra 16) ==="
@@ -38,6 +40,10 @@ python3 tools/rename_b7_postval_permute_method_check.py "$EXE" || rc=1
 
 echo "=== B7 origin faults ==="
 python3 tools/rename_b7_origin_fault_check.py "$EXE" || rc=1
+
+echo "=== B7 WorkspaceEdit checker negative controls ==="
+python3 tools/rename_b7_control_negative_check.py || rc=1
+python3 tools/rename_b7_batch_negative_check.py || rc=1
 
 echo "=== B7 provider-swap faults (symmetric, method) ==="
 python3 tools/rename_b7_provider_swap_check.py "$EXE" || rc=1
