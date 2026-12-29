@@ -1832,7 +1832,10 @@ function map_orig_span_to_cand_indexed(
         delta = 0
     var cand_off: ptr_uint = off
     if delta >= 0:
-        cand_off = off + ptr_uint<-delta
+        let d = ptr_uint<-delta
+        if d > cand_src.len - off:
+            return fail
+        cand_off = off + d
     else:
         let sub = ptr_uint<-(0 - delta)
         if sub > off:
@@ -1883,7 +1886,10 @@ function map_orig_span_to_cand(
                 delta -= int<-(e.length - plan.new_name.len)
     var cand_off: ptr_uint = off
     if delta >= 0:
-        cand_off = off + ptr_uint<-delta
+        let d = ptr_uint<-delta
+        if d > cand_src.len - off:
+            return fail
+        cand_off = off + d
     else:
         let sub = ptr_uint<-(0 - delta)
         if sub > off:
@@ -2401,6 +2407,47 @@ function verify_callable_root(
     return true
 
 
+
+function verify_callable_request_cursor(
+    orig_root_ana: ref[analyzer.Analysis],
+    cand_root_ana: ref[analyzer.Analysis],
+    orig_starts: span[ptr_uint],
+    cand_starts: span[ptr_uint],
+    orig_src: str,
+    cand_root_src: str,
+    plan: ref[RenamePlan],
+    root_idx: ptr_uint,
+    req: CallableRequest,
+    orig_target: analyzer.CallableDeclKey,
+    cand_target: analyzer.CallableDeclKey,
+    obs: ptr[RenameVerifyObservation]?,
+) -> bool:
+    let origin = analyzer.callable_site_at(orig_root_ana, req.request_line, req.request_column) else:
+        return false
+    if origin.length != req.request_length:
+        return false
+    let bound = analyzer.callable_decl_by_index(orig_root_ana, origin.decl_index) else:
+        return false
+    if obs != null:
+        unsafe: read(obs).original_comparisons += 1
+    if not analyzer.callable_decl_key_equal(bound, orig_target):
+        if obs != null:
+            unsafe: read(obs).refusal_reason = VERIFY_REFUSAL_ORIGINAL_KEY_MISMATCH
+        return false
+    let mapped_origin = map_orig_span_to_cand(
+        orig_starts, cand_starts,
+        orig_src, cand_root_src,
+        plan, root_idx, req.request_line, req.request_column,
+    )
+    if not mapped_origin.ok:
+        return false
+    let cand_origin = analyzer.callable_site_at(cand_root_ana, mapped_origin.line, mapped_origin.column) else:
+        return false
+    let cand_bound = analyzer.callable_decl_by_index(cand_root_ana, cand_origin.decl_index) else:
+        return false
+    if not analyzer.callable_decl_key_equal(cand_bound, cand_target):
+        return false
+    return true
 function compare_orig_and_cand_programs(
     orig_prog: ref[loader.Program],
     cand_prog: ref[loader.Program],
@@ -2503,30 +2550,14 @@ function compare_orig_and_cand_programs(
                 return false
         # Independently verify the frozen original request cursor on its own root.
         if root_idx == req.request_doc_index:
-            let origin = analyzer.callable_site_at(ref_of(orig_root_ana), req.request_line, req.request_column) else:
-                return false
-            if origin.length != req.request_length:
-                return false
-            let bound = analyzer.callable_decl_by_index(ref_of(orig_root_ana), origin.decl_index) else:
-                return false
-            if obs != null:
-                unsafe: read(obs).original_comparisons += 1
-            if not analyzer.callable_decl_key_equal(bound, orig_target):
-                if obs != null:
-                    unsafe: read(obs).refusal_reason = VERIFY_REFUSAL_ORIGINAL_KEY_MISMATCH
-                return false
-            let mapped_origin = map_orig_span_to_cand(
+            if not verify_callable_request_cursor(
+                ref_of(orig_root_ana), ref_of(cand_root_ana),
                 orig_starts.as_span(), cand_starts.as_span(),
                 orig_src, cand_root_src,
-                plan, root_idx, req.request_line, req.request_column,
-            )
-            if not mapped_origin.ok:
-                return false
-            let cand_origin = analyzer.callable_site_at(ref_of(cand_root_ana), mapped_origin.line, mapped_origin.column) else:
-                return false
-            let cand_bound = analyzer.callable_decl_by_index(ref_of(cand_root_ana), cand_origin.decl_index) else:
-                return false
-            if not analyzer.callable_decl_key_equal(cand_bound, cand_target):
+                plan, root_idx, req,
+                orig_target, cand_target,
+                obs,
+            ):
                 return false
 
         return verify_callable_root(
@@ -2669,6 +2700,11 @@ public function verify_rename_plan_original_vs_candidate(
 ) -> bool:
     if hook != null:
         unsafe: read(hook).candidate_entries += 1
+    if obs != null:
+        unsafe:
+            read(obs).origin_visited = 0
+            read(obs).original_comparisons = 0
+            read(obs).refusal_reason = VERIFY_REFUSAL_NONE
     defer:
         if hook != null:
             unsafe: read(hook).candidate_completions += 1

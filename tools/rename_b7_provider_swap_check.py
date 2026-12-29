@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """B7 symmetric provider-swap fault: other same-named provider target substituted while keeping true request origin."""
+from rename_b7_control import strict_changes
 import json, os, subprocess, sys, tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -34,19 +35,6 @@ def assert_refusal(frame, label):
     err = frame.get("error")
     if not isinstance(err, dict) or "rename/incomplete" not in err.get("message", ""):
         raise AssertionError(f"{label}: bad refusal: {frame}")
-
-def changes_summary(frame):
-    result = frame.get("result")
-    if not isinstance(result, dict):
-        return None
-    changes = result.get("changes")
-    if not isinstance(changes, dict):
-        return None
-    edits = []
-    for u in changes:
-        for e in changes[u]:
-            edits.append((u.split('/')[-1], e['range']['start']['line'], e['range']['start']['character'], e['newText']))
-    return {"total": sum(len(changes[u]) for u in changes), "edits": sorted(edits)}
 
 def run(exe):
     with tempfile.TemporaryDirectory(prefix="mt_b7_swap_") as td:
@@ -195,18 +183,16 @@ function main() -> int:
         # frames: left control, swap-left refusal, no-alt refusal, right control, swap-right refusal
         if len(frames) != 5:
             raise AssertionError(f"expected 5 frames got {len(frames)}: {frames}")
-        c = changes_summary(frames[0])
-        if c is None:
-            raise AssertionError(f"left control not result: {frames[0]}")
-        if c["edits"] != sorted([("left.mt", 0, 16, "REWARD"), ("main.mt", 3, 13, "REWARD")]):
-            raise AssertionError(f"left control wrong: {c}")
+        strict_changes(frames[0], [
+            ("file://" + os.path.join(r, "left.mt"), 0, 16, 0, 21, "REWARD"),
+            ("file://" + os.path.join(r, "main.mt"), 3, 13, 3, 18, "REWARD"),
+        ], "left control")
         assert_refusal(frames[1], "provider-swap-left-origin")
         assert_refusal(frames[2], "provider-swap-no-alternate")
-        c2 = changes_summary(frames[3])
-        if c2 is None:
-            raise AssertionError(f"right control not result: {frames[3]}")
-        if c2["edits"] != sorted([("main2.mt", 3, 13, "REWARD"), ("right.mt", 0, 16, "REWARD")]):
-            raise AssertionError(f"right control wrong: {c2}")
+        strict_changes(frames[3], [
+            ("file://" + os.path.join(r, "right.mt"), 0, 16, 0, 21, "REWARD"),
+            ("file://" + os.path.join(r, "main2.mt"), 3, 13, 3, 18, "REWARD"),
+        ], "right control")
         assert_refusal(frames[4], "provider-swap-right-origin")
         print("PASS symmetric provider-swap refused (forward+reverse), controls exact, no-alt distinct, swap applied+origin-key-mismatch evidenced (0/0 counters)")
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """B7 late provider-swap: shared-importer crossings prove original-key mismatch
 with observation; separate-importer case proves distinct origin-not-visited refusal."""
+from rename_b7_control import strict_changes
 import json, os, subprocess, sys, tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,51 +32,6 @@ def parse_frames_and_tail(raw: bytes):
 
 def uri_for(path):
     return "file://" + path
-
-def strict_changes(frame, expected_edits, label):
-    if "error" in frame:
-        raise AssertionError(f"{label}: unexpected error: {frame}")
-    if "result" not in frame:
-        raise AssertionError(f"{label}: missing result: {frame}")
-    result = frame["result"]
-    if not isinstance(result, dict):
-        raise AssertionError(f"{label}: result not object: {frame}")
-    if set(result.keys()) != {"changes"}:
-        raise AssertionError(f"{label}: extra/missing result keys: {sorted(result.keys())}")
-    changes = result["changes"]
-    if not isinstance(changes, dict):
-        raise AssertionError(f"{label}: changes not object")
-    actual = []
-    seen = set()
-    for uri, edits in changes.items():
-        if not isinstance(uri, str) or not uri.startswith("file://"):
-            raise AssertionError(f"{label}: bad uri key: {uri!r}")
-        if not isinstance(edits, list):
-            raise AssertionError(f"{label}: edits not list for {uri}")
-        for e in edits:
-            if not isinstance(e, dict) or set(e.keys()) != {"range", "newText"}:
-                raise AssertionError(f"{label}: bad edit shape: {e}")
-            rg = e["range"]
-            if not isinstance(rg, dict) or set(rg.keys()) != {"start", "end"}:
-                raise AssertionError(f"{label}: bad range shape: {rg}")
-            st = rg["start"]; en = rg["end"]
-            for p, name in ((st, "start"), (en, "end")):
-                if not isinstance(p, dict) or set(p.keys()) != {"line", "character"}:
-                    raise AssertionError(f"{label}: bad {name}: {p}")
-                if not isinstance(p["line"], int) or not isinstance(p["character"], int):
-                    raise AssertionError(f"{label}: non-int position: {p}")
-            if not isinstance(e["newText"], str):
-                raise AssertionError(f"{label}: bad newText: {e}")
-            item = (uri, st["line"], st["character"], en["line"], en["character"], e["newText"])
-            if item in seen:
-                raise AssertionError(f"{label}: duplicate edit: {item}")
-            seen.add(item)
-            actual.append(item)
-    expected_norm = sorted(expected_edits)
-    if sorted(actual) != expected_norm:
-        raise AssertionError(f"{label}: edits mismatch\nexpected={expected_norm}\nactual={sorted(actual)}")
-    # multiplicity and full uri set are implied by exact multiset equality
-    return changes
 
 def apply_edits_to_text(text, edits):
     # edits: list of dicts with range/newText (UTF-16 positions)
@@ -190,7 +146,7 @@ def find_use(text, alias, name="BONUS"):
     col0 = (idx - line_start) + len(alias) + 1  # 0-based col of name within line
     return line0, col0
 
-def run_suite(exe, kind, shared):
+def collect_suite(kind, shared):
     sources, decl_line, decl_col, decl_len = make_sources(kind, shared)
     left = sources["left.mt"]; right = sources["right.mt"]
     # compute use positions
@@ -222,11 +178,12 @@ def run_suite(exe, kind, shared):
         ]
         open_orders = [["left.mt","right.mt","main.mt","main2.mt"], ["main2.mt","main.mt","right.mt","left.mt"]]
 
-    with tempfile.TemporaryDirectory(prefix="mt_b7_late_") as td:
-        root = os.path.join(td, "r")
-        os.makedirs(root)
-        for name, text in sources.items():
-            with open(os.path.join(root, name), "w") as f: f.write(text)
+    td = tempfile.mkdtemp(prefix="mt_b7_late_")
+    root = os.path.join(td, "r")
+    os.makedirs(root)
+    for name, text in sources.items():
+        with open(os.path.join(root, name), "w") as f:
+            f.write(text)
 
         # Expected LSP results for controls
         def expected_for(provider_name, importer_name, importer_text, alias):
@@ -252,7 +209,8 @@ def run_suite(exe, kind, shared):
                 start = idx + 1
             return sorted(edits)
 
-        # Build one probe per case+order? easier: one probe per kind/shared suite that runs all.
+        scenarios = []
+        # Build one probe per kind/shared suite that runs all.
         probe = r'''
 import std.json as json
 import std.stdio as stdio
@@ -408,7 +366,7 @@ function main() -> int:
         pi += 1
         if pe.doc_index == provider_idx and pe.line == {decl_line} and pe.column == {decl_col} and pe.length == {decl_len}:
             saw_provider = true
-        if pe.doc_index == req_doc_idx and pe.line == {req_l0+1} and pe.length == {decl_len}:
+        if pe.doc_index == req_doc_idx and pe.line == {req_l0+1} and pe.column == {req_c0+1} and pe.length == {decl_len}:
             saw_req = true
     if not saw_provider or not saw_req:
         if saw_provider:
@@ -493,52 +451,89 @@ function main() -> int:
     stdio.print("PASS late-swap\n")
     return 0
 '''
-                probe_mt = os.path.join(td, f"probe_{kind}_{'shared' if shared else 'sep'}_{provider_name}_{order[0].replace('.mt','')}.mt")
-                probe_bin = probe_mt[:-3]
-                with open(probe_mt, "w") as f: f.write(ss)
-                b = subprocess.run([exe, "build", probe_mt, "-I", REPO, "-I", os.path.join(REPO, "projects/mtc/src"), "--single-file", "--no-cache", "-o", probe_bin], capture_output=True, text=True, timeout=240)
-                if b.returncode != 0:
-                    raise AssertionError(f"build failed ({kind} shared={shared} prov={provider_name} order={order}):\n{b.stdout}\n{b.stderr}")
-                rrun = subprocess.run([probe_bin], capture_output=True, timeout=120)
-                if rrun.returncode != 0:
-                    raise AssertionError(f"run failed ({kind} shared={shared} prov={provider_name} order={order}) rc={rrun.returncode}:\n{rrun.stdout.decode(errors='replace')}\n{rrun.stderr.decode(errors='replace')}")
-                frames, tail = parse_frames_and_tail(rrun.stdout)
-                if tail != "PASS late-swap":
-                    raise AssertionError(f"bad tail: {tail!r}\n{rrun.stdout.decode(errors='replace')}")
-                # Strict LSP control frame
-                if len(frames) != 1:
-                    raise AssertionError(f"expected 1 frame got {len(frames)}: {frames}")
-                strict_changes(frames[0], expected, f"{kind} shared={shared} prov={provider_name} order={order}")
-                # Apply edits to actual sources and compile each distinct control output, exit 8.
-                changes = frames[0]["result"]["changes"]
-                updated = dict(sources)
-                for name, text in sources.items():
-                    uri = uri_for(os.path.join(root, name))
-                    if uri in changes:
-                        updated[name] = apply_edits_to_text(text, changes[uri])
-                # verify only targeted names changed
-                for name in sources:
-                    if name == provider_file:
-                        if updated[name] != sources[name].replace("BONUS", "REWARD"):
-                            raise AssertionError(f"provider not updated as expected: {name}")
-                    elif name == req_importer:
-                        # only alias uses replaced
-                        pass
-                    else:
-                        # other files unchanged (including other provider and other importer)
-                        if updated[name] != sources[name]:
-                            raise AssertionError(f"unexpected change in {name}")
-                compile_and_run(updated, root, exe, f"{kind} shared={shared} prov={provider_name} order={order}")
-                print(f"PASS {kind} shared={shared} provider={provider_name} order={order[0]}")
+                scenarios.append({
+                    "body": ss[len(probe):],
+                    "kind": kind, "shared": shared, "provider_name": provider_name,
+                    "order": order, "expected": expected, "sources": sources,
+                    "root": root, "provider_file": provider_file,
+                    "req_importer": req_importer, "use_receiver": use_receiver,
+                })
+    return probe, scenarios
 
-        print(f"PASS late-swap suite kind={kind} shared={shared}")
+def run_batched(exe, probe, all_scenarios):
+    if len(all_scenarios) != 16:
+        raise AssertionError(f"expected 16 scenarios, got {len(all_scenarios)}")
+    with tempfile.TemporaryDirectory(prefix="mt_b7_late_batch_") as td:
+        path = os.path.join(td, "batch.mt")
+        out = os.path.join(td, "batch")
+        with open(path, "w") as f:
+            f.write(probe)
+            for i, sc in enumerate(all_scenarios):
+                f.write(sc["body"].replace("function main()", f"function scenario_{i}()", 1))
+            f.write("\nfunction main() -> int:\n")
+            for i in range(len(all_scenarios)):
+                f.write(f"    if scenario_{i}() != 0: return {i + 1}\n")
+            f.write("    return 0\n")
+        b = subprocess.run([exe, "build", path, "-I", REPO, "-I", os.path.join(REPO, "projects/mtc/src"),
+                            "--single-file", "--no-cache", "-o", out], capture_output=True, text=True, timeout=400)
+        if b.returncode != 0:
+            raise AssertionError(f"batch build failed:\n{b.stdout}\n{b.stderr}")
+        rrun = subprocess.run([out], capture_output=True, timeout=120)
+        if rrun.returncode != 0:
+            raise AssertionError(f"batch run failed rc={rrun.returncode}:\n{rrun.stdout.decode(errors='replace')}\n{rrun.stderr.decode(errors='replace')}")
+        pieces = rrun.stdout.split(b"PASS late-swap\n")
+        if len(pieces) != 17 or pieces[-1] != b"":
+            raise AssertionError(f"expected 16 PASS late-swap frames, got {len(pieces)-1} tail={pieces[-1]!r}")
+        for raw, sc in zip(pieces, all_scenarios):
+            kind = sc["kind"]; shared = sc["shared"]; provider_name = sc["provider_name"]
+            order = sc["order"]; expected = sc["expected"]; sources = sc["sources"]
+            root = sc["root"]; provider_file = sc["provider_file"]; req_importer = sc["req_importer"]
+            use_receiver = sc["use_receiver"]
+        frames, tail = parse_frames_and_tail(raw+b"PASS late-swap")
+        if tail != "PASS late-swap":
+            raise AssertionError(f"bad tail: {tail!r}\n{raw+b"PASS late-swap".decode(errors='replace')}")
+        # Strict LSP control frame
+        if len(frames) != 1:
+            raise AssertionError(f"expected 1 frame got {len(frames)}: {frames}")
+        strict_changes(frames[0], expected, f"{kind} shared={shared} prov={provider_name} order={order}")
+        # Apply edits to actual sources and compile each distinct control output, exit 8.
+        changes = frames[0]["result"]["changes"]
+        updated = dict(sources)
+        for name, text in sources.items():
+            uri = uri_for(os.path.join(root, name))
+            if uri in changes:
+                updated[name] = apply_edits_to_text(text, changes[uri])
+        # verify only targeted names changed
+        for name in sources:
+            if name == provider_file:
+                if updated[name] != sources[name].replace("BONUS", "REWARD"):
+                    raise AssertionError(f"provider not updated as expected: {name}")
+            elif name == req_importer:
+                expected_text = sources[name].replace(use_receiver + ".BONUS", use_receiver + ".REWARD")
+                if updated[name] != expected_text:
+                    raise AssertionError(f"importer not updated as expected: {name}\nexpected={expected_text!r}\nactual={updated[name]!r}")
+            else:
+                # other files unchanged (including other provider and other importer)
+                if updated[name] != sources[name]:
+                    raise AssertionError(f"unexpected change in {name}")
+        compile_and_run(updated, root, exe, f"{kind} shared={shared} prov={provider_name} order={order}")
+        print(f"PASS {kind} shared={shared} provider={provider_name} order={order[0]}")
+
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("usage: rename_b7_provider_swap_late_check.py /abs/path/to/mtc", file=sys.stderr)
         sys.exit(2)
     exe = sys.argv[1]
+    probe = None
+    all_scenarios = []
     for kind in ("function", "method"):
-        run_suite(exe, kind, shared=True)
-        run_suite(exe, kind, shared=False)
-    print("PASS provider-swap late check (shared+separate, both kinds, both directions, both orders)")
+        for shared in (True, False):
+            p, scenarios = collect_suite(kind, shared)
+            if probe is None:
+                probe = p
+            elif probe != p:
+                raise AssertionError("probe prefix mismatch across suites")
+            all_scenarios.extend(scenarios)
+    run_batched(exe, probe, all_scenarios)
+    print("PASS provider-swap late check (shared+separate, both kinds, both directions, both orders, batched)")

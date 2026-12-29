@@ -130,12 +130,14 @@ function case_adjacent() -> int:
     var plan = make_plan("REWARD")
     defer: plan.edits.release()
     push_edit(ref_of(plan), 0, 1, 1, 0, 5)
-    push_edit(ref_of(plan), 0, 1, 7, 6, 5)
-    let orig = "BONUS BONUS"
-    let cand = "REWARD REWARD"
+    push_edit(ref_of(plan), 0, 1, 6, 5, 5)
+    let orig = "BONUSBONUS"
+    let cand = "REWARDREWARD"
     let r0 = expect_map("adj-first-start", orig, cand, ref_of(plan), 0, 1, 1, true, 1, 1, true)
     if r0 != 0: return r0
-    return expect_map("adj-second-start", orig, cand, ref_of(plan), 0, 1, 7, true, 1, 8, true)
+    let r1 = expect_map("adj-first-end-exclusive", orig, cand, ref_of(plan), 0, 1, 6, true, 1, 7, true)
+    if r1 != 0: return r1
+    return expect_map("adj-second-start", orig, cand, ref_of(plan), 0, 1, 6, true, 1, 7, true)
 function case_shifts() -> int:
     var plan_grow = make_plan("LONGNAME")
     defer: plan_grow.edits.release()
@@ -162,7 +164,7 @@ function case_two_edits() -> int:
     defer: plan.edits.release()
     push_edit(ref_of(plan), 0, 1, 1, 0, 2)
     push_edit(ref_of(plan), 0, 1, 4, 3, 2)
-    return expect_map("two-edits", "ab cd ef", "X cd X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
+    return expect_map("two-edits", "ab cd ef", "X X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
 
 function main() -> int:
     var r = case_nl_alias()
@@ -199,7 +201,71 @@ function main() -> int:
     return 0
 '''
 
+def _coord(raw, pos):
+    return raw[:pos].count(b'\n') + 1, pos - raw.rfind(b'\n', 0, pos)
+
+def _literal(b):
+    import json
+    return json.dumps(b.decode(), ensure_ascii=False)
+
+def _oracle_scenario(k, source, replacement):
+    raw = source.encode()
+    out = b''
+    mapping = {}
+    ranges = []
+    i = 0
+    while i < len(raw):
+        edited = raw.startswith(b'BONUS', i)
+        mapping[i] = (len(out), edited)
+        if edited:
+            ranges.append(i)
+            out += replacement.encode()
+            i += 5
+        else:
+            out += raw[i:i+1]
+            i += 1
+    mapping[len(raw)] = (len(out), False)
+    result = [f'function oracle_{k}() -> int:',
+              f'    var plan = make_plan("{replacement}")',
+              '    defer: plan.edits.release()',
+              '    push_edit(ref_of(plan), 0, 1, 1, 0, 5)']
+    for start in ranges:
+        l, c = _coord(raw, start)
+        result.append(f'    push_edit(ref_of(plan), 1, {l}, {c}, {start}, 5)')
+    result.append('    push_edit(ref_of(plan), 2, 1, 1, 0, 5)')
+    for pos in range(len(raw) + 1):
+        l, c = _coord(raw, pos)
+        valid = pos in mapping and not (pos and raw[pos-1:pos+1] == b'\r\n')
+        m, edit = mapping.get(pos, (0, False))
+        ll, cc = _coord(out, m) if valid else (0, 0)
+        result.append(
+            f'    if expect_map("oracle{k}-byte{pos}", {_literal(raw)}, {_literal(out)}, ref_of(plan), 1, {l}, {c}, {str(valid).lower()}, {ll}, {cc}, {str(edit and valid).lower()}) != 0: return 1'
+        )
+    result.append('    return 0')
+    return '\n'.join(result)
+
+def _oracle_cases():
+    cases = [_oracle_scenario(i, s, r) for i, (s, r) in enumerate([
+        ('BONUSBONUS', 'X'),
+        ('BONUSBONUS', 'REWARD'),
+        ('🍵 BONUS\r\nBONUS.BONUS\r\n', 'PRIZE'),
+        ('café BONUS\nBONUSBONUS', 'ELONGATED_REWARD'),
+        ('BONUS' * 8 + '\nend', 'X'),
+        ('', 'X'),
+        ('a\r\nb\n', 'REWARD'),
+    ])]
+    body = '\n\n'.join(cases)
+    calls = ''.join(f'    if oracle_{i}() != 0: return 1\n' for i in range(len(cases)))
+    count = sum(c.count('if expect_map') for c in cases)
+    return body, calls, count
+
 def run(exe):
+    body, calls, count = _oracle_cases()
+    probe = PROBE.split('function main()')[0] + body + '''
+
+function main() -> int:
+''' + calls + PROBE.split('function main() -> int:')[1]
+    print(f'{count} independently computed byte positions')
     with tempfile.TemporaryDirectory(prefix="mt_b7_mapper_") as td:
         # copy src tree and make mapper symbols public
         src = os.path.join(td, "src")
@@ -220,7 +286,7 @@ def run(exe):
 
         probe_mt = os.path.join(td, "probe.mt")
         probe_bin = os.path.join(td, "probe")
-        with open(probe_mt, "w") as f: f.write(PROBE)
+        with open(probe_mt, "w") as f: f.write(probe)
         b = subprocess.run([exe, "build", probe_mt, "-I", src, "-I", REPO, "--single-file", "--no-cache", "-o", probe_bin], capture_output=True, text=True, timeout=240)
         if b.returncode != 0:
             print(b.stdout)
