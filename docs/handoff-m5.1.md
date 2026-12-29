@@ -901,3 +901,21 @@ Newly oversized file vs baseline: `projects/mtc/src/mtc/lsp/rename.mt` (2632 cod
 - No editor LSP suite / visual Clay smoke / E2E memory-stress named gate run in this pass.
 - `test/mt` 5 STB/clay/image failures are pre-existing environment/vendor-header issues in this worktree state, not caused by these commits; bootstrap/release smoke passed.
 - Reviewer `columns.py` reproduction script cannot be re-run unchanged against this fixed tree because it injects `public` before `semantic_diagnostics_stable` which is already public; permanent in-repo test covers the same assertions.
+
+## Addendum — remaining named gates on frozen SHA 5a47cecf (2026-12-29)
+
+All gates below were run on frozen code SHA `5a47cecf2611520834b7589f931d867ba683a4a4` (no source changes; this addendum is docs-only).
+
+- `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` PASS (`early-refusal-collision` count=1000 growth=4 KiB; `refusal-after-candidate` count=1000 growth=12 KiB frames=1000; `definition-control` count=300 growth=4 KiB; `large-long-name` n=120 count=300 growth=36 KiB median=22.58 ms).
+- `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` PASS (`large-extended` n=120 count=1200 growth=36 KiB median=23.11 ms; `multi-open-closed-transitive-success` count=600 growth=4 KiB median=22.60 ms; `multi-open-closed-transitive-refusal` count=600 growth=48 KiB median=2.67 ms).
+- `python3 -B tools/rename_e2e_check.py ./build/stage2/mtc` PASS (`ordinary/label/label_unicode/field/nested/nested_string/depth_limit` all passed).
+- `bash test/reflection_review/run_all.sh` PASS (`0 / 26 checks failed`).
+- `tools/mtc-tools golden_diag --expect tools/golden/diag.json` => `mode=check files=415 changed=111 unrecorded=292 differ=0`.
+- `tools/mtc-tools golden_lint --expect tools/golden/lint.json` => `files=513 changed=217 unrecorded=88 differ=0`.
+- `tools/mtc-tools golden_format --expect tools/golden/format.json` => `modes=3 files=720 changed=240 unrecorded=340 differ=0`.
+- `tools/mtc-tools golden_cli --expect tools/golden/cli.json` => `cases=301 golden=301 differ=3` (env-only): `test-sanitize` rc/stdout differ because ASan failed to reserve shadow memory in this environment (`errno: 12`, allocation failure), not a rename/compiler regression; `toolchain-doctor.stdout` differs because this checkout lacks `third_party/stable-diffusion.cpp-upstream` source tree / stable_diffusion header (`mtc toolchain bootstrap` incomplete due to /tmp disk pressure), not a code regression.
+- `tools/mtc-tools lsp_conformance` => `lsp conformance: 40 passed, 0 failed (40 cases)`.
+- Re-ran the 5 previously env-failing `test/mt` STB/clay/image tests after vendored STB headers were present: `clay_test.mt` PASS, `image_progress_test.mt` PASS, `image_test.mt` PASS, `stb_rect_pack_test.mt` PASS, `stb_truetype_test.mt` PASS. (Earlier 5 failures were due missing vendored STB headers at run time in this worktree state, not code regressions.)
+- Clay visual: display available (`DISPLAY=:1`, `WAYLAND_DISPLAY=wayland-1`) but no separate automated visual-clay capture gate was run; clay smoke test passed.
+
+Not rerun: full golden record (forbidden), full editor visual interaction beyond lsp_conformance/clay smoke.
