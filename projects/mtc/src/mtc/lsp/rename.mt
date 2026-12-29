@@ -1876,15 +1876,8 @@ function map_orig_span_to_cand(
     line: ptr_uint,
     column: ptr_uint,
 ) -> MappedPosition:
-    var fail = MappedPosition(ok = false, line = 0, column = 0, is_edited = false)
-    let pos = line_col_to_checked_byte(orig_starts, orig_src, line, column)
-    if not pos.ok:
-        return fail
-    let off = pos.offset
-    if off > orig_src.len:
-        return fail
-    var delta: int = 0
-    var is_edited = false
+    var edits = vec.Vec[rename_span.DeltaEdit].create()
+    defer: edits.release()
     var i: ptr_uint = 0
     while i < plan.edits.len():
         let e = unsafe: read(plan.edits.data + i)
@@ -1893,32 +1886,11 @@ function map_orig_span_to_cand(
             continue
         if e.doc_index > doc_index:
             break
-        if e.start_byte == off:
-            is_edited = true
-        else if e.start_byte < off and off < e.start_byte + e.length:
-            return fail
-        if e.start_byte + e.length <= off:
-            if plan.new_name.len >= e.length:
-                delta += int<-(plan.new_name.len - e.length)
-            else:
-                delta -= int<-(e.length - plan.new_name.len)
-    var cand_off: ptr_uint = off
-    if delta >= 0:
-        let d = ptr_uint<-delta
-        if off > cand_src.len or d > cand_src.len - off:
-            return fail
-        cand_off = off + d
-    else:
-        let sub = ptr_uint<-(0 - delta)
-        if sub > off:
-            return fail
-        cand_off = off - sub
-    if cand_off > cand_src.len:
-        return fail
-    var cl: ptr_uint = 0
-    var cc: ptr_uint = 0
-    byte_offset_to_line_col_fast(cand_starts, cand_off, ref_of(cl), ref_of(cc))
-    return MappedPosition(ok = true, line = cl, column = cc, is_edited = is_edited)
+        edits.push(rename_span.DeltaEdit(start_byte = e.start_byte, length = e.length))
+    var idx = rename_span.build_doc_delta_index(edits.as_span(), plan.new_name.len)
+    defer: rename_span.release_doc_delta_index(ref_of(idx))
+    let m = rename_span.map_orig_span_to_cand_indexed(orig_starts, cand_starts, orig_src, cand_src, plan.new_name.len, ref_of(idx), line, column)
+    return MappedPosition(ok = m.ok, line = m.line, column = m.column, is_edited = m.is_edited)
 
 
 function count_plan_edits_for_doc(plan: ref[RenamePlan], doc_index: ptr_uint) -> ptr_uint:

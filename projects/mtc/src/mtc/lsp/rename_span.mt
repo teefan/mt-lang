@@ -1,9 +1,30 @@
-## Pure span/offset helpers for rename planning/verification.
+## Pure span/offset/delta helpers for rename planning/verification.
 ## No workspace or LSP server dependency.
+import std.vec as vec
 
 public struct LineColByte:
     ok: bool
     offset: ptr_uint
+
+public struct MappedPosition:
+    ok: bool
+    line: ptr_uint
+    column: ptr_uint
+    is_edited: bool
+
+public struct DeltaEdit:
+    start_byte: ptr_uint
+    length: ptr_uint
+
+public struct DocDeltaIndex:
+    starts: vec.Vec[ptr_uint]
+    ends: vec.Vec[ptr_uint]
+    delta_before: vec.Vec[int]
+
+public function release_doc_delta_index(idx: ref[DocDeltaIndex]) -> void:
+    idx.starts.release()
+    idx.ends.release()
+    idx.delta_before.release()
 
 public function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint, line0: ptr_uint, col0: ptr_uint) -> ptr_uint:
     if line0 >= starts.len:
@@ -71,3 +92,85 @@ public function line_col_to_checked_byte(
     if off > source.len:
         return LineColByte(ok = false, offset = 0)
     return LineColByte(ok = true, offset = off)
+
+public function build_doc_delta_index(edits: span[DeltaEdit], new_name_len: ptr_uint) -> DocDeltaIndex:
+    var starts = vec.Vec[ptr_uint].create()
+    var ends = vec.Vec[ptr_uint].create()
+    var deltas = vec.Vec[int].create()
+    var delta: int = 0
+    var i: ptr_uint = 0
+    while i < edits.len:
+        let e = unsafe: read(edits.data + i)
+        i += 1
+        starts.push(e.start_byte)
+        let endb = e.start_byte + e.length
+        ends.push(endb)
+        deltas.push(delta)
+        if new_name_len >= e.length:
+            delta += int<-(new_name_len - e.length)
+        else:
+            delta -= int<-(e.length - new_name_len)
+    return DocDeltaIndex(starts = starts, ends = ends, delta_before = deltas)
+
+public function map_orig_span_to_cand_indexed(
+    orig_starts: span[ptr_uint],
+    cand_starts: span[ptr_uint],
+    orig_src: str,
+    cand_src: str,
+    new_name_len: ptr_uint,
+    idx: ref[DocDeltaIndex],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> MappedPosition:
+    var fail = MappedPosition(ok = false, line = 0, column = 0, is_edited = false)
+    let pos = line_col_to_checked_byte(orig_starts, orig_src, line, column)
+    if not pos.ok:
+        return fail
+    let off = pos.offset
+    if off > orig_src.len:
+        return fail
+    var lo: ptr_uint = 0
+    var hi: ptr_uint = idx.starts.len()
+    while lo < hi:
+        let mid = lo + ((hi - lo) / 2z)
+        if unsafe: read(idx.starts.data + mid) <= off:
+            lo = mid + 1
+        else:
+            hi = mid
+    var is_edited = false
+    var delta: int = 0
+    if lo > 0:
+        let j = lo - 1
+        let s = unsafe: read(idx.starts.data + j)
+        let eend = unsafe: read(idx.ends.data + j)
+        let d_before = unsafe: read(idx.delta_before.data + j)
+        if s == off:
+            is_edited = true
+            delta = d_before
+        else if off < eend:
+            return fail
+        else:
+            let old_len = eend - s
+            var d_after = d_before
+            if new_name_len >= old_len:
+                d_after = d_before + int<-(new_name_len - old_len)
+            else:
+                d_after = d_before - int<-(old_len - new_name_len)
+            delta = d_after
+    var cand_off: ptr_uint = off
+    if delta >= 0:
+        let d = ptr_uint<-delta
+        if off > cand_src.len or d > cand_src.len - off:
+            return fail
+        cand_off = off + d
+    else:
+        let sub = ptr_uint<-(0 - delta)
+        if sub > off:
+            return fail
+        cand_off = off - sub
+    if cand_off > cand_src.len:
+        return fail
+    var cl: ptr_uint = 0
+    var cc: ptr_uint = 0
+    byte_offset_to_line_col_fast(cand_starts, cand_off, ref_of(cl), ref_of(cc))
+    return MappedPosition(ok = true, line = cl, column = cc, is_edited = is_edited)
