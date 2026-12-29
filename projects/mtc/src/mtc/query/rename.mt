@@ -1719,6 +1719,51 @@ function collect_and_finalize_local_rename(
         refuse(plan, line, column, "rename/capture", "a renamed occurrence would be captured by an inner binding of the new name")
         return
     verify_and_finalize_local_rename(plan, ws, doc, analysis, ref_of(rename_sites), uri, path_abs, package_root, line, column, new_name, options_key, target.line, namesakes)
+
+
+## Check the selected declaration before nested namesakes, in source order.
+function local_scope_proven(
+    plan: ref[RenamePlan],
+    sites: span[BindingSite],
+    target: BindingSite,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    match statement_name_check(plan.source.as_str(), target.line, plan.target_name.as_str()):
+        Option.some as problem:
+            refuse(plan, line, column, "rename/ambiguous-scope", problem.value)
+            return false
+        Option.none:
+            pass
+    var guard_index: ptr_uint = 0
+    while guard_index < sites.len:
+        let guard = sites[guard_index]
+        guard_index += 1
+        if (
+            guard.is_toplevel
+            or not guard.name.equal(plan.target_name.as_str())
+            or guard.line <= target.line
+            or guard.line > target.end_line
+        ):
+            continue
+        if not plain_local_decl(plan.source.as_str(), guard.line, plan.target_name.as_str()):
+            refuse(
+                plan,
+                guard.line,
+                1,
+                "rename/ambiguous-scope",
+                "a same-named binding in this scope is not a plain let/var declaration; capture cannot be proven",
+            )
+            return false
+        match statement_name_check(plan.source.as_str(), guard.line, plan.target_name.as_str()):
+            Option.some as problem:
+                refuse(plan, guard.line, 1, "rename/ambiguous-scope", problem.value)
+                return false
+            Option.none:
+                pass
+    return true
+
+
 public function inspect_source(
     source: str,
     path_abs: str,
@@ -1882,40 +1927,8 @@ public function inspect_source(
             "an interpolation traversal hit the depth bound while collecting references; the reference set may be incomplete, so no rename is planned",
         )
         return plan
-    match statement_name_check(plan.source.as_str(), target.line, plan.target_name.as_str()):
-        Option.some as problem:
-            refuse(ref_of(plan), line, column, "rename/ambiguous-scope", problem.value)
-            return plan
-        Option.none:
-            pass
-    var guard_index: ptr_uint = 0
-    while guard_index < sites.len():
-        let guard_ptr = sites.get(guard_index) else:
-            break
-        let guard = unsafe: read(guard_ptr)
-        guard_index += 1
-        if (
-            guard.is_toplevel
-            or not guard.name.equal(plan.target_name.as_str())
-            or guard.line <= target.line
-            or guard.line > target.end_line
-        ):
-            continue
-        if not plain_local_decl(plan.source.as_str(), guard.line, plan.target_name.as_str()):
-            refuse(
-                ref_of(plan),
-                guard.line,
-                1,
-                "rename/ambiguous-scope",
-                "a same-named binding in this scope is not a plain let/var declaration; capture cannot be proven",
-            )
-            return plan
-        match statement_name_check(plan.source.as_str(), guard.line, plan.target_name.as_str()):
-            Option.some as problem:
-                refuse(ref_of(plan), guard.line, 1, "rename/ambiguous-scope", problem.value)
-                return plan
-            Option.none:
-                pass
+    if not local_scope_proven(ref_of(plan), sites.as_span(), target, line, column):
+        return plan
     let decl_column = first_occurrence_column(occurrences.as_span(), target.line) else:
         refuse(
             ref_of(plan),
