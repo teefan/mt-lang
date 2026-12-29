@@ -1100,6 +1100,8 @@ function plan_callable_rename(
                 let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
                 let is_match = (
                     d2.name.equal(req_name)
+                    and d2.provider_module.equal(ana_swap.module_name)
+                    and d2.kind == target_key.kind
                     and d2.kind == req_kind
                     and d2.line == req_line
                     and d2.column == req_col
