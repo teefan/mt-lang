@@ -823,3 +823,9 @@ Commits added in this pass (on top of `fef1ac9d`):
 - `python3 -B tools/rename_b7_capture_check.py tmp/mtc-dev` PASS
 - `python3 -B tools/rename_b7_providers_check.py tmp/mtc-dev` PASS
 - `tools/mtc-tools refactor_guard --check --strict --ratchet` FAIL (6, see above)
+
+### Update (later pass, SHA 104803d)
+
+- `104803d` query(rename): extract local-rename finalization helper (kept discovery/refusal ordering inline; moved validated diff/plan-id/evidence finalization into helper). Smoke after rebuild: mapper PASS, provider-swap method PASS.
+- B5 aggregate completed (external compiler copy `/tmp/opencode/b7review/mtc-dev-outside`, `MILK_TEA_STD_ROOT=$REPO` set by script): `bash tools/rename_b5_run_all.sh /tmp/opencode/b7review/mtc-dev-outside` ran to final cache-isolation section; tail showed `rename_b6_fault_injection_check: PASS`, `counter-check: 1001/1001 refusal frames validated, PASS early=0/0 late=1000/1000 cache=stable`, cache isolation `virtual valid plan accepted True bad plan refused True`, `disk valid plan accepted True bad plan refused True`. Full stdout not retained (piped to tail).
+- Still missing for D: explicit bootstrap fixed point, `test/mt`, compiler self-tests, full CLI/golden gate replay record, reflection review, Clay smoke+visual, editor suite, E2E/memory-stress as named gates, packaged compiler smoke without std-root override, strict guard green. C refactors still incomplete (lsp/rename span/document-delta extraction; full inspect_source discovery/refusal/edit-collection/verification split).
