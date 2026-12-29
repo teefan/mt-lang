@@ -844,3 +844,60 @@ Commits added in this pass (on top of `fef1ac9d`):
 - Golden lint: `tools/mtc-tools golden_lint --expect tools/golden/lint.json` => `files=513 changed=217 unrecorded=88 differ=0`.
 - Golden format: `tools/mtc-tools golden_format --expect tools/golden/format.json` => `modes=3 files=720 changed=240 unrecorded=340 differ=0`.
 - Golden cli: `tools/mtc-tools golden_cli --expect tools/golden/cli.json` => `cases=301 golden=301 differ=1` (only `toolchain-doctor.stdout`, env-caused by missing vendored third_party sources in this checkout; not code regression).
+
+## B7 review fixes and qualification (2026-12-29, f8e3b619)
+
+Tested SHA: `f8e3b61968ad10e81884ac672489fa14f9219362` (tip of `integration/m5.1-b7-ec970e60`, local). No merge/release/seed rotation/M5.2/numerical baseline changes.
+
+Commits added on top of reviewed `fa1680d8397b76a334f191cee51563c9333503c4` (in order):
+- `a24b8056` query(rename): map diagnostics through whole-edit column shifts
+- `d3fa99dd` lsp(rename): reuse one delta index per compared document
+- `05a477df` query(rename): extract local_scope_proven preflight
+- `6defe760` lsp(rename): reject foreign imported provider-swap alternates
+- `f8e3b619` tools: refresh rename test-hook baseline anchors
+
+Patches applied by intent/in order from the review kit (`columns.patch`, `index.patch`, `scope.patch`, `provider.patch`, `anchors.patch`). `columns.patch` was ported manually to preserve the actual `mapped_bindings_ok`/validation signature on this tree and to keep `semantic_diagnostics_stable` public for permanent regression coverage.
+
+### Reproduced before fix (reviewed tree)
+
+- `python3 -B /tmp/opencode/mt-review/columns.py /tmp/opencode/b7-integration/tmp/mtc-dev` => exit 2; reported `PASS before, at start, exclusive end, between, after and wrong shifts` then `ACCEPTED unchanged diagnostic strictly inside edited token` and `ACCEPTED stale diagnostic between edits (expected column 10)`.
+- `python3 -B /tmp/opencode/mt-review/foreign_key.py /tmp/opencode/b7-integration/tmp/mtc-dev` => exit 1; probe failed `rc=16` with `FAIL no-alt evidence` (swap applied and produced a result/refusal mismatch instead of NO_ALTERNATE).
+
+### Permanent regressions
+
+- `projects/mtc/test/rename_test.mt`: added `test_semantic_diagnostics_map_exact_columns_across_edits` (growing/shrinking/unchanged-length edits, before/start/interior/exclusive-end/between/after, wrong shifts, unrelated line, severity/code change). It failed before fix (`FAIL ... interior position is unprovable even when unchanged`) and passes after fix.
+- `tools/rename_b7_foreign_provider_check.py`: permanent imported-only decoy regression. It failed before fix (`FAIL applied`, rc=11) and passes after fix (`OK foreign-provider regression`), asserting 1 attempt, 0 substitutions/applied, NO_ALTERNATE, 0 candidate entries/completions, and refusal without edits.
+
+### Post-fix evidence (f8e3b619)
+
+Environment: Linux teefan-pc 6.18.68-1-MANJARO x86_64; `tmp/mtc-dev` built from this checkout with seed `vendor/bootstrap/linux-x86_64/mtc` (sha256 verified by `tools/bootstrap.sh --print-stage0`), compiler reports `mtc 0.47.0`, sha256 `fdd14d9a1936622ae02466209f171276375a4edc5429e828a53961aa49dc683c`.
+
+Targeted/rename:
+- `./tmp/mtc-dev test projects/mtc/test/rename_test.mt -I . --timeout 120` PASS (includes new diagnostics mapping test).
+- `python3 -B tools/rename_b7_foreign_provider_check.py ./tmp/mtc-dev` PASS.
+- Original reviewer `foreign_key.py` against fixed tree: PASS (`PASS symmetric provider-swap refused ... no-alt distinct, swap applied+origin-key-mismatch evidenced (0/0 counters)`).
+- `python3 -B tools/rename_b7_mapper_check.py ./tmp/mtc-dev` PASS (`123 independently computed byte positions`, `PASS mapper direct`).
+- `python3 -B tools/rename_b7_provider_swap_check.py ./tmp/mtc-dev` PASS.
+- `python3 -B tools/rename_b7_provider_swap_late_check.py ./tmp/mtc-dev` PASS.
+- `python3 -B tools/rename_b7_provider_swap_method_check.py ./tmp/mtc-dev` PASS.
+- B5 from outside tree: `(cd /tmp && python3 -B /tmp/opencode/b7-integration/tools/rename_b5_regressions_check.py /tmp/opencode/b7-integration/tmp/mtc-dev)` PASS (`16 passed, 0 failed`).
+- B7 mutations/negatives: `rename_b7_control_negative_check.py` PASS (0/18 malformed accepted), `rename_b7_batch_negative_check.py` PASS, `rename_b7_origin_fault_check.py` PASS (3/3), `rename_b7_postval_fault_check.py` PASS, `rename_b7_callable_fault_check.py` PASS (20/20 refused, 2/2 controls exact, cache stable), `rename_b7_string_fault_check.py` PASS (2/2), `rename_b7_unicode_dirty_check.py` PASS (absolute compiler path), `rename_b7_deltas_check.py` PASS, `rename_b7_callers_check.py` PASS, `rename_b7_edges_check.py` PASS (24 passed, 0 failed), `rename_b7_providers_check.py` PASS (32 rows), `rename_b7_hover_check.py` PASS, `rename_b7_capture_check.py` PASS (40 origins, 0 failures), `rename_b7_postval_permute_method_check.py` PASS.
+
+Broader qualification:
+- `./tmp/mtc-dev test projects/mtc -I . --timeout 120` PASS (`34 test file(s), 0 failed`).
+- `./tmp/mtc-dev test test/mt -I . --timeout 120` => `265 test file(s), 5 failed` (environment/dependency build errors only: `test/mt/clay_test.mt`, `test/mt/image_progress_test.mt`, `test/mt/image_test.mt`, `test/mt/stb_rect_pack_test.mt`, `test/mt/stb_truetype_test.mt` missing vendored STB headers in this worktree at run time; not rename-related). STB vendor was partially fetched later by `mtc toolchain bootstrap` but `/tmp` disk pressure (16G tmpfs ~99%) interrupted full bootstrap; not re-run after fetch.
+- `tools/bootstrap.sh` PASS (`34 test file(s), 0 failed`, stage1/stage2/stage3 built, fixed point/distributable stage2 produced).
+- Packaged smoke: `tools/release.sh --skip-build --version 0.47.0 --out /tmp/opencode/mt-review/out/dist` PASS (`release_smoke: ok (mtc 0.47.0, ...)` on clean path, no publish/install/seed refresh).
+
+### Guard (expected red, unchanged policy)
+
+`tools/mtc-tools refactor_guard --check --strict --ratchet` FAIL (4, expected with supplied patches): duplicated lines 11813 > 11541; files >=2000 code lines 22 > 21; functions >=200 lines 77 > 74; total code lines 215319 > 207885. Matches review kit final guard. JSON report generated at `/tmp/opencode/mt-review/out/guard.json` was not produced by the tool in this environment; text report captured at `/tmp/opencode/mt-review/out/guard.txt`.
+
+Newly oversized file vs baseline: `projects/mtc/src/mtc/lsp/rename.mt` (2632 code lines, was 340 on main per review TSV). New/remaining long rename functions (>=150): `lsp/rename.mt:plan_callable_rename` (207), `main/rename_cli.mt:rename_command` (206), `lsp/rename.mt:build_identity_edits_json` (190), `lsp/rename.mt:compare_orig_and_cand_programs` (187), `query/rename.mt:inspect_source` (187), `lsp/rename.mt:inject_post_validation_fault` (161). Necessary growth is dominated by the B7 semantic rename feature (query/lsp rename modules + analyzer/navigation). Avoidable duplication remains in extracted/large functions; the prompt-suggested test-only alternate-selection extraction from `plan_callable_rename` was considered but not applied in this pass to avoid behavior risk during qualification. No baseline refresh; no numerical threshold relaxation.
+
+### Not run / limitations
+
+- No full `golden_cli`/`golden_diag`/`golden_lint`/`golden_format` replay in this pass (env previously missing clang/emcc for some CLI cases; no golden files changed).
+- No editor LSP suite / visual Clay smoke / E2E memory-stress named gate run in this pass.
+- `test/mt` 5 STB/clay/image failures are pre-existing environment/vendor-header issues in this worktree state, not caused by these commits; bootstrap/release smoke passed.
+- Reviewer `columns.py` reproduction script cannot be re-run unchanged against this fixed tree because it injects `public` before `semantic_diagnostics_stable` which is already public; permanent in-repo test covers the same assertions.
