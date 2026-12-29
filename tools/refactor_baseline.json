@@ -469,7 +469,10 @@
     "wasm_shell": "wasm_shell"
   },
   "dead_exports": {
-    "unused": [],
+    "unused": [
+      "projects/mtc/src/mtc/lsp/rename.mt:251:function:handle_rename_test_hook",
+      "projects/mtc/src/mtc/lsp/rename.mt:268:function:handle_rename_test_inject_bad_plan"
+    ],
     "test_only": [
       "projects/mtc/src/mtc/linter/fix_engine.mt:61:function:is_fixable",
       "projects/mtc/src/mtc/linter/linter.mt:207:function:lint_source",
