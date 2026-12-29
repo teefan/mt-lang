@@ -840,3 +840,7 @@ Commits added in this pass (on top of `fef1ac9d`):
 - Guard still FAIL (6): 2 unused real-probe hook exports + ratchets duplicated 11847>11541, files>=2000 22>21, functions>=200 78>74, total 215327>207885. No threshold relaxation.
 - Packaged compiler smoke (no MILK_TEA_STD_ROOT): `build/stage2/mtc build /tmp/opencode/b7review/pkgsmoke/hello.mt -o /tmp/opencode/b7review/pkgsmoke/hello && .../hello` => `ok`.
 - Strict guard (named SHA worktree): `tools/mtc-tools refactor_guard --check --strict --ratchet` EXIT:1 (FAIL 6: unused real-probe hook exports handle_rename_test_hook/handle_rename_test_inject_bad_plan; ratchets duplicated 11911>11541, files>=2000 22>21, functions>=200 78>74, total 215416>207885).
+- Golden diag: `tools/mtc-tools golden_diag --expect tools/golden/diag.json` => `mode=check files=415 changed=111 unrecorded=292 differ=0`.
+- Golden lint: `tools/mtc-tools golden_lint --expect tools/golden/lint.json` => `files=513 changed=217 unrecorded=88 differ=0`.
+- Golden format: `tools/mtc-tools golden_format --expect tools/golden/format.json` => `modes=3 files=720 changed=240 unrecorded=340 differ=0`.
+- Golden cli: `tools/mtc-tools golden_cli --expect tools/golden/cli.json` => `cases=301 golden=301 differ=1` (only `toolchain-doctor.stdout`, env-caused by missing vendored third_party sources in this checkout; not code regression).
