@@ -834,3 +834,5 @@ Commits added in this pass (on top of `fef1ac9d`):
 - `486e384b` lsp(rename): extracted span/offset helpers to `mtc.lsp.rename_span` (no workspace/LSP deps). Build+smoke PASS.
 - `c0ae23a` lsp(rename): routed `map_orig_span_to_cand` delta mapping through `rename_span` delta index. Build+smoke PASS.
 - `projects/mtc` full test rerun started to `/tmp/opencode/b7review/mtc_test3.log` (pid 3995202, 1200s timeout) — not completed in this turn.
+- `$(git rev-parse --short HEAD)` query(rename): separated local rename verification stage (explicit collect vs verify/finalize). Smoke: mapper+provider-swap method PASS.
+- Bootstrap fixed point: `timeout 1800 bash tools/bootstrap.sh > /tmp/opencode/b7review/bootstrap.log` PASS (`34 test file(s), 0 failed`, stage1/stage2/stage3 built; distributable stage2).
