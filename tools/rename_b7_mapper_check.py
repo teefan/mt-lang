@@ -289,6 +289,137 @@ function case_malformed_large_values() -> int:
     p4.edits.release()
     return 0
 
+function make_snapshot_two(src0: str, src1: str) -> navigation.FrozenProgramSnapshot:
+    var docs = vec.Vec[navigation.FrozenDoc].create()
+    var roots0 = vec.Vec[string.String].create()
+    docs.push(navigation.FrozenDoc(
+        path = string.String.from_str("p0.mt"),
+        canonical_path = string.String.from_str("p0.mt"),
+        is_open = true,
+        has_source = true,
+        source = string.String.from_str(src0),
+        content_hash = 0,
+        has_version = false,
+        version = 0,
+        roots = roots0,
+        has_unresolved_import = false,
+    ))
+    var roots1 = vec.Vec[string.String].create()
+    docs.push(navigation.FrozenDoc(
+        path = string.String.from_str("p1.mt"),
+        canonical_path = string.String.from_str("p1.mt"),
+        is_open = true,
+        has_source = true,
+        source = string.String.from_str(src1),
+        content_hash = 0,
+        has_version = false,
+        version = 0,
+        roots = roots1,
+        has_unresolved_import = false,
+    ))
+    return navigation.FrozenProgramSnapshot(
+        docs = docs,
+        edges = vec.Vec[navigation.FrozenEdge].create(),
+        rev_indices = vec.Vec[ptr_uint].create(),
+        open_overrides = map_mod.Map[string.String, string.String].create(),
+        platform = resolver.Platform.linux,
+        dependency_resolution_mode = string.String.from_str("explicit"),
+        position_encoding_utf16 = false,
+        provider_index = 0,
+        has_provider = true,
+        incomplete = false,
+    )
+
+function case_duplicate_dedup_count() -> int:
+    # Identical duplicate facts must be deduped (counted once), not rejected.
+    var plan = make_plan("X")
+    defer: plan.edits.release()
+    plan.old_name = "BONUS"
+    plan.new_name = "X"
+    plan.decl_doc_index = 0
+    plan.decl_line = 1
+    plan.decl_column = 1
+    plan.has_decl = true
+    plan.validated = false
+    # decl at (1,1) start 0
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    # identical duplicate decl fact
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    # second unique edit later in same doc
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=10, start_byte=9, length=5, role=4, binding_id=0, provider_doc_index=0))
+    # duplicate of second
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=10, start_byte=9, length=5, role=4, binding_id=0, provider_doc_index=0))
+    var snap = make_snapshot_one("BONUS cd BONUS")
+    defer: snap.release()
+    if not rename.validate_rename_plan(ref_of(plan), ref_of(snap)):
+        return fail("duplicate-dedup: validator rejected identical duplicates")
+    if not plan.validated or plan.edits.len() != 2:
+        return fail("duplicate-dedup: duplicates not deduped")
+    let e0 = unsafe: read(plan.edits.data + 0)
+    let e1 = unsafe: read(plan.edits.data + 1)
+    if e0.start_byte != 0 or e1.start_byte != 9:
+        return fail("duplicate-dedup: wrong surviving edits")
+    return 0
+
+function case_mixed_doc_boundary() -> int:
+    # Mixed-document plan: per-doc shift/count is independent and reset on doc change.
+    var plan = make_plan("X")
+    defer: plan.edits.release()
+    plan.old_name = "BONUS"
+    plan.new_name = "X"
+    plan.decl_doc_index = 0
+    plan.decl_line = 1
+    plan.decl_column = 1
+    plan.has_decl = true
+    plan.validated = false
+    # doc 0 decl
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    # doc 1 reference (out of doc order on purpose to exercise sort+reset)
+    plan.edits.push(rename.RenamePlanEdit(doc_index=1, line=1, column=1, start_byte=0, length=5, role=4, binding_id=0, provider_doc_index=0))
+    # doc 0 second edit (reversed order relative to doc 1 push)
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=10, start_byte=9, length=5, role=4, binding_id=0, provider_doc_index=0))
+    var snap = make_snapshot_two("BONUS cd BONUS", "BONUS")
+    defer: snap.release()
+    if not rename.validate_rename_plan(ref_of(plan), ref_of(snap)):
+        return fail("mixed-doc: validator rejected valid mixed-doc plan")
+    if not plan.validated or plan.edits.len() != 3:
+        return fail("mixed-doc: wrong edit count")
+    let a = unsafe: read(plan.edits.data + 0)
+    let b = unsafe: read(plan.edits.data + 1)
+    let c = unsafe: read(plan.edits.data + 2)
+    if a.doc_index != 0 or b.doc_index != 0 or c.doc_index != 1:
+        return fail("mixed-doc: not canonical doc order")
+    if a.start_byte != 0 or b.start_byte != 9 or c.start_byte != 0:
+        return fail("mixed-doc: wrong canonical offsets")
+    return 0
+
+function case_mixed_doc_duplicate() -> int:
+    # Duplicate in mixed-doc plan: deduped per doc identity, not cross-doc.
+    var plan = make_plan("X")
+    defer: plan.edits.release()
+    plan.old_name = "BONUS"
+    plan.new_name = "X"
+    plan.decl_doc_index = 0
+    plan.decl_line = 1
+    plan.decl_column = 1
+    plan.has_decl = true
+    plan.validated = false
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    plan.edits.push(rename.RenamePlanEdit(doc_index=1, line=1, column=1, start_byte=0, length=5, role=4, binding_id=0, provider_doc_index=0))
+    plan.edits.push(rename.RenamePlanEdit(doc_index=1, line=1, column=1, start_byte=0, length=5, role=4, binding_id=0, provider_doc_index=0))
+    var snap = make_snapshot_two("BONUS", "BONUS")
+    defer: snap.release()
+    if not rename.validate_rename_plan(ref_of(plan), ref_of(snap)):
+        return fail("mixed-doc-dup: validator rejected dedupable mixed-doc plan")
+    if plan.edits.len() != 2:
+        return fail("mixed-doc-dup: wrong deduped count")
+    let a = unsafe: read(plan.edits.data + 0)
+    let b = unsafe: read(plan.edits.data + 1)
+    if a.doc_index != 0 or b.doc_index != 1:
+        return fail("mixed-doc-dup: wrong docs")
+    return 0
+
 function main() -> int:
     var r = case_nl_alias()
     if r != 0: return r
@@ -315,6 +446,12 @@ function main() -> int:
     r = case_reversed_then_sorted()
     if r != 0: return r
     r = case_malformed_large_values()
+    if r != 0: return r
+    r = case_duplicate_dedup_count()
+    if r != 0: return r
+    r = case_mixed_doc_boundary()
+    if r != 0: return r
+    r = case_mixed_doc_duplicate()
     if r != 0: return r
     r = case_shifts()
     if r != 0: return r
@@ -391,6 +528,14 @@ def run(exe):
     probe = PROBE.split('function main()')[0] + body + '''
 
 function main() -> int:
+    if not rename.shift_fits(1, 32769, 65535, 65536): return fail("growth below limit")
+    if rename.shift_fits(1, 32769, 65536, 65536): return fail("growth overflow")
+    if rename.shift_fits(32769, 1, 65536, 2147549184z): return fail("shrink overflow")
+    if not rename.shift_fits(1, 2, 2147483647z, 2147483647z): return fail("exact limit")
+    if not rename.shift_fits(5, 5, 8, 40): return fail("equal lengths")
+    let max_size: ptr_uint = 0 - 1
+    if rename.shift_fits(1, 2, 1, max_size): return fail("size overflow")
+
 ''' + calls + PROBE.split('function main() -> int:')[1]
     print(f'{count} independently computed byte positions')
     with tempfile.TemporaryDirectory(prefix="mt_b7_mapper_") as td:
@@ -400,6 +545,7 @@ function main() -> int:
         rename_mt = os.path.join(src, "mtc/lsp/rename.mt")
         s = open(rename_mt).read()
         for old, new in [
+            ("function shift_fits(", "public function shift_fits("),
             ("struct MappedPosition:", "public struct MappedPosition:"),
             ("struct DocDeltaIndex:", "public struct DocDeltaIndex:"),
             ("function map_orig_span_to_cand_indexed(", "public function map_orig_span_to_cand_indexed("),
@@ -407,6 +553,8 @@ function main() -> int:
             ("function build_doc_delta_index(", "public function build_doc_delta_index("),
             ("function release_doc_delta_index(", "public function release_doc_delta_index("),
         ]:
+            if new in s:
+                continue
             assert old in s, old
             s = s.replace(old, new)
         open(rename_mt, "w").write(s)

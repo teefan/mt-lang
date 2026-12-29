@@ -53,6 +53,9 @@ def run(exe):
         # same-spelling decoy: different kind (free function), must not be selected as method alternate
         with open(os.path.join(r, "decoy.mt"), "w") as f:
             f.write("public function BONUS() -> int:\n    return 99\n")
+        # same-kind third method provider (would confuse old non-deterministic scan)
+        with open(os.path.join(r, "decoy2.mt"), "w") as f:
+            f.write("public struct Box:\n    base: int\n\nextending Box:\n    public function BONUS() -> int:\n        return this.base\n")
         src = r'''
 import std.json as json
 import std.stdio as stdio
@@ -73,9 +76,14 @@ function main() -> int:
     let decoy_p = "__ROOT__/decoy.mt"
     let decoy_u = "file://__ROOT__/decoy.mt"
     let decoy_s = "public function BONUS() -> int:\n    return 99\n"
+    let decoy2_p = "__ROOT__/decoy2.mt"
+    let decoy2_u = "file://__ROOT__/decoy2.mt"
+    let decoy2_s = "public struct Box:\n    base: int\n\nextending Box:\n    public function BONUS() -> int:\n        return this.base\n"
     let main_p = "__ROOT__/main.mt"
     let main_u = "file://__ROOT__/main.mt"
     let main_s = "import left as a\n\nfunction main() -> int:\n    let x = a.Box(base = 3)\n    return x.BONUS()\n"
+    ws.open(decoy2_u, decoy2_s)
+    ws.set_document_version(decoy2_p, 1)
     ws.open(main_u, main_s)
     ws.set_document_version(main_p, 1)
     ws.open(left_u, left_s)
@@ -87,6 +95,13 @@ function main() -> int:
     rename.handle_rename(ref_of(ws), main_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     var h = rename.make_rename_test_hook(rename.FAULT_PROVIDER_SWAP)
     defer: rename.release_rename_test_hook(ref_of(h))
+    h.swap_requested_provider = string.String.from_str(right_p)
+    h.swap_requested_name = string.String.from_str("BONUS")
+    h.swap_requested_kind = 2
+    h.swap_requested_decl_line = 5
+    h.swap_requested_decl_column = 21
+    h.swap_requested_owner_module = string.String.from_str("right")
+    h.swap_requested_owner_name = string.String.from_str("Box")
     rename.handle_rename_test_hook(ref_of(ws), main_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc(), ptr_of(h))
     if h.candidate_entries != 0 or h.candidate_completions != 0:
         stdio.print("FAIL counters\n")
@@ -165,6 +180,13 @@ function main() -> int:
     rename.handle_rename(ref_of(ws), main2_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     var h2 = rename.make_rename_test_hook(rename.FAULT_PROVIDER_SWAP)
     defer: rename.release_rename_test_hook(ref_of(h2))
+    h2.swap_requested_provider = string.String.from_str(left_p)
+    h2.swap_requested_name = string.String.from_str("BONUS")
+    h2.swap_requested_kind = 2
+    h2.swap_requested_decl_line = 5
+    h2.swap_requested_decl_column = 21
+    h2.swap_requested_owner_module = string.String.from_str("left")
+    h2.swap_requested_owner_name = string.String.from_str("Box")
     rename.handle_rename_test_hook(ref_of(ws), main2_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc(), ptr_of(h2))
     if h2.candidate_entries != 0 or h2.candidate_completions != 0:
         stdio.print("FAIL reverse counters\n")
