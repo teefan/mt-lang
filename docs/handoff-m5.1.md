@@ -850,10 +850,10 @@ Commits added in this pass (on top of `fef1ac9d`):
 Tested SHA: `f8e3b61968ad10e81884ac672489fa14f9219362` (tip of `integration/m5.1-b7-ec970e60`, local). No merge/release/seed rotation/M5.2/numerical baseline changes.
 
 Commits added on top of reviewed `fa1680d8397b76a334f191cee51563c9333503c4` (in order):
-- `a24b8056` query(rename): map diagnostics through whole-edit column shifts
-- `d3fa99dd` lsp(rename): reuse one delta index per compared document
-- `05a477df` query(rename): extract local_scope_proven preflight
-- `6defe760` lsp(rename): reject foreign imported provider-swap alternates
+- `a24b8052` query(rename): map diagnostics through whole-edit column shifts
+- `d3fa99d1` lsp(rename): reuse one delta index per compared document
+- `05a477d5` query(rename): extract local_scope_proven preflight
+- `6defe76a` lsp(rename): reject foreign imported provider-swap alternates
 - `f8e3b619` tools: refresh rename test-hook baseline anchors
 
 Patches applied by intent/in order from the review kit (`columns.patch`, `index.patch`, `scope.patch`, `provider.patch`, `anchors.patch`). `columns.patch` was ported manually to preserve the actual `mapped_bindings_ok`/validation signature on this tree and to keep `semantic_diagnostics_stable` public for permanent regression coverage.
@@ -904,7 +904,7 @@ Newly oversized file vs baseline: `projects/mtc/src/mtc/lsp/rename.mt` (2632 cod
 
 ## Addendum — remaining named gates on frozen SHA 5a47cecf (2026-12-29)
 
-All gates below were run on frozen code SHA `5a47cecf2611520834b7589f931d867ba683a4a4` (no source changes; this addendum is docs-only).
+The recorded full test SHA did not resolve in the published history. The published commit with this prefix is `5a47cecf23e5ab975b1019ee5edb41aaad00d73b`. Its changes since `f8e3b619` are documentation only. Treat the following results as reported until verified against the original logs or rerun.
 
 - `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` PASS (`early-refusal-collision` count=1000 growth=4 KiB; `refusal-after-candidate` count=1000 growth=12 KiB frames=1000; `definition-control` count=300 growth=4 KiB; `large-long-name` n=120 count=300 growth=36 KiB median=22.58 ms).
 - `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` PASS (`large-extended` n=120 count=1200 growth=36 KiB median=23.11 ms; `multi-open-closed-transitive-success` count=600 growth=4 KiB median=22.60 ms; `multi-open-closed-transitive-refusal` count=600 growth=48 KiB median=2.67 ms).
