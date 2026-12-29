@@ -9,6 +9,7 @@ import std.string as string
 import std.vec as vec
 import std.map as map_mod
 import mtc.lsp.rename as rename
+import mtc.lsp.rename_span as rename_span
 import mtc.lsp.utils as utils
 import mtc.lsp.navigation as navigation
 import mtc.loader.path_resolver as resolver
@@ -59,8 +60,8 @@ function expect_map(
         cand_starts.release()
     let a = rename.map_orig_span_to_cand(orig_starts.as_span(), cand_starts.as_span(), orig, cand, plan, doc_index, line, column)
     var idx = rename.build_doc_delta_index(plan, doc_index)
-    defer: rename.release_doc_delta_index(ref_of(idx))
-    let b = rename.map_orig_span_to_cand_indexed(orig_starts.as_span(), cand_starts.as_span(), orig, cand, plan, ref_of(idx), line, column)
+    defer: rename_span.release_doc_delta_index(ref_of(idx))
+    let b = rename_span.map_orig_span_to_cand_indexed(orig_starts.as_span(), cand_starts.as_span(), orig, cand, plan.new_name.len, ref_of(idx), line, column)
     if a.ok != b.ok or a.line != b.line or a.column != b.column or a.is_edited != b.is_edited:
         return fail(label)
     if a.ok != want_ok:
@@ -105,8 +106,8 @@ function case_zero() -> int:
         cand_starts.release()
     let a = rename.map_orig_span_to_cand(orig_starts.as_span(), cand_starts.as_span(), "ab", "ab", ref_of(plan), 0, 0, 1)
     var idx = rename.build_doc_delta_index(ref_of(plan), 0)
-    defer: rename.release_doc_delta_index(ref_of(idx))
-    let b = rename.map_orig_span_to_cand_indexed(orig_starts.as_span(), cand_starts.as_span(), "ab", "ab", ref_of(plan), ref_of(idx), 0, 1)
+    defer: rename_span.release_doc_delta_index(ref_of(idx))
+    let b = rename_span.map_orig_span_to_cand_indexed(orig_starts.as_span(), cand_starts.as_span(), "ab", "ab", plan.new_name.len, ref_of(idx), 0, 1)
     if a.ok or b.ok:
         return fail("zero-line")
     return 0
@@ -546,12 +547,8 @@ function main() -> int:
         s = open(rename_mt).read()
         for old, new in [
             ("function shift_fits(", "public function shift_fits("),
-            ("struct MappedPosition:", "public struct MappedPosition:"),
-            ("struct DocDeltaIndex:", "public struct DocDeltaIndex:"),
-            ("function map_orig_span_to_cand_indexed(", "public function map_orig_span_to_cand_indexed("),
             ("function map_orig_span_to_cand(", "public function map_orig_span_to_cand("),
             ("function build_doc_delta_index(", "public function build_doc_delta_index("),
-            ("function release_doc_delta_index(", "public function release_doc_delta_index("),
         ]:
             if new in s:
                 continue
