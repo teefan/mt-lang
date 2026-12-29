@@ -166,6 +166,30 @@ function case_two_edits() -> int:
     push_edit(ref_of(plan), 0, 1, 4, 3, 2)
     return expect_map("two-edits", "ab cd ef", "X X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
 
+function case_reversed_then_sorted() -> int:
+    var plan = make_plan("X")
+    defer: plan.edits.release()
+    # reversed discovery order
+    push_edit(ref_of(plan), 0, 1, 4, 3, 2)
+    push_edit(ref_of(plan), 0, 1, 1, 0, 2)
+    # sort as validation would (doc_index, start_byte)
+    let a = unsafe: read(plan.edits.data + 0)
+    let b = unsafe: read(plan.edits.data + 1)
+    if a.start_byte > b.start_byte:
+        unsafe:
+            read(plan.edits.data + 0) = b
+            read(plan.edits.data + 1) = a
+    return expect_map("reversed-then-sorted", "ab cd ef", "X X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
+
+function case_malformed_large_values() -> int:
+    var plan = make_plan("X")
+    defer: plan.edits.release()
+    # start_byte beyond source length
+    push_edit(ref_of(plan), 0, 1, 1, 999999, 2)
+    let r0 = expect_map("huge-start", "ab cd ef", "ab cd ef", ref_of(plan), 0, 1, 1, true, 1, 1, false)
+    if r0 != 0: return r0
+    return 0
+
 function main() -> int:
     var r = case_nl_alias()
     if r != 0: return r
@@ -188,6 +212,10 @@ function main() -> int:
     r = case_edit_span()
     if r != 0: return r
     r = case_adjacent()
+    if r != 0: return r
+    r = case_reversed_then_sorted()
+    if r != 0: return r
+    r = case_malformed_large_values()
     if r != 0: return r
     r = case_shifts()
     if r != 0: return r

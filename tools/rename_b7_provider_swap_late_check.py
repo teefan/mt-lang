@@ -447,6 +447,17 @@ function main() -> int:
         stdio.print("FAIL separate observation\\n")
         return 11
 '''
+                # Reuse observation: failed (cross) request then good request with same obs.
+                ss += r'''
+    # Reuse obs_cross (failed/cross state) for a good request: must reset.
+    let good_after_bad = rename.verify_rename_plan_original_vs_candidate(ref_of(snap), ref_of(plan), ptr_of(h_cross), ptr_of(req), ptr_of(obs_cross))
+    if not good_after_bad:
+        stdio.print("FAIL good-after-bad\n")
+        return 12
+    if obs_cross.origin_visited != 1 or obs_cross.original_comparisons != 1 or obs_cross.refusal_reason != rename.VERIFY_REFUSAL_NONE:
+        stdio.print("FAIL reused-obs-reset\n")
+        return 13
+'''
                 ss += r'''
     stdio.print("PASS late-swap\n")
     return 0
