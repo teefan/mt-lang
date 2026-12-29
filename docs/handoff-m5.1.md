@@ -969,3 +969,51 @@ Not run / limitations:
 
 - Golden CLI same-condition comparison (same machine, no record): main (`bf01b6b12a6ac21fa8b8ceca7aca4589e1c27de2`, `/home/teefan/Projects/MilkTea/MTLang`) `tools/mtc-tools golden_cli --expect tools/golden/cli.json` => `cases=300 golden=300 differ=0` (PASS). B7 frozen worktree (`6f24096e`) => `cases=301 golden=301 differ=1` (`toolchain-doctor.stdout`: expected stable-diffusion source/header present, got missing in captured run context). The B7 worktree contains `third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`; difference is treated as env/golden-harness context mismatch, not a rename/compiler code regression. Other three goldens on B7 PASS with differ=0.
 - Clay visual: `examples/clay_raylib.mt` run under `xvfb-run` (1280x720) and root-window screenshot captured (`/tmp/opencode/mtb7_review/out/clay_visual.png`, 1280x720 PNG). `examples/clay_api_smoke.mt` => `clay smoke: OK`. Clay unit test passed in full `test/mt`. No manual interactive GUI session recorded; screenshot is automated render capture only.
+
+## Addendum — B7 pre-merge closeout (2026-12-29)
+
+Verified implementation SHA (code, unchanged): `86c0715fbe317547be10e94aecf3604dfb59fb11` (`integration/m5.1-b7-ec970e60`). Closeout commits on top (no compiler behavior change): budget ratchet (`c8373dc`) + this docs/manual closeout commit. No merge, no release, no seed rotation, no M5.2.
+
+### 1) Manual (section 7) verification
+Applied `manual.patch` (`docs/compiler-services.md` §7). Verified against code:
+- LSP ordinary-local rename uses the shared in-memory service: `lsp/rename.mt` passes buffer to injected service; `main.mt` wires it as `rename_mod.lsp_rename_service_proc()` (`query/rename.mt` engine). CLI uses same engine (`main/rename_cli.mt` -> `rename_mod.inspect_source`).
+- CLI contract remains single-file (`rename_cli` resolves one operand/file).
+- LSP analyzes current editor buffer (unsaved changes) and converts edits to negotiated position encoding (`ws.position_encoding_utf16`).
+- Cross-document identity path remains distinct and guarded (no partial WorkspaceEdit / no broad lexical fallback).
+- Multiline grouped local + dirty-buffer cases confirmed by existing evidence: `results/rename_lsp` `PASS open multiline grouped local complete 2 edits lines=[2, 4]`, `PASS dirty unsaved buffer (didChange) complete 2 edits lines=[2, 4]`.
+
+### 2) Toolchain evidence (no rebuild; existing stage2 binaries)
+
+| worktree | head | binary (realpath) | sha256 |
+|---|---|---|---|
+| B7 `/tmp/opencode/b7-integration` | `c8373dc` (code `86c0715f`) | `/tmp/opencode/b7-integration/build/stage2/mtc` | `49fa2dd66742a28a0e682a616afa843490d8755f274b66eceda3f8f4f56abc91` |
+| main `/home/teefan/Projects/MilkTea/MTLang` | `bf01b6b1` | `/home/teefan/Projects/MilkTea/MTLang/build/stage2/mtc` | `55d39d75cea94ff378abfe2e57b8afa1a9b9507aa4f9673230ce65489298c271` |
+
+Invocation: run from each worktree, absolute own binary, no `STABLE_DIFFUSION_H` / std / module-root overrides (plain `toolchain doctor`). Stable-diffusion doctor lines (captured immediately before CLI golden runs):
+- B7: `ok source/stable_diffusion_cpp: /tmp/opencode/b7-integration/third_party/stable-diffusion.cpp-upstream` / `ok binding/stable_diffusion: std.c.stable_diffusion -> /tmp/opencode/b7-integration/third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`
+- main: `ok source/stable_diffusion_cpp: /home/teefan/Projects/MilkTea/MTLang/third_party/stable-diffusion.cpp-upstream` / `ok binding/stable_diffusion: std.c.stable_diffusion -> /home/teefan/Projects/MilkTea/MTLang/third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`
+
+Effective stable-diffusion source (both): pinned checkout `786ac39b36526c7d1b880b4f5bb316d278dc7b75` (matches expected default); `CMakeLists.txt`, `include/stable-diffusion.h`, `ggml/CMakeLists.txt` present. `git -C third_party/stable-diffusion.cpp-upstream submodule status --recursive`: `ggml 5db9ef67` initialized; `examples/server/frontend`, `thirdparty/cutlass|libwebm|libwebp` uninitialized (`-`) in both worktrees (same state). Top-level `git submodule status --recursive` empty in both.
+
+Doctor discrepancy note: B7 raw doctor shows `fail binding/pcre2: pcre2.h header not found; run \`mtc toolchain bootstrap\`` (local missing `tmp/vendored-pcre2-prefix/include/pcre2.h` build artifact; pcre2 source present/ok). `./build/stage2/mtc toolchain bootstrap` reported 22/22 sources present (0 bootstrapped, 0 failed) but does not produce the vendored prefix. main doctor clean including pcre2 (`tmp/vendored-pcre2-prefix/include/pcre2.h` present). Not a code/branch delta; no placeholder files created.
+
+Golden CLI (no `--record`):
+- B7, CI filter (`^(?!(bindgen-(include|link|stdout)|build-wasm|toolchain-doctor)$)`): `cases=296 golden=296 differ=0` (PASS).
+- B7, toolchain-doctor only: `cases=1 golden=1 differ=0` (PASS).
+- B7, full: `cases=301 golden=301 differ=0` (PASS).
+- main, CI filter: `cases=295 golden=295 differ=0` (PASS).
+- main, toolchain-doctor only: `cases=1 golden=1 differ=0` (PASS).
+- main, full: `cases=300 golden=300 differ=0` (PASS).
+
+The reviewer-observed test-sanitize/doctor discrepancy did not reproduce on this machine with these binaries/worktree states (both full and CI-filtered pass, both worktrees). Full and filtered recorded separately above.
+
+### 3) Budget (owner-approved, counts confirmed)
+Strict guard before adjustment: `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (4) with the exact recorded counts (`duplicated lines 11813 > baseline 11541`, `files >= 2000 code lines 22 > baseline 21`, `functions >= 200 lines 76 > baseline 74`, `total code lines 215320 > baseline 207885 + 0`). Same four counts confirmed; applied `budget-for-owner-review.patch` as a separate commit only (`c8373dc`), no other baseline fields changed.
+
+Post-adjustment strict guard (normal, no alternate baseline): `tools/mtc-tools refactor_guard --check --strict --ratchet` => `refactor_guard: ok`.
+
+### 4) Clay capture
+Automated Clay visual capture (outside source control): `/home/teefan/Downloads/clay_visual_b7_86c0715f.png` (1280x720 PNG, copied from `/tmp/opencode/mtb7_review/out/clay_visual.png`, rendered 2026-12-29). Not an interactive manual session recording.
+
+### Status
+`git diff --check` clean; branch ancestry contains `origin/main` (`bf01b6b1` is ancestor). Pushed for final pre-merge review. No merge/release.

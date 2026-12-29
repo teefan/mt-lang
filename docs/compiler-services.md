@@ -1094,17 +1094,18 @@ destructuring, loop or arm bindings, and no inline declarations.  The scope
 model is line/block based: a declaration statement that contains another
 occurrence of the name (a self-referencing initializer, an inline branch) or a
 guarded `let ... else:` binding is refused (`rename/ambiguous-scope`) instead
-of guessed.  The LSP rename handler (`lsp/rename.mt`) is a separate
-implementation and does not yet share this in-memory edit/validation service.
-Its line scope under-approximates a statement that spans physical lines
-inside a bracket group, so for that unprovable multiline shape it now refuses
-the whole request with a JSON-RPC `rename/incomplete` error instead of sending
-a partial (declaration-only) WorkspaceEdit; simple, fully-scoped locals still
-return the complete edit set.  The refusal also applies to an unsaved/dirty
-buffer (the didChange document version is analyzed), and UTF-16 edit ranges are
-preserved.  `mtc rename` remains the authoritative workflow; sharing the full
-in-memory edit/validation service with LSP so the multiline case returns the
-complete set rather than a refusal is M5.2-scale follow-up.  Named-argument
+of guessed.
+
+**Editor behavior.** The LSP handler uses the same in-memory inspection
+service as the CLI for ordinary locals. It analyzes the current editor
+buffer, including unsaved changes. A grouped expression spanning multiple
+lines can receive a complete edit set when the binding is proven. The
+server converts edits to the negotiated position encoding, including UTF-16.
+If it cannot prove a complete rename, it refuses the request without a
+partial WorkspaceEdit. Supported cross-document LSP operations use
+additional checks and do not expand the single-file CLI contract.
+
+Named-argument
 labels and member names inside `#{...}` format-string interpolations are
 classified and preserved like outer code; ordinary local references there are
 renamed when the rename starts from the declaration or a normal reference,
