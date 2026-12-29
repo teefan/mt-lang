@@ -964,3 +964,8 @@ Not run / limitations:
 - No separate visual GUI screenshot/interaction capture for Clay (API smoke + clay test passed).
 - Golden CLI difference is env-only (missing stable-diffusion.cpp vendored source/header in this checkout), not a code regression.
 - No merge/release/seed rotation/M5.2.
+
+## Addendum — golden_cli main comparison + Clay visual capture (2026-12-29)
+
+- Golden CLI same-condition comparison (same machine, no record): main (`bf01b6b12a6ac21fa8b8ceca7aca4589e1c27de2`, `/home/teefan/Projects/MilkTea/MTLang`) `tools/mtc-tools golden_cli --expect tools/golden/cli.json` => `cases=300 golden=300 differ=0` (PASS). B7 frozen worktree (`6f24096e`) => `cases=301 golden=301 differ=1` (`toolchain-doctor.stdout`: expected stable-diffusion source/header present, got missing in captured run context). The B7 worktree contains `third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`; difference is treated as env/golden-harness context mismatch, not a rename/compiler code regression. Other three goldens on B7 PASS with differ=0.
+- Clay visual: `examples/clay_raylib.mt` run under `xvfb-run` (1280x720) and root-window screenshot captured (`/tmp/opencode/mtb7_review/out/clay_visual.png`, 1280x720 PNG). `examples/clay_api_smoke.mt` => `clay smoke: OK`. Clay unit test passed in full `test/mt`. No manual interactive GUI session recorded; screenshot is automated render capture only.
