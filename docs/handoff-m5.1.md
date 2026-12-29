@@ -919,3 +919,48 @@ The recorded full test SHA did not resolve in the published history. The publish
 - Clay visual: display available (`DISPLAY=:1`, `WAYLAND_DISPLAY=wayland-1`) but no separate automated visual-clay capture gate was run; clay smoke test passed.
 
 Not rerun: full golden record (forbidden), full editor visual interaction beyond lsp_conformance/clay smoke.
+
+## Addendum — B7 closeout follow-up (2026-12-29, frozen tip 6f24096e)
+
+Frozen tip: `6f24096ea19605d3c1af31315e481b4723655627` (`integration/m5.1-b7-ec970e60`, local). Reviewed base was `5f8e95e1a6817bce5a22255f342b801ca3d1a739`. No merge/release/seed rotation/M5.2/numerical baseline changes.
+
+Small commits on top of reviewed tip (in order):
+- `d8332ff6` docs: correct unresolved B7 evidence hashes (applied `evidence.patch`; verified bad hashes missing, real hashes resolve; `f8e3b619..5f8e95e1` is docs-only)
+- `47f82d5b` test(rename): cover pointer-width column-shift boundaries (applied `boundaries.patch`)
+- `5585a0ed` lsp(rename): extract test alternate selection helper (reviewed/applied `alternate.patch`; caller keeps attempt reset + origin verification; single NO_ALTERNATE exit; no exported symbol/new state)
+- `6f24096e` test(rename): extend foreign-provider swap regression
+
+Environment: Linux 6.18.68-1-MANJARO x86_64 GNU/Linux; seed `vendor/bootstrap/linux-x86_64/mtc` (sha256 `55d39d75cea94ff378abfe2e57b8afa1a9b9507aa4f9673230ce65489298c271`, verified). Dev compiler rebuilt from `5585a0ed` source with seed (`--no-cache`, 284 objects): `tmp/mtc-dev` sha256 `f3c38472291ef7a4a4cea82f25454a7cc3f70c1d472194e85ee4cb47977f8fdb`, `mtc 0.47.0` (same code as `6f24096e`; `6f24096e` changed only the Python test).
+
+Focused closeout evidence:
+- `tmp/mtc-dev test projects/mtc/test/rename_test.mt -I . --timeout 120` PASS (includes boundary cases).
+- Provider-swap controls after alternate extraction: `rename_b7_provider_swap_check.py`, `rename_b7_provider_swap_method_check.py`, `rename_b7_provider_swap_late_check.py`, `rename_b7_foreign_provider_check.py` PASS.
+- Extended `tools/rename_b7_foreign_provider_check.py`: method Box.BONUS fixture with decoy importing right and calling method; confirms imported fact exists; decoy opened first/last; wrong kind and original-provider refusals; positive swaps both ways; exact refusal code + matching JSON-RPC envelope + no result + one frame + exact PASS tail; no bare critical asserts. PASS.
+- Disposable mutations (not committed; source restored after each): remove `provider_module` comparison => `rename_b7_foreign_provider_check.py` FAIL as required (`FAIL applied`, probe rc=11). Disable substitution (`target_key = alternate`) => real swap control `rename_b7_provider_swap_check.py` FAIL as required (unexpected successful WorkspaceEdit result / `FAIL counters`).
+- Reviewer scripts from repo root with absolute compiler: `columns.py` PASS (`PASS before, at start, exclusive end, between, after and wrong shifts`); `foreign_key.py` PASS (`PASS symmetric provider-swap refused ...`).
+
+Guard (separate commands, expected red, unchanged policy/baseline):
+- `tools/mtc-tools refactor_guard --root $PWD --json .../guard.json`: dead exports 2 unused, 7 test-only (`handle_rename_test_hook`, `handle_rename_test_inject_bad_plan`); duplication 1807 clusters / 11813 duplicated lines; 215320 code lines; 76 functions >=200; 22 files >=2000.
+- `tools/mtc-tools refactor_guard --root $PWD --check --strict --ratchet`: FAIL (4) `duplicated lines 11813 > baseline 11541`, `files >= 2000 code lines 22 > baseline 21`, `functions >= 200 lines 76 > baseline 74`, `total code lines 215320 > baseline 207885 + 0`.
+- Main comparison (same tool): 0 unused dead exports, 11541 duplicated lines, 207885 code lines, 74 functions >=200, 21 files >=2000. Net +2 over-limit functions vs main (guard total 76 vs 74). Rough span scan (approximate, non-authoritative): new >=200 `lsp/navigation.mt:handle_definition` (232), `lsp/references.mt:handle_references` (294), `main/rename_cli.mt:rename_command` (206); `main.mt:check_one_file` dropped below limit. `plan_callable_rename` reduced 207 -> 137 lines by alternate extraction. No baseline refresh, no exemption, no unrelated cleanup.
+
+Qualification (serialized with flock; /tmp tmpfs pressure noted):
+- Complete B5 aggregate outside tree: `cd /tmp && bash .../tools/rename_b5_run_all.sh .../tmp/mtc-dev` PASS (24/24, B6 fault injection 18/18 refused + 2/2 controls exact + cache stable, counter-check 1001/1001, cache isolation PASS).
+- B7 suites (all EXIT:0): `rename_b7_control_negative_check.py`, `rename_b7_batch_negative_check.py`, `rename_b7_origin_fault_check.py`, `rename_b7_postval_fault_check.py`, `rename_b7_callable_fault_check.py`, `rename_b7_string_fault_check.py`, `rename_b7_deltas_check.py`, `rename_b7_callers_check.py`, `rename_b7_edges_check.py`, `rename_b7_providers_check.py`, `rename_b7_hover_check.py`, `rename_b7_capture_check.py`, `rename_b7_postval_permute_method_check.py`, `rename_b7_mapper_check.py`, `rename_b7_provider_swap_check.py`, `rename_b7_provider_swap_late_check.py`, `rename_b7_provider_swap_method_check.py`, `rename_b7_foreign_provider_check.py`.
+- `tools/mtc-tools lsp_conformance` PASS (`40 passed, 0 failed`).
+- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` PASS (`All LSP rename safety checks passed` + import-pad cases).
+- E2E/memory/stress: `rename_e2e_check.py` PASS (ordinary/label/label_unicode/field/nested/nested_string/depth_limit). `rename_memory_check.py` PASS (growth 0-36 KiB across scenarios). `rename_b6_memory_stress_check.py` PASS (growth 0/8/-40 KiB, stable slopes).
+- Toolchain bootstrap: `./tmp/mtc-dev toolchain bootstrap` EXIT:0.
+- Compiler self-tests: `./tmp/mtc-dev test projects/mtc -I . --timeout 120` EXIT:0 (34 test file(s), 0 failed).
+- Full `test/mt`: `./tmp/mtc-dev test test/mt -I . --timeout 120` EXIT:0 (`265 test file(s), 0 failed`).
+- Goldens replay (no record): `golden_diag` EXIT:0 `mode=check files=415 changed=111 unrecorded=292 differ=0`; `golden_lint` EXIT:0 `files=513 changed=217 unrecorded=88 differ=0`; `golden_format` EXIT:0 `modes=3 files=720 changed=240 unrecorded=340 differ=0`; `golden_cli` EXIT:1 differ=1 (`toolchain-doctor.stdout`) due missing vendored `third_party/stable-diffusion.cpp-upstream` source/header in this checkout (env/vendor; not rename/compiler regression).
+- Bootstrap fixed point: `tools/bootstrap.sh` PASS (`34 test file(s), 0 failed`, stage1/stage2/stage3 built, fixed point).
+- Clean package smoke: `tools/release.sh --skip-build --version 0.47.0 --out /tmp/opencode/mtb7_review/out/dist` PASS (`release_smoke: ok (mtc 0.47.0, ...)`).
+- Reflection: `bash test/reflection_review/run_all.sh` PASS (`0 / 26 checks failed`).
+- Clay: `./tmp/mtc-dev run examples/clay_api_smoke.mt -I .` PASS (`clay smoke: OK`); `test/mt/clay_test.mt` passed in full test/mt run. No automated GUI screenshot capture; display available in prior environment note but no interactive visual gate automated here.
+
+Not run / limitations:
+- No full release qualification matrix beyond gates listed above.
+- No separate visual GUI screenshot/interaction capture for Clay (API smoke + clay test passed).
+- Golden CLI difference is env-only (missing stable-diffusion.cpp vendored source/header in this checkout), not a code regression.
+- No merge/release/seed rotation/M5.2.
