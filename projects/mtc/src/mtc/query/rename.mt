@@ -802,21 +802,6 @@ function role_at(spans: span[SpecialSpan], start: ptr_uint, end: ptr_uint) -> pt
     return 0
 
 
-## True when none of `edits` rewrites a named-argument label or member name.
-## This is the semantic-preservation gate a clean parse cannot provide:
-## renaming a call label can silently retarget a named argument to another
-## parameter (32 -> 13) while the program still type-checks with no diagnostics.
-public function edits_preserve_argument_roles(source: str, edits: span[RenameEdit]) -> bool:
-    var roles = collect_role_map(source)
-    defer:
-        release_role_map(ref_of(roles))
-    var index: ptr_uint = 0
-    while index < edits.len:
-        let edit = edits[index]
-        if role_at(roles.spans.as_span(), edit.start_byte, edit.end_byte) != 0:
-            return false
-        index += 1
-    return true
 
 
 ## The ordered protected-name facts of one source: every named-argument label
@@ -992,7 +977,7 @@ function binding_collision(
 
 
 ## Apply the plan's edits (ordered and non-overlapping) to `source`.
-function apply_edits(source: str, edits: span[RenameEdit], new_name: str) -> string.String:
+public function apply_edits(source: str, edits: span[RenameEdit], new_name: str) -> string.String:
     var result = string.String.create()
     var current: ptr_uint = 0
     var index: ptr_uint = 0
@@ -1008,20 +993,33 @@ function apply_edits(source: str, edits: span[RenameEdit], new_name: str) -> str
     return result
 
 
-## Byte shift before a position on `line`: the sum of the size changes of the
-## earlier edits on the same line.
-function line_shift(edits: span[RenameEdit], line: ptr_uint, old_len: ptr_uint, new_len: ptr_uint) -> int:
-    var count: ptr_uint = 0
+## Byte shift before `column` on `line`: sum of size changes of same-line edits
+## whose original span ends at or before `column`. Edits that start at/after the
+## column do not affect it. Returns false when the column falls inside an edited
+## span (unprovable) so callers can refuse rather than guess.
+function line_shift_before_column(
+    edits: span[RenameEdit],
+    line: ptr_uint,
+    column: ptr_uint,
+    old_len: ptr_uint,
+    new_len: ptr_uint,
+    out_shift: ref[int],
+) -> bool:
+    var shift: int = 0
     var index: ptr_uint = 0
     while index < edits.len:
-        if edits[index].line == line:
-            count += 1
+        let edit = edits[index]
+        if edit.line == line:
+            if edit.column + old_len <= column:
+                shift += int<-new_len - int<-old_len
+            else if edit.column < column:
+                return false
         index += 1
-    return int<-count * (int<-new_len - int<-old_len)
+    unsafe: read(out_shift) = shift
+    return true
 
 
-## The column of edit `index` after the rename, and the column of an arbitrary
-## original column on the same line.
+## The column of edit `index` after the rename.
 function mapped_column(edits: span[RenameEdit], index: ptr_uint, old_len: ptr_uint, new_len: ptr_uint) -> ptr_uint:
     let edit = edits[index]
     var shift: int = 0
@@ -1041,7 +1039,10 @@ function mapped_occurrence_column(
     old_len: ptr_uint,
     new_len: ptr_uint,
 ) -> ptr_uint:
-    return ptr_uint<-(int<-column + line_shift(edits, line, old_len, new_len))
+    var shift: int = 0
+    if not line_shift_before_column(edits, line, column, old_len, new_len, ref_of(shift)):
+        return column
+    return ptr_uint<-(int<-column + shift)
 
 
 ## The declaration edit's index, or none when the declaration token is absent.
@@ -1415,7 +1416,9 @@ function semantic_diagnostics_stable(
         if not left.severity.equal(right.severity) or not left.code.equal(right.code):
             return false
         if left.column != right.column:
-            let shift = line_shift(edits, left.line, old_len, new_len)
+            var shift: int = 0
+            if not line_shift_before_column(edits, left.line, left.column, old_len, new_len, ref_of(shift)):
+                return false
             if shift == 0 or right.column != ptr_uint<-(int<-left.column + shift):
                 return false
     return true

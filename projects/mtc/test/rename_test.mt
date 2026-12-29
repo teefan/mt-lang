@@ -810,10 +810,12 @@ function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
     expect(plan.ok and plan.edits.len() == 2, "the correct plan edits declaration and value only")
     if not plan.ok:
         return
-    var correct = rename_mod.edits_preserve_argument_roles(
-        plan.source.as_str(), plan.edits.as_span(),
+    var correct_candidate = rename_mod.apply_edits(plan.source.as_str(), plan.edits.as_span(), plan.new_name.as_str())
+    defer: correct_candidate.release()
+    expect(
+        rename_mod.candidate_semantics_preserved(plan.source.as_str(), correct_candidate.as_str()),
+        "engine-produced edits preserve argument labels and members",
     )
-    expect(correct, "engine-produced edits preserve argument labels and members")
     var label_off = test_line_offset(plan.source.as_str(), 4, 9)
     var label_edit = rename_mod.RenameEdit(
         start_byte = label_off,
@@ -821,11 +823,10 @@ function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
         line = 4,
         column = 9,
     )
-    var wrong = rename_mod.edits_preserve_argument_roles(
-        plan.source.as_str(), array[rename_mod.RenameEdit, 1](label_edit).as_span(),
-    )
+    var wrong_candidate = rename_mod.apply_edits(plan.source.as_str(), array[rename_mod.RenameEdit, 1](label_edit).as_span(), "y")
+    defer: wrong_candidate.release()
     expect(
-        not wrong,
+        not rename_mod.candidate_semantics_preserved(plan.source.as_str(), wrong_candidate.as_str()),
         "an edit renaming the call label is rejected even though y = y still type-checks",
     )
 
