@@ -48,6 +48,9 @@ def run(exe):
             f.write("import left as a\n\nfunction main() -> int:\n    return a.BONUS()\n")
         with open(os.path.join(r, "main2.mt"), "w") as f:
             f.write("import right as b\n\nfunction main() -> int:\n    return b.BONUS()\n")
+        # same-spelling decoy: different kind (const), must not be selected as function alternate
+        with open(os.path.join(r, "decoy.mt"), "w") as f:
+            f.write("public const BONUS: int = 99\n")
         src = r'''
 import std.json as json
 import std.stdio as stdio
@@ -63,6 +66,9 @@ function main() -> int:
     let right_p = "__ROOT__/right.mt"
     let right_u = "file://__ROOT__/right.mt"
     let right_s = "public function BONUS() -> int:\n    return 4\n"
+    let decoy_p = "__ROOT__/decoy.mt"
+    let decoy_u = "file://__ROOT__/decoy.mt"
+    let decoy_s = "public const BONUS: int = 99\n"
     let main_p = "__ROOT__/main.mt"
     let main_u = "file://__ROOT__/main.mt"
     let main_s = "import left as a\n\nfunction main() -> int:\n    return a.BONUS()\n"
@@ -75,6 +81,8 @@ function main() -> int:
     ws.set_document_version(left_p, 1)
     ws.open(right_u, right_s)
     ws.set_document_version(right_p, 1)
+    ws.open(decoy_u, decoy_s)
+    ws.set_document_version(decoy_p, 1)
     # control: left use (true origin = left)
     rename.handle_rename(ref_of(ws), main_u, 3, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     # swap: origin is left use but target provider swapped to other same-named decl (right)

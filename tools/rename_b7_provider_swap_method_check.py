@@ -50,6 +50,9 @@ def run(exe):
             f.write("import left as a\n\nfunction main() -> int:\n    let x = a.Box(base = 3)\n    return x.BONUS()\n")
         with open(os.path.join(r, "main2.mt"), "w") as f:
             f.write("import right as b\n\nfunction main() -> int:\n    let y = b.Box(base = 5)\n    return y.BONUS()\n")
+        # same-spelling decoy: different kind (free function), must not be selected as method alternate
+        with open(os.path.join(r, "decoy.mt"), "w") as f:
+            f.write("public function BONUS() -> int:\n    return 99\n")
         src = r'''
 import std.json as json
 import std.stdio as stdio
@@ -67,6 +70,9 @@ function main() -> int:
     let right_p = "__ROOT__/right.mt"
     let right_u = "file://__ROOT__/right.mt"
     let right_s = "public struct Box:\n    base: int\n\nextending Box:\n    public function BONUS() -> int:\n        return this.base\n"
+    let decoy_p = "__ROOT__/decoy.mt"
+    let decoy_u = "file://__ROOT__/decoy.mt"
+    let decoy_s = "public function BONUS() -> int:\n    return 99\n"
     let main_p = "__ROOT__/main.mt"
     let main_u = "file://__ROOT__/main.mt"
     let main_s = "import left as a\n\nfunction main() -> int:\n    let x = a.Box(base = 3)\n    return x.BONUS()\n"
@@ -76,6 +82,8 @@ function main() -> int:
     ws.set_document_version(left_p, 1)
     ws.open(right_u, right_s)
     ws.set_document_version(right_p, 1)
+    ws.open(decoy_u, decoy_s)
+    ws.set_document_version(decoy_p, 1)
     rename.handle_rename(ref_of(ws), main_u, 4, 13, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
     var h = rename.make_rename_test_hook(rename.FAULT_PROVIDER_SWAP)
     defer: rename.release_rename_test_hook(ref_of(h))
@@ -101,6 +109,38 @@ function main() -> int:
     if not _lp_exp_ok:
         stdio.print("FAIL expected provider not left\n")
         return 121
+    if h.swap_expected_kind != h.swap_actual_kind:
+        stdio.print("FAIL method kind mismatch\n")
+        return 122
+    if h.swap_expected_decl_line != 5 or h.swap_expected_decl_column != 21 or h.swap_actual_decl_line != 5 or h.swap_actual_decl_column != 21:
+        stdio.print("FAIL method decl span\n")
+        return 123
+    # owner identity must be concrete and match the swapped target
+    if h.swap_expected_owner_module.len() == 0 or h.swap_actual_owner_module.len() == 0:
+        stdio.print("FAIL method owner module empty\n")
+        return 124
+    if h.swap_expected_owner_name.len() == 0 or h.swap_actual_owner_name.len() == 0:
+        stdio.print("FAIL method owner name empty\n")
+        return 125
+    var _lmod = string.String.from_str("left")
+    let _lmod_ok = h.swap_expected_owner_module.equal(_lmod)
+    _lmod.release()
+    if not _lmod_ok:
+        stdio.print("FAIL method expected owner module\n")
+        return 126
+    var _rmod = string.String.from_str("right")
+    let _rmod_ok = h.swap_actual_owner_module.equal(_rmod)
+    _rmod.release()
+    if not _rmod_ok:
+        stdio.print("FAIL method actual owner module\n")
+        return 127
+    var _box = string.String.from_str("Box")
+    let _box_e = h.swap_expected_owner_name.equal(_box)
+    let _box_a = h.swap_actual_owner_name.equal(_box)
+    _box.release()
+    if not _box_e or not _box_a:
+        stdio.print("FAIL method owner name not Box\n")
+        return 128
 
     # no-alternate setup failure (distinct)
     var ws2 = workspace.Workspace.create("__ROOT__")
@@ -144,6 +184,31 @@ function main() -> int:
     if not _rp_exp_ok:
         stdio.print("FAIL reverse expected provider not right\n")
         return 211
+    if h2.swap_expected_kind != h2.swap_actual_kind:
+        stdio.print("FAIL reverse method kind mismatch\n")
+        return 212
+    if h2.swap_expected_decl_line != 5 or h2.swap_expected_decl_column != 21 or h2.swap_actual_decl_line != 5 or h2.swap_actual_decl_column != 21:
+        stdio.print("FAIL reverse method decl span\n")
+        return 213
+    var _rmod2 = string.String.from_str("right")
+    let _rmod2_ok = h2.swap_expected_owner_module.equal(_rmod2)
+    _rmod2.release()
+    if not _rmod2_ok:
+        stdio.print("FAIL reverse expected owner module\n")
+        return 214
+    var _lmod2 = string.String.from_str("left")
+    let _lmod2_ok = h2.swap_actual_owner_module.equal(_lmod2)
+    _lmod2.release()
+    if not _lmod2_ok:
+        stdio.print("FAIL reverse actual owner module\n")
+        return 215
+    var _box2 = string.String.from_str("Box")
+    let _box2e = h2.swap_expected_owner_name.equal(_box2)
+    let _box2a = h2.swap_actual_owner_name.equal(_box2)
+    _box2.release()
+    if not _box2e or not _box2a:
+        stdio.print("FAIL reverse method owner name not Box\n")
+        return 216
     stdio.print("PASS swap-method\n")
     return 0
 '''.replace("__ROOT__", r)

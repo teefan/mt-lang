@@ -1087,10 +1087,10 @@ function plan_callable_rename(
                 while si_swap < ana_swap.callable_decls.len():
                     let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
                     si_swap += 1
-                    if d2.name.equal(name) and not analyzer.callable_decl_key_equal(d2, target_key):
-                        target_key = d2
-                        swapped = true
-                        var actual_provider_path = doc_swap.path.as_str()
+                    if d2.name.equal(name) and d2.kind == target_key.kind and not analyzer.callable_decl_key_equal(d2, target_key):
+                        # Resolve the alternate declaration's provider module to exactly one snapshot doc.
+                        var actual_provider_path = string.String.create()
+                        var actual_provider_matches: ptr_uint = 0
                         var di_ap: ptr_uint = 0
                         while di_ap < snap.docs.len():
                             let dp = unsafe: read(snap.docs.data + di_ap)
@@ -1099,12 +1099,21 @@ function plan_callable_rename(
                                 continue
                             let ep = unsafe: read(ep_opt)
                             if ep.analysis.module_name.equal(d2.provider_module):
-                                actual_provider_path = dp.path.as_str()
-                                break
+                                actual_provider_matches += 1
+                                if actual_provider_matches == 1:
+                                    actual_provider_path.assign(dp.path.as_str())
+                        if actual_provider_matches != 1:
+                            actual_provider_path.release()
+                            if hook != null:
+                                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+                            read(partial) = true
+                            return string.String.create()
+                        target_key = d2
+                        swapped = true
                         unsafe:
                             read(hook).swap_applied = 1
                             read(hook).swap_actual_provider.clear()
-                            read(hook).swap_actual_provider.append(actual_provider_path)
+                            read(hook).swap_actual_provider.append(actual_provider_path.as_str())
                             read(hook).swap_actual_owner_module.clear()
                             read(hook).swap_actual_owner_module.append(d2.owner_module)
                             read(hook).swap_actual_owner_name.clear()
@@ -1112,6 +1121,7 @@ function plan_callable_rename(
                             read(hook).swap_actual_kind = d2.kind
                             read(hook).swap_actual_decl_line = d2.line
                             read(hook).swap_actual_decl_column = d2.column
+                        actual_provider_path.release()
                         break
             if not swapped:
                 if hook != null:
@@ -1568,6 +1578,11 @@ public function validate_rename_plan(
 ) -> bool:
     if plan.old_name.len == 0 or plan.new_name.len == 0 or plan.edits.len() == 0:
         return false
+    # Signed-delta mapping uses `int` (ptr_int). Fail closed if lengths are not
+    # representable as signed offsets/deltas.
+    let max_signed_len: ptr_uint = 9223372036854775807
+    if plan.old_name.len > max_signed_len or plan.new_name.len > max_signed_len:
+        return false
     if not snap.has_provider or snap.incomplete or not plan.has_decl:
         return false
     if plan.decl_doc_index != snap.provider_index:
@@ -1594,7 +1609,9 @@ public function validate_rename_plan(
             starts = utils.build_line_starts(src)
             cached_doc = e.doc_index
         let expected_byte = line_col_to_byte_fast(starts.as_span(), src.len, e.line - 1, e.column - 1)
-        if e.start_byte != expected_byte or e.start_byte + e.length > src.len:
+        if e.start_byte != expected_byte:
+            return false
+        if e.start_byte > src.len or e.length > src.len - e.start_byte:
             return false
         if not bytes_match_at_lsp(src, e.start_byte, plan.old_name):
             return false
@@ -1833,7 +1850,7 @@ function map_orig_span_to_cand_indexed(
     var cand_off: ptr_uint = off
     if delta >= 0:
         let d = ptr_uint<-delta
-        if d > cand_src.len - off:
+        if off > cand_src.len or d > cand_src.len - off:
             return fail
         cand_off = off + d
     else:
@@ -1887,7 +1904,7 @@ function map_orig_span_to_cand(
     var cand_off: ptr_uint = off
     if delta >= 0:
         let d = ptr_uint<-delta
-        if d > cand_src.len - off:
+        if off > cand_src.len or d > cand_src.len - off:
             return fail
         cand_off = off + d
     else:

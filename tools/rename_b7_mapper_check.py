@@ -7,8 +7,11 @@ PROBE = r'''
 import std.stdio as stdio
 import std.string as string
 import std.vec as vec
+import std.map as map_mod
 import mtc.lsp.rename as rename
 import mtc.lsp.utils as utils
+import mtc.lsp.navigation as navigation
+import mtc.loader.path_resolver as resolver
 
 function make_plan(new_name: str) -> rename.RenamePlan:
     return rename.RenamePlan(
@@ -166,28 +169,124 @@ function case_two_edits() -> int:
     push_edit(ref_of(plan), 0, 1, 4, 3, 2)
     return expect_map("two-edits", "ab cd ef", "X X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
 
+function make_snapshot_one(src: str) -> navigation.FrozenProgramSnapshot:
+    var docs = vec.Vec[navigation.FrozenDoc].create()
+    var roots = vec.Vec[string.String].create()
+    docs.push(navigation.FrozenDoc(
+        path = string.String.from_str("p.mt"),
+        canonical_path = string.String.from_str("p.mt"),
+        is_open = true,
+        has_source = true,
+        source = string.String.from_str(src),
+        content_hash = 0,
+        has_version = false,
+        version = 0,
+        roots = roots,
+        has_unresolved_import = false,
+    ))
+    return navigation.FrozenProgramSnapshot(
+        docs = docs,
+        edges = vec.Vec[navigation.FrozenEdge].create(),
+        rev_indices = vec.Vec[ptr_uint].create(),
+        open_overrides = map_mod.Map[string.String, string.String].create(),
+        platform = resolver.Platform.linux,
+        dependency_resolution_mode = string.String.from_str("explicit"),
+        position_encoding_utf16 = false,
+        provider_index = 0,
+        has_provider = true,
+        incomplete = false,
+    )
+
 function case_reversed_then_sorted() -> int:
+    # reversed discovery order -> real validator canonicalizes; mapping must succeed.
     var plan = make_plan("X")
     defer: plan.edits.release()
-    # reversed discovery order
-    push_edit(ref_of(plan), 0, 1, 4, 3, 2)
-    push_edit(ref_of(plan), 0, 1, 1, 0, 2)
-    # sort as validation would (doc_index, start_byte)
-    let a = unsafe: read(plan.edits.data + 0)
-    let b = unsafe: read(plan.edits.data + 1)
-    if a.start_byte > b.start_byte:
-        unsafe:
-            read(plan.edits.data + 0) = b
-            read(plan.edits.data + 1) = a
-    return expect_map("reversed-then-sorted", "ab cd ef", "X X ef", ref_of(plan), 0, 1, 7, true, 1, 5, false)
+    # source "BONUS cd BONUS": "BONUS" at (1,1) start 0 len 5, "BONUS" at (1,10) start 9 len 5
+    plan.old_name = "BONUS"
+    plan.new_name = "X"
+    plan.decl_doc_index = 0
+    plan.decl_line = 1
+    plan.decl_column = 1
+    plan.has_decl = true
+    plan.validated = false
+    # reversed: later edit first
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=10, start_byte=9, length=5, role=4, binding_id=0, provider_doc_index=0))
+    plan.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=5, role=1, binding_id=0, provider_doc_index=0))
+    var snap = make_snapshot_one("BONUS cd BONUS")
+    defer: snap.release()
+    if not rename.validate_rename_plan(ref_of(plan), ref_of(snap)):
+        return fail("reversed-then-sorted: validator rejected valid reversed edits")
+    if not plan.validated or plan.edits.len() != 2:
+        return fail("reversed-then-sorted: not validated/canonicalized")
+    let e0 = unsafe: read(plan.edits.data + 0)
+    let e1 = unsafe: read(plan.edits.data + 1)
+    if e0.start_byte != 0 or e1.start_byte != 9:
+        return fail("reversed-then-sorted: not canonical order")
+    if e0.role != 1 or e1.role != 4:
+        return fail("reversed-then-sorted: roles scrambled")
+    # 'c' at orig line 1 col 7 maps to line 1 col 3 in "X cd X"
+    return expect_map("reversed-then-sorted", "BONUS cd BONUS", "X cd X", ref_of(plan), 0, 1, 7, true, 1, 3, false)
 
 function case_malformed_large_values() -> int:
-    var plan = make_plan("X")
-    defer: plan.edits.release()
+    # validation must reject malformed/representability-bad edits before any mapping/indexing.
+    var snap = make_snapshot_one("ab cd ef")
+    defer: snap.release()
     # start_byte beyond source length
-    push_edit(ref_of(plan), 0, 1, 1, 999999, 2)
-    let r0 = expect_map("huge-start", "ab cd ef", "ab cd ef", ref_of(plan), 0, 1, 1, true, 1, 1, false)
-    if r0 != 0: return r0
+    var p1 = make_plan("ab")
+    p1.old_name = "ab"
+    p1.new_name = "X"
+    p1.decl_doc_index = 0
+    p1.decl_line = 1
+    p1.decl_column = 1
+    p1.has_decl = true
+    p1.validated = false
+    p1.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=999999, length=2, role=1, binding_id=0, provider_doc_index=0))
+    if rename.validate_rename_plan(ref_of(p1), ref_of(snap)):
+        p1.edits.release()
+        return fail("malformed-large: accepted start beyond source")
+    p1.edits.release()
+    # length beyond source length minus start (end overflow by addition)
+    var p2 = make_plan("ab")
+    p2.old_name = "ab"
+    p2.new_name = "X"
+    p2.decl_doc_index = 0
+    p2.decl_line = 1
+    p2.decl_column = 1
+    p2.has_decl = true
+    p2.validated = false
+    p2.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=999999, role=1, binding_id=0, provider_doc_index=0))
+    if rename.validate_rename_plan(ref_of(p2), ref_of(snap)):
+        p2.edits.release()
+        return fail("malformed-large: accepted length overflow")
+    p2.edits.release()
+    # maximum representable offset/length (ptr_uint max) must be rejected, never indexed.
+    let maxv: ptr_uint = 0 - 1
+    var p3 = make_plan("ab")
+    p3.old_name = "ab"
+    p3.new_name = "X"
+    p3.decl_doc_index = 0
+    p3.decl_line = 1
+    p3.decl_column = 1
+    p3.has_decl = true
+    p3.validated = false
+    p3.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=maxv, length=2, role=1, binding_id=0, provider_doc_index=0))
+    if rename.validate_rename_plan(ref_of(p3), ref_of(snap)):
+        p3.edits.release()
+        return fail("malformed-large: accepted max start")
+    p3.edits.release()
+    var p4 = make_plan("ab")
+    p4.old_name = "ab"
+    p4.new_name = "X"
+    p4.decl_doc_index = 0
+    p4.decl_line = 1
+    p4.decl_column = 1
+    p4.has_decl = true
+    p4.validated = false
+    p4.edits.push(rename.RenamePlanEdit(doc_index=0, line=1, column=1, start_byte=0, length=maxv, role=1, binding_id=0, provider_doc_index=0))
+    if rename.validate_rename_plan(ref_of(p4), ref_of(snap)):
+        p4.edits.release()
+        return fail("malformed-large: accepted max length")
+    p4.edits.release()
     return 0
 
 function main() -> int:
