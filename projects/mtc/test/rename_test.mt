@@ -13,6 +13,7 @@ import std.vec as vec
 
 import mtc.loader.path_resolver as resolver
 import mtc.query.rename as rename_mod
+import mtc.semantic.analyzer as analyzer_mod
 
 ## Normalized options key the in-process test helpers preview/apply under.
 ## The value only has to match between preview and apply; the empty roots
@@ -956,4 +957,111 @@ function test_independent_semantic_gate_rejects_retargeted_candidates() -> void:
     expect(
         rename_mod.candidate_semantics_preserved(INTERP_FIELD_SOURCE, INTERP_FIELD_AFTER),
         "the correct p.x / local-y candidate preserves member names",
+    )
+
+
+function make_diag(line: ptr_uint, column: ptr_uint, severity: str, code: str) -> analyzer_mod.SemanticDiagnostic:
+    return analyzer_mod.SemanticDiagnostic(
+        line = line,
+        column = column,
+        length = 1,
+        severity = severity,
+        code = code,
+        message = "demo",
+    )
+
+
+function stable_diag_case(
+    diag_col: ptr_uint,
+    after_col: ptr_uint,
+    old_len: ptr_uint,
+    new_len: ptr_uint,
+) -> bool:
+    let left = rename_mod.RenameEdit(start_byte = 2, end_byte = 2 + old_len, line = 1, column = 3)
+    let right = rename_mod.RenameEdit(start_byte = 10, end_byte = 10 + old_len, line = 1, column = 11)
+    var before = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: before.release()
+    var after = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: after.release()
+    before.push(make_diag(1, diag_col, "error", "demo"))
+    after.push(make_diag(1, after_col, "error", "demo"))
+    var edits = vec.Vec[rename_mod.RenameEdit].create()
+    defer: edits.release()
+    edits.push(left)
+    edits.push(right)
+    return rename_mod.semantic_diagnostics_stable(
+        before.as_span(),
+        after.as_span(),
+        edits.as_span(),
+        old_len,
+        new_len,
+    )
+
+
+@[test]
+function test_semantic_diagnostics_map_exact_columns_across_edits() -> void:
+    # Growing: two 3-byte tokens become 5 bytes at columns 3 and 11.
+    expect(stable_diag_case(1, 1, 3, 5), "before first edit stays put")
+    expect(stable_diag_case(3, 3, 3, 5), "start of first edit stays put")
+    expect(stable_diag_case(6, 8, 3, 5), "exclusive end of first edit shifts by growth")
+    expect(stable_diag_case(8, 10, 3, 5), "column between edits maps by first edit growth")
+    expect(stable_diag_case(14, 18, 3, 5), "after second edit maps by both growths")
+    expect(not stable_diag_case(8, 12, 3, 5), "wrong nonzero shift is rejected")
+    expect(not stable_diag_case(8, 9, 3, 5), "off-by-one mapped column is rejected")
+    expect(not stable_diag_case(4, 6, 3, 5), "interior position cannot claim shifted column")
+    expect(not stable_diag_case(4, 4, 3, 5), "interior position is unprovable even when unchanged")
+    expect(not stable_diag_case(8, 8, 3, 5), "stale between-edits column is rejected when it must shift")
+
+    # Shrinking: two 5-byte tokens become 3 bytes.
+    expect(stable_diag_case(1, 1, 5, 3), "shrinking: before first edit stays put")
+    expect(stable_diag_case(3, 3, 5, 3), "shrinking: start of first edit stays put")
+    expect(stable_diag_case(8, 6, 5, 3), "shrinking: exclusive end maps back")
+    expect(stable_diag_case(9, 7, 5, 3), "shrinking: between edits maps back")
+    expect(stable_diag_case(16, 12, 5, 3), "shrinking: after second edit maps back by both")
+    expect(not stable_diag_case(9, 9, 5, 3), "shrinking: stale between-edits column is rejected")
+    expect(not stable_diag_case(5, 5, 5, 3), "shrinking: interior is unprovable")
+
+    # Unchanged length: no shift anywhere outside interior.
+    expect(stable_diag_case(1, 1, 3, 3), "same-length: before stays")
+    expect(stable_diag_case(8, 8, 3, 3), "same-length: between stays")
+    expect(stable_diag_case(14, 14, 3, 3), "same-length: after stays")
+    expect(not stable_diag_case(4, 4, 3, 3), "same-length: interior still unprovable")
+
+    # Unrelated line is unaffected.
+    let line2_edit = rename_mod.RenameEdit(start_byte = 2, end_byte = 5, line = 2, column = 3)
+    var before_other = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: before_other.release()
+    var after_other = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: after_other.release()
+    before_other.push(make_diag(1, 8, "error", "demo"))
+    after_other.push(make_diag(1, 8, "error", "demo"))
+    var edits_other = vec.Vec[rename_mod.RenameEdit].create()
+    defer: edits_other.release()
+    edits_other.push(line2_edit)
+    expect(
+        rename_mod.semantic_diagnostics_stable(before_other.as_span(), after_other.as_span(), edits_other.as_span(), 3, 5),
+        "edit on a different line does not shift diagnostics",
+    )
+
+    # Code/severity changes are rejected even at mapped position.
+    var before_code = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: before_code.release()
+    var after_code = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: after_code.release()
+    before_code.push(make_diag(1, 8, "error", "demo"))
+    after_code.push(make_diag(1, 10, "warning", "demo"))
+    var edits_code = vec.Vec[rename_mod.RenameEdit].create()
+    defer: edits_code.release()
+    edits_code.push(rename_mod.RenameEdit(start_byte = 2, end_byte = 5, line = 1, column = 3))
+    edits_code.push(rename_mod.RenameEdit(start_byte = 10, end_byte = 13, line = 1, column = 11))
+    expect(
+        not rename_mod.semantic_diagnostics_stable(before_code.as_span(), after_code.as_span(), edits_code.as_span(), 3, 5),
+        "severity change is rejected",
+    )
+    var after_code2 = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
+    defer: after_code2.release()
+    after_code2.push(make_diag(1, 10, "error", "other"))
+    expect(
+        not rename_mod.semantic_diagnostics_stable(before_code.as_span(), after_code2.as_span(), edits_code.as_span(), 3, 5),
+        "code change is rejected",
     )

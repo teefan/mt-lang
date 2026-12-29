@@ -993,56 +993,38 @@ public function apply_edits(source: str, edits: span[RenameEdit], new_name: str)
     return result
 
 
-## Byte shift before `column` on `line`: sum of size changes of same-line edits
-## whose original span ends at or before `column`. Edits that start at/after the
-## column do not affect it. Returns false when the column falls inside an edited
-## span (unprovable) so callers can refuse rather than guess.
-function line_shift_before_column(
+## Map an original byte column through whole edits only. Interior positions
+## cannot be proved. Keep arithmetic at pointer width even on very long lines.
+function map_column_before(
     edits: span[RenameEdit],
     line: ptr_uint,
     column: ptr_uint,
     old_len: ptr_uint,
     new_len: ptr_uint,
-    out_shift: ref[int],
+    out_col: ref[ptr_uint],
 ) -> bool:
-    var shift: int = 0
+    var mapped = column
+    let max_size: ptr_uint = 0 - 1
     var index: ptr_uint = 0
     while index < edits.len:
         let edit = edits[index]
-        if edit.line == line:
-            if edit.column + old_len <= column:
-                shift += int<-new_len - int<-old_len
-            else if edit.column < column:
-                return false
         index += 1
-    unsafe: read(out_shift) = shift
+        if edit.line != line or edit.column >= column:
+            continue
+        if column - edit.column < old_len:
+            return false
+        if new_len >= old_len:
+            let growth = new_len - old_len
+            if growth > max_size - mapped:
+                return false
+            mapped += growth
+        else:
+            let reduction = old_len - new_len
+            if reduction > mapped:
+                return false
+            mapped -= reduction
+    unsafe: read(out_col) = mapped
     return true
-
-
-## The column of edit `index` after the rename.
-function mapped_column(edits: span[RenameEdit], index: ptr_uint, old_len: ptr_uint, new_len: ptr_uint) -> ptr_uint:
-    let edit = edits[index]
-    var shift: int = 0
-    var previous: ptr_uint = 0
-    while previous < index:
-        let earlier = edits[previous]
-        if earlier.line == edit.line:
-            shift += int<-new_len - int<-old_len
-        previous += 1
-    return ptr_uint<-(int<-edit.column + shift)
-
-
-function mapped_occurrence_column(
-    edits: span[RenameEdit],
-    line: ptr_uint,
-    column: ptr_uint,
-    old_len: ptr_uint,
-    new_len: ptr_uint,
-) -> ptr_uint:
-    var shift: int = 0
-    if not line_shift_before_column(edits, line, column, old_len, new_len, ref_of(shift)):
-        return column
-    return ptr_uint<-(int<-column + shift)
 
 
 ## The declaration edit's index, or none when the declaration token is absent.
@@ -1317,7 +1299,9 @@ function mapped_bindings_ok(
     var index: ptr_uint = 0
     while index < edits.len:
         let edit = edits[index]
-        let column = mapped_column(edits, index, old_len, new_len)
+        var column: ptr_uint = 0
+        if not map_column_before(edits, edit.line, edit.column, old_len, new_len, ref_of(column)):
+            return false
         match effective_binding(sites.as_span(), new_name, edit.line, column):
             Option.some as found:
                 if found.value != target_index:
@@ -1396,8 +1380,8 @@ function mapped_types_ok(
 
 
 ## Semantic diagnostics are unchanged by position, severity and code.  A
-## diagnostic column on a renamed line may stay or move with the name.
-function semantic_diagnostics_stable(
+## diagnostic must land at its exact mapped start, including zero shifts.
+public function semantic_diagnostics_stable(
     before: span[analyzer.SemanticDiagnostic],
     after: span[analyzer.SemanticDiagnostic],
     edits: span[RenameEdit],
@@ -1415,12 +1399,11 @@ function semantic_diagnostics_stable(
             return false
         if not left.severity.equal(right.severity) or not left.code.equal(right.code):
             return false
-        if left.column != right.column:
-            var shift: int = 0
-            if not line_shift_before_column(edits, left.line, left.column, old_len, new_len, ref_of(shift)):
-                return false
-            if shift == 0 or right.column != ptr_uint<-(int<-left.column + shift):
-                return false
+        var expected: ptr_uint = 0
+        if not map_column_before(edits, left.line, left.column, old_len, new_len, ref_of(expected)):
+            return false
+        if right.column != expected:
+            return false
     return true
 
 
@@ -1474,9 +1457,10 @@ function validate_candidate(
     let new_len = plan.new_name.as_str().len
     var expected_column: ptr_uint = 0
     let decl_index_opt = declaration_edit_index(plan.edits.as_span(), plan.target_line, plan.target_column)
-    if decl_index_opt.is_some():
-        expected_column = mapped_column(plan.edits.as_span(), decl_index_opt.unwrap(), old_len, new_len)
-    let mapped_ok = mapped_bindings_ok(
+    let mapped_decl = decl_index_opt.is_some() and map_column_before(
+        plan.edits.as_span(), plan.target_line, plan.target_column, old_len, new_len, ref_of(expected_column),
+    )
+    let mapped_ok = mapped_decl and mapped_bindings_ok(
         candidate,
         doc.ast_file,
         plan.edits.as_span(),
@@ -1494,7 +1478,7 @@ function validate_candidate(
         let decl_index = decl_index_opt.unwrap()
         if decl_index < sites.len:
             decl_before_hover = sites[decl_index].hover.as_str()
-    validation.types_stable = mapped_types_ok(
+    validation.types_stable = mapped_decl and mapped_types_ok(
         ws,
         plan.path_abs.as_str(),
         candidate,
@@ -2081,9 +2065,10 @@ function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) 
     let new_len = plan.new_name.as_str().len
     var expected_column: ptr_uint = 0
     let decl_index_opt = declaration_edit_index(plan.edits.as_span(), plan.target_line, plan.target_column)
-    if decl_index_opt.is_some():
-        expected_column = mapped_column(plan.edits.as_span(), decl_index_opt.unwrap(), old_len, new_len)
-    let mapped_ok = mapped_bindings_ok(
+    let mapped_decl = decl_index_opt.is_some() and map_column_before(
+        plan.edits.as_span(), plan.target_line, plan.target_column, old_len, new_len, ref_of(expected_column),
+    )
+    let mapped_ok = mapped_decl and mapped_bindings_ok(
         disk,
         doc.ast_file,
         plan.edits.as_span(),
