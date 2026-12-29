@@ -1612,6 +1612,111 @@ function finalize_local_rename_plan(
     references.append_format(f"references: #{plan.edits.len()} renamed, #{namesakes} same-name occurrences left unchanged")
     plan.evidence.push(references)
     plan.evidence.push(string.String.from_str(plan.validation.detail.as_str()))
+
+function collect_and_finalize_local_rename(
+    plan: ref[RenamePlan],
+    ws: ref[workspace.Workspace],
+    doc: ref[workspace.DocumentAnalysis],
+    analysis: ref[analyzer.Analysis],
+    roles: ref[RoleMap],
+    sites: span[BindingSite],
+    occurrences: ref[vec.Vec[Occurrence]],
+    target: BindingSite,
+    target_index: ptr_uint,
+    uri: str,
+    path_abs: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+    options_key: str,
+) -> void:
+    var rename_sites = vec.Vec[RenameSite].create()
+    defer:
+        release_sites(ref_of(rename_sites))
+    var namesakes: ptr_uint = 0
+    var declaration_seen = false
+    var index: ptr_uint = 0
+    while index < occurrences.len():
+        let occ_ptr = occurrences.get(index) else:
+            break
+        let occ = unsafe: read(occ_ptr)
+        index += 1
+        if occ.line < target.line or occ.line > target.end_line:
+            continue
+        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
+            continue
+        if is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
+            refuse(plan, occ.line, occ.column, "rename/ambiguous-scope", "an occurrence in this scope is a line-leading `name:` pattern the scope walk does not classify; refusing to guess")
+            return
+        var same_binding = false
+        match effective_binding(sites, plan.target_name.as_str(), occ.line, occ.column):
+            Option.some as found:
+                same_binding = found.value == target_index
+            Option.none:
+                same_binding = false
+        if not same_binding:
+            namesakes += 1
+            continue
+        if not push_edit(ref_of(plan.edits), occ):
+            refuse(plan, occ.line, occ.column, "rename/overlapping-reference", "reference ranges overlap or are out of order")
+            return
+        if occ.line == target.line and occ.column == plan.target_column:
+            declaration_seen = true
+        var hover = string.String.create()
+        match navigation.binding_hover_at(ws, path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1):
+            Option.some as hover_text:
+                hover.release()
+                hover = hover_text.value
+            Option.none:
+                pass
+        rename_sites.push(RenameSite(occurrence = occ, hover = hover))
+    if plan.edits.len() == 0 or not declaration_seen:
+        refuse(plan, line, column, "rename/partial-reference", "the declaration occurrence was not found; refusing an unprovable reference set")
+        return
+    if binding_collision(sites, target.line, target.end_line, new_name):
+        refuse(plan, line, column, "rename/collision", "new name already declares a binding on this line, in this scope, or later in this block")
+        return
+    if capture_inward(plan.source.as_str(), roles, sites, target.line, target.end_line, new_name):
+        refuse(plan, line, column, "rename/capture", "a use of the new name inside this scope would be captured by the renamed binding")
+        return
+    var renamed_lines = vec.Vec[ptr_uint].create()
+    defer:
+        renamed_lines.release()
+    index = 0
+    while index < rename_sites.len():
+        let site_ptr = rename_sites.get(index) else:
+            break
+        let site = unsafe: read(site_ptr)
+        renamed_lines.push(site.occurrence.line)
+        index += 1
+    if capture_outward(sites, target.line, new_name, renamed_lines.as_span()):
+        refuse(plan, line, column, "rename/capture", "a renamed occurrence would be captured by an inner binding of the new name")
+        return
+    let before_entry_opt = workspace.parsed_analysis_entry_for(ws, path_abs, plan.source.as_str())
+    var before_parse: ptr_uint = 1
+    var before_lex: ptr_uint = 1
+    match before_entry_opt:
+        Option.some as entry_ptr:
+            let entry = unsafe: read(entry_ptr.value)
+            before_parse = entry.parse_diagnostics.len()
+            before_lex = entry.lex_diagnostics.len()
+        Option.none:
+            pass
+    var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
+    defer:
+        candidate.release()
+    plan.validation.release()
+    plan.validation = validate_candidate(plan, package_root, uri, rename_sites.as_span(), analysis.diagnostics.as_span(), before_parse, before_lex, candidate.as_str())
+    if not plan.validation.all_ok():
+        var detail = string.String.from_str("candidate validation failed")
+        if plan.validation.detail.as_str().len > 0:
+            detail.append(": ")
+            detail.append(plan.validation.detail.as_str())
+        refuse(plan, line, column, "rename/validation-failed", detail.as_str())
+        detail.release()
+        return
+    finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target.line, namesakes)
 public function inspect_source(
     source: str,
     path_abs: str,
@@ -1819,137 +1924,10 @@ public function inspect_source(
         )
         return plan
     plan.target_column = decl_column
-    var rename_sites = vec.Vec[RenameSite].create()
-    defer:
-        release_sites(ref_of(rename_sites))
-    var namesakes: ptr_uint = 0
-    var declaration_seen = false
-    var index: ptr_uint = 0
-    while index < occurrences.len():
-        let occ_ptr = occurrences.get(index) else:
-            break
-        let occ = unsafe: read(occ_ptr)
-        index += 1
-        if occ.line < target.line or occ.line > target.end_line:
-            continue
-        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
-            continue
-        if is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
-            refuse(
-                ref_of(plan),
-                occ.line,
-                occ.column,
-                "rename/ambiguous-scope",
-                "an occurrence in this scope is a line-leading `name:` pattern the scope walk does not classify; refusing to guess",
-            )
-            return plan
-        var same_binding = false
-        match effective_binding(sites.as_span(), plan.target_name.as_str(), occ.line, occ.column):
-            Option.some as found:
-                same_binding = found.value == target_index
-            Option.none:
-                same_binding = false
-        if not same_binding:
-            namesakes += 1
-            continue
-        if not push_edit(ref_of(plan.edits), occ):
-            refuse(
-                ref_of(plan),
-                occ.line,
-                occ.column,
-                "rename/overlapping-reference",
-                "reference ranges overlap or are out of order",
-            )
-            return plan
-        if occ.line == target.line and occ.column == plan.target_column:
-            declaration_seen = true
-        var hover = string.String.create()
-        match navigation.binding_hover_at(ws, path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1):
-            Option.some as hover_text:
-                hover.release()
-                hover = hover_text.value
-            Option.none:
-                pass
-        rename_sites.push(RenameSite(occurrence = occ, hover = hover))
-    if plan.edits.len() == 0 or not declaration_seen:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return plan
-    if binding_collision(sites.as_span(), target.line, target.end_line, new_name):
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/collision",
-            "new name already declares a binding on this line, in this scope, or later in this block",
-        )
-        return plan
-    if capture_inward(plan.source.as_str(), ref_of(roles), sites.as_span(), target.line, target.end_line, new_name):
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/capture",
-            "a use of the new name inside this scope would be captured by the renamed binding",
-        )
-        return plan
-    var renamed_lines = vec.Vec[ptr_uint].create()
-    defer:
-        renamed_lines.release()
-    index = 0
-    while index < rename_sites.len():
-        let site_ptr = rename_sites.get(index) else:
-            break
-        let site = unsafe: read(site_ptr)
-        renamed_lines.push(site.occurrence.line)
-        index += 1
-    if capture_outward(sites.as_span(), target.line, new_name, renamed_lines.as_span()):
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/capture",
-            "a renamed occurrence would be captured by an inner binding of the new name",
-        )
-        return plan
-    let before_entry_opt = workspace.parsed_analysis_entry_for(ws, path_abs, plan.source.as_str())
-    var before_parse: ptr_uint = 1
-    var before_lex: ptr_uint = 1
-    match before_entry_opt:
-        Option.some as entry_ptr:
-            let entry = unsafe: read(entry_ptr.value)
-            before_parse = entry.parse_diagnostics.len()
-            before_lex = entry.lex_diagnostics.len()
-        Option.none:
-            pass
-    var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
-    defer:
-        candidate.release()
-    plan.validation.release()
-    plan.validation = validate_candidate(
-        ref_of(plan),
-        package_root,
-        uri.as_str(),
-        rename_sites.as_span(),
-        analysis.diagnostics.as_span(),
-        before_parse,
-        before_lex,
-        candidate.as_str(),
+    collect_and_finalize_local_rename(
+        ref_of(plan), ws, ref_of(doc), ref_of(analysis), ref_of(roles), sites.as_span(), ref_of(occurrences),
+        target, target_index, uri.as_str(), path_abs, package_root, line, column, new_name, options_key,
     )
-    if not plan.validation.all_ok():
-        var detail = string.String.from_str("candidate validation failed")
-        if plan.validation.detail.as_str().len > 0:
-            detail.append(": ")
-            detail.append(plan.validation.detail.as_str())
-        refuse(ref_of(plan), line, column, "rename/validation-failed", detail.as_str())
-        detail.release()
-        return plan
-    finalize_local_rename_plan(ref_of(plan), candidate.as_str(), options_key, ref_of(doc), target.line, namesakes)
     return plan
 
 
