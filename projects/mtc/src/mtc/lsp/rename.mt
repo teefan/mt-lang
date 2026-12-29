@@ -132,6 +132,14 @@ public struct RenameTestHook:
     swap_expected_decl_column: ptr_uint
     swap_actual_decl_line: ptr_uint
     swap_actual_decl_column: ptr_uint
+    # Test-owned requested alternate identity (explicit; never inferred).
+    swap_requested_provider: string.String
+    swap_requested_name: string.String
+    swap_requested_kind: ptr_uint
+    swap_requested_decl_line: ptr_uint
+    swap_requested_decl_column: ptr_uint
+    swap_requested_owner_module: string.String
+    swap_requested_owner_name: string.String
 
 public function make_rename_test_hook(fault_kind: ptr_uint) -> RenameTestHook:
     return RenameTestHook(
@@ -153,6 +161,13 @@ public function make_rename_test_hook(fault_kind: ptr_uint) -> RenameTestHook:
         swap_expected_decl_column = 0,
         swap_actual_decl_line = 0,
         swap_actual_decl_column = 0,
+        swap_requested_provider = string.String.create(),
+        swap_requested_name = string.String.create(),
+        swap_requested_kind = 0,
+        swap_requested_decl_line = 0,
+        swap_requested_decl_column = 0,
+        swap_requested_owner_module = string.String.create(),
+        swap_requested_owner_name = string.String.create(),
     )
 
 public function release_rename_test_hook(hook: ref[RenameTestHook]) -> void:
@@ -162,6 +177,10 @@ public function release_rename_test_hook(hook: ref[RenameTestHook]) -> void:
     hook.swap_expected_owner_name.release()
     hook.swap_actual_owner_module.release()
     hook.swap_actual_owner_name.release()
+    hook.swap_requested_provider.release()
+    hook.swap_requested_name.release()
+    hook.swap_requested_owner_module.release()
+    hook.swap_requested_owner_name.release()
 
 
 const PLAN_ROLE_UNKNOWN: ptr_uint = 0
@@ -1071,63 +1090,77 @@ function plan_callable_rename(
                 read(hook).swap_expected_decl_column = target_key.column
                 read(hook).swap_actual_decl_line = 0
                 read(hook).swap_actual_decl_column = 0
-            var swapped = false
-            var di_swap: ptr_uint = 0
-            while di_swap < snap.docs.len() and not swapped:
-                let idx_swap = di_swap
-                di_swap += 1
-                let doc_swap = unsafe: read(snap.docs.data + idx_swap)
-                if not doc_swap.is_open:
-                    continue
-                let entry_swap_opt = workspace.analysis_entry_for(ws, doc_swap.path.as_str()) else:
-                    continue
-                let entry_swap = unsafe: read(entry_swap_opt)
-                var ana_swap = entry_swap.analysis
-                var si_swap: ptr_uint = 0
-                while si_swap < ana_swap.callable_decls.len():
-                    let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
-                    si_swap += 1
-                    if d2.name.equal(name) and d2.kind == target_key.kind and not analyzer.callable_decl_key_equal(d2, target_key):
-                        # Resolve the alternate declaration's provider module to exactly one snapshot doc.
-                        var actual_provider_path = string.String.create()
-                        var actual_provider_matches: ptr_uint = 0
-                        var di_ap: ptr_uint = 0
-                        while di_ap < snap.docs.len():
-                            let dp = unsafe: read(snap.docs.data + di_ap)
-                            di_ap += 1
-                            let ep_opt = workspace.analysis_entry_for(ws, dp.path.as_str()) else:
-                                continue
-                            let ep = unsafe: read(ep_opt)
-                            if ep.analysis.module_name.equal(d2.provider_module):
-                                actual_provider_matches += 1
-                                if actual_provider_matches == 1:
-                                    actual_provider_path.assign(dp.path.as_str())
-                        if actual_provider_matches != 1:
-                            actual_provider_path.release()
-                            if hook != null:
-                                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
-                            read(partial) = true
-                            return string.String.create()
-                        target_key = d2
-                        swapped = true
-                        unsafe:
-                            read(hook).swap_applied = 1
-                            read(hook).swap_actual_provider.clear()
-                            read(hook).swap_actual_provider.append(actual_provider_path.as_str())
-                            read(hook).swap_actual_owner_module.clear()
-                            read(hook).swap_actual_owner_module.append(d2.owner_module)
-                            read(hook).swap_actual_owner_name.clear()
-                            read(hook).swap_actual_owner_name.append(d2.owner_name)
-                            read(hook).swap_actual_kind = d2.kind
-                            read(hook).swap_actual_decl_line = d2.line
-                            read(hook).swap_actual_decl_column = d2.column
-                        actual_provider_path.release()
-                        break
-            if not swapped:
-                if hook != null:
-                    unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+            # Deterministic test-only injection: resolve the explicitly requested
+            # alternate identity once. Never scan for "any other same-named decl".
+            let req_provider = unsafe: read(hook).swap_requested_provider.as_str()
+            if req_provider.len == 0:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
                 read(partial) = true
                 return string.String.create()
+            var alt_doc_index = snap.docs.len()
+            var alt_doc_matches: ptr_uint = 0
+            var di_swap: ptr_uint = 0
+            while di_swap < snap.docs.len():
+                let dp = unsafe: read(snap.docs.data + di_swap)
+                if dp.path.as_str().equal(req_provider) or dp.canonical_path.as_str().equal(req_provider):
+                    alt_doc_matches += 1
+                    alt_doc_index = di_swap
+                di_swap += 1
+            if alt_doc_matches != 1 or alt_doc_index >= snap.docs.len() or alt_doc_index == snap.provider_index:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+                read(partial) = true
+                return string.String.create()
+            let doc_swap = unsafe: read(snap.docs.data + alt_doc_index)
+            let entry_swap_opt = workspace.analysis_entry_for(ws, doc_swap.path.as_str()) else:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+                read(partial) = true
+                return string.String.create()
+            let entry_swap = unsafe: read(entry_swap_opt)
+            var ana_swap = entry_swap.analysis
+            let req_name = unsafe: read(hook).swap_requested_name.as_str()
+            let req_kind = unsafe: read(hook).swap_requested_kind
+            let req_line = unsafe: read(hook).swap_requested_decl_line
+            let req_col = unsafe: read(hook).swap_requested_decl_column
+            let req_owner_mod = unsafe: read(hook).swap_requested_owner_module.as_str()
+            let req_owner_name = unsafe: read(hook).swap_requested_owner_name.as_str()
+            var match_index: ptr_uint = 0
+            var match_count: ptr_uint = 0
+            var si_swap: ptr_uint = 0
+            while si_swap < ana_swap.callable_decls.len():
+                let d2 = unsafe: read(ana_swap.callable_decls.data + si_swap)
+                let is_match = (
+                    d2.name.equal(req_name)
+                    and d2.kind == req_kind
+                    and d2.line == req_line
+                    and d2.column == req_col
+                    and d2.owner_module.equal(req_owner_mod)
+                    and d2.owner_name.equal(req_owner_name)
+                )
+                if is_match:
+                    match_index = si_swap
+                    match_count += 1
+                si_swap += 1
+            if match_count != 1:
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+                read(partial) = true
+                return string.String.create()
+            let d2 = unsafe: read(ana_swap.callable_decls.data + match_index)
+            if analyzer.callable_decl_key_equal(d2, target_key):
+                unsafe: read(hook).swap_refusal_stage = SWAP_REFUSAL_NO_ALTERNATE
+                read(partial) = true
+                return string.String.create()
+            target_key = d2
+            unsafe:
+                read(hook).swap_applied = 1
+                read(hook).swap_actual_provider.clear()
+                read(hook).swap_actual_provider.append(doc_swap.path.as_str())
+                read(hook).swap_actual_owner_module.clear()
+                read(hook).swap_actual_owner_module.append(d2.owner_module)
+                read(hook).swap_actual_owner_name.clear()
+                read(hook).swap_actual_owner_name.append(d2.owner_name)
+                read(hook).swap_actual_kind = d2.kind
+                read(hook).swap_actual_decl_line = d2.line
+                read(hook).swap_actual_decl_column = d2.column
         # Anchor the original request cursor before any mutable-plan fault injection.
         let req_entry = workspace.analysis_entry_for(ws, request_path) else:
             if hook != null and unsafe: read(hook).fault_kind == FAULT_PROVIDER_SWAP:
@@ -1570,6 +1603,20 @@ function inject_post_validation_fault(
         return
 
 
+## All validated edits have the same old and new byte lengths. The shift
+## is monotone in each document. Keep every prefix and its negation in int32.
+function shift_fits(old_len: ptr_uint, new_len: ptr_uint, count: ptr_uint, src_len: ptr_uint) -> bool:
+    let step = if new_len >= old_len: new_len - old_len else: old_len - new_len
+    if step == 0:
+        return true
+    if count > 2147483647z / step:
+        return false
+    if new_len < old_len:
+        return count * step <= src_len
+    let max_size: ptr_uint = 0 - 1
+    return count * step <= max_size - src_len
+
+
 ## Sort, deduplicate identical facts, and validate every edit in `plan` against
 ## `snap` once before verification and serialization.
 public function validate_rename_plan(
@@ -1577,11 +1624,6 @@ public function validate_rename_plan(
     snap: ref[navigation.FrozenProgramSnapshot],
 ) -> bool:
     if plan.old_name.len == 0 or plan.new_name.len == 0 or plan.edits.len() == 0:
-        return false
-    # Signed-delta mapping uses `int` (ptr_int). Fail closed if lengths are not
-    # representable as signed offsets/deltas.
-    let max_signed_len: ptr_uint = 9223372036854775807
-    if plan.old_name.len > max_signed_len or plan.new_name.len > max_signed_len:
         return false
     if not snap.has_provider or snap.incomplete or not plan.has_decl:
         return false
@@ -1640,6 +1682,8 @@ public function validate_rename_plan(
     # Deduplicate only strictly identical facts; reject conflicts & overlaps.
     var validated = vec.Vec[RenamePlanEdit].create()
     var decl_count: ptr_uint = 0
+    var doc_count: ptr_uint = 0
+    var shift_doc = snap.docs.len()
     var k: ptr_uint = 0
     while k < plan.edits.len():
         let cur = unsafe: read(plan.edits.data + k)
@@ -1665,6 +1709,14 @@ public function validate_rename_plan(
             if cur.doc_index != plan.decl_doc_index or cur.line != plan.decl_line or cur.column != plan.decl_column:
                 validated.release()
                 return false
+        if shift_doc != cur.doc_index:
+            shift_doc = cur.doc_index
+            doc_count = 0
+        doc_count += 1
+        let current_doc = unsafe: read(snap.docs.data + cur.doc_index)
+        if not shift_fits(plan.old_name.len, plan.new_name.len, doc_count, current_doc.source.as_str().len):
+            validated.release()
+            return false
         validated.push(cur)
     if decl_count != 1z:
         validated.release()
@@ -2731,6 +2783,7 @@ public function verify_rename_plan_original_vs_candidate(
     if not plan.validated or plan.edits.len() == 0:
         return false
     var order_i: ptr_uint = 0
+    var doc_count: ptr_uint = 0
     while order_i < plan.edits.len():
         let ed = unsafe: read(plan.edits.data + order_i)
         if ed.doc_index >= snap.docs.len() or ed.provider_doc_index != snap.provider_index:
@@ -2755,6 +2808,11 @@ public function verify_rename_plan_original_vs_candidate(
                 return false
             if prev.doc_index == ed.doc_index and prev.start_byte + prev.length > ed.start_byte:
                 return false
+            if prev.doc_index != ed.doc_index:
+                doc_count = 0
+        doc_count += 1
+        if not shift_fits(plan.old_name.len, plan.new_name.len, doc_count, src_len):
+            return false
         order_i += 1
     var cand_overrides = map_mod.Map[string.String, string.String].create()
     defer: workspace.release_string_string_map(ref_of(cand_overrides))
