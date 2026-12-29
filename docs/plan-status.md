@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.47.0, released** (`main`).  The newest tag is
-`v0.47.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.48.0, released** (`main`).  The newest tag is
+`v0.48.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -11,13 +11,15 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
   historical; the 0.46.0 ledger section is the latest full session record,
-  with 0.47.0 release notes in `HANDOFF.md`.
+  with 0.48.0 release notes in `HANDOFF.md`.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/plan-status.md` — this file; plan and roadmap status.
 
 ## Active work
+
+- **0.48.0 (released) — M5.1 semantic rename**: merged M5.1 semantic rename to `main` (single-file local `mtc rename` preview/apply + LSP `textDocument/rename`/`prepareRename` sharing the in-memory inspect/validate engine; identity/capture/ambiguous-scope refusals; B7 review closeout). Release `mtc-0.48.0-linux-x86_64.tar.gz` (sha256 `c490e0e66857e23586c5a0c65eaa5fec7f989354b3a161277cf0b0a2f5d11576`), seed refreshed (`vendor/bootstrap/linux-x86_64/mtc`, sha256 `9cfa81ace6d032981c3214799e517641ed86aec9728f492585ce98b6b5076ed9`), tag `v0.48.0`. Release build+smoke passed; strict refactor guard ok; CI format/SDL setup issues fixed.
 
 - **0.47.0 (released) — Clay layout/bindings and reflection target identity**: merged the vendored Clay layout library, `std.clay`/raylib/SDL3 renderers, examples and headless/visual gates, plus the reflection target-identity and constructed-generic identity fixes; post-0.46 LSP leak and query-retry fixes are also on `main`. Release hygiene formatted stale merged sources/fixtures, excluded external reflection review oracles from format/lint, added explicit inline returns, recorded the reviewed Clay CLI output, and refreshed the strict ratchet after reviewed growth. Verified bootstrap fixed point, `test/mt` 265/0, compiler tests 33/0, reflection 114 checks, examples 325/0, strict C, format/lint 1064 clean, golden CLI 300/0, strict refactor guard, release smoke and local install. Tag `v0.47.0`; see `HANDOFF.md` for artifact and seed checksums.
 

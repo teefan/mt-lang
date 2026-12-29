@@ -1,5 +1,13 @@
 # Milk Tea implementation handoff
 
+## 0.48.0 release
+
+- **Release:** version `0.48.0` (M5.1 semantic rename). Tag `v0.48.0` / GitHub release to be published after this commit is pushed.
+- **Artifact:** `dist/mtc-0.48.0-linux-x86_64.tar.gz` (14,535,881 bytes, SHA-256 `c490e0e66857e23586c5a0c65eaa5fec7f989354b3a161277cf0b0a2f5d11576`, `mtc 0.48.0`, linux x86_64); clean-path release smoke passed (`tools/release.sh --version 0.48.0 --refresh-seed --out dist`).
+- **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (10,434,176 bytes, SHA-256 `9cfa81ace6d032981c3214799e517641ed86aec9728f492585ce98b6b5076ed9`).
+- **Contents:** merged M5.1 semantic rename (`mtc rename` single-file local rename + LSP `textDocument/rename`/`prepareRename` over the shared in-memory service, identity/capture/refusal guards, B7 closeout fixes) into `main` (approved tip `529c3885...` fast-forwarded; implementation SHA `86c0715f...`). Post-merge CI fixes: formatted M5.1 rename source/tool files for `format_lint`, added `libxss-dev` to CI setup for vendored SDL3 XSCRNSAVER dependency.
+- **Verification:** release build+package+smoke passed (this session); strict refactor guard `ok` on the release tree; CI fix pushed (`f62575e2`) with CI re-run in progress.
+
 ## 0.47.0 release
 
 - **Release:** version `0.47.0`, tag `v0.47.0`, pushed to `origin` and published as a GitHub release with `mtc-0.47.0-linux-x86_64.tar.gz` and its `.sha256` sidecar.
