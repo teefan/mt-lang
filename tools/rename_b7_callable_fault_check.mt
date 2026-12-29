@@ -12,6 +12,7 @@ import mtc.lsp.rename as rename
 import mtc.lsp.workspace as workspace
 import mtc.query.rename as query_rename
 
+
 function run_fault_suite(
     ws: ref[workspace.Workspace],
     path: str,
@@ -73,6 +74,7 @@ function run_fault_suite(
         i += 1
     return 0
 
+
 function run_single_fault(
     ws: ref[workspace.Workspace],
     path: str,
@@ -115,6 +117,7 @@ function run_single_fault(
     if live.parse_diagnostics.len() + live.lex_diagnostics.len() != old_diag:
         return base_code + 7
     return 0
+
 
 function main() -> int:
     # A. Cross-file callable function: provider + open importer.

@@ -42,8 +42,14 @@ import mtc.lsp.workspace as workspace
 import mtc.lsp.workspace_notifications as ws_notif
 import mtc.lsp.workspace_symbols as wsym
 
+
 ## Start the LSP server on stdio.  Blocks until shutdown or EOF.
-public function run(args: span[str], rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> int:
+public function run(
+    args: span[str],
+    rename_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenameServiceResult,
+) -> int:
     parse_log_level(args)
     let root = workspace_root_from_args(args)
     var ws = workspace.Workspace.create(root)
@@ -100,9 +106,11 @@ public function run(args: span[str], rename_service: proc(src: str, pth: str, ro
         ws.drain_retired_regions()
     return exit_code
 
+
 ## Milliseconds since a `monotonic_ms()` sample.
 function elapsed_since_ms(started_ms: double) -> double:
     return monotonic_ms() - started_ms
+
 
 ## A monotonic clock reading in milliseconds.
 function monotonic_ms() -> double:
@@ -111,6 +119,7 @@ function monotonic_ms() -> double:
     if rc != 0:
         return 0.0
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
+
 
 function parse_log_level(args: span[str]) -> void:
     # The host's CLI default is `warn` (its help says so); the extension may
@@ -134,6 +143,7 @@ function parse_log_level(args: span[str]) -> void:
                 return
         i += 1
 
+
 function apply_trace_level(params: json.Value) -> void:
     let level_str = params.as_string()
     if level_str.is_some():
@@ -145,9 +155,17 @@ function apply_trace_level(params: json.Value) -> void:
         else:
             log.set_level(log.Level.info)
 
+
 ## Dispatch handler for a known method.  Returns false when the server
 ## should exit (e.g. after a restart command).
-function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.Message, rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> bool:
+function dispatch_method(
+    ws: ref[workspace.Workspace],
+    method: str,
+    msg: proto.Message,
+    rename_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenameServiceResult,
+) -> bool:
     let req_id = extract_request_id(msg.id)
     let started_ms = monotonic_ms()
     var trace_msg = string.String.create()
@@ -179,9 +197,18 @@ function dispatch_method(ws: ref[workspace.Workspace], method: str, msg: proto.M
                 proto.write_error(msg.id, -32601, "Method not found")
     return true
 
+
 ## Dispatch a known method.  Some(true) continues, Some(false) exits, and None
 ## means the method is unhandled.
-function dispatch_known_method(ws: ref[workspace.Workspace], method: str, msg: proto.Message, req_id: ptr_uint, rename_service: proc(src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str) -> rename_mod.RenameServiceResult) -> Option[bool]:
+function dispatch_known_method(
+    ws: ref[workspace.Workspace],
+    method: str,
+    msg: proto.Message,
+    req_id: ptr_uint,
+    rename_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenameServiceResult,
+) -> Option[bool]:
     if method == "initialize":
         lifecycle.handle_initialize(msg.id, msg.params, ws)
     else if method == "initialized":
@@ -350,15 +377,18 @@ function dispatch_known_method(ws: ref[workspace.Workspace], method: str, msg: p
         return Option[bool].none
     return Option[bool].some(value = true)
 
+
 ## Extract the textDocument.uri from a generic params object.
 function extract_text_doc_uri(params: json.Value) -> str:
     return proto.extract_text_doc_uri(params)
+
 
 struct PositionParams:
     uri: str
     line: ptr_uint
     character: ptr_uint
     valid: bool
+
 
 ## False when the request carries no usable `position` object; the host's
 ## handlers raise on such input and answer null.
@@ -369,7 +399,10 @@ function position_params(ws: ref[workspace.Workspace], params: json.Value) -> Po
     let p = extract_position_params(params)
     if not p.valid:
         return p
-    return PositionParams(uri = p.uri, line = p.line, character = ws.position_byte_column(p.uri, p.line, p.character), valid = true)
+    return PositionParams(
+        uri = p.uri, line = p.line, character = ws.position_byte_column(p.uri, p.line, p.character), valid = true
+    )
+
 
 ## Extract textDocument position params.  `valid` is false when the request
 ## carries no usable position object; the host's handlers raise on such
@@ -411,6 +444,7 @@ function extract_position_params(params: json.Value) -> PositionParams:
         character = ptr_uint<-int<-c
     return PositionParams(uri = uri, line = line, character = character, valid = true)
 
+
 ## Determine the workspace root from CLI arguments or the current directory.
 ## The workspace root to start with, before the client's `initialize` rootUri
 ## arrives: an explicit non-flag argument (`mtc lsp <root>`), else the current
@@ -423,6 +457,7 @@ function workspace_root_from_args(args: span[str]) -> str:
             return arg
         i += 1
     return "."
+
 
 ## Extract the newName field from a rename request params.
 function extract_new_name(params: json.Value) -> str:
@@ -437,6 +472,7 @@ function extract_new_name(params: json.Value) -> str:
             return ""
         return name_str
 
+
 ## Extract the query string from workspace/symbol params.
 function extract_query(params: json.Value) -> str:
     let obj_ptr = params.as_object()
@@ -449,6 +485,7 @@ function extract_query(params: json.Value) -> str:
         let query_str = read(query_ptr).as_string() else:
             return ""
         return query_str
+
 
 ## Extract selectionRange positions as a flat (line, character, ...) list,
 ## each character converted from the client's UTF-16 code units to a byte
@@ -478,12 +515,14 @@ function extract_selection_positions(ws: ref[workspace.Workspace], uri: str, par
             i += 1
     return result
 
+
 ## Extract the start/end line pair from a range-carrying request params.
 struct RangeLines:
     start_line: ptr_uint
     start_char: ptr_uint
     end_line: ptr_uint
     end_char: ptr_uint
+
 
 function extract_range_lines(params: json.Value) -> RangeLines:
     var result = RangeLines(start_line = 0, start_char = 0, end_line = 0, end_char = 0)
@@ -511,6 +550,7 @@ function extract_range_lines(params: json.Value) -> RangeLines:
                 result.end_char = number_field(end_obj, "character")
     return result
 
+
 ## A non-negative numeric field of a JSON object, or 0 when absent.
 function number_field(obj: ptr[json.Object], name: str) -> ptr_uint:
     unsafe:
@@ -522,6 +562,7 @@ function number_field(obj: ptr[json.Object], name: str) -> ptr_uint:
         if value < 0.0:
             return 0
         return ptr_uint<-int<-value
+
 
 ## Extract the onTypeFormatting trigger character ("ch" field).
 function extract_trigger_character(params: json.Value) -> str:
@@ -536,6 +577,7 @@ function extract_trigger_character(params: json.Value) -> str:
             return ""
         return ch_str
 
+
 ## Extract the "command" field from executeCommand params.
 function extract_command_name(params: json.Value) -> str:
     let obj_ptr = params.as_object()
@@ -549,6 +591,7 @@ function extract_command_name(params: json.Value) -> str:
             return ""
         return cmd_str
 
+
 ## Extract the numeric request id from a json.Value id field, or 0.
 function extract_request_id(id: json.Value) -> ptr_uint:
     if id.is_null():
@@ -557,12 +600,17 @@ function extract_request_id(id: json.Value) -> ptr_uint:
         return 0
     return ptr_uint<-int<-n
 
+
 ## Send a workspace/configuration request to the client to pull user
 ## settings.  The response is handled asynchronously in
 ## handle_incoming_response.
 function schedule_config_request(ws: ref[workspace.Workspace]) -> void:
-    let id = proto.send_request("workspace/configuration", "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]")
+    let id = proto.send_request(
+        "workspace/configuration",
+        "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]",
+    )
     ws.set_pending_config_request(id)
+
 
 ## Register `workspace/didChangeWatchedFiles` when the client supports dynamic
 ## registration.  The response is not needed; the handler's cache/index
@@ -571,7 +619,11 @@ function schedule_watched_files_registration(ws: ref[workspace.Workspace]) -> vo
     if not ws.client_watched_files_dynamic or ws.watched_files_registered:
         return
     ws.watched_files_registered = true
-    proto.send_request("client/registerCapability", "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"},{\"globPattern\":\"**/package.toml\"},{\"globPattern\":\"**/package.lock\"}]}}]}")
+    proto.send_request(
+        "client/registerCapability",
+        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"},{\"globPattern\":\"**/package.toml\"},{\"globPattern\":\"**/package.lock\"}]}}]}",
+    )
+
 
 ## Handle an incoming JSON-RPC response.  Dispatches based on the response
 ## id to the appropriate pending request handler.
@@ -582,12 +634,14 @@ function handle_incoming_response(ws: ref[workspace.Workspace], msg: proto.Messa
     if ws.config_request_id == req_id:
         apply_config_response(ws, msg)
 
+
 ## Apply the workspace/configuration response.  Reads the result array
 ## and stores settings in the workspace.
 function apply_config_response(ws: ref[workspace.Workspace], msg: proto.Message) -> void:
     ws.clear_pending_config_request()
     if msg.error_msg.is_null():
         parse_and_apply_config(ws, msg.raw_body.as_str())
+
 
 function parse_and_apply_config(ws: ref[workspace.Workspace], raw: str) -> void:
     var storage = arena.create(raw.len + 1)

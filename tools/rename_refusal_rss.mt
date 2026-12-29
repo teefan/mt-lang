@@ -33,6 +33,7 @@ import mtc.lsp.workspace as workspace
 import mtc.lsp.rename as rename
 import mtc.query.rename as query_rename
 
+
 function main() -> int:
     var ws = workspace.Workspace.create("/tmp")
     defer: ws.release()
@@ -54,7 +55,9 @@ function main() -> int:
     # runs on an in-region candidate string, never on the open buffer.
     var i: ptr_uint = 0
     while i < 1000:
-        rename.handle_rename_test_inject_bad_plan(ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
+        rename.handle_rename_test_inject_bad_plan(
+            ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc()
+        )
         i += 1
 
     let entry = ws.parse_cache.get(key) else:

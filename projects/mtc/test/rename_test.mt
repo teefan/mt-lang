@@ -824,7 +824,9 @@ function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
         line = 4,
         column = 9,
     )
-    var wrong_candidate = rename_mod.apply_edits(plan.source.as_str(), array[rename_mod.RenameEdit, 1](label_edit).as_span(), "y")
+    var wrong_candidate = rename_mod.apply_edits(
+        plan.source.as_str(), array[rename_mod.RenameEdit, 1](label_edit).as_span(), "y"
+    )
     defer: wrong_candidate.release()
     expect(
         not rename_mod.candidate_semantics_preserved(plan.source.as_str(), wrong_candidate.as_str()),
@@ -1046,7 +1048,9 @@ function test_semantic_diagnostics_map_exact_columns_across_edits() -> void:
     defer: edits_other.release()
     edits_other.push(line2_edit)
     expect(
-        rename_mod.semantic_diagnostics_stable(before_other.as_span(), after_other.as_span(), edits_other.as_span(), 3, 5),
+        rename_mod.semantic_diagnostics_stable(
+            before_other.as_span(), after_other.as_span(), edits_other.as_span(), 3, 5
+        ),
         "edit on a different line does not shift diagnostics",
     )
 
@@ -1062,13 +1066,17 @@ function test_semantic_diagnostics_map_exact_columns_across_edits() -> void:
     edits_code.push(rename_mod.RenameEdit(start_byte = 2, end_byte = 5, line = 1, column = 3))
     edits_code.push(rename_mod.RenameEdit(start_byte = 10, end_byte = 13, line = 1, column = 11))
     expect(
-        not rename_mod.semantic_diagnostics_stable(before_code.as_span(), after_code.as_span(), edits_code.as_span(), 3, 5),
+        not rename_mod.semantic_diagnostics_stable(
+            before_code.as_span(), after_code.as_span(), edits_code.as_span(), 3, 5
+        ),
         "severity change is rejected",
     )
     var after_code2 = vec.Vec[analyzer_mod.SemanticDiagnostic].create()
     defer: after_code2.release()
     after_code2.push(make_diag(1, 10, "error", "other"))
     expect(
-        not rename_mod.semantic_diagnostics_stable(before_code.as_span(), after_code2.as_span(), edits_code.as_span(), 3, 5),
+        not rename_mod.semantic_diagnostics_stable(
+            before_code.as_span(), after_code2.as_span(), edits_code.as_span(), 3, 5
+        ),
         "code change is rejected",
     )

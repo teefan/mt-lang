@@ -29,6 +29,7 @@ import mtc.lsp.rename as rename
 import mtc.lsp.workspace as workspace
 import mtc.query.rename as query_rename
 
+
 function run_fault_suite(
     ws: ref[workspace.Workspace],
     path: str,
@@ -92,6 +93,7 @@ function run_fault_suite(
             return base_code + 35
         i += 1
     return 0
+
 
 function main() -> int:
     # A. Single-file fixture (includes comment with BONUS for same-count swap).

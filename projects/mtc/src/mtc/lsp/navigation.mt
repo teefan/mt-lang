@@ -43,7 +43,6 @@ struct LocalDeclSite:
     line: ptr_uint
     column: ptr_uint
 
-
 ## M5.1.15B shared imported-value cursor identity.  One exact-span lookup over
 ## `analysis.imported_value_sites`, plus positive local-shadow detection, shared
 ## by definition, references, prepareRename and rename so every endpoint decides
@@ -65,7 +64,6 @@ public struct ModuleValueOccurrence:
     column: ptr_uint
     length: ptr_uint
     role: ptr_uint
-
 
 public struct ImportedValueCursor:
     kind: ptr_uint
@@ -110,7 +108,12 @@ function push_module_value_occurrence(
     var i: ptr_uint = 0
     while i < results.len():
         let existing = unsafe: read(results.data + i)
-        if existing.path.equal(path) and existing.line == line and existing.column == column and existing.length == length:
+        if (
+            existing.path.equal(path)
+            and existing.line == line
+            and existing.column == column
+            and existing.length == length
+        ):
             return
         i += 1
     results.push(ModuleValueOccurrence(
@@ -216,7 +219,14 @@ public function collect_module_value_occurrences_with_snapshot(
         Option.some as decl_occ:
             has_decl = true
             if include_declaration:
-                push_module_value_occurrence(ref_of(results), provider_path_str, decl_occ.value.line, decl_occ.value.column, member.len, MODULE_VALUE_DECL)
+                push_module_value_occurrence(
+                    ref_of(results),
+                    provider_path_str,
+                    decl_occ.value.line,
+                    decl_occ.value.column,
+                    member.len,
+                    MODULE_VALUE_DECL,
+                )
         Option.none:
             pass
     if not has_decl:
@@ -240,7 +250,9 @@ public function collect_module_value_occurrences_with_snapshot(
                                 role = MODULE_VALUE_BARE_WRITE
                                 break
                             wi += 1
-                        push_module_value_occurrence(ref_of(results), provider_path_str, ident.line, ident.column, member.len, role)
+                        push_module_value_occurrence(
+                            ref_of(results), provider_path_str, ident.line, ident.column, member.len, role
+                        )
                 _:
                     pass
 
@@ -249,7 +261,9 @@ public function collect_module_value_occurrences_with_snapshot(
         let tsite = unsafe: read(provider_analysis.type_value_sites.data + tsi)
         tsi += 1
         if tsite.binding_id == decl_id and tsite.name.equal(member):
-            push_module_value_occurrence(ref_of(results), provider_path_str, tsite.line, tsite.column, member.len, MODULE_VALUE_BARE_READ)
+            push_module_value_occurrence(
+                ref_of(results), provider_path_str, tsite.line, tsite.column, member.len, MODULE_VALUE_BARE_READ
+            )
 
     var prov_canon_owned = canonical_path_string(provider_path_str)
     defer: prov_canon_owned.release()
@@ -276,7 +290,14 @@ public function collect_module_value_occurrences_with_snapshot(
                             res_canon.release()
                             resolved.value.release()
                             if same:
-                                push_module_value_occurrence(ref_of(results), doc_path, vsite.member_line, vsite.member_column, member.len, MODULE_VALUE_QUALIFIED)
+                                push_module_value_occurrence(
+                                    ref_of(results),
+                                    doc_path,
+                                    vsite.member_line,
+                                    vsite.member_column,
+                                    member.len,
+                                    MODULE_VALUE_QUALIFIED,
+                                )
                         Result.failure as failure_payload:
                             var err = failure_payload.error
                             err.release()
@@ -351,7 +372,6 @@ public function path_within_workspace_roots(ws: ref[workspace.Workspace], path: 
         i += 1
     return false
 
-
 ## Request-owned immutable snapshot of one reachable document.
 public struct FrozenDoc:
     path: string.String
@@ -365,13 +385,11 @@ public struct FrozenDoc:
     roots: vec.Vec[string.String]
     has_unresolved_import: bool
 
-
 ## One resolved import edge between frozen snapshot document indices.
 public struct FrozenEdge:
     from_index: ptr_uint
     to_index: ptr_uint
     module_name: string.String
-
 
 ## Request-owned frozen snapshot of reachable local documents, actual resolved
 ## import edges, reverse dependency closure from the provider, and owned open
@@ -594,7 +612,9 @@ public function build_frozen_program_snapshot(
                 ast.Decl.decl_import as imp:
                     var mod_name = analyzer.qname_to_string(imp.path)
                     let doc_ptr = unsafe: snap.docs.data + di
-                    match resolve_module_with_roots(mod_name.as_str(), unsafe: ref_of(read(doc_ptr).roots), snap.platform):
+                    match resolve_module_with_roots(
+                        mod_name.as_str(), unsafe: ref_of(read(doc_ptr).roots), snap.platform
+                    ):
                         Option.some as dep_path:
                             pending_mods.push(mod_name)
                             pending_deps.push(dep_path.value)
@@ -763,7 +783,11 @@ public function classify_imported_value(
     var si: ptr_uint = 0
     while si < sites.len():
         let site = unsafe: read(sites.data + si)
-        if site.member_line == target.line and site.member_column == target.column and site.member_name.equal(target.text):
+        if (
+            site.member_line == target.line
+            and site.member_column == target.column
+            and site.member_name.equal(target.text)
+        ):
             if found and not matched_module.equal(site.module_name):
                 conflict = true
             if not found:
@@ -1220,13 +1244,22 @@ public function handle_definition(
                             let vb_lr = da_lr2.analysis.value_binding_ids.get(t_lr.value.text)
                             if vb_lr != null:
                                 var lr_incomplete = false
-                                var probe_lr = collect_module_value_occurrences(ws, def_path_lr.as_str(), da_lr2.analysis.module_name, t_lr.value.text, true, ref_of(lr_incomplete))
+                                var probe_lr = collect_module_value_occurrences(
+                                    ws,
+                                    def_path_lr.as_str(),
+                                    da_lr2.analysis.module_name,
+                                    t_lr.value.text,
+                                    true,
+                                    ref_of(lr_incomplete),
+                                )
                                 if lr_incomplete:
                                     probe_lr.release()
                                     def_source_lr.release()
                                     proto.write_response(id, json.null_value())
                                     return
-                                let in_lr = occurrence_set_contains(ref_of(probe_lr), def_path_lr.as_str(), t_lr.value.line, t_lr.value.column)
+                                let in_lr = occurrence_set_contains(
+                                    ref_of(probe_lr), def_path_lr.as_str(), t_lr.value.line, t_lr.value.column
+                                )
                                 let probe_lr_len = probe_lr.len()
                                 probe_lr.release()
                                 if not in_lr and not lr_incomplete and probe_lr_len > 0:
@@ -1290,8 +1323,17 @@ public function handle_definition(
                             let vb_chk2 = da_chk2.analysis.value_binding_ids.get(tchk2.value.text)
                             if vb_chk2 != null:
                                 var inc_chk2 = false
-                                var probe_chk2 = collect_module_value_occurrences(ws, dp_chk2.value.as_str(), da_chk2.analysis.module_name, tchk2.value.text, true, ref_of(inc_chk2))
-                                let in_chk2 = if not inc_chk2: occurrence_set_contains(ref_of(probe_chk2), dp_chk2.value.as_str(), tchk2.value.line, tchk2.value.column) else: false
+                                var probe_chk2 = collect_module_value_occurrences(
+                                    ws,
+                                    dp_chk2.value.as_str(),
+                                    da_chk2.analysis.module_name,
+                                    tchk2.value.text,
+                                    true,
+                                    ref_of(inc_chk2),
+                                )
+                                let in_chk2 = if not inc_chk2: occurrence_set_contains(
+                                    ref_of(probe_chk2), dp_chk2.value.as_str(), tchk2.value.line, tchk2.value.column
+                                ) else: false
                                 let probe_chk2_len = probe_chk2.len()
                                 probe_chk2.release()
                                 if not in_chk2 and not inc_chk2 and probe_chk2_len > 0:
@@ -2617,7 +2659,9 @@ public function resolve_cursor(
     # and prevents fallback to an unrelated bare function.
     match analyzer.callable_key_at_site(ref_of(analysis), target.line, target.column):
         Option.some as ck:
-            match resolve_callable_key(ws, ref_of(analysis), ast_file, file_path.as_str(), ck.value, source, current_module.as_str()):
+            match resolve_callable_key(
+                ws, ref_of(analysis), ast_file, file_path.as_str(), ck.value, source, current_module.as_str()
+            ):
                 Option.some as hit:
                     return Option[CursorResult].some(value = hit.value)
                 Option.none:
@@ -2654,7 +2698,9 @@ public function resolve_cursor(
                     not analysis.variant_types.contains(recv.value)
                     and (analysis.static_member_types.contains(recv.value) or analysis.member_names.contains(recv.value))
                 ):
-                    match resolve_enum_member(ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()):
+                    match resolve_enum_member(
+                        ws, ast_file, recv.value, target.text, ref_of(analysis), file_path.as_str()
+                    ):
                         Option.some as member_hit:
                             return Option[CursorResult].some(value = member_hit.value)
                         Option.none:
@@ -4096,7 +4142,9 @@ function resolve_callable_key(
                                 match sig:
                                     Option.some as s:
                                         hover.release()
-                                        hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                        hover = method_signature_text(
+                                            s.value, key.name, owner_or(current_module, key.owner_module)
+                                        )
                                     Option.none:
                                         pass
                                 let result = make_shortened_result(key.line, key.name, source, hover.as_str())
@@ -4146,10 +4194,14 @@ function resolve_callable_key(
                             match sig:
                                 Option.some as s:
                                     hover.release()
-                                    hover = method_signature_text(s.value, key.name, owner_or(current_module, key.owner_module))
+                                    hover = method_signature_text(
+                                        s.value, key.name, owner_or(current_module, key.owner_module)
+                                    )
                                 Option.none:
                                     pass
-                            var result = make_shortened_result(key.line, key.name, owner_source.as_str(), hover.as_str())
+                            var result = make_shortened_result(
+                                key.line, key.name, owner_source.as_str(), hover.as_str()
+                            )
                             hover.release()
                             result.target_uri.release()
                             result.target_uri = file_uri_for_path(owner_path.as_str())

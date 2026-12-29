@@ -43,6 +43,7 @@ import mtc.lsp.workspace as workspace
 import mtc.lsp.rename as rename
 import mtc.query.rename as query_rename
 
+
 function main() -> int:
     var ws = workspace.Workspace.create("/tmp")
     defer: ws.release()
@@ -81,7 +82,9 @@ function main() -> int:
     # --- Refusal path: malformed plan injected via the explicit test entry
     #     point; candidate analysis runs in an isolated region and refuses;
     #     the live workspace is still untouched. ---
-    rename.handle_rename_test_inject_bad_plan(ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc())
+    rename.handle_rename_test_inject_bad_plan(
+        ref_of(ws), uri, 0, 6, "REWARD", json.null_value(), query_rename.lsp_rename_service_proc()
+    )
 
     let entry2 = ws.parse_cache.get(key) else:
         return 48

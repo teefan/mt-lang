@@ -21,12 +21,19 @@ public struct DocDeltaIndex:
     ends: vec.Vec[ptr_uint]
     delta_before: vec.Vec[int]
 
+
 public function release_doc_delta_index(idx: ref[DocDeltaIndex]) -> void:
     idx.starts.release()
     idx.ends.release()
     idx.delta_before.release()
 
-public function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint, line0: ptr_uint, col0: ptr_uint) -> ptr_uint:
+
+public function line_col_to_byte_fast(
+    starts: span[ptr_uint],
+    src_len: ptr_uint,
+    line0: ptr_uint,
+    col0: ptr_uint,
+) -> ptr_uint:
     if line0 >= starts.len:
         return src_len
     let start = unsafe: read(starts.data + line0)
@@ -38,6 +45,7 @@ public function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint,
         line_end = start
     let line_len = line_end - start
     return start + (if col0 < line_len: col0 else: line_len)
+
 
 public function byte_offset_to_line_col_fast(
     starts: span[ptr_uint],
@@ -60,6 +68,7 @@ public function byte_offset_to_line_col_fast(
     let line_start = unsafe: read(starts.data + lo)
     read(out_line) = lo + 1
     read(out_col) = (offset - line_start) + 1
+
 
 public function line_col_to_checked_byte(
     starts: span[ptr_uint],
@@ -93,6 +102,7 @@ public function line_col_to_checked_byte(
         return LineColByte(ok = false, offset = 0)
     return LineColByte(ok = true, offset = off)
 
+
 public function build_doc_delta_index(edits: span[DeltaEdit], new_name_len: ptr_uint) -> DocDeltaIndex:
     var starts = vec.Vec[ptr_uint].create()
     var ends = vec.Vec[ptr_uint].create()
@@ -111,6 +121,7 @@ public function build_doc_delta_index(edits: span[DeltaEdit], new_name_len: ptr_
         else:
             delta -= int<-(e.length - new_name_len)
     return DocDeltaIndex(starts = starts, ends = ends, delta_before = deltas)
+
 
 public function map_orig_span_to_cand_indexed(
     orig_starts: span[ptr_uint],

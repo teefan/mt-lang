@@ -56,12 +56,12 @@ struct RenameIdentity:
     line: ptr_uint
     column: ptr_uint
 
+
 struct RenameEditSpan:
     doc_index: ptr_uint
     line: ptr_uint
     column: ptr_uint
     length: ptr_uint
-
 
 ## Test-only fault classes for in-process verification proofs (zero effect on
 ## production `handle_rename`, which always passes `hook = null`).
@@ -142,6 +142,7 @@ public struct RenameTestHook:
     swap_requested_owner_module: string.String
     swap_requested_owner_name: string.String
 
+
 public function make_rename_test_hook(fault_kind: ptr_uint) -> RenameTestHook:
     return RenameTestHook(
         fault_kind = fault_kind,
@@ -171,6 +172,7 @@ public function make_rename_test_hook(fault_kind: ptr_uint) -> RenameTestHook:
         swap_requested_owner_name = string.String.create(),
     )
 
+
 public function release_rename_test_hook(hook: ref[RenameTestHook]) -> void:
     hook.swap_expected_provider.release()
     hook.swap_actual_provider.release()
@@ -182,7 +184,6 @@ public function release_rename_test_hook(hook: ref[RenameTestHook]) -> void:
     hook.swap_requested_name.release()
     hook.swap_requested_owner_module.release()
     hook.swap_requested_owner_name.release()
-
 
 const PLAN_ROLE_UNKNOWN: ptr_uint = 0
 const PLAN_ROLE_DECL: ptr_uint = 1
@@ -219,6 +220,7 @@ public struct CallableRequest:
     owner_module: string.String
     owner_name: string.String
 
+
 extending CallableRequest:
     public editable function release() -> void:
         this.request_path.release()
@@ -240,10 +242,12 @@ public struct RenamePlan:
     has_decl: bool
     validated: bool
 
+
 struct SimpleSite:
     line: ptr_uint
     column: ptr_uint
     id: ptr_uint
+
 
 ## Handle textDocument/rename (production entry; no test hook, no global counters).
 public function handle_rename(
@@ -258,6 +262,7 @@ public function handle_rename(
     ) -> RenameServiceResult,
 ) -> void:
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, null)
+
 
 ## Test-only entry point accepting a caller-owned `RenameTestHook` (counters +
 ## optional fault class) without env vars or global mutable production state.
@@ -274,6 +279,7 @@ public function handle_rename_test_hook(
     hook: ptr[RenameTestHook]?,
 ) -> void:
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, hook)
+
 
 ## Test-only convenience entry point injecting an extra-edit fault below the
 ## early filters so existing refusal RSS / cache-isolation probes exercise late
@@ -292,6 +298,7 @@ public function handle_rename_test_inject_bad_plan(
     var hook = make_rename_test_hook(FAULT_EXTRA_EDIT)
     defer: release_rename_test_hook(ref_of(hook))
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, ptr_of(hook))
+
 
 function handle_rename_with_hook(
     ws: ref[workspace.Workspace],
@@ -327,8 +334,12 @@ function handle_rename_with_hook(
             let vbmv = emv.analysis.value_binding_ids.get(target.text)
             if vbmv != null:
                 var incmv = false
-                var probemv = navigation.collect_module_value_occurrences(ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv))
-                let inmv = if not incmv: navigation.occurrence_set_contains(ref_of(probemv), file_path.as_str(), target.line, target.column) else: false
+                var probemv = navigation.collect_module_value_occurrences(
+                    ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv)
+                )
+                let inmv = if not incmv: navigation.occurrence_set_contains(
+                    ref_of(probemv), file_path.as_str(), target.line, target.column
+                ) else: false
                 let probemv_len = probemv.len()
                 probemv.release()
                 if not inmv and not incmv and probemv_len > 0:
@@ -588,7 +599,21 @@ function build_identity_edits_json(
             ws, name, new_name, identity, incomplete, closed_def, partial, collision, hook
         )
     if kind == 1z or kind == 2z:
-        return plan_callable_rename(ws, identity, name, new_name, exclude_bare, request_path, request_line, request_column, request_length, incomplete, partial, collision, hook)
+        return plan_callable_rename(
+            ws,
+            identity,
+            name,
+            new_name,
+            exclude_bare,
+            request_path,
+            request_line,
+            request_column,
+            request_length,
+            incomplete,
+            partial,
+            collision,
+            hook,
+        )
 
     var result = string.String.create()
     result.append("{\"changes\":{")
@@ -727,7 +752,9 @@ function identity_document_edits(
                     edits.append(",")
                 append_edit_span(ref_of(edits), occ, new_name, ref_of(lines), ws.position_encoding_utf16)
                 read(edit_count) += 1
-                spans.push(RenameEditSpan(doc_index = doc_index, line = occ.line, column = occ.column, length = occ.length))
+                spans.push(RenameEditSpan(
+                    doc_index = doc_index, line = occ.line, column = occ.column, length = occ.length
+                ))
                 if is_def_decl:
                     read(def_included) = true
                 # A bare included use that would be captured by an existing
@@ -794,6 +821,7 @@ function site_line(node: ptr_uint) -> ptr_uint:
                 return id.line
             _:
                 return 0
+
 
 function site_column(node: ptr_uint) -> ptr_uint:
     let ep = unsafe: reinterpret[ptr[ast.Expr]](node)
@@ -937,7 +965,6 @@ function find_callable_identity_key(
     if site.length != name.len:
         return Option[analyzer.CallableDeclKey].none
     return analyzer.callable_decl_by_index(ref_of(ana), site.decl_index)
-
 
 
 function line_col_to_byte_fast(starts: span[ptr_uint], src_len: ptr_uint, line0: ptr_uint, col0: ptr_uint) -> ptr_uint:
@@ -1208,7 +1235,9 @@ function plan_callable_rename(
             owner_name = string.String.from_str(target_key.owner_name),
         )
         defer: req.release()
-        if not collect_callable_plan_edits(ws, snap, plan, target_key, name, new_name, snap.provider_index, incomplete, partial, collision):
+        if not collect_callable_plan_edits(
+            ws, snap, plan, target_key, name, new_name, snap.provider_index, incomplete, partial, collision
+        ):
             return string.String.create()
         return publish_identity_plan(ws, ref_of(snap), ref_of(plan), incomplete, partial, hook, ptr_of(req))
 
@@ -1233,7 +1262,11 @@ function map_occ_role_to_plan_role(occ_role: ptr_uint) -> ptr_uint:
 function callable_role_to_plan_role(site_role: ptr_uint) -> ptr_uint:
     if site_role == analyzer.CALLABLE_ROLE_DECL:
         return PLAN_ROLE_DECL
-    if site_role == analyzer.CALLABLE_ROLE_BARE_CALL or site_role == analyzer.CALLABLE_ROLE_CALLABLE_VALUE or site_role == analyzer.CALLABLE_ROLE_RECURSION:
+    if (
+        site_role == analyzer.CALLABLE_ROLE_BARE_CALL
+        or site_role == analyzer.CALLABLE_ROLE_CALLABLE_VALUE
+        or site_role == analyzer.CALLABLE_ROLE_RECURSION
+    ):
         return PLAN_ROLE_BARE_READ
     if site_role == analyzer.CALLABLE_ROLE_QUALIFIED or site_role == analyzer.CALLABLE_ROLE_RECEIVER_CALL:
         return PLAN_ROLE_QUALIFIED
@@ -1273,7 +1306,12 @@ function build_module_value_plan(
         let start_byte = utils.position_to_byte_utf8(doc.source.as_str(), o.line - 1, o.column - 1)
         let role = map_occ_role_to_plan_role(o.role)
         let bid = if role == PLAN_ROLE_QUALIFIED: 0z else: decl_id
-        if role == PLAN_ROLE_DECL and doc_idx == snap.provider_index and o.line == identity.line and o.column == identity.column + 1z:
+        if (
+            role == PLAN_ROLE_DECL
+            and doc_idx == snap.provider_index
+            and o.line == identity.line
+            and o.column == identity.column + 1z
+        ):
             plan.decl_doc_index = doc_idx
             plan.decl_line = o.line
             plan.decl_column = o.column
@@ -2053,7 +2091,9 @@ function compare_module_imported_sites(
         )
         if not mapped.ok:
             return false
-        var orig_res = navigation.resolve_module_with_roots(os.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform) else:
+        var orig_res = navigation.resolve_module_with_roots(
+            os.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform
+        ) else:
             return false
         var orig_canon = navigation.canonical_path_string(orig_res.as_str())
         orig_res.release()
@@ -2066,7 +2106,9 @@ function compare_module_imported_sites(
             ci += 1
             if cs.member_line == mapped.line and cs.member_column == mapped.column:
                 found_cand = true
-                var cand_res = navigation.resolve_module_with_roots(cs.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform) else:
+                var cand_res = navigation.resolve_module_with_roots(
+                    cs.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform
+                ) else:
                     orig_canon.release()
                     return false
                 var cand_canon = navigation.canonical_path_string(cand_res.as_str())
@@ -2092,7 +2134,9 @@ function compare_module_imported_sites(
     while ci2 < cand_ana.imported_value_sites.len():
         let cs2 = unsafe: read(cand_ana.imported_value_sites.data + ci2)
         ci2 += 1
-        var cres2 = navigation.resolve_module_with_roots(cs2.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform) else:
+        var cres2 = navigation.resolve_module_with_roots(
+            cs2.module_name, unsafe: ref_of(read(doc_ptr).roots), snap.platform
+        ) else:
             return false
         var ccanon2 = navigation.canonical_path_string(cres2.as_str())
         cres2.release()
@@ -2255,7 +2299,13 @@ function verify_callable_root(
         var found_si: ptr_uint = orig_root_ana.callable_sites.len()
         while si < orig_root_ana.callable_sites.len():
             let cs = unsafe: read(orig_root_ana.callable_sites.data + si)
-            if cs.line == fact.line and cs.column == fact.column and cs.role == fact.role and cs.length == fact.length and cs.decl_index == fact.decl_index:
+            if (
+                cs.line == fact.line
+                and cs.column == fact.column
+                and cs.role == fact.role
+                and cs.length == fact.length
+                and cs.decl_index == fact.decl_index
+            ):
                 found_si = si
                 break
             si += 1
@@ -2298,7 +2348,6 @@ function verify_callable_root(
     return true
 
 
-
 function verify_callable_request_cursor(
     orig_root_ana: ref[analyzer.Analysis],
     cand_root_ana: ref[analyzer.Analysis],
@@ -2339,6 +2388,8 @@ function verify_callable_request_cursor(
     if not analyzer.callable_decl_key_equal(cand_bound, cand_target):
         return false
     return true
+
+
 function compare_orig_and_cand_programs(
     orig_prog: ref[loader.Program],
     cand_prog: ref[loader.Program],
@@ -2385,7 +2436,9 @@ function compare_orig_and_cand_programs(
         if not provider.canonical_path.as_str().equal(req.provider_canonical_path.as_str()):
             return false
         # Original: canonical provider module + analysis must be unambiguous and paired.
-        let omi = find_program_module_index(orig_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()) else:
+        let omi = find_program_module_index(
+            orig_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()
+        ) else:
             return false
         let omod = unsafe: read(orig_prog.modules.data + omi)
         let oai = find_program_analysis_by_name(orig_prog, omod.module_name.as_str()) else:
@@ -2400,12 +2453,17 @@ function compare_orig_and_cand_programs(
         if not orig_target.name.equal(req.old_name.as_str()) or orig_target.kind != req.kind:
             return false
         if req.kind == analyzer.CALLABLE_KIND_METHOD:
-            if not orig_target.owner_module.equal(req.owner_module.as_str()) or not orig_target.owner_name.equal(req.owner_name.as_str()):
+            if (
+                not orig_target.owner_module.equal(req.owner_module.as_str())
+                or not orig_target.owner_name.equal(req.owner_name.as_str())
+            ):
                 return false
         # Candidate: independently locate same canonical provider and map the
         # requested declaration through provider-local edit deltas to obtain the
         # real candidate declaration key (never a synthetic renamed copy).
-        let cmi = find_program_module_index(cand_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()) else:
+        let cmi = find_program_module_index(
+            cand_prog, req.provider_path.as_str(), req.provider_canonical_path.as_str()
+        ) else:
             return false
         let cmod = unsafe: read(cand_prog.modules.data + cmi)
         let cai = find_program_analysis_by_name(cand_prog, cmod.module_name.as_str()) else:
@@ -2414,7 +2472,9 @@ function compare_orig_and_cand_programs(
         let prov_doc = unsafe: read(snap.docs.data + snap.provider_index)
         let prov_orig_src = prov_doc.source.as_str()
         var prov_orig_starts = utils.build_line_starts(prov_orig_src)
-        var prov_cand_src = if count_plan_edits_for_doc(plan, snap.provider_index) > 0z: apply_plan_edits_to_source(prov_orig_src, plan, snap.provider_index) else: string.String.from_str(prov_orig_src)
+        var prov_cand_src = if count_plan_edits_for_doc(plan, snap.provider_index) > 0z: apply_plan_edits_to_source(
+            prov_orig_src, plan, snap.provider_index
+        ) else: string.String.from_str(prov_orig_src)
         defer: prov_cand_src.release()
         var prov_cand_starts = utils.build_line_starts(prov_cand_src.as_str())
         let mapped_decl = map_orig_span_to_cand(
@@ -2437,7 +2497,10 @@ function compare_orig_and_cand_programs(
         if not cand_target.provider_module.equal(orig_target.provider_module):
             return false
         if cand_target.kind == analyzer.CALLABLE_KIND_METHOD:
-            if not cand_target.owner_module.equal(orig_target.owner_module) or not cand_target.owner_name.equal(orig_target.owner_name):
+            if (
+                not cand_target.owner_module.equal(orig_target.owner_module)
+                or not cand_target.owner_name.equal(orig_target.owner_name)
+            ):
                 return false
         # Independently verify the frozen original request cursor on its own root.
         if root_idx == req.request_doc_index:
@@ -2479,7 +2542,12 @@ function compare_orig_and_cand_programs(
         let mapped_decl = map_orig_span_to_cand(
             orig_starts.as_span(), cand_starts.as_span(), orig_src, cand_root_src, plan, root_idx, orig_decl_occ.line, orig_decl_occ.column
         )
-        if not mapped_decl.ok or not mapped_decl.is_edited or mapped_decl.line != cand_decl_occ.line or mapped_decl.column != cand_decl_occ.column:
+        if (
+            not mapped_decl.ok
+            or not mapped_decl.is_edited
+            or mapped_decl.line != cand_decl_occ.line
+            or mapped_decl.column != cand_decl_occ.column
+        ):
             return false
         matched_edits += 1
         var bare_targets: ptr_uint = 0
@@ -2620,7 +2688,10 @@ public function verify_rename_plan_original_vs_candidate(
         let src_len = doc.source.as_str().len
         if ed.start_byte > src_len or ed.length > src_len - ed.start_byte:
             return false
-        if ed.role == PLAN_ROLE_DECL and (ed.doc_index != plan.decl_doc_index or ed.line != plan.decl_line or ed.column != plan.decl_column):
+        if (
+            ed.role == PLAN_ROLE_DECL
+            and (ed.doc_index != plan.decl_doc_index or ed.line != plan.decl_line or ed.column != plan.decl_column)
+        ):
             return false
         if order_i > 0:
             let prev = unsafe: read(plan.edits.data + (order_i - 1))
@@ -2642,7 +2713,9 @@ public function verify_rename_plan_original_vs_candidate(
     while di < snap.docs.len():
         let doc = unsafe: read(snap.docs.data + di)
         if doc.has_source:
-            var cand_src = if count_plan_edits_for_doc(plan, di) > 0z: apply_plan_edits_to_source(doc.source.as_str(), plan, di) else: string.String.from_str(doc.source.as_str())
+            var cand_src = if count_plan_edits_for_doc(plan, di) > 0z: apply_plan_edits_to_source(
+                doc.source.as_str(), plan, di
+            ) else: string.String.from_str(doc.source.as_str())
             if not doc.canonical_path.as_str().equal(doc.path.as_str()):
                 workspace.set_owned_string_map_entry(
                     ref_of(cand_overrides),
@@ -2903,14 +2976,20 @@ public function handle_prepare_rename(
     match workspace.analysis_entry_for(ws, file_path.as_str()):
         Option.some as doc_pr:
             let epr = unsafe: read(doc_pr.value)
-            let cls = navigation.classify_imported_value(content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target)
+            let cls = navigation.classify_imported_value(
+                content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target
+            )
             if cls.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
                 proto.write_response(id, json.null_value())
                 return
             if cls.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
                 proto.write_response(id, json.null_value())
                 return
-            if cls.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(content.as_str(), line, character) and not cursor.member_call_at(content.as_str(), line, character):
+            if (
+                cls.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE
+                and cursor.member_dot_at(content.as_str(), line, character)
+                and not cursor.member_call_at(content.as_str(), line, character)
+            ):
                 match cursor.dot_receiver_at(content.as_str(), line, character):
                     Option.some as recv_pr:
                         var bpr = scope_mod.collect_bindings(content.as_str(), epr.analysis.source_file)
@@ -2934,12 +3013,16 @@ public function handle_prepare_rename(
             let vb2 = epr2.analysis.value_binding_ids.get(target.text)
             if vb2 != null:
                 var prep_incomplete = false
-                var probe2 = navigation.collect_module_value_occurrences(ws, file_path.as_str(), epr2.analysis.module_name, target.text, true, ref_of(prep_incomplete))
+                var probe2 = navigation.collect_module_value_occurrences(
+                    ws, file_path.as_str(), epr2.analysis.module_name, target.text, true, ref_of(prep_incomplete)
+                )
                 if prep_incomplete:
                     probe2.release()
                     proto.write_response(id, json.null_value())
                     return
-                let in_set2 = navigation.occurrence_set_contains(ref_of(probe2), file_path.as_str(), target.line, target.column)
+                let in_set2 = navigation.occurrence_set_contains(
+                    ref_of(probe2), file_path.as_str(), target.line, target.column
+                )
                 let probe2_len = probe2.len()
                 probe2.release()
                 if not in_set2 and not prep_incomplete and probe2_len > 0:

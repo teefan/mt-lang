@@ -1920,6 +1920,7 @@ public function insert_callable_decl(ctx: ref[Context], key: CallableDeclKey) ->
 function callable_roles_compatible(existing: ptr_uint, incoming: ptr_uint) -> bool:
     return existing == incoming
 
+
 public function insert_callable_site(
     ctx: ref[Context],
     line: ptr_uint,
@@ -3130,8 +3131,12 @@ function record_decl_callable_sites(ctx: ref[Context], ep: ptr[ast.Expr]?) -> vo
             ast.Expr.expr_identifier as id:
                 if ctx.functions.contains(id.name):
                     if ctx.tooling_facts:
-                        let di = find_callable_decl_by_name(ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name)
-                        insert_callable_site(ref_of(ctx), id.line, id.column, id.name.len, CALLABLE_ROLE_CALLABLE_VALUE, di)
+                        let di = find_callable_decl_by_name(
+                            ref_of(ctx), ctx.module_name, CALLABLE_KIND_FUNCTION, id.name
+                        )
+                        insert_callable_site(
+                            ref_of(ctx), id.line, id.column, id.name.len, CALLABLE_ROLE_CALLABLE_VALUE, di
+                        )
                         ctx.callable_value_sites.push(CallableValueSite(line = id.line, column = id.column))
             ast.Expr.expr_specialization as sp:
                 # `int_with_bits[64]`: the specialization's callee is the value
@@ -5127,7 +5132,9 @@ function collect_callable_declaration_sites(ctx: ref[Context], file: ast.SourceF
             d = read(file.declarations.data + i)
         match d:
             ast.Decl.decl_function as fun:
-                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                let di = insert_callable_decl(
+                    ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column)
+                )
                 insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
             ast.Decl.decl_extending_block as ex:
                 var base: str = ""
@@ -5159,7 +5166,9 @@ function collect_callable_declaration_sites(ctx: ref[Context], file: ast.SourceF
             ed = read(extra.data + ei)
         match ed:
             ast.Decl.decl_function as fun:
-                let di = insert_callable_decl(ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column))
+                let di = insert_callable_decl(
+                    ref_of(ctx), free_callable_decl_key(ref_of(ctx), fun.name, fun.line, fun.column)
+                )
                 insert_callable_site(ref_of(ctx), fun.line, fun.column, fun.name.len, CALLABLE_ROLE_DECL, di)
             _:
                 pass
@@ -12116,7 +12125,9 @@ function check_imported_specialization_call(
                                     if stps_ptr != null:
                                         stps = read(stps_ptr)
                                 let resolved_st_args = resolve_type_arguments_for_params(ctx, stps, type_args)
-                                check_construction(ctx, scope, ma.member_name, read(imp_fields_ptr), arg_exprs, ma.line, ma.column)
+                                check_construction(
+                                    ctx, scope, ma.member_name, read(imp_fields_ptr), arg_exprs, ma.line, ma.column
+                                )
                                 return types.imported_type(
                                     module_name = read(module_name_ptr),
                                     name = ma.member_name,
@@ -13403,8 +13414,12 @@ function try_imported_call(
                         if sig_ptr != null:
                             if ctx.tooling_facts:
                                 let dk_ptr = read(binding_ptr).callable_decl_keys.get(ma.member_name)
-                                let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
-                                insert_callable_site(ref_of(ctx), ma.line, ma.column, ma.member_name.len, CALLABLE_ROLE_QUALIFIED, di)
+                                let di = if dk_ptr != null: insert_callable_decl(
+                                    ref_of(ctx), unsafe: read(dk_ptr)
+                                ) else: CALLABLE_DECL_UNKNOWN
+                                insert_callable_site(
+                                    ref_of(ctx), ma.line, ma.column, ma.member_name.len, CALLABLE_ROLE_QUALIFIED, di
+                                )
                             let sig = read(sig_ptr)
                             check_signature_call(
                                 ctx,
@@ -13591,7 +13606,9 @@ public function try_imported_member(
                 if fn_sig_ptr != null:
                     if ctx.tooling_facts:
                         let dk_ptr = read(binding_ptr).callable_decl_keys.get(member)
-                        let di = if dk_ptr != null: insert_callable_decl(ref_of(ctx), unsafe: read(dk_ptr)) else: CALLABLE_DECL_UNKNOWN
+                        let di = if dk_ptr != null: insert_callable_decl(
+                            ref_of(ctx), unsafe: read(dk_ptr)
+                        ) else: CALLABLE_DECL_UNKNOWN
                         insert_callable_site(ctx, member_line, member_column, member.len, CALLABLE_ROLE_QUALIFIED, di)
                     record_imported_value_site_dedup(
                         ctx,

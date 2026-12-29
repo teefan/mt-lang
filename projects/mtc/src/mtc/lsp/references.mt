@@ -110,7 +110,11 @@ public function handle_references(
         return
     # A non-call member access on a local receiver is a field, not a module/global
     # name.  Do not fall through to spelling-based module/global fallback.
-    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and cursor.member_dot_at(source, line, character) and not cursor.member_call_at(source, line, character):
+    if (
+        imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE
+        and cursor.member_dot_at(source, line, character)
+        and not cursor.member_call_at(source, line, character)
+    ):
         match cursor.dot_receiver_at(source, line, character):
             Option.some as recv_name:
                 var recv_bindings = scope_mod.collect_bindings(source, file_ast)
@@ -128,7 +132,10 @@ public function handle_references(
     var imported_provider: str = ""
     if imported_class.kind == navigation.IMPORTED_CURSOR_IMPORTED:
         imported_provider = imported_class.module_name
-    if imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE and module_level_name(ref_of(analysis), target.text):
+    if (
+        imported_class.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE
+        and module_level_name(ref_of(analysis), target.text)
+    ):
         let provider_module = analysis.module_name
         var probe_incomplete = false
         var probe = navigation.collect_module_value_occurrences(
@@ -138,7 +145,9 @@ public function handle_references(
             probe.release()
             proto.write_response_raw(id, "[]")
             return
-        let cursor_in_set = navigation.occurrence_set_contains(ref_of(probe), file_path.as_str(), target.line, target.column)
+        let cursor_in_set = navigation.occurrence_set_contains(
+            ref_of(probe), file_path.as_str(), target.line, target.column
+        )
         probe.release()
         if cursor_in_set:
             imported_provider = provider_module
@@ -185,7 +194,9 @@ public function handle_references(
     # cursor resolution matches the exact method declaration (path, line, col).
     # Must run before `module_level_name`, which otherwise treats a method name
     # as module-level and sweeps in unrelated same-named imported values/fields.
-    if try_collect_instance_method_references(ws, uri, file_path.as_str(), target.text, line, character, include_declaration, ref_of(entries)):
+    if try_collect_instance_method_references(
+        ws, uri, file_path.as_str(), target.text, line, character, include_declaration, ref_of(entries)
+    ):
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
 
@@ -202,7 +213,9 @@ public function handle_references(
                 probe_ml.release()
                 proto.write_response_raw(id, "[]")
                 return
-            let in_ml = navigation.occurrence_set_contains(ref_of(probe_ml), file_path.as_str(), target.line, target.column)
+            let in_ml = navigation.occurrence_set_contains(
+                ref_of(probe_ml), file_path.as_str(), target.line, target.column
+            )
             probe_ml.release()
             allow_ml = in_ml
         if allow_ml:
@@ -1495,7 +1508,9 @@ function try_collect_instance_method_references(
                 continue
             if not cursor.member_call_at(doc_content.as_str(), occ.line - 1, occ.column - 1):
                 continue
-            match navigation.resolve_cursor(ws, doc_uri.as_str(), doc_content.as_str(), occ.line - 1, occ.column - 1, false):
+            match navigation.resolve_cursor(
+                ws, doc_uri.as_str(), doc_content.as_str(), occ.line - 1, occ.column - 1, false
+            ):
                 Option.some as cand:
                     var c = cand.value
                     c.hover_text.release()

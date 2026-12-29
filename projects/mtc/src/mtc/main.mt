@@ -95,19 +95,23 @@ var cli_quiet: bool = false
 var cli_verbose: bool = false
 var cli_color: str = "auto"
 
+
 ## Read-only access to the `--verbose` flag for the extracted command modules.
 public function cli_is_verbose() -> bool:
     return cli_verbose
 
+
 ## Read-only access to the `--quiet` flag for the extracted command modules.
 public function cli_is_quiet() -> bool:
     return cli_quiet
+
 
 ## Write one line to stderr — CLI errors and usage blocks go there, as in the host.
 public function eprint_line(text: str) -> void:
     let _ = terminal.write_stderr(text)
     let _ = terminal.write_stderr("\n")
     let _ = terminal.flush_stderr()
+
 
 ## `unknown option <flag> for <command>` on stderr, mirroring the host.
 function eprint_unknown_option(flag: str, command: str) -> void:
@@ -120,9 +124,11 @@ function eprint_unknown_option(flag: str, command: str) -> void:
     buf.append(command)
     eprint_line(buf.as_str())
 
+
 ## Commands that accept module-root flags (host: `command_supports_include_paths?`).
 function command_supports_include_paths(command: str) -> bool:
     return command == "parse" or command == "lint" or command == "check" or command == "lower" or command == "emit-c" or command == "build" or command == "run" or command == "watch" or command == "test" or command == "debug" or command == "inspect" or command == "query" or command == "context" or command == "impact" or command == "verify" or command == "repair" or command == "rename"
+
 
 function main(args: span[str]) -> int:
     if args.len < 2:
@@ -130,6 +136,7 @@ function main(args: span[str]) -> int:
         return 0
     let cli_args = unsafe: span[str](data = args.data + 1, len = args.len - 1)
     return dispatch_cli(cli_args)
+
 
 ## Extract global `-v`/`-q`/`--color` flags, leaving the rest in `after_globals`.
 ## Scanning stops at `--`; returns false after an invalid `--color` diagnostic.
@@ -184,15 +191,21 @@ function extract_global_options(raw_args: span[str], after_globals: ref[vec.Vec[
         gi += 1
     return true
 
+
 ## Module roots retained from the include sweep, plus the first `-I` spelling
 ## used for an unsupported-command diagnostic.
 struct IncludeExtraction:
     saw_include: bool
     include_flag: str
 
+
 ## Extract `-I DIR`/`--include-path DIR` pairs into `include_pairs` and the rest
 ## into `filtered`, stopping at `--`.  A missing value is printed and skipped.
-function extract_include_paths(after_globals: ref[vec.Vec[str]], filtered: ref[vec.Vec[str]], include_pairs: ref[vec.Vec[str]]) -> IncludeExtraction:
+function extract_include_paths(
+    after_globals: ref[vec.Vec[str]],
+    filtered: ref[vec.Vec[str]],
+    include_pairs: ref[vec.Vec[str]],
+) -> IncludeExtraction:
     var saw_include = false
     var include_flag = ""
     var fi: ptr_uint = 0
@@ -238,6 +251,7 @@ function extract_include_paths(after_globals: ref[vec.Vec[str]], filtered: ref[v
         fi += 1
     return IncludeExtraction(saw_include = saw_include, include_flag = include_flag)
 
+
 ## Dispatch one parsed command line.  `saw_include`/`include_flag` reproduce the
 ## host's unsupported-command diagnostic when a root was supplied.
 function dispatch_command(args: span[str], saw_include: bool, include_flag: str) -> int:
@@ -245,7 +259,15 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     # The compiler pipeline never reads the LSP-only analyzer facts; skipping
     # their collection avoids paying for them on compiler-sized modules.  The
     # LSP and the in-language semantic tests keep the default (enabled).
-    if cmd == "check" or cmd == "lower" or cmd == "emit-c" or cmd == "build" or cmd == "run" or cmd == "lint" or cmd == "inspect":
+    if (
+        cmd == "check"
+        or cmd == "lower"
+        or cmd == "emit-c"
+        or cmd == "build"
+        or cmd == "run"
+        or cmd == "lint"
+        or cmd == "inspect"
+    ):
         analyzer.set_tooling_facts(false)
     if cmd == "version" or cmd == "--version" or cmd == "-V":
         stdio.print_format(c"mtc %.*s\n", int<-cli_help.VERSION.len, cli_help.VERSION.data)
@@ -391,6 +413,7 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     eprint_line("Run `mtc help` to see available commands.")
     return 1
 
+
 function dispatch_cli(raw_args: span[str]) -> int:
     if raw_args.len < 1:
         cli_help.print_help(false)
@@ -447,6 +470,7 @@ function dispatch_cli(raw_args: span[str]) -> int:
         filtered = with_roots
         stale.release()
     return dispatch_command(filtered.as_span(), include_scan.saw_include, include_scan.include_flag)
+
 
 ## The host's `lsp_command` flag parser: `--log-level LEVEL|--log-level=LEVEL`
 ## (trace/debug/info/warn/error), the `--stdio` no-op, and errors for any other
@@ -505,8 +529,10 @@ function validate_lsp_args(args: span[str]) -> int:
         return 1
     return 0
 
+
 function lsp_log_level_valid(value: str) -> bool:
     return value == "trace" or value == "debug" or value == "info" or value == "warn" or value == "error"
+
 
 ## The host's `dap_command` flag parser.  `--log-level` is swallowed (a missing
 ## value is tolerated), `--backend` accepts any value, and `--adapter-path` must
@@ -568,6 +594,7 @@ function validate_dap_args(args: span[str]) -> int:
         return 1
     return 0
 
+
 function dap_adapter_not_found(value: str) -> void:
     var msg = string.String.create()
     defer:
@@ -575,6 +602,7 @@ function dap_adapter_not_found(value: str) -> void:
     msg.append("dap: adapter path not found: ")
     msg.append(value)
     eprint_line(msg.as_str())
+
 
 ## Ambient module roots for `parse`: the host resolves a file's module name
 ## against its package source root (nearest `package.toml`) or the nearest
@@ -628,10 +656,15 @@ function parse_module_name(file_path: str) -> string.String:
             pass
     return resolver.infer_module_name(abs_path, roots.as_span())
 
+
 ## Expand PATH|DIR operands the way the host's `expand_source_paths` does:
 ## each directory contributes its sorted `*.mt` files, every path appears once,
 ## and `paths` holds borrowed views kept alive by `owner` (or by the argv span).
-public function expand_source_operands(inputs: span[str], paths: ref[vec.Vec[str]], owner: ref[vec.Vec[string.String]]) -> void:
+public function expand_source_operands(
+    inputs: span[str],
+    paths: ref[vec.Vec[str]],
+    owner: ref[vec.Vec[string.String]],
+) -> void:
     var ii: ptr_uint = 0
     while ii < inputs.len:
         let input = inputs[ii]
@@ -667,6 +700,7 @@ public function expand_source_operands(inputs: span[str], paths: ref[vec.Vec[str
             push_unique_path(paths, input)
         ii += 1
 
+
 function push_unique_path(paths: ref[vec.Vec[str]], candidate: str) -> void:
     var i: ptr_uint = 0
     while i < paths.len():
@@ -676,6 +710,7 @@ function push_unique_path(paths: ref[vec.Vec[str]], candidate: str) -> void:
             return
         i += 1
     paths.push(candidate)
+
 
 ## The host's `input_paths.length == 1 ? input_paths.first : join(", ")` label.
 public function operand_label(inputs: span[str]) -> string.String:
@@ -691,6 +726,7 @@ public function operand_label(inputs: span[str]) -> string.String:
         i += 1
     return label
 
+
 ## The host's `extract_resolution_flags!`: pull `--locked`, `--frozen` and
 ## `-Werror`/`--warnings-as-errors` out of the operand list (already stripped of
 ## the command's own flags), stopping at `--`.  Every other argument is copied
@@ -702,8 +738,11 @@ struct ResolutionFlags:
     strict_types: bool
     strict_inference: bool
 
+
 public function extract_resolution_flags_span(args: span[str], remaining: ref[vec.Vec[str]]) -> ResolutionFlags:
-    var resolution = ResolutionFlags(locked = false, frozen = false, warnings_as_errors = false, strict_types = true, strict_inference = false)
+    var resolution = ResolutionFlags(
+        locked = false, frozen = false, warnings_as_errors = false, strict_types = true, strict_inference = false
+    )
     var i: ptr_uint = 0
     while i < args.len:
         let arg = args[i]
@@ -731,6 +770,7 @@ public function extract_resolution_flags_span(args: span[str], remaining: ref[ve
         i += 1
     return resolution
 
+
 ## The host's `validate_source_operands`: after resolution-flag extraction, an
 ## operand starting with `-` is an error.  Prints the message plus the command's
 ## help block to stderr.
@@ -756,6 +796,7 @@ public function validate_source_operands(command: str, operands: span[str]) -> i
         i += 1
     return 0
 
+
 ## Split the include pairs `dispatch_cli` puts back after the command name
 ## (`-I DIR` / `--include-path DIR`) from the command's own operands and flags.
 public function split_include_pairs(args: span[str], roots: ref[vec.Vec[str]], rest: ref[vec.Vec[str]]) -> void:
@@ -768,6 +809,7 @@ public function split_include_pairs(args: span[str], roots: ref[vec.Vec[str]], r
             continue
         rest.push(arg)
         i += 1
+
 
 ## The host's `ensure_current_lockfile!` for one operand: a frozen run requires
 ## a current package.lock and reports `package manifest not found ...` /
@@ -782,9 +824,15 @@ function ensure_current_lockfile_at(path: str) -> int:
         Result.success:
             return 0
 
+
 ## The host's per-file package-graph resolution for a locked run: load the
 ## locked graph, add its source roots, and report `package lock not found ...`.
-function apply_locked_resolution(path: str, resolution: ResolutionFlags, roots: ref[vec.Vec[str]], owned: ref[vec.Vec[string.String]]) -> int:
+function apply_locked_resolution(
+    path: str,
+    resolution: ResolutionFlags,
+    roots: ref[vec.Vec[str]],
+    owned: ref[vec.Vec[string.String]],
+) -> int:
     if not resolution.locked:
         return 0
     match apply_package_resolution_result(path, true, false, roots, owned):
@@ -796,6 +844,7 @@ function apply_locked_resolution(path: str, resolution: ResolutionFlags, roots: 
         Result.success:
             return 0
 
+
 ## Copy one root vector onto another (borrowed views; the owner keeps them alive).
 function copy_roots(source: ref[vec.Vec[str]], dest: ref[vec.Vec[str]]) -> void:
     var i: ptr_uint = 0
@@ -804,6 +853,7 @@ function copy_roots(source: ref[vec.Vec[str]], dest: ref[vec.Vec[str]]) -> void:
             break
         dest.push(unsafe: read(root_ptr))
         i += 1
+
 
 ## `mtc parse PATH|DIR [PATH|DIR ...] [--sexpr] [--locked|--frozen] [-I PATH]`.
 function parse_command(args: span[str]) -> int:
@@ -890,6 +940,7 @@ function parse_command(args: span[str]) -> int:
         pi += 1
     return 0
 
+
 function parse_one_path(file_path: str, sexpr: bool) -> int:
     # Resolve to the active-platform variant (`name.mt` -> `name.linux.mt` when
     # a sibling exists), matching the Ruby loader's `load_file`.
@@ -935,7 +986,16 @@ function parse_one_path(file_path: str, sexpr: bool) -> int:
                         break
                     unsafe:
                         let rd = read(d)
-                        stdio.print_format(c"parse error: L%d:%d lexeme='%.*s' kind=%.*s: %s\n", int<-rd.line, int<-rd.column, int<-rd.lexeme.len, rd.lexeme.data, int<-rd.kind.len, rd.kind.data, rd.message)
+                        stdio.print_format(
+                            c"parse error: L%d:%d lexeme='%.*s' kind=%.*s: %s\n",
+                            int<-rd.line,
+                            int<-rd.column,
+                            int<-rd.lexeme.len,
+                            rd.lexeme.data,
+                            int<-rd.kind.len,
+                            rd.kind.data,
+                            rd.message,
+                        )
                     di += 1
                 return 1
             if sexpr:
@@ -954,6 +1014,7 @@ function parse_one_path(file_path: str, sexpr: bool) -> int:
             stdio.print_format(c"%.*s", int<-text.len, text.data)
             return 0
 
+
 ## One file's `check` outcome.  `fatal` means the command must abort (a missing
 ## operand, the host's `read_source_file` raise).
 struct CheckFileResult:
@@ -961,6 +1022,7 @@ struct CheckFileResult:
     warnings: ptr_uint
     notes: ptr_uint
     fatal: bool
+
 
 ## A per-file heap region for the commands that process several sources.
 ## A region is a bump allocator: it frees everything at once and cannot reuse
@@ -972,6 +1034,7 @@ struct FileRegion:
     region: heap.Region
     previous: ptr[heap.Region]?
     active: bool
+
 
 ## Whether one file's compile gets its own heap region.
 ##
@@ -995,6 +1058,7 @@ struct FileRegion:
 function should_scope_file(remaining_after: ptr_uint) -> bool:
     return remaining_after >= 2
 
+
 ## Start a per-file region when `scoped`.  The returned value is inert
 ## otherwise, so callers end it unconditionally.
 ##
@@ -1009,6 +1073,7 @@ function begin_file_region(state: ref[FileRegion], scoped: bool) -> void:
     if scoped:
         read(state).previous = heap.begin_region(ptr_of(read(state).region))
 
+
 ## End the per-file region: reclaim every allocation made since `begin_file_region`.
 function end_file_region(state: ref[FileRegion]) -> void:
     if not read(state).active:
@@ -1016,12 +1081,23 @@ function end_file_region(state: ref[FileRegion]) -> void:
     heap.end_region(read(state).previous)
     read(state).region.release_all()
 
+
 ## Check one source file and print its diagnostics.  Returns none when the
 ## operand resolves to no source file (the host skips it).
 ##
 ## `scoped` gives the file's compile its own heap region (see `FileRegion`); the
 ## caller sets it when the command processes more than one file.
-function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]], platform: resolver.Platform, lower_after_check: bool, json_report: ptr[check_report.CheckReport]?, source_files: ref[vec.Vec[string.String]], reported_source_files: ref[vec.Vec[bool]], scoped: bool) -> Option[CheckFileResult]:
+function check_one_file(
+    source_path: str,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    platform: resolver.Platform,
+    lower_after_check: bool,
+    json_report: ptr[check_report.CheckReport]?,
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
+    scoped: bool,
+) -> Option[CheckFileResult]:
     var file_roots = vec.Vec[str].create()
     defer:
         file_roots.release()
@@ -1032,7 +1108,9 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
     var source_root_owner = string.String.create()
     defer:
         source_root_owner.release()
-    let effective = effective_source_path(source_path, ref_of(file_roots), ref_of(entry_path_owner), ref_of(source_root_owner)) else:
+    let effective = effective_source_path(
+        source_path, ref_of(file_roots), ref_of(entry_path_owner), ref_of(source_root_owner)
+    ) else:
         return Option[CheckFileResult].none
     # The host's diagnostics loop re-reads the file with `read_source_file`,
     # which raises for a missing operand and aborts the command before any
@@ -1084,7 +1162,9 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
     var note_count: ptr_uint = 0
     var file_diagnostic_count: ptr_uint = 0
     if json_report != null:
-        unsafe: check_report.append_program_seen(ref_of(program), read(json_report), source_files, reported_source_files)
+        unsafe: check_report.append_program_seen(
+            ref_of(program), read(json_report), source_files, reported_source_files
+        )
         file_diagnostic_count += file_errors
         file_diagnostic_count += warnings
     else if file_errors > 0 or warnings > 0:
@@ -1152,7 +1232,16 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
                         unsafe:
                             let lw = read(lwp)
                             if json_report != null:
-                                check_report.append(read(json_report), lw.path, lw.line, lw.column, lw.length, lw.severity, lw.code, lw.message)
+                                check_report.append(
+                                    read(json_report),
+                                    lw.path,
+                                    lw.line,
+                                    lw.column,
+                                    lw.length,
+                                    lw.severity,
+                                    lw.code,
+                                    lw.message,
+                                )
                             else:
                                 # The host's `check` renders every lint result
                                 # through `ErrorFormatter` (a full block on
@@ -1170,7 +1259,16 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
                                         note_count += 1
                                     _:
                                         warning_count += 1
-                                print_severity_diagnostic_block(lw.path, src.as_str(), lw.line, lw.column, lw.length, lw.severity, lw.code, lw.message)
+                                print_severity_diagnostic_block(
+                                    lw.path,
+                                    src.as_str(),
+                                    lw.line,
+                                    lw.column,
+                                    lw.length,
+                                    lw.severity,
+                                    lw.code,
+                                    lw.message,
+                                )
                         lwi += 1
             Result.failure as read_err:
                 var em = read_err.error
@@ -1185,7 +1283,16 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
                 printed_errors += 1
                 file_diagnostic_count += 1
             else:
-                unsafe: check_report.append(read(json_report), lowering_outcome.error.path, lowering_outcome.error.line, lowering_outcome.error.column, 0, "error", "lowering/error", lowering_outcome.error.message)
+                unsafe: check_report.append(
+                    read(json_report),
+                    lowering_outcome.error.path,
+                    lowering_outcome.error.line,
+                    lowering_outcome.error.column,
+                    0,
+                    "error",
+                    "lowering/error",
+                    lowering_outcome.error.message,
+                )
     if json_report == null and file_diagnostic_count == 0 and file_errors == 0:
         # The host's `elsif module_name` arm: a file with no diagnostics at
         # all reports its resolved module name.  Prints unless `--quiet`.
@@ -1193,8 +1300,17 @@ function check_one_file(source_path: str, roots: ref[vec.Vec[str]], owned_roots:
         # operand is not "clean", so it does not get this line either.
         if not cli_quiet:
             let module_name = program.root_module_name()
-            stdio.print_format(c"checked %.*s as %.*s\n", int<-source_path.len, source_path.data, int<-module_name.len, module_name.data)
-    return Option[CheckFileResult].some(value = CheckFileResult(errors = printed_errors, warnings = warning_count, notes = note_count, fatal = false))
+            stdio.print_format(
+                c"checked %.*s as %.*s\n",
+                int<-source_path.len,
+                source_path.data,
+                int<-module_name.len,
+                module_name.data,
+            )
+    return Option[CheckFileResult].some(value = CheckFileResult(
+        errors = printed_errors, warnings = warning_count, notes = note_count, fatal = false
+    ))
+
 
 ## Type-check source files and their transitive imports.  Accepts `.mt` files,
 ## directories (recursively discovers `*.mt`), and package directory targets
@@ -1288,7 +1404,7 @@ function check_command(args: span[str]) -> int:
     var report = check_report.create()
     defer:
         check_report.release(ref_of(report))
-    var report_ptr: ptr[check_report.CheckReport]? = null
+    var report_ptr: ptr[check_report.CheckReport]?= null
     if json_mode:
         report_ptr = ptr_of(report)
     let resolution = extract_resolution_flags_span(check_args.as_span(), ref_of(input_paths))
@@ -1373,12 +1489,16 @@ function check_command(args: span[str]) -> int:
         let input_ptr = input_paths.get(ri) else:
             break
         let input_text = unsafe: read(input_ptr)
-        match apply_package_resolution_result(input_text, resolution.locked, resolution.frozen, ref_of(roots), ref_of(owned_roots)):
+        match apply_package_resolution_result(
+            input_text, resolution.locked, resolution.frozen, ref_of(roots), ref_of(owned_roots)
+        ):
             Result.failure as resolution_failure:
                 var resolution_message = resolution_failure.error
                 resolution_failed = true
                 if json_mode:
-                    check_report.append(ref_of(report), input_text, 0, 0, 0, "error", "cli/error", resolution_message.as_str())
+                    check_report.append(
+                        ref_of(report), input_text, 0, 0, 0, "error", "cli/error", resolution_message.as_str()
+                    )
                 else:
                     eprint_line(resolution_message.as_str())
                     total_errors += 1
@@ -1420,7 +1540,17 @@ function check_command(args: span[str]) -> int:
         # JSON diagnostics outlive each file's region, so they must not be
         # allocated inside it; the human renderer prints before the region ends.
         let scoped = should_scope_file(source_files.len() - (fi + 1)) and report_ptr == null
-        let result = check_one_file(source_path, ref_of(roots), ref_of(owned_roots), platform, lower_after_check, report_ptr, ref_of(source_files_abs), ref_of(reported_source_files), scoped) else:
+        let result = check_one_file(
+            source_path,
+            ref_of(roots),
+            ref_of(owned_roots),
+            platform,
+            lower_after_check,
+            report_ptr,
+            ref_of(source_files_abs),
+            ref_of(reported_source_files),
+            scoped,
+        ) else:
             fi += 1
             continue
         if result.fatal:
@@ -1445,6 +1575,7 @@ function check_command(args: span[str]) -> int:
         return 1
     return 0
 
+
 ## Right-justify a `ptr_uint` to a minimum width of 5 with leading spaces, the
 ## line-number gutter width used by the diagnostic renderer (matches Ruby's
 ## `line.to_s.rjust(5)`).
@@ -1458,6 +1589,7 @@ function rjust_line_number(line: ptr_uint) -> string.String:
             pad -= 1
     buf.append(num)
     return buf
+
 
 ## Render a program's diagnostics in the shared Milk Tea format (matching the
 ## Ruby `ErrorFormatter`, no color):
@@ -1475,9 +1607,14 @@ public function print_program_diagnostics(program: ref[loader.Program]) -> ptr_u
         reported_source_files.release()
     return print_program_diagnostics_seen(program, ref_of(source_files), ref_of(reported_source_files))
 
+
 ## `print_program_diagnostics` with the error state shared across the files of
 ## one `check`, so a module imported by several roots reports its error once.
-public function print_program_diagnostics_seen(program: ref[loader.Program], source_files: ref[vec.Vec[string.String]], reported_source_files: ref[vec.Vec[bool]]) -> ptr_uint:
+public function print_program_diagnostics_seen(
+    program: ref[loader.Program],
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
+) -> ptr_uint:
     var printed_errors: ptr_uint = 0
     var local_seen = vec.Vec[str].create()
     defer:
@@ -1494,7 +1631,9 @@ public function print_program_diagnostics_seen(program: ref[loader.Program], sou
             # The host aborts a file at its first semantic error, so later
             # diagnostics for the same path cannot exist there.
             if rd.severity != "warning":
-                if not check_report.error_path_is_new(ref_of(local_seen), source_files, reported_source_files, location):
+                if not check_report.error_path_is_new(
+                    ref_of(local_seen), source_files, reported_source_files, location
+                ):
                     i += 1
                     continue
                 printed_errors += 1
@@ -1572,6 +1711,7 @@ public function print_program_diagnostics_seen(program: ref[loader.Program], sou
     let _ = terminal.flush_stderr()
     return printed_errors
 
+
 ## The single-line form of a program's first error.  The test runner formats a
 ## build failure after the synthesized source has been deleted, so the host's
 ## `ErrorFormatter` has no source context: a semantic error renders as its
@@ -1607,6 +1747,7 @@ public function first_error_line(program: ref[loader.Program]) -> string.String:
         i += 1
     return text
 
+
 ## Write `text` to stderr with a trailing newline unless it already ends with
 ## one (the host prints exception messages through `@err.puts`).
 public function eprint_message(text: str) -> void:
@@ -1614,6 +1755,7 @@ public function eprint_message(text: str) -> void:
     if text.len == 0 or text.byte_at(text.len - 1) != 10:
         let _ = terminal.write_stderr("\n")
     let _ = terminal.flush_stderr()
+
 
 ## The host's `read_source_file` missing-file error: `source file not found:
 ## <path>` on stderr, with the operand as given.  Returns 1 for `return`.
@@ -1626,6 +1768,7 @@ public function report_missing_source(path: str) -> int:
     eprint_line(missing.as_str())
     return 1
 
+
 ## Print a lexer error in the host CLI's `error[lex/error]` block form.
 public function print_lex_diagnostics(path: str, source: str, diags: span[token_mod.LexDiagnostic]) -> void:
     var i: ptr_uint = 0
@@ -1635,6 +1778,7 @@ public function print_lex_diagnostics(path: str, source: str, diags: span[token_
         i += 1
     let _ = terminal.flush_stderr()
 
+
 ## Print a parse error in the host CLI's `error[parse/error]` block form.
 public function print_parse_diagnostics(path: str, source: str, diags: span[pstate.ParseDiagnostic]) -> void:
     var i: ptr_uint = 0
@@ -1643,6 +1787,7 @@ public function print_parse_diagnostics(path: str, source: str, diags: span[psta
         print_diagnostic_block(path, source, d.line, d.column, "parse/error", str.cstr_as_str(d.message))
         i += 1
     let _ = terminal.flush_stderr()
+
 
 ## Append a source line as the host's ErrorFormatter renders it (a tab becomes
 ## one space), keeping the caret columns aligned.
@@ -1656,9 +1801,17 @@ function append_rendered_source_line(target: ref[string.String], source_line: st
             target.push_byte(ch)
         i += 1
 
+
 ## `error[<code>]: <message> -- <path>:<line>:<col>` plus the source line and
 ## caret, the host ErrorFormatter's block.
-public function print_diagnostic_block(path: str, source: str, line: ptr_uint, column: ptr_uint, code: str, message: str) -> void:
+public function print_diagnostic_block(
+    path: str,
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    code: str,
+    message: str,
+) -> void:
     var block = string.String.create()
     defer:
         block.release()
@@ -1703,6 +1856,7 @@ public function print_diagnostic_block(path: str, source: str, line: ptr_uint, c
             block.append("\n")
     let _ = terminal.write_stderr(block.as_str())
 
+
 ## Stable sort of lint warnings by `[line, column]`, the host's
 ## `sort_by_location` for `check` output.  Insertion sort keeps the ties in
 ## emission order, as Ruby's stable `sort_by` does.
@@ -1728,6 +1882,7 @@ function sort_lint_warnings_by_location(warnings: ref[vec.Vec[linter_mod.Warning
         unsafe: read(slot_ptr) = cur
         i += 1
 
+
 ## Render one diagnostic in the host `ErrorFormatter` block form with its own
 ## severity label:
 ##
@@ -1739,7 +1894,16 @@ function sort_lint_warnings_by_location(warnings: ref[vec.Vec[linter_mod.Warning
 ## `length` is the caret run length (1 for a single character).  A positionless
 ## diagnostic (line 0) renders the host's header line only, with the
 ## `path::` shape it uses when there is no `line`/`column`.
-function print_severity_diagnostic_block(path: str, source: str, line: ptr_uint, column: ptr_uint, length: ptr_uint, severity: str, code: str, message: str) -> void:
+function print_severity_diagnostic_block(
+    path: str,
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    severity: str,
+    code: str,
+    message: str,
+) -> void:
     var block = string.String.create()
     defer:
         block.release()
@@ -1799,6 +1963,7 @@ function print_severity_diagnostic_block(path: str, source: str, line: ptr_uint,
             block.append("\n")
     let _ = terminal.write_stderr(block.as_str())
 
+
 ## Append "<n> <singular|plural>" (e.g. "1 error", "3 errors") to `buf`.
 function append_count_phrase(buf: ref[string.String], n: ptr_uint, singular: str, plural: str) -> void:
     buf.append(ptr_uint_to_str(n))
@@ -1807,6 +1972,7 @@ function append_count_phrase(buf: ref[string.String], n: ptr_uint, singular: str
         buf.append(singular)
     else:
         buf.append(plural)
+
 
 ## Print the trailing check summary the way the Ruby CLI does: a blank line,
 ## then `<N errors[; M warnings][; K notes]>` plus ` found` when there is at
@@ -1838,6 +2004,7 @@ function report_check_summary(errors: ptr_uint, warnings: ptr_uint, notes: ptr_u
     if errors > 0:
         body.append(" found")
     eprint_line(body.as_str())
+
 
 ## Lint source files and print `path:line: code: message` per warning, matching
 ## the Ruby `mtc lint` command.  Directories are expanded to their `.mt` files
@@ -1905,6 +2072,7 @@ function init_lint_config() -> int:
                     eprint_line(msg.as_str())
                     return 1
 
+
 ## Parsed `lint` flags; the path/list vectors stay with the caller.
 struct LintFlags:
     fix_mode: bool
@@ -1913,6 +2081,7 @@ struct LintFlags:
     init_mode: bool
     locked_flag: bool
     frozen_flag: bool
+
 
 function lint_rule_code_known(code: str) -> bool:
     var codes = linter_mod.known_rule_codes()
@@ -1926,6 +2095,7 @@ function lint_rule_code_known(code: str) -> bool:
             return true
         i += 1
     return false
+
 
 ## Validate and collect one explicit `--select`/`--ignore` value before any
 ## file is opened or written.  Empty, whitespace-only, comma-only, misspelled
@@ -1976,11 +2146,26 @@ function collect_validated_filter_codes(list: str, flag: str, output: ref[vec.Ve
         return false
     return true
 
+
 ## Parse `lint` arguments, splitting `-I` pairs first and appending paths,
 ## select/ignore codes, roots, and the stripped argv to the caller's vectors.
 ## Returns none after printing a usage/diagnostic error.
-function parse_lint_options(args: span[str], input_paths: ref[vec.Vec[str]], select_set: ref[vec.Vec[str]], ignore_set: ref[vec.Vec[str]], roots: ref[vec.Vec[str]], stripped: ref[vec.Vec[str]]) -> Option[LintFlags]:
-    var lint_flags = LintFlags(fix_mode = false, ignore_generated = false, timings = false, init_mode = false, locked_flag = false, frozen_flag = false)
+function parse_lint_options(
+    args: span[str],
+    input_paths: ref[vec.Vec[str]],
+    select_set: ref[vec.Vec[str]],
+    ignore_set: ref[vec.Vec[str]],
+    roots: ref[vec.Vec[str]],
+    stripped: ref[vec.Vec[str]],
+) -> Option[LintFlags]:
+    var lint_flags = LintFlags(
+        fix_mode = false,
+        ignore_generated = false,
+        timings = false,
+        init_mode = false,
+        locked_flag = false,
+        frozen_flag = false,
+    )
     split_include_pairs(unsafe: span[str](data = args.data + 1, len = args.len - 1), roots, stripped)
     var i: ptr_uint = 0
     while i < read(stripped).len():
@@ -2066,10 +2251,15 @@ function parse_lint_options(args: span[str], input_paths: ref[vec.Vec[str]], sel
         i += 1
     return Option[LintFlags].some(value = lint_flags)
 
+
 ## Expand directory operands into their `.mt` files (sorted, skipping
 ## synthesized runner sidecars) and copy file operands into owned strings.
 ## Returns false after printing a listing error.
-function collect_lint_source_files(input_paths: span[str], platform: resolver.Platform, source_files: ref[vec.Vec[string.String]]) -> bool:
+function collect_lint_source_files(
+    input_paths: span[str],
+    platform: resolver.Platform,
+    source_files: ref[vec.Vec[string.String]],
+) -> bool:
     var si: ptr_uint = 0
     while si < input_paths.len:
         let path = input_paths[si]
@@ -2108,6 +2298,7 @@ function collect_lint_source_files(input_paths: span[str], platform: resolver.Pl
         si += 1
     return true
 
+
 ## One file's lint outcome: warning count (zero in fix mode), whether warnings
 ## were printed, and the distinct fix outcomes (applied, refused by validation,
 ## or failed safe write).
@@ -2118,6 +2309,7 @@ struct LintFileResult:
     fix_refused: bool
     write_failed: bool
 
+
 ## What one region-scoped lint pass measured and reported.
 struct LintScan:
     warnings: ptr_uint
@@ -2127,12 +2319,23 @@ struct LintScan:
     fix_refused: bool
     write_failed: bool
 
+
 ## Lint (or fix) one source file inside a heap region of its own.  The caller
 ## owns the region boundary (see `lint_one_file`), so every allocation this
 ## function makes — the loaded program's AST and analyses, the lint AST, the
 ## warning list — is freed in one step once it returns; only counts and a
 ## duration come back.
-function lint_file_scoped(src: str, fp: str, lint_target: str, lint_flags: LintFlags, platform: resolver.Platform, lint_roots: span[str], select_set: span[str], ignore_set: span[str], file_profile: ptr[profile_mod.Profile]?) -> LintScan:
+function lint_file_scoped(
+    src: str,
+    fp: str,
+    lint_target: str,
+    lint_flags: LintFlags,
+    platform: resolver.Platform,
+    lint_roots: span[str],
+    select_set: span[str],
+    ignore_set: span[str],
+    file_profile: ptr[profile_mod.Profile]?,
+) -> LintScan:
     # Load the module so the lint sees what the analyzer knows: which
     # methods are `editable` (prefer-let on `var v` + `v.push(1)`),
     # which types own resources, and which imports failed.  The host's
@@ -2176,16 +2379,39 @@ function lint_file_scoped(src: str, fp: str, lint_target: str, lint_flags: LintF
                 Option.none:
                     if not cli_quiet:
                         stdio.print_format(c"fixed %.*s\n", int<-fp.len, fp.data)
-                    return LintScan(warnings = 0, fix_mode = true, elapsed_ms = elapsed, fix_edited = true, fix_refused = report.refused, write_failed = false)
+                    return LintScan(
+                        warnings = 0,
+                        fix_mode = true,
+                        elapsed_ms = elapsed,
+                        fix_edited = true,
+                        fix_refused = report.refused,
+                        write_failed = false,
+                    )
                 Option.some as error_opt:
                     var wem = error_opt.value
                     defer:
                         wem.release()
-                    stdio.print_format(c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.len, wem.data)
-                    return LintScan(warnings = 0, fix_mode = true, elapsed_ms = elapsed, fix_edited = false, fix_refused = report.refused, write_failed = true)
+                    stdio.print_format(
+                        c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.len, wem.data
+                    )
+                    return LintScan(
+                        warnings = 0,
+                        fix_mode = true,
+                        elapsed_ms = elapsed,
+                        fix_edited = false,
+                        fix_refused = report.refused,
+                        write_failed = true,
+                    )
         if report.refused:
             stdio.print_format(c"error: refused unsafe fix for %.*s\n", int<-fp.len, fp.data)
-        return LintScan(warnings = 0, fix_mode = true, elapsed_ms = elapsed, fix_edited = false, fix_refused = report.refused, write_failed = false)
+        return LintScan(
+            warnings = 0,
+            fix_mode = true,
+            elapsed_ms = elapsed,
+            fix_edited = false,
+            fix_refused = report.refused,
+            write_failed = false,
+        )
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer:
         diags.release()
@@ -2213,15 +2439,50 @@ function lint_file_scoped(src: str, fp: str, lint_target: str, lint_flags: LintF
         unsafe:
             let w = read(wp)
             if w.line == 0:
-                stdio.print_format(c"%.*s:: %.*s: %.*s\n", int<-w.path.len, w.path.data, int<-w.code.len, w.code.data, int<-w.message.len, w.message.data)
+                stdio.print_format(
+                    c"%.*s:: %.*s: %.*s\n",
+                    int<-w.path.len,
+                    w.path.data,
+                    int<-w.code.len,
+                    w.code.data,
+                    int<-w.message.len,
+                    w.message.data,
+                )
             else:
-                stdio.print_format(c"%.*s:%d: %.*s: %.*s\n", int<-w.path.len, w.path.data, int<-w.line, int<-w.code.len, w.code.data, int<-w.message.len, w.message.data)
+                stdio.print_format(
+                    c"%.*s:%d: %.*s: %.*s\n",
+                    int<-w.path.len,
+                    w.path.data,
+                    int<-w.line,
+                    int<-w.code.len,
+                    w.code.data,
+                    int<-w.message.len,
+                    w.message.data,
+                )
         wi += 1
-    return LintScan(warnings = warning_count, fix_mode = false, elapsed_ms = lint_scan_total_ms, fix_edited = false, fix_refused = false, write_failed = false)
+    return LintScan(
+        warnings = warning_count,
+        fix_mode = false,
+        elapsed_ms = lint_scan_total_ms,
+        fix_edited = false,
+        fix_refused = false,
+        write_failed = false,
+    )
+
 
 ## Lint (or fix) one source file.  Returns none after printing a read/resolution
 ## error; `--ignore-generated` and `--fix` return a zero-warning result.
-function lint_one_file(fp: str, lint_flags: LintFlags, platform: resolver.Platform, roots: span[str], owned_roots: ref[vec.Vec[string.String]], select_set: span[str], ignore_set: span[str], timing_entries: ref[vec.Vec[LintTimingEntry]], scoped: bool) -> Option[LintFileResult]:
+function lint_one_file(
+    fp: str,
+    lint_flags: LintFlags,
+    platform: resolver.Platform,
+    roots: span[str],
+    owned_roots: ref[vec.Vec[string.String]],
+    select_set: span[str],
+    ignore_set: span[str],
+    timing_entries: ref[vec.Vec[LintTimingEntry]],
+    scoped: bool,
+) -> Option[LintFileResult]:
     if cli_verbose:
         if lint_flags.fix_mode:
             stdio.print_format(c"fixing %.*s\n", int<-fp.len, fp.data)
@@ -2235,7 +2496,9 @@ function lint_one_file(fp: str, lint_flags: LintFlags, platform: resolver.Platfo
             # `--ignore-generated` skips files emitted by the compiler
             # (first line starts with the generated-file header).
             if lint_flags.ignore_generated and src.as_str().starts_with("# generated by mtc"):
-                return Option[LintFileResult].some(value = LintFileResult(warnings = 0, had_warnings = false, fix_edited = false, fix_refused = false, write_failed = false))
+                return Option[LintFileResult].some(value = LintFileResult(
+                    warnings = 0, had_warnings = false, fix_edited = false, fix_refused = false, write_failed = false
+                ))
             var lint_roots = vec.Vec[str].create()
             defer:
                 lint_roots.release()
@@ -2277,7 +2540,7 @@ function lint_one_file(fp: str, lint_flags: LintFlags, platform: resolver.Platfo
             # grows are ordinary heap allocated *before* the per-file region:
             # an existing libc allocation grows through `libc.realloc` and is
             # never captured by the region.
-            var file_profile: ptr[profile_mod.Profile]? = null
+            var file_profile: ptr[profile_mod.Profile]?= null
             if lint_flags.timings:
                 file_profile = create_heap_profile()
             # Per-file region (see `FileRegion`): otherwise each linted file
@@ -2286,15 +2549,37 @@ function lint_one_file(fp: str, lint_flags: LintFlags, platform: resolver.Platfo
             # net loss — so the timing entry below stays outside either way.
             var file_region = zero[FileRegion]
             begin_file_region(ref_of(file_region), scoped)
-            let scanned = lint_file_scoped(src.as_str(), fp, lint_target, lint_flags, platform, lint_roots.as_span(), select_set, ignore_set, file_profile)
+            let scanned = lint_file_scoped(
+                src.as_str(),
+                fp,
+                lint_target,
+                lint_flags,
+                platform,
+                lint_roots.as_span(),
+                select_set,
+                ignore_set,
+                file_profile,
+            )
             end_file_region(ref_of(file_region))
             # The timing entry owns a path String and grows the caller's
             # entries vector, so it is built after the region is gone.
             if lint_flags.timings:
                 push_lint_timing(timing_entries, fp, file_profile, scanned.elapsed_ms, scanned.fix_mode)
             if scanned.fix_mode:
-                return Option[LintFileResult].some(value = LintFileResult(warnings = 0, had_warnings = false, fix_edited = scanned.fix_edited, fix_refused = scanned.fix_refused, write_failed = scanned.write_failed))
-            return Option[LintFileResult].some(value = LintFileResult(warnings = scanned.warnings, had_warnings = scanned.warnings > 0, fix_edited = false, fix_refused = false, write_failed = false))
+                return Option[LintFileResult].some(value = LintFileResult(
+                    warnings = 0,
+                    had_warnings = false,
+                    fix_edited = scanned.fix_edited,
+                    fix_refused = scanned.fix_refused,
+                    write_failed = scanned.write_failed,
+                ))
+            return Option[LintFileResult].some(value = LintFileResult(
+                warnings = scanned.warnings,
+                had_warnings = scanned.warnings > 0,
+                fix_edited = false,
+                fix_refused = false,
+                write_failed = false,
+            ))
         Result.failure as read_err:
             var em = read_err.error
             em.release()
@@ -2308,6 +2593,7 @@ function lint_one_file(fp: str, lint_flags: LintFlags, platform: resolver.Platfo
             eprint_line(missing.as_str())
             return Option[LintFileResult].none
 
+
 function append_path_list(output: ref[string.String], paths: ref[vec.Vec[str]]) -> void:
     if paths.len() == 0:
         output.append("none")
@@ -2320,6 +2606,7 @@ function append_path_list(output: ref[string.String], paths: ref[vec.Vec[str]]) 
             break
         output.append(unsafe: read(pp))
         i += 1
+
 
 function lint_command(args: span[str]) -> int:
     var input_paths = vec.Vec[str].create()
@@ -2341,10 +2628,18 @@ function lint_command(args: span[str]) -> int:
     defer:
         stripped.release()
     let platform = resolver.Platform.linux
-    let lint_flags = parse_lint_options(args, ref_of(input_paths), ref_of(select_set), ref_of(ignore_set), ref_of(roots), ref_of(stripped)) else:
+    let lint_flags = parse_lint_options(
+        args, ref_of(input_paths), ref_of(select_set), ref_of(ignore_set), ref_of(roots), ref_of(stripped)
+    ) else:
         return 1
     if lint_flags.init_mode:
-        if input_paths.len() > 0 or select_set.len() > 0 or ignore_set.len() > 0 or lint_flags.fix_mode or lint_flags.locked_flag:
+        if (
+            input_paths.len() > 0
+            or select_set.len() > 0
+            or ignore_set.len() > 0
+            or lint_flags.fix_mode
+            or lint_flags.locked_flag
+        ):
             eprint_line("--init does not accept source paths or lint options")
             return 1
         return init_lint_config()
@@ -2402,7 +2697,17 @@ function lint_command(args: span[str]) -> int:
             break
         let fp = unsafe: read(fp_ptr).as_str()
         let scoped = should_scope_file(source_files.len() - (fi + 1))
-        let result = lint_one_file(fp, lint_flags, platform, roots.as_span(), ref_of(owned_roots), select_set.as_span(), ignore_set.as_span(), ref_of(timing_entries), scoped) else:
+        let result = lint_one_file(
+            fp,
+            lint_flags,
+            platform,
+            roots.as_span(),
+            ref_of(owned_roots),
+            select_set.as_span(),
+            ignore_set.as_span(),
+            ref_of(timing_entries),
+            scoped,
+        ) else:
             return 1
         if result.had_warnings:
             files_with_warnings += 1
@@ -2457,8 +2762,11 @@ function lint_command(args: span[str]) -> int:
         files_str.append(ptr_uint_to_str(files_with_warnings))
         files_str.append(" files")
     let files_text = files_str.as_str()
-    stdio.print_format(c"Found %d %.*s in %.*s.\n", int<-total_warnings, int<-noun.len, noun.data, int<-files_text.len, files_text.data)
+    stdio.print_format(
+        c"Found %d %.*s in %.*s.\n", int<-total_warnings, int<-noun.len, noun.data, int<-files_text.len, files_text.data
+    )
     return 1
+
 
 ## Parse a `--platform NAME` / `--profile NAME` argument value into a
 ## Platform enum.  Prints an error and returns none when the name is invalid.
@@ -2480,6 +2788,7 @@ public function parse_platform_name(name: str) -> Option[resolver.Platform]:
     eprint_line(bad.as_str())
     return Option[resolver.Platform].none
 
+
 ## The canonical name of a target platform (inverse of parse_platform_name).
 public function platform_label(platform: resolver.Platform) -> str:
     match platform:
@@ -2492,11 +2801,17 @@ public function platform_label(platform: resolver.Platform) -> str:
         _:
             return "linux"
 
+
 ## Parse the `[-I DIR]... [--platform NAME] <source>` argument tail shared by
 ## the lower, emit-c, and build commands.  Fills `roots` (defaulting to the source
 ## directory when none is given), sets `platform` to the parsed platform (defaults
 ## to linux), and returns the source path, or none after printing an error / usage.
-public function parse_source_operand(args: span[str], roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]], platform: ref[resolver.Platform]) -> Option[str]:
+public function parse_source_operand(
+    args: span[str],
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    platform: ref[resolver.Platform],
+) -> Option[str]:
     var file_path: Option[str] = Option[str].none
     var i: ptr_uint = 1
     while i < args.len:
@@ -2547,6 +2862,7 @@ public function parse_source_operand(args: span[str], roots: ref[vec.Vec[str]], 
             cli_help.print_usage(true)
             return Option[str].none
 
+
 ## Reject a raw `external`-file target for a C-emitting command (lower, emit-c,
 ## build, run), printing the same message Ruby's Lowering raises.  Returns true
 ## when the root is a raw module (message already printed); the caller then
@@ -2557,6 +2873,7 @@ public function reject_external_root(program: loader.Program) -> bool:
     let name = program.root_module_name()
     stdio.print_format(c"cannot emit C for external file %.*s\n", int<-name.len, name.data)
     return true
+
 
 ## Reject a build/run target with no valid executable entrypoint, mirroring
 ## Ruby's Build.ensure_program_has_entrypoint!.  Call after external-file
@@ -2571,6 +2888,7 @@ public function reject_missing_entrypoint(program: loader.Program, ir_program: i
         eprint_line("no executable entrypoint found; define `main` with one of the supported executable signatures")
     return true
 
+
 ## Verify lowered IR and print the first violation.  Returns false when the
 ## program fails verification.
 public function verify_ir_or_error(ir_program: ir.Program) -> bool:
@@ -2581,6 +2899,7 @@ public function verify_ir_or_error(ir_program: ir.Program) -> bool:
             return false
         Option.none:
             return true
+
 
 ## Lower one or more source files to IR (`mtc lower`).  Mirrors the host's
 ## command: `--sexpr` is stripped anywhere, resolution flags are extracted, the
@@ -2662,16 +2981,35 @@ function lower_command(args: span[str]) -> int:
             file_owned.release()
         if apply_locked_resolution(path, resolution, ref_of(file_roots), ref_of(file_owned)) != 0:
             return 1
-        let rc = lower_one_path(path, ref_of(file_roots), ref_of(file_owned), platform, sexpr, verify_ir, multiple and not sexpr, paths.len() - (pi + 1))
+        let rc = lower_one_path(
+            path,
+            ref_of(file_roots),
+            ref_of(file_owned),
+            platform,
+            sexpr,
+            verify_ir,
+            multiple and not sexpr,
+            paths.len() - (pi + 1),
+        )
         if rc != 0:
             return rc
         pi += 1
     return 0
 
+
 ## Lower one source file and print the rendered IR (or its `--sexpr` dump).
 ## The header is printed after a successful check, matching the host's loop
 ## (`check_program` raises before the header on an invalid file).
-function lower_one_path(path: str, roots: ref[vec.Vec[str]], owned: ref[vec.Vec[string.String]], platform: resolver.Platform, sexpr: bool, verify_ir: bool, header: bool, remaining_files: ptr_uint) -> int:
+function lower_one_path(
+    path: str,
+    roots: ref[vec.Vec[str]],
+    owned: ref[vec.Vec[string.String]],
+    platform: resolver.Platform,
+    sexpr: bool,
+    verify_ir: bool,
+    header: bool,
+    remaining_files: ptr_uint,
+) -> int:
     var entry_path_owner = string.String.create()
     var source_root_owner = string.String.create()
     let effective = effective_source_path(path, roots, ref_of(entry_path_owner), ref_of(source_root_owner)) else:
@@ -2734,11 +3072,18 @@ function lower_one_path(path: str, roots: ref[vec.Vec[str]], owned: ref[vec.Vec[
     source_root_owner.release()
     return 0
 
+
 ## Resolve one `emit-c` operand the way the host's `resolve_program_path` does:
 ## a directory becomes its package's build entry (or the host's error); a file
 ## is used as given.  The resolved path is copied into `out_owner`, its borrowed
 ## view is pushed onto `out_paths`, and any package source root is registered.
-function resolve_emit_c_operand(raw: str, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]], out_paths: ref[vec.Vec[str]], out_owner: ref[vec.Vec[string.String]]) -> bool:
+function resolve_emit_c_operand(
+    raw: str,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    out_paths: ref[vec.Vec[str]],
+    out_owner: ref[vec.Vec[string.String]],
+) -> bool:
     if not fs.is_directory(raw):
         add_module_roots(raw, roots, owned_roots)
         out_owner.push(string.String.from_str(raw))
@@ -2812,8 +3157,17 @@ function resolve_emit_c_operand(raw: str, roots: ref[vec.Vec[str]], owned_roots:
             source_root.release()
             return true
 
+
 ## Compile one checked program to C and print it.
-function emit_c_one_path(path: str, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]], platform: resolver.Platform, verify_ir: bool, remaining_files: ptr_uint, split_dir: Option[str]) -> int:
+function emit_c_one_path(
+    path: str,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    platform: resolver.Platform,
+    verify_ir: bool,
+    remaining_files: ptr_uint,
+    split_dir: Option[str],
+) -> int:
     var entry_path_owner = string.String.create()
     var source_root_owner = string.String.create()
     let effective = effective_source_path(path, roots, ref_of(entry_path_owner), ref_of(source_root_owner)) else:
@@ -2886,6 +3240,7 @@ function emit_c_one_path(path: str, roots: ref[vec.Vec[str]], owned_roots: ref[v
     source_root_owner.release()
     return 0
 
+
 ## Write a multi-unit render as one complete `unit_<n>.c` translation unit per
 ## module (root module first; no shared generated header or data unit).
 function write_split_output(output: ref[c_backend.SplitOutput], dir: str) -> int:
@@ -2920,6 +3275,7 @@ function write_split_output(output: ref[c_backend.SplitOutput], dir: str) -> int
                 pass
         ui += 1
     return 0
+
 
 ## `mtc emit-c PATH|DIR [PATH|DIR ...] [--locked|--frozen] [-I PATH]`.
 function emit_c_command(args: span[str]) -> int:
@@ -2975,7 +3331,9 @@ function emit_c_command(args: span[str]) -> int:
         let raw_ptr = inputs.get(ii) else:
             break
         let raw = unsafe: read(raw_ptr)
-        if not resolve_emit_c_operand(raw, ref_of(roots), ref_of(owned_roots), ref_of(program_paths), ref_of(resolved_owner)):
+        if not resolve_emit_c_operand(
+            raw, ref_of(roots), ref_of(owned_roots), ref_of(program_paths), ref_of(resolved_owner)
+        ):
             return 1
         ii += 1
     # The host checks the lock for the raw operands after resolving package
@@ -3009,13 +3367,16 @@ function emit_c_command(args: span[str]) -> int:
             return 1
         if multiple:
             stdio.print_format(c"/* --- %.*s --- */\n", int<-path.len, path.data)
-        let rc = emit_c_one_path(path, ref_of(file_roots), ref_of(file_owned), platform, verify_ir, program_paths.len() - (pi + 1), split_dir)
+        let rc = emit_c_one_path(
+            path, ref_of(file_roots), ref_of(file_owned), platform, verify_ir, program_paths.len() - (pi + 1), split_dir
+        )
         if rc != 0:
             return rc
         if multiple and pi + 1 < program_paths.len():
             stdio.print_line("")
         pi += 1
     return 0
+
 
 ## Extract a string value from a TOML document at the given section and key.
 ## Handles [section] headers and key = "value" assignments with double-quoted
@@ -3063,11 +3424,14 @@ function read_toml_str(source: str, section: str, key: str) -> Option[string.Str
                         let val_end = find_byte(source, val_start + 1, ubyte<-91, ubyte<-34) else:
                             pos = skip_line(source, pos)
                             continue
-                        return Option[string.String].some(value = string.String.from_str(source.slice(val_start + 1, val_end - val_start - 1)))
+                        return Option[string.String].some(value = string.String.from_str(source.slice(
+                            val_start + 1, val_end - val_start - 1
+                        )))
                 pos = skip_line(source, pos)
             Option.none:
                 pos = skip_line(source, pos)
     return Option[string.String].none
+
 
 function skip_line(source: str, pos: ptr_uint) -> ptr_uint:
     var cur = pos
@@ -3077,6 +3441,7 @@ function skip_line(source: str, pos: ptr_uint) -> ptr_uint:
             return cur + 1
         cur += 1
     return end_pos
+
 
 function find_byte(source: str, start: ptr_uint, t1: ubyte, needle: ubyte) -> Option[ptr_uint]:
     var pos = start
@@ -3089,6 +3454,7 @@ function find_byte(source: str, start: ptr_uint, t1: ubyte, needle: ubyte) -> Op
             return Option[ptr_uint].some(value = pos)
         pos += 1
     return Option[ptr_uint].none
+
 
 function skip_ws_to(source: str, start: ptr_uint, target: ubyte) -> Option[ptr_uint]:
     var pos = start
@@ -3104,6 +3470,7 @@ function skip_ws_to(source: str, start: ptr_uint, target: ubyte) -> Option[ptr_u
         pos += 1
     return Option[ptr_uint].none
 
+
 function trim_right(source: str, start: ptr_uint, end: ptr_uint) -> ptr_uint:
     var pos = end
     while pos > start:
@@ -3113,11 +3480,17 @@ function trim_right(source: str, start: ptr_uint, end: ptr_uint) -> ptr_uint:
         pos -= 1
     return start
 
+
 ## Resolve a directory target to its effective build entry path.  Reads
 ## `<dir>/package.toml`, extracts `build.entry` (defaulting to `src/main.mt`),
 ## and adds `<dir>/<source_root>` to `roots`.  The returned string borrows from
 ## `entry_owner` — keep both alive for the duration of the build.
-function resolve_package_entry(dir: str, roots: ref[vec.Vec[str]], entry_owner: ref[string.String], source_root_owner: ref[string.String]) -> Option[str]:
+function resolve_package_entry(
+    dir: str,
+    roots: ref[vec.Vec[str]],
+    entry_owner: ref[string.String],
+    source_root_owner: ref[string.String],
+) -> Option[str]:
     var manifest_path = path_ops.join(dir, "package.toml")
     defer:
         manifest_path.release()
@@ -3137,7 +3510,9 @@ function resolve_package_entry(dir: str, roots: ref[vec.Vec[str]], entry_owner: 
         return Option[str].none
     match fs.read_text(manifest_path.as_str()):
         Result.failure:
-            stdio.print_format(c"error: cannot read %.*s\n", int<-manifest_path.as_str().len, manifest_path.as_str().data)
+            stdio.print_format(
+                c"error: cannot read %.*s\n", int<-manifest_path.as_str().len, manifest_path.as_str().data
+            )
             return Option[str].none
         Result.success as payload:
             var source = payload.value
@@ -3189,15 +3564,22 @@ function resolve_package_entry(dir: str, roots: ref[vec.Vec[str]], entry_owner: 
     read(entry_owner) = entry_path
     return Option[str].some(value = entry_owner.as_str())
 
+
 ## Resolve the effective source path for a build target.  When `raw_path` is a
 ## directory, discovers package.toml and extracts the build entry; returns the
 ## resolved `.mt` file path.  When it is a plain file the path is returned
 ## as-is.  `entry_owner` and `source_root_owner` hold any package-derived
 ## borrows — keep both alive for the duration of the compilation.
-public function effective_source_path(raw_path: str, roots: ref[vec.Vec[str]], entry_owner: ref[string.String], source_root_owner: ref[string.String]) -> Option[str]:
+public function effective_source_path(
+    raw_path: str,
+    roots: ref[vec.Vec[str]],
+    entry_owner: ref[string.String],
+    source_root_owner: ref[string.String],
+) -> Option[str]:
     if fs.is_directory(raw_path):
         return resolve_package_entry(raw_path, roots, entry_owner, source_root_owner)
     return Option[str].some(value = raw_path)
+
 
 ## Walk up from `source_path` to find the nearest parent directory that
 ## contains a `std/` subdirectory, and push it onto `roots`.
@@ -3231,12 +3613,17 @@ function discover_project_root(source_path: str, roots: ref[vec.Vec[str]], owned
             return
         current = parent
 
+
 ## Ruby's `ModuleRoots.roots_for_path` in one step: the discovered project root,
 ## the enclosing package's source root, and the compiler's own roots
 ## (`$MILK_TEA_MODULE_ROOT` / `$MILK_TEA_STD_ROOT` and the `std/` next to the
 ## running binary).  A project living outside this tree still resolves `std.*`,
 ## and its own modules resolve by their bare names.
-public function add_module_roots(source_path: str, roots: ref[vec.Vec[str]], owned: ref[vec.Vec[string.String]]) -> void:
+public function add_module_roots(
+    source_path: str,
+    roots: ref[vec.Vec[str]],
+    owned: ref[vec.Vec[string.String]],
+) -> void:
     discover_project_root(source_path, roots, owned)
     var candidates = vec.Vec[string.String].create()
     defer:
@@ -3276,12 +3663,19 @@ public function add_module_roots(source_path: str, roots: ref[vec.Vec[str]], own
             roots.push(unsafe: read(pushed).as_str())
         i += 1
 
+
 ## Apply `--locked`/`--frozen` for an operand: a frozen build first requires a
 ## current package.lock; a locked build loads the graph from the lockfile and
 ## otherwise the live graph.  Either way the graph's source roots join the
 ## module roots, mirroring the host's `module_roots_for` + `package_graph_for`.
 ## Returns 0 on success, 1 after printing the error.
-public function apply_package_resolution(path: str, locked: bool, frozen: bool, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]]) -> int:
+public function apply_package_resolution(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+) -> int:
     match apply_package_resolution_result(path, locked, frozen, roots, owned_roots):
         Result.failure as resolution_failure:
             var message = resolution_failure.error
@@ -3291,19 +3685,41 @@ public function apply_package_resolution(path: str, locked: bool, frozen: bool, 
         Result.success:
             return 0
 
+
 ## The quiet form: errors are returned to the caller.  `mtc test` resolves a
 ## package per test file, where the host reports the failure as that file's
 ## build error rather than a command-level message.
-public function apply_package_resolution_result(path: str, locked: bool, frozen: bool, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]]) -> Result[bool, string.String]:
+public function apply_package_resolution_result(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
     return apply_package_resolution_mode(path, locked, frozen, roots, owned_roots, true)
+
 
 ## Read-only package resolution for query/context/impact/verify: like the
 ## normal resolution path, but never materializes/fetches remote package
 ## sources.  Remote dependencies require an already usable lock/cache.
-public function apply_package_resolution_read_only_result(path: str, locked: bool, frozen: bool, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]]) -> Result[bool, string.String]:
+public function apply_package_resolution_read_only_result(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
     return apply_package_resolution_mode(path, locked, frozen, roots, owned_roots, false)
 
-function apply_package_resolution_mode(path: str, locked: bool, frozen: bool, roots: ref[vec.Vec[str]], owned_roots: ref[vec.Vec[string.String]], allow_materialize: bool) -> Result[bool, string.String]:
+
+function apply_package_resolution_mode(
+    path: str,
+    locked: bool,
+    frozen: bool,
+    roots: ref[vec.Vec[str]],
+    owned_roots: ref[vec.Vec[string.String]],
+    allow_materialize: bool,
+) -> Result[bool, string.String]:
     if frozen:
         match package_lock.ensure_current(path, true):
             Result.failure as check_failure:
@@ -3346,6 +3762,7 @@ function apply_package_resolution_mode(path: str, locked: bool, frozen: bool, ro
         i += 1
     return Result[bool, string.String].success(value = true)
 
+
 function contains_root(roots: ref[vec.Vec[str]], candidate: str) -> bool:
     var i: ptr_uint = 0
     while i < roots.len():
@@ -3355,6 +3772,7 @@ function contains_root(roots: ref[vec.Vec[str]], candidate: str) -> bool:
             return true
         i += 1
     return false
+
 
 ## Print a shell completion script (`mtc completions bash|zsh|fish`), mirroring
 ## Ruby's completions_command for the self-host's implemented command set.
@@ -3404,7 +3822,9 @@ function completions_command(args: span[str]) -> int:
         var zi: ptr_uint = 0
         while zi < cli_help.command_summary_count():
             let entry = cli_help.command_summary_at(zi)
-            stdio.print_format(c"    '%.*s:%.*s'\n", int<-entry.name.len, entry.name.data, int<-entry.summary.len, entry.summary.data)
+            stdio.print_format(
+                c"    '%.*s:%.*s'\n", int<-entry.name.len, entry.name.data, int<-entry.summary.len, entry.summary.data
+            )
             zi += 1
         stdio.print_line("  )")
         stdio.print_line("  if (( CURRENT == 2 )); then")
@@ -3418,12 +3838,19 @@ function completions_command(args: span[str]) -> int:
         var fi: ptr_uint = 0
         while fi < cli_help.command_summary_count():
             let entry = cli_help.command_summary_at(fi)
-            stdio.print_format(c"complete -c mtc -f -n '__fish_use_subcommand' -a %.*s -d '%.*s'\n", int<-entry.name.len, entry.name.data, int<-entry.summary.len, entry.summary.data)
+            stdio.print_format(
+                c"complete -c mtc -f -n '__fish_use_subcommand' -a %.*s -d '%.*s'\n",
+                int<-entry.name.len,
+                entry.name.data,
+                int<-entry.summary.len,
+                entry.summary.data,
+            )
             fi += 1
         return 0
     eprint_line("completions: shell must be bash, zsh, or fish")
     let _ = cli_help.print_command_help("completions", true)
     return 1
+
 
 ## `format_size` (Ruby's `%.1f` over the 1024-based unit).
 function print_human_size(bytes: ptr_uint) -> void:
@@ -3438,6 +3865,7 @@ function print_human_size(bytes: ptr_uint) -> void:
     let value = bytes / divisor
     let unit = if exp == 0: c"B" else: if exp == 1: c"KiB" else: if exp == 2: c"MiB" else: c"GiB"
     stdio.print_format(c"%.1f %s", value, unit)
+
 
 function cache_command(args: span[str]) -> int:
     if args.len < 2:
@@ -3480,7 +3908,14 @@ function cache_command(args: span[str]) -> int:
             root.release()
             return 0
         let st = build_cache.status()
-        stdio.print_format(c"cache  %zu programs, %zu binaries, %zu objects, %zu unit-sources, %zu interfaces  (", st.programs, st.binaries, st.objects, st.unit_sources, st.interfaces)
+        stdio.print_format(
+            c"cache  %zu programs, %zu binaries, %zu objects, %zu unit-sources, %zu interfaces  (",
+            st.programs,
+            st.binaries,
+            st.objects,
+            st.unit_sources,
+            st.interfaces,
+        )
         print_human_size(st.total_bytes)
         stdio.print_format(c")\n  root  %.*s\n", int<-root_text.len, root_text.data)
         root.release()
@@ -3494,8 +3929,10 @@ function cache_command(args: span[str]) -> int:
     let _ = cli_help.print_command_help("cache", true)
     return 1
 
+
 function toolchain_command(args: span[str]) -> int:
     return toolchain_cli.run(args)
+
 
 ## One linted file's `--timings` profile (the host's `lint_profiles` entry):
 ## its path, the per-rule phase profile (heap-allocated; the entry owns it),
@@ -3505,6 +3942,7 @@ struct LintTimingEntry:
     profile: ptr[profile_mod.Profile]
     total_ms: double
     pre_fix: bool
+
 
 ## A heap profile for one linted file.
 ##
@@ -3522,17 +3960,28 @@ function create_heap_profile() -> ptr[profile_mod.Profile]:
     read(memory).counts.reserve(32)
     return memory
 
+
 ## Release a heap profile and its storage.
 function release_heap_profile(profile: ptr[profile_mod.Profile]) -> void:
     unsafe:
         var value = read(profile)
         profile_mod.release(ref_of(value))
 
+
 ## Move one file's profile into the timing entries (a no-op without a profile).
-function push_lint_timing(entries: ref[vec.Vec[LintTimingEntry]], path: str, profile: ptr[profile_mod.Profile]?, total_ms: double, pre_fix: bool) -> void:
+function push_lint_timing(
+    entries: ref[vec.Vec[LintTimingEntry]],
+    path: str,
+    profile: ptr[profile_mod.Profile]?,
+    total_ms: double,
+    pre_fix: bool,
+) -> void:
     let p = profile else:
         return
-    entries.push(LintTimingEntry(path = string.String.from_str(path), profile = p, total_ms = total_ms, pre_fix = pre_fix))
+    entries.push(LintTimingEntry(
+        path = string.String.from_str(path), profile = p, total_ms = total_ms, pre_fix = pre_fix
+    ))
+
 
 function release_lint_timing_entries(entries: ref[vec.Vec[LintTimingEntry]]) -> void:
     var i: ptr_uint = 0
@@ -3545,6 +3994,7 @@ function release_lint_timing_entries(entries: ref[vec.Vec[LintTimingEntry]]) -> 
             release_heap_profile(entry.profile)
         i += 1
     entries.release()
+
 
 ## The host's `print_lint_rule_profiles`: per file, `lint profile <path>
 ## (<mode>): rules=… total=…`, the per-rule rows (code, count, total, average,
@@ -3606,6 +4056,7 @@ function print_lint_rule_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
             stdio.print_format(c"%.*s\n", int<-hot_line.as_str().len, hot_line.as_str().data)
         ei += 1
 
+
 function release_rule_rows(rows: ref[vec.Vec[profile_mod.RuleRow]]) -> void:
     var i: ptr_uint = 0
     while i < rows.len():
@@ -3616,6 +4067,7 @@ function release_rule_rows(rows: ref[vec.Vec[profile_mod.RuleRow]]) -> void:
             row.code.release()
         i += 1
     rows.release()
+
 
 ## The host's `print_lint_file_profiles`: a blank line, `Profile (lint): N
 ## file(s)`, each file's non-rule phases (>= 1ms) by descending total, and the
@@ -3693,11 +4145,13 @@ function print_lint_file_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
     total_line.append("ms")
     stdio.print_format(c"%.*s\n", int<-total_line.as_str().len, total_line.as_str().data)
 
+
 public function j2_path(a: str, b: str) -> string.String:
     var buf = string.String.create()
     buf.append(a)
     buf.append(b)
     return buf
+
 
 ## Parse a decimal string into a positive `ptr_uint`.  Returns none when the
 ## text is empty, contains a non-digit, or evaluates to zero.
@@ -3716,6 +4170,7 @@ public function parse_positive_int(text: str) -> Option[ptr_uint]:
         return Option[ptr_uint].none
     return Option[ptr_uint].some(value = value)
 
+
 public function ptr_uint_to_str(value: ptr_uint) -> str:
     if value == 0:
         return "0"
@@ -3733,6 +4188,7 @@ public function ptr_uint_to_str(value: ptr_uint) -> str:
             let dp = ptr[ubyte]<-digits.data
             buf.push_byte(read(dp + di))
     return buf.as_str()
+
 
 ## Ruby `String#inspect` for a lexeme (the host's token dump prints
 ## `lexeme="..."` with escaped control characters).
@@ -3764,6 +4220,7 @@ function append_ruby_inspect(buf: ref[string.String], text: str) -> void:
         i += 1
     buf.push_byte(34)
 
+
 ## The host's `Token#literal` rendering for the pretty-printed token dump.
 ## Integers and floats carry the parsed value; every other token is `nil`.
 function append_lex_token_literal(buf: ref[string.String], kind: tk.TokenKind, lexeme: str) -> void:
@@ -3774,6 +4231,7 @@ function append_lex_token_literal(buf: ref[string.String], kind: tk.TokenKind, l
         buf.append(float_text.double_to_str(value))
     else:
         buf.append("nil")
+
 
 ## The numeric value of an integer token, following the host lexer's scan:
 ## prefixed bases consume their own digit alphabet, then a type suffix is
@@ -3808,6 +4266,7 @@ function lex_integer_value(lexeme: str) -> ulong:
         value = value * base + digit
         i += 1
     return value
+
 
 function lex_command(file_path: str, sexpr: bool) -> int:
     if not fs.exists(file_path):

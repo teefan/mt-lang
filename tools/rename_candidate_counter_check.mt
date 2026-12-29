@@ -15,6 +15,7 @@ import mtc.lsp.rename as rename
 import mtc.lsp.workspace as workspace
 import mtc.query.rename as query_rename
 
+
 function main() -> int:
     var ws = workspace.Workspace.create("/tmp")
     defer: ws.release()
