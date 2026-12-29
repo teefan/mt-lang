@@ -779,3 +779,47 @@ refused rename/capture - a renamed occurrence would be captured by an inner bind
 - Hover types are compared before the write; the post-write check compares
   parse cleanliness, the semantic diagnostic count and mapped bindings.
 - No build or test suite is run automatically after apply.
+
+## B7 integration review (2026-12-29, integration/m5.1-b7-ec970e60)
+
+Tested SHA: `34b1199401252aea9f983cdda35e4b10799f9e9e` (tip of local integration branch; no merge/release/seed rotation/M5.2).
+
+Commits added in this pass (on top of `fef1ac9d`):
+- `78916746` lsp(rename): bound shift arithmetic and make provider-swap deterministic
+- `c48f5ab1` query(rename): use position-aware diagnostic shift and drop dead test seam
+- `34b11994` test(rename): add shift-boundary and deterministic provider-swap coverage
+
+### Fixed (with evidence)
+
+- **Arithmetic/prefix-shift bound (A):** replaced INT64_MAX length gate with per-document `shift_fits(old,new,count,src_len)` (bounds `count*step` by `INT32_MAX` and by ptr-uint source/candidate size; rejects INT32_MIN-magnitude via INT32_MAX bound). Validator counts unique deduped edits per doc (dedicated `shift_doc` reset) and rechecks before overlay allocation in verifier (existing order checks preserved). `query/rename.mt` diagnostic mapping is position-aware (`line_shift_before_column` counts only edits ending <= diagnostic column; refuses diagnostics inside edited spans). Evidence: `tmp/mtc-dev build /tmp/opencode/b7review/width.mt -I . -o tmp/width && tmp/width` exit 0; `python3 -B tools/rename_b7_mapper_check.py tmp/mtc-dev` => `123 independently computed byte positions` + `PASS mapper direct` (includes mixed-document and duplicate validator-boundary cases); `python3 -B tools/rename_b7_deltas_check.py tmp/mtc-dev` => 60/60 PASS; `python3 -B tools/rename_b7_postval_fault_check.py tmp/mtc-dev` PASS; postval permute method PASS.
+- **Provider-swap determinism (B):** FAULT_PROVIDER_SWAP requires explicit requested alternate identity (provider path/name/kind/decl coords/owner module+name), resolves requested provider once, rejects missing/ambiguous doc/decl or original-provider selection before `swap_applied`. Same-kind third-provider decoys added to both swap suites (opened before intended provider); no-alt control retained. Evidence: `rename_b7_provider_swap_check.py` PASS; `rename_b7_provider_swap_method_check.py` PASS; `rename_b7_provider_swap_late_check.py` PASS (`PASS method shared=False provider=right order=main2.mt`, batched shared+separate both kinds/directions/orders). Disposable negative mutation disabling substitution => `rename_b7_provider_swap_method_check.py` failed (`FAIL counters`, mutated run produced result); source restored. Unicode dirty/callable checks PASS (`rename_b7_unicode_dirty_check.py $(pwd)/tmp/mtc-dev` PASS).
+- **Dead test-only export (C partial):** removed `query/rename.mt:edits_preserve_argument_roles` and switched `projects/mtc/test/rename_test.mt` to production `candidate_semantics_preserved`.
+
+### Remains red / not completed
+
+- **Structural guard (FAIL, 6):** 2 unused exports `projects/mtc/src/mtc/lsp/rename.mt:270 handle_rename_test_hook` and `:287 handle_rename_test_inject_bad_plan` (real external probes; no exemption added). Ratchets: `duplicated lines 11847>11541`, `files >=2000 code lines 22>21`, `functions >=200 lines 78>74`, `total code lines 215327>207885+0`. The requested larger refactor was not completed in this pass: extract request-local span/document-delta operations from `lsp/rename.mt` into a lower-level no-workspace/LSP module, and split `query/rename.mt` `inspect_source` (371 lines) while preserving refusal order.
+- **Qualification (D) incomplete:** not run in this pass: `tools/rename_b5_run_all.sh` aggregate with external compiler copy + `MILK_TEA_STD_ROOT` to checkout, full B7 mutation battery beyond targeted checks, editor suite, full CLI behavioral/generated golden checks, cache isolation, memory/stress, E2E, compiler tests, `test/mt`, bootstrap fixed point, reflection review, Clay smoke+visual, strict guard green, packaged compiler smoke without test-suite std root override. Background `tmp/mtc-dev test projects/mtc -I . --timeout 120` was started but summary evidence was not captured cleanly (tail-only output).
+- **Policy decision needed:** how to budget/ratchet the integration growth (25,093 insertions / 1,376 deletions vs main; `lsp/rename.mt +2933/-136`, `query/rename.mt +2227/-0`, `semantic/analyzer.mt +1185/-18`) without relaxing thresholds; and how to treat the two real external-probe hook exports.
+
+### Targeted evidence run this pass
+
+- `python3 -B tools/rename_b7_provider_swap_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_provider_swap_method_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_provider_swap_late_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_mapper_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_deltas_check.py tmp/mtc-dev` PASS (60/60)
+- `python3 -B tools/rename_b7_postval_fault_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_postval_permute_method_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_callable_fault_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_origin_fault_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_string_fault_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_batch_negative_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_control_negative_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_unicode_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_unicode_dirty_check.py $(pwd)/tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_hover_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_callers_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_edges_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_capture_check.py tmp/mtc-dev` PASS
+- `python3 -B tools/rename_b7_providers_check.py tmp/mtc-dev` PASS
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` FAIL (6, see above)
