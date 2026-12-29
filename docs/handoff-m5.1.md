@@ -836,3 +836,5 @@ Commits added in this pass (on top of `fef1ac9d`):
 - `projects/mtc` full test rerun started to `/tmp/opencode/b7review/mtc_test3.log` (pid 3995202, 1200s timeout) — not completed in this turn.
 - `$(git rev-parse --short HEAD)` query(rename): separated local rename verification stage (explicit collect vs verify/finalize). Smoke: mapper+provider-swap method PASS.
 - Bootstrap fixed point: `timeout 1800 bash tools/bootstrap.sh > /tmp/opencode/b7review/bootstrap.log` PASS (`34 test file(s), 0 failed`, stage1/stage2/stage3 built; distributable stage2).
+- projects/mtc test4 (`timeout 1200 ... > mtc_test4.log`) was killed after appearing stuck (log stopped growing; tail showed passing debug-guard tests, no summary). projects/mtc test3 timed out exit 124. No complete projects/mtc summary captured.
+- Guard still FAIL (6): 2 unused real-probe hook exports + ratchets duplicated 11847>11541, files>=2000 22>21, functions>=200 78>74, total 215327>207885. No threshold relaxation.
