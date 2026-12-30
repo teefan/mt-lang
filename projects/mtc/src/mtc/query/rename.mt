@@ -1423,6 +1423,7 @@ struct RenameSettings:
     platform: resolver.Platform
     mode: str
     roots: span[str]
+    overrides: span[rename_mod.RenameSourceOverride]
 
 
 function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
@@ -1432,6 +1433,14 @@ function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
         ws.set_dependency_resolution_mode(settings.mode)
     if settings.roots.len > 0:
         ws.set_roots(settings.roots)
+    var i: ptr_uint = 0
+    while i < settings.overrides.len:
+        let ov = unsafe: read(settings.overrides.data + i)
+        var uri = navigation.file_uri_for_path(ov.path)
+        defer:
+            uri.release()
+        ws.open(uri.as_str(), ov.source)
+        i += 1
     return ws
 
 
@@ -1554,6 +1563,9 @@ public function inspect_file(
             return plan
         Result.success as payload:
             var text = payload.value
+            var empty_overrides = vec.Vec[rename_mod.RenameSourceOverride].create()
+            defer:
+                empty_overrides.release()
             var inspected = inspect_source(
                 text.as_str(),
                 path_abs,
@@ -1566,6 +1578,7 @@ public function inspect_file(
                 platform,
                 mode,
                 roots,
+                empty_overrides.as_span(),
             )
             text.release()
             return inspected
@@ -1889,8 +1902,15 @@ public function inspect_source(
     platform: resolver.Platform,
     mode: str,
     roots: span[str],
+    overrides: span[rename_mod.RenameSourceOverride],
 ) -> RenamePlan:
-    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    let settings = RenameSettings(
+        root = package_root,
+        platform = platform,
+        mode = mode,
+        roots = roots,
+        overrides = overrides,
+    )
     return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings, null)
 
 
@@ -2080,27 +2100,29 @@ function inspect_local(
 public function prepare_source(
     source: str,
     path_abs: str,
-    package_root: str,
     line: ptr_uint,
     column: ptr_uint,
-    platform: resolver.Platform,
-    mode: str,
+    ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenamePrepareResult:
     var prep = rename_mod.RenamePrepareResult(ok = false, line = 0, column = 0, length = 0)
-    var roots = vec.Vec[str].create()
-    defer: roots.release()
-    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots.as_span())
+    let settings = RenameSettings(
+        root = ctx.root,
+        platform = ctx.platform,
+        mode = ctx.mode,
+        roots = ctx.roots,
+        overrides = ctx.overrides,
+    )
     var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
     plan.release()
     return prep
 
 
 public function lsp_prepare_service_proc() -> proc(
-    src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+    src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
 ) -> rename_mod.RenamePrepareResult:
     return proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
-    ) -> rename_mod.RenamePrepareResult: prepare_source(src, pth, root, ln, col, pf, md)
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
+    ) -> rename_mod.RenamePrepareResult: prepare_source(src, pth, ln, col, ctx)
 
 
 ## Composition-root adapter: the LSP transport injects this as its rename
@@ -2111,18 +2133,25 @@ public function lsp_prepare_service_proc() -> proc(
 public function lsp_rename_service(
     source: str,
     path_abs: str,
-    package_root: str,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
-    platform: resolver.Platform,
-    mode: str,
+    ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenameServiceResult:
-    var roots = vec.Vec[str].create()
     var plan = inspect_source(
-        source, path_abs, path_abs, package_root, line, column, new_name, "", platform, mode, roots.as_span()
+        source,
+        path_abs,
+        path_abs,
+        ctx.root,
+        line,
+        column,
+        new_name,
+        "",
+        ctx.platform,
+        ctx.mode,
+        ctx.roots,
+        ctx.overrides,
     )
-    roots.release()
     var message = string.String.create()
     if not plan.ok and plan.diagnostics.len() > 0:
         let diag_ptr = plan.diagnostics.get(0)
@@ -2154,16 +2183,14 @@ public function lsp_rename_service(
 public function lsp_rename_service_proc() -> proc(
     src: str,
     pth: str,
-    root: str,
     ln: ptr_uint,
     col: ptr_uint,
     nn: str,
-    pf: resolver.Platform,
-    md: str,
+    ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenameServiceResult:
     return proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
-    ) -> rename_mod.RenameServiceResult: lsp_rename_service(src, pth, root, ln, col, nn, pf, md)
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: rename_mod.RenameInspectionContext
+    ) -> rename_mod.RenameServiceResult: lsp_rename_service(src, pth, ln, col, nn, ctx)
 
 
 function noop_rename_before_write() -> void:

@@ -48,7 +48,6 @@ extending RenameServiceResult:
         this.message.release()
         this.edits.release()
 
-
 ## Name-independent local-rename eligibility probe result.  Returned by the
 ## query-side prepare service for interpolation-origin prepareRename.
 public struct RenamePrepareResult:
@@ -56,6 +55,24 @@ public struct RenamePrepareResult:
     line: ptr_uint
     column: ptr_uint
     length: ptr_uint
+
+## One open-document snapshot forwarded into a rename inspection.  The path is
+## the canonical file path key (same key workspace/document_source uses) and the
+## source is the current editor buffer.  Borrowed for the request scope.
+public struct RenameSourceOverride:
+    path: str
+    source: str
+
+## Narrow request-scoped inspection context.  Carries the effective workspace
+## settings and frozen open-document overlays so the query-side rename engine
+## can analyze the same bytes the LSP diagnostics see, without importing the
+## mutable workspace.
+public struct RenameInspectionContext:
+    root: str
+    platform: resolver.Platform
+    mode: str
+    roots: span[str]
+    overrides: span[RenameSourceOverride]
 
 
 ## The declaration a rename targets: the declaring document path and the
@@ -267,7 +284,7 @@ public function handle_rename(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
 ) -> void:
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, null)
@@ -283,7 +300,7 @@ public function handle_rename_test_hook(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
     hook: ptr[RenameTestHook]?,
 ) -> void:
@@ -301,12 +318,41 @@ public function handle_rename_test_inject_bad_plan(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
 ) -> void:
     var hook = make_rename_test_hook(FAULT_EXTRA_EDIT)
     defer: release_rename_test_hook(ref_of(hook))
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, ptr_of(hook))
+
+
+function collect_root_views(ws: ref[workspace.Workspace], views: ref[vec.Vec[str]]) -> void:
+    var i: ptr_uint = 0
+    while i < ws.module_roots.len():
+        let root_ptr = ws.module_roots.get(i) else:
+            break
+        let root = unsafe: read(root_ptr)
+        views.push(root.as_str())
+        i += 1
+
+
+function collect_overrides(ws: ref[workspace.Workspace], items: ref[vec.Vec[RenameSourceOverride]]) -> void:
+    var i: ptr_uint = 0
+    while i < ws.open_doc_order.len():
+        let path_ptr = ws.open_doc_order.get(i) else:
+            break
+        let path = unsafe: read(path_ptr)
+        var key = string.String.from_str(path.as_str())
+        defer:
+            key.release()
+        let source_ptr = ws.open_docs.get(key) else:
+            i += 1
+            continue
+        items.push(RenameSourceOverride(
+            path = path.as_str(),
+            source = unsafe: read(source_ptr).as_str(),
+        ))
+        i += 1
 
 
 function handle_rename_with_hook(
@@ -317,7 +363,7 @@ function handle_rename_with_hook(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
     hook: ptr[RenameTestHook]?,
 ) -> void:
@@ -371,15 +417,28 @@ function handle_rename_with_hook(
     # buffer, classifies labels/members/interpolations from exact token spans,
     # proves reference completeness and binding preservation, and returns
     # complete non-overlapping edits or a classified refusal.
+    var root_views = vec.Vec[str].create()
+    defer:
+        root_views.release()
+    collect_root_views(ws, ref_of(root_views))
+    var overrides = vec.Vec[RenameSourceOverride].create()
+    defer:
+        overrides.release()
+    collect_overrides(ws, ref_of(overrides))
+    let ctx = RenameInspectionContext(
+        root = ws.root_path.as_str(),
+        platform = ws.platform,
+        mode = ws.dependency_resolution_mode.as_str(),
+        roots = root_views.as_span(),
+        overrides = overrides.as_span(),
+    )
     var result = service(
         source,
         file_path.as_str(),
-        ws.root_path.as_str(),
         target.line,
         target.column,
         new_name,
-        ws.platform,
-        ws.dependency_resolution_mode.as_str(),
+        ctx,
     )
     defer:
         result.release()
@@ -2971,7 +3030,7 @@ public function handle_prepare_rename(
     character: ptr_uint,
     id: json.Value,
     prepare_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: RenameInspectionContext
     ) -> RenamePrepareResult,
 ) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
@@ -2993,14 +3052,27 @@ public function handle_prepare_rename(
     if hit.state == 2:
         # Interpolation origin: prove local-rename eligibility without a probe
         # new name.  Only a proven plain local let/var is preparable.
+        var root_views = vec.Vec[str].create()
+        defer:
+            root_views.release()
+        collect_root_views(ws, ref_of(root_views))
+        var overrides = vec.Vec[RenameSourceOverride].create()
+        defer:
+            overrides.release()
+        collect_overrides(ws, ref_of(overrides))
+        let ctx = RenameInspectionContext(
+            root = ws.root_path.as_str(),
+            platform = ws.platform,
+            mode = ws.dependency_resolution_mode.as_str(),
+            roots = root_views.as_span(),
+            overrides = overrides.as_span(),
+        )
         let pr = prepare_service(
             content.as_str(),
             file_path.as_str(),
-            ws.root_path.as_str(),
             target.line,
             target.column,
-            ws.platform,
-            ws.dependency_resolution_mode.as_str(),
+            ctx,
         )
         if not pr.ok:
             proto.write_response(id, json.null_value())

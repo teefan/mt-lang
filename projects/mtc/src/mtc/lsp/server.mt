@@ -47,10 +47,10 @@ import mtc.lsp.workspace_symbols as wsym
 public function run(
     args: span[str],
     rename_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenameServiceResult,
     prepare_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenamePrepareResult,
 ) -> int:
     parse_log_level(args)
@@ -166,10 +166,10 @@ function dispatch_method(
     method: str,
     msg: proto.Message,
     rename_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenameServiceResult,
     prepare_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenamePrepareResult,
 ) -> bool:
     let req_id = extract_request_id(msg.id)
@@ -212,10 +212,10 @@ function dispatch_known_method(
     msg: proto.Message,
     req_id: ptr_uint,
     rename_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenameServiceResult,
     prepare_service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
     ) -> rename_mod.RenamePrepareResult,
 ) -> Option[bool]:
     if method == "initialize":
