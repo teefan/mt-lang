@@ -1243,18 +1243,6 @@ function replace_words(text: str, from_name: str, to_name: str) -> string.String
     return result
 
 
-function offset_of_position(source: str, line: ptr_uint, column: ptr_uint) -> ptr_uint:
-    var line_start: ptr_uint = 0
-    var current: ptr_uint = 1
-    var index: ptr_uint = 0
-    while index < source.len and current < line:
-        if source.byte_at(index) == 10:
-            current += 1
-            line_start = index + 1
-        index += 1
-    return line_start + column - 1
-
-
 ## The unique binding site with this name, declaration line and column.
 function unique_site(sites: span[BindingSite], name: str, line: ptr_uint, column: ptr_uint) -> Option[ptr_uint]:
     var found: ptr_uint = 0
@@ -1412,9 +1400,26 @@ function append_bool_detail(output: ref[string.String], label: str, value: bool)
 
 ## Reanalyze the proposed bytes in memory: parse, bindings, hover types and
 ## diagnostics.  A clean parse alone is not accepted.
+struct RenameSettings:
+    root: str
+    platform: resolver.Platform
+    mode: str
+    roots: span[str]
+
+
+function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
+    var ws = workspace.Workspace.create(settings.root)
+    ws.platform = settings.platform
+    if settings.mode.len > 0 and not settings.mode.equal("auto"):
+        ws.set_dependency_resolution_mode(settings.mode)
+    if settings.roots.len > 0:
+        ws.set_roots(settings.roots)
+    return ws
+
+
 function validate_candidate(
     plan: ref[RenamePlan],
-    package_root: str,
+    settings: RenameSettings,
     uri: str,
     sites: span[RenameSite],
     before_semantic: span[analyzer.SemanticDiagnostic],
@@ -1424,7 +1429,7 @@ function validate_candidate(
 ) -> RenameValidation:
     var validation = default_validation()
     validation.performed = true
-    var ws = workspace.Workspace.create(package_root)
+    var ws = rename_workspace(settings)
     defer:
         ws.release()
     ws.open(uri, candidate)
@@ -1603,7 +1608,7 @@ function verify_and_finalize_local_rename(
     rename_sites: ref[vec.Vec[RenameSite]],
     uri: str,
     path_abs: str,
-    package_root: str,
+    settings: RenameSettings,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
@@ -1627,7 +1632,7 @@ function verify_and_finalize_local_rename(
     plan.validation.release()
     plan.validation = validate_candidate(
         plan,
-        package_root,
+        settings,
         uri,
         rename_sites.as_span(),
         analysis.diagnostics.as_span(),
@@ -1658,16 +1663,19 @@ function collect_and_finalize_local_rename(
     target_index: ptr_uint,
     uri: str,
     path_abs: str,
-    package_root: str,
+    settings: RenameSettings,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
     options_key: str,
+    hit: cursor.RenameCursorHit,
+    prepare: ptr[rename_mod.RenamePrepareResult]?,
 ) -> void:
     var rename_sites = vec.Vec[RenameSite].create()
     defer:
         release_sites(ref_of(rename_sites))
     var namesakes: ptr_uint = 0
+    var selected = false
     var declaration_seen = false
     var index: ptr_uint = 0
     while index < occurrences.len():
@@ -1708,6 +1716,10 @@ function collect_and_finalize_local_rename(
             return
         if occ.line == target.line and occ.column == plan.target_column:
             declaration_seen = true
+        if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
+            selected = true
+        if prepare != null:
+            continue
         var hover = string.String.create()
         match navigation.binding_hover_at(ws, path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1):
             Option.some as hover_text:
@@ -1724,6 +1736,17 @@ function collect_and_finalize_local_rename(
             "rename/partial-reference",
             "the declaration occurrence was not found; refusing an unprovable reference set",
         )
+        return
+    if not selected:
+        plan.edits.clear()
+        refuse(plan, line, column, "rename/partial-reference", "selected occurrence is outside the proven edit set")
+        return
+    if prepare != null:
+        unsafe:
+            read(prepare).ok = true
+            read(prepare).line = hit.token.line
+            read(prepare).column = hit.token.column
+            read(prepare).length = hit.token.length
         return
     if binding_collision(sites, target.line, target.end_line, new_name):
         refuse(
@@ -1770,7 +1793,7 @@ function collect_and_finalize_local_rename(
         ref_of(rename_sites),
         uri,
         path_abs,
-        package_root,
+        settings,
         line,
         column,
         new_name,
@@ -1836,13 +1859,21 @@ public function inspect_source(
     mode: str,
     roots: span[str],
 ) -> RenamePlan:
+    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings, null)
+
+
+function inspect_local(
+    source: str, path_abs: str, path_rel: str, line: ptr_uint, column: ptr_uint,
+    new_name: str, options_key: str, settings: RenameSettings, prepare: ptr[rename_mod.RenamePrepareResult]?,
+) -> RenamePlan:
     var plan = empty_plan(path_rel, line, column, new_name)
     plan.path_abs.release()
     plan.path_abs = string.String.from_str(path_abs)
     if line == 0 or column == 0:
         refuse(ref_of(plan), line, column, "rename/invalid-position", "line and column are 1-based positive positions")
         return plan
-    if not valid_identifier(new_name):
+    if prepare == null and not valid_identifier(new_name):
         refuse(
             ref_of(plan),
             line,
@@ -1856,7 +1887,8 @@ public function inspect_source(
     var roles = collect_role_map(plan.source.as_str())
     defer:
         release_role_map(ref_of(roles))
-    if roles.incomplete:
+    let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
+    if roles.incomplete or hit.state == 3:
         refuse(
             ref_of(plan),
             line,
@@ -1868,31 +1900,17 @@ public function inspect_source(
     var uri = navigation.file_uri_for_path(path_abs)
     defer:
         uri.release()
-    var ws = workspace.Workspace.create(package_root)
-    defer:
-        ws.release()
-    ws.platform = platform
-    if mode.len > 0 and not mode.equal("auto"):
-        ws.set_dependency_resolution_mode(mode)
+    var ws = rename_workspace(settings)
+    defer: ws.release()
     ws.open(uri.as_str(), plan.source.as_str())
-    let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
     if hit.state == 0:
         refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
-        return plan
-    if hit.state == 3:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
-        )
         return plan
     let target_token = hit.token
     let token_offset = hit.start_offset
     plan.target_name = string.String.from_str(target_token.text)
     plan.target_length = target_token.length
-    if plan.target_name.as_str().equal(new_name):
+    if prepare == null and plan.target_name.as_str().equal(new_name):
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
     let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
@@ -2018,28 +2036,8 @@ public function inspect_source(
     plan.target_column = decl_column
     collect_and_finalize_local_rename(
         ref_of(plan), ws, ref_of(doc), ref_of(analysis), ref_of(roles), sites.as_span(), ref_of(occurrences),
-        target, target_index, uri.as_str(), path_abs, package_root, line, column, new_name, options_key,
+        target, target_index, uri.as_str(), path_abs, settings, line, column, new_name, options_key, hit, prepare,
     )
-    if plan.ok:
-        var selected_found = false
-        var ei: ptr_uint = 0
-        while ei < plan.edits.len():
-            let ep = plan.edits.get(ei) else:
-                break
-            let e = unsafe: read(ep)
-            if e.start_byte == token_offset and e.end_byte == token_offset + target_token.length:
-                selected_found = true
-                break
-            ei += 1
-        if not selected_found:
-            plan.edits.clear()
-            refuse(
-                ref_of(plan),
-                line,
-                column,
-                "rename/partial-reference",
-                "the selected occurrence was not proven to belong to the renamed binding",
-            )
     return plan
 
 
@@ -2058,117 +2056,11 @@ public function prepare_source(
     mode: str,
 ) -> rename_mod.RenamePrepareResult:
     var prep = rename_mod.RenamePrepareResult(ok = false, line = 0, column = 0, length = 0)
-    if line == 0 or column == 0:
-        return prep
-    let hit = cursor.rename_identifier_at(source, line - 1, column - 1)
-    if hit.state != 1 and hit.state != 2:
-        return prep
-    let target_token = hit.token
-    let token_offset = hit.start_offset
-    var roles = collect_role_map(source)
-    defer:
-        release_role_map(ref_of(roles))
-    if roles.incomplete:
-        return prep
-    let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
-    if clicked_role == ROLE_LABEL or clicked_role == ROLE_MEMBER:
-        return prep
-    var uri = navigation.file_uri_for_path(path_abs)
-    defer:
-        uri.release()
-    var ws = workspace.Workspace.create(package_root)
-    defer:
-        ws.release()
-    ws.platform = platform
-    if mode.len > 0 and not mode.equal("auto"):
-        ws.set_dependency_resolution_mode(mode)
-    ws.open(uri.as_str(), source)
-    let doc_opt = workspace.document_analysis_for(ws, path_abs)
-    if doc_opt.is_none():
-        return prep
-    let doc = doc_opt.unwrap()
-    var analysis = doc.analysis
-    var map = build_block_map(source)
-    defer:
-        release_block_map(ref_of(map))
-    var sites = build_binding_sites(source, doc.ast_file, ref_of(map))
-    defer:
-        sites.release()
-    let target_index_opt = effective_binding(sites.as_span(), target_token.text, target_token.line, target_token.column)
-    if target_index_opt.is_none():
-        return prep
-    let target_index = target_index_opt.unwrap()
-    let target_ptr = sites.get(target_index) else:
-        return prep
-    let target = unsafe: read(target_ptr)
-    if target.is_toplevel:
-        return prep
-    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
-        return prep
-    if not plain_local_decl(source, target.line, target_token.text):
-        return prep
-    match statement_name_check(source, target.line, target_token.text):
-        Option.some:
-            return prep
-        Option.none:
-            pass
-    # Guard: reject nested namesakes in ambiguous statement forms.
-    var guard_index: ptr_uint = 0
-    while guard_index < sites.len():
-        let guard_ptr = sites.get(guard_index) else:
-            break
-        let guard = unsafe: read(guard_ptr)
-        guard_index += 1
-        if (
-            guard.is_toplevel
-            or not guard.name.equal(target_token.text)
-            or guard.line <= target.line
-            or guard.line > target.end_line
-        ):
-            continue
-        match statement_name_check(source, guard.line, guard.name):
-            Option.some:
-                return prep
-            Option.none:
-                pass
-    var occ_hit = false
-    var occurrences = collect_occurrences(source, target_token.text, ref_of(occ_hit))
-    defer:
-        occurrences.release()
-    if occ_hit:
-        return prep
-    var selected_found = false
-    var declaration_seen = false
-    var index: ptr_uint = 0
-    while index < occurrences.len():
-        let occ_ptr = occurrences.get(index) else:
-            break
-        let occ = unsafe: read(occ_ptr)
-        index += 1
-        if occ.line < target.line or occ.line > target.end_line:
-            continue
-        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
-            continue
-        if is_ambiguous_colon_occurrence(source, occ):
-            return prep
-        var same_binding = false
-        match effective_binding(sites.as_span(), target_token.text, occ.line, occ.column):
-            Option.some as found:
-                same_binding = found.value == target_index
-            Option.none:
-                same_binding = false
-        if not same_binding:
-            continue
-        if occ.start_byte == token_offset and occ.end_byte == token_offset + target_token.length:
-            selected_found = true
-        if occ.line == target.line:
-            declaration_seen = true
-    if not selected_found or not declaration_seen:
-        return prep
-    prep.ok = true
-    prep.line = target_token.line
-    prep.column = target_token.column
-    prep.length = target_token.length
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots.as_span())
+    var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
+    plan.release()
     return prep
 
 
@@ -2282,11 +2174,11 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
 
 ## Re-read the written text: parse clean, the same semantic-diagnostic count
 ## and every mapped occurrence still resolving to the renamed declaration.
-function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) -> bool:
+function verify_final_file(plan: ref[RenamePlan], settings: RenameSettings, disk: str) -> bool:
     var uri = navigation.file_uri_for_path(plan.path_abs.as_str())
     defer:
         uri.release()
-    var ws = workspace.Workspace.create(package_root)
+    var ws = rename_workspace(settings)
     defer:
         ws.release()
     ws.open(uri.as_str(), disk)
@@ -2434,7 +2326,8 @@ public function apply_plan_with_hook(
         return result
     result.new_sha256 = sha256_source(disk.as_str())
     result.validation.performed = true
-    if not verify_final_file(ref_of(inspection), package_root, disk.as_str()):
+    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    if not verify_final_file(ref_of(inspection), settings, disk.as_str()):
         result.validation.bindings_stable = false
         result.validation.detail.append("final file verification failed")
         push_apply_diag(ref_of(result), path_rel, "rename/validation-failed", "written file did not revalidate")
