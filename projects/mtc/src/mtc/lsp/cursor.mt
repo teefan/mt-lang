@@ -79,7 +79,6 @@ public function identifier_at_in(
 
     return Option[CursorToken].none
 
-
 ## Rename-target lookup result.  `state`: 0 = no eligible token, 1 = ordinary
 ## identifier (existing outer-token behavior, including trailing edge),
 ## 2 = interpolation identifier (containment only, exact original range),
@@ -90,6 +89,7 @@ public struct RenameCursorHit:
     start_offset: ptr_uint
     end_offset: ptr_uint
 
+
 function rename_hit_none() -> RenameCursorHit:
     return RenameCursorHit(
         state = 0,
@@ -98,6 +98,7 @@ function rename_hit_none() -> RenameCursorHit:
         end_offset = 0,
     )
 
+
 function rename_hit_incomplete() -> RenameCursorHit:
     return RenameCursorHit(
         state = 3,
@@ -105,6 +106,7 @@ function rename_hit_incomplete() -> RenameCursorHit:
         start_offset = 0,
         end_offset = 0,
     )
+
 
 function offset_of_line_col(source: str, line: ptr_uint, column: ptr_uint) -> ptr_uint:
     var current_line: ptr_uint = 1
@@ -125,6 +127,7 @@ function offset_of_line_col(source: str, line: ptr_uint, column: ptr_uint) -> pt
         return off
     return source.len
 
+
 ## Rename-only cursor resolution.  Preserves ordinary outer identifier lookup
 ## (including trailing-edge) and only then considers identifiers inside a
 ## format-string interpolation expression.  Interpolation matches require
@@ -141,6 +144,7 @@ public function rename_identifier_at(source: str, line: ptr_uint, character: ptr
         tokens.release()
     return rename_identifier_at_in(tokens.as_span(), source, line, character)
 
+
 public function rename_identifier_at_in(
     tokens: span[token_mod.Token],
     source: str,
@@ -155,6 +159,7 @@ public function rename_identifier_at_in(
         Option.none:
             pass
     return interpolation_rename_identifier_at_in(tokens, source, line, character)
+
 
 function interpolation_rename_identifier_at_in(
     tokens: span[token_mod.Token],
@@ -211,14 +216,22 @@ function interpolation_rename_identifier_at_in(
             # as outer lexer tokens.
             if token_contains_position(tok, source, target_line, target_col):
                 if found:
-                    return RenameCursorHit(state = 2, token = found_tok, start_offset = found_start, end_offset = found_end)
+                    return RenameCursorHit(
+                        state = 2, token = found_tok, start_offset = found_start, end_offset = found_end
+                    )
                 return rename_hit_none()
         ti += 1
     if found:
         return RenameCursorHit(state = 2, token = found_tok, start_offset = found_start, end_offset = found_end)
     return rename_hit_none()
 
-function token_contains_position(tok: token_mod.Token, source: str, target_line: ptr_uint, target_col: ptr_uint) -> bool:
+
+function token_contains_position(
+    tok: token_mod.Token,
+    source: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+) -> bool:
     # Coarse containment by line/column span for the f-string token.
     # Used only to decide "inside this f-string but not on an identifier".
     if tok.line > target_line:
@@ -244,6 +257,7 @@ function token_contains_position(tok: token_mod.Token, source: str, target_line:
     if target_line == line and target_col > col:
         return false
     return true
+
 
 ## `interpolation_identifier_at_in` over an existing token stream.
 public function interpolation_identifier_at_in(

@@ -1426,6 +1426,73 @@ struct RenameSettings:
     overrides: span[rename_mod.RenameSourceOverride]
 
 
+function canonical_or_self(path: str) -> string.String:
+    match fs.canonicalize(path):
+        Result.success as ok:
+            return ok.value
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+            return string.String.from_str(path)
+
+
+function same_target_identity(path: str, target_path: str, target_canonical: str) -> bool:
+    if path.equal(target_path):
+        return true
+    if target_canonical.len == 0:
+        return false
+    var path_canon = canonical_or_self(path)
+    defer: path_canon.release()
+    return path_canon.as_str().equal(target_canonical)
+
+
+function target_override_conflict(
+    path_abs: str,
+    source: str,
+    overrides: span[rename_mod.RenameSourceOverride],
+    message: ref[string.String],
+) -> bool:
+    var target_canon = canonical_or_self(path_abs)
+    defer: target_canon.release()
+    var i: ptr_uint = 0
+    while i < overrides.len:
+        let ov = unsafe: read(overrides.data + i)
+        i += 1
+        if not same_target_identity(ov.path, path_abs, target_canon.as_str()):
+            continue
+        if not ov.source.equal(source):
+            message.append("conflicting open buffers for target ")
+            message.append(path_abs)
+            message.append(": requested buffer differs from ")
+            message.append(ov.path)
+            return true
+    return false
+
+
+function normalized_target_overrides(
+    path_abs: str,
+    source: str,
+    overrides: span[rename_mod.RenameSourceOverride],
+) -> vec.Vec[rename_mod.RenameSourceOverride]:
+    var target_canon = canonical_or_self(path_abs)
+    defer: target_canon.release()
+    var result = vec.Vec[rename_mod.RenameSourceOverride].create()
+    var saw_target = false
+    var i: ptr_uint = 0
+    while i < overrides.len:
+        let ov = unsafe: read(overrides.data + i)
+        i += 1
+        if same_target_identity(ov.path, path_abs, target_canon.as_str()):
+            result.push(rename_mod.RenameSourceOverride(path = ov.path, source = source))
+            if ov.path.equal(path_abs):
+                saw_target = true
+            continue
+        result.push(ov)
+    if not saw_target:
+        result.push(rename_mod.RenameSourceOverride(path = path_abs, source = source))
+    return result
+
+
 function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
     var ws = workspace.Workspace.create(settings.root)
     ws.platform = settings.platform
@@ -1444,7 +1511,6 @@ function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
 function validate_candidate(
     plan: ref[RenamePlan],
     settings: RenameSettings,
-    uri: str,
     sites: span[RenameSite],
     before_semantic: span[analyzer.SemanticDiagnostic],
     before_parse: ptr_uint,
@@ -1453,10 +1519,24 @@ function validate_candidate(
 ) -> RenameValidation:
     var validation = default_validation()
     validation.performed = true
-    var ws = rename_workspace(settings)
+    var candidate_overrides = normalized_target_overrides(
+        plan.path_abs.as_str(),
+        candidate,
+        settings.overrides,
+    )
+    defer:
+        candidate_overrides.release()
+    let candidate_settings = RenameSettings(
+        root = settings.root,
+        platform = settings.platform,
+        mode = settings.mode,
+        roots = settings.roots,
+        overrides = candidate_overrides.as_span(),
+    )
+    var ws = rename_workspace(candidate_settings)
     defer:
         ws.release()
-    ws.open(uri, candidate)
+    ws.open_path(plan.path_abs.as_str(), candidate)
     var after_parse: ptr_uint = 1
     var after_lex: ptr_uint = 1
     var parsed_ok = false
@@ -1627,7 +1707,6 @@ function verify_and_finalize_local_rename(
     doc: ref[workspace.DocumentAnalysis],
     analysis: ref[analyzer.Analysis],
     rename_sites: ref[vec.Vec[RenameSite]],
-    uri: str,
     path_abs: str,
     settings: RenameSettings,
     line: ptr_uint,
@@ -1674,7 +1753,6 @@ function verify_and_finalize_local_rename(
     plan.validation = validate_candidate(
         plan,
         settings,
-        uri,
         rename_sites.as_span(),
         analysis.diagnostics.as_span(),
         before_parse,
@@ -1702,7 +1780,6 @@ function collect_and_finalize_local_rename(
     occurrences: ref[vec.Vec[Occurrence]],
     target: BindingSite,
     target_index: ptr_uint,
-    uri: str,
     path_abs: str,
     settings: RenameSettings,
     line: ptr_uint,
@@ -1855,7 +1932,6 @@ function collect_and_finalize_local_rename(
         doc,
         analysis,
         ref_of(rename_sites),
-        uri,
         path_abs,
         settings,
         line,
@@ -1955,6 +2031,24 @@ function inspect_local(
         return plan
     plan.source = string.String.from_str(source)
     plan.original_sha256 = sha256_source(plan.source.as_str())
+    var conflict_message = string.String.create()
+    if target_override_conflict(path_abs, plan.source.as_str(), settings.overrides, ref_of(conflict_message)):
+        var conflict = string.String.from_str(conflict_message.as_str())
+        conflict_message.release()
+        refuse(ref_of(plan), line, column, "rename/target-alias-conflict", conflict.as_str())
+        conflict.release()
+        return plan
+    conflict_message.release()
+    var normalized_overrides = normalized_target_overrides(path_abs, plan.source.as_str(), settings.overrides)
+    defer:
+        normalized_overrides.release()
+    let local_settings = RenameSettings(
+        root = settings.root,
+        platform = settings.platform,
+        mode = settings.mode,
+        roots = settings.roots,
+        overrides = normalized_overrides.as_span(),
+    )
     var roles = collect_role_map(plan.source.as_str())
     defer:
         release_role_map(ref_of(roles))
@@ -1968,12 +2062,9 @@ function inspect_local(
             "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
         )
         return plan
-    var uri = navigation.file_uri_for_path(path_abs)
-    defer:
-        uri.release()
-    var ws = rename_workspace(settings)
+    var ws = rename_workspace(local_settings)
     defer: ws.release()
-    ws.open(uri.as_str(), plan.source.as_str())
+    ws.open_path(path_abs, plan.source.as_str())
     if hit.state == 0:
         refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
         return plan
@@ -2106,8 +2197,23 @@ function inspect_local(
         return plan
     plan.target_column = decl_column
     collect_and_finalize_local_rename(
-        ref_of(plan), ws, ref_of(doc), ref_of(analysis), ref_of(roles), sites.as_span(), ref_of(occurrences),
-        target, target_index, uri.as_str(), path_abs, settings, line, column, new_name, options_key, hit, prepare,
+        ref_of(plan),
+        ws,
+        ref_of(doc),
+        ref_of(analysis),
+        ref_of(roles),
+        sites.as_span(),
+        ref_of(occurrences),
+        target,
+        target_index,
+        path_abs,
+        local_settings,
+        line,
+        column,
+        new_name,
+        options_key,
+        hit,
+        prepare,
     )
     return plan
 

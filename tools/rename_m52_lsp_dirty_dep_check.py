@@ -177,8 +177,14 @@ def open_project(req, notif, root):
 
 
 def assert_no_disk_mutation(root, tools_before, score_before):
-    expect(open(os.path.join(root, TOOLS_URI_NAME)).read() == tools_before, "tools.mt disk unchanged")
-    expect(open(os.path.join(root, SCORE_URI_NAME)).read() == score_before, "score.mt disk unchanged")
+    tools_now = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
+    score_now = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+    if isinstance(tools_before, str):
+        tools_before = tools_before.encode("utf-8")
+    if isinstance(score_before, str):
+        score_before = score_before.encode("utf-8")
+    expect(tools_now == tools_before, "tools.mt disk unchanged")
+    expect(score_now == score_before, "score.mt disk unchanged")
 
 
 def assert_rename_refused(res, label):
@@ -215,8 +221,8 @@ def run_case_good_disk_bad_open():
     with tempfile.TemporaryDirectory() as td:
         root = td
         write_project(root, GOOD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_before = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_before = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, drain = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -249,8 +255,8 @@ def run_case_bad_disk_good_open():
         root = td
         # Disk is bad
         write_project(root, BAD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_bad = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_bad = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, drain = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -263,16 +269,16 @@ def run_case_bad_disk_good_open():
             ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
             assert_rename_success(ren, score_uri, "bad_disk_good_open rename")
             # Disk must remain bad (unchanged)
-            expect(open(os.path.join(root, TOOLS_URI_NAME)).read() == tools_bad, "bad_disk_good_open: tools disk still bad")
-            expect(open(os.path.join(root, SCORE_URI_NAME)).read() == score_before, "bad_disk_good_open: score disk unchanged")
+            expect(open(os.path.join(root, TOOLS_URI_NAME), "rb").read() == tools_bad, "bad_disk_good_open: tools disk still bad")
+            expect(open(os.path.join(root, SCORE_URI_NAME), "rb").read() == score_before, "bad_disk_good_open: score disk unchanged")
             # Break provider again in editor
             notif("textDocument/didChange", {"textDocument": {"uri": tools_uri, "version": 3}, "contentChanges": [{"text": BAD_TOOLS}]})
             items2, _ = pull_diags(req, tools_uri)
             expect(items2 is not None and len(items2) >= 1, "bad_disk_good_open broken again: diagnostics show errors")
             ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
             assert_rename_refused(ren2, "bad_disk_good_open broken again rename")
-            expect(open(os.path.join(root, TOOLS_URI_NAME)).read() == tools_bad, "bad_disk_good_open: tools disk still bad after refusal")
-            expect(open(os.path.join(root, SCORE_URI_NAME)).read() == score_before, "bad_disk_good_open: score disk unchanged after refusal")
+            expect(open(os.path.join(root, TOOLS_URI_NAME), "rb").read() == tools_bad, "bad_disk_good_open: tools disk still bad after refusal")
+            expect(open(os.path.join(root, SCORE_URI_NAME), "rb").read() == score_before, "bad_disk_good_open: score disk unchanged after refusal")
             print("CASE bad_disk_good_open PASS")
         finally:
             shutdown(p, req, notif)
@@ -282,8 +288,8 @@ def run_case_use_cursor_and_didclose():
     with tempfile.TemporaryDirectory() as td:
         root = td
         write_project(root, GOOD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_before = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_before = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, drain = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -315,8 +321,8 @@ def run_case_unrelated_malformed_open_file():
         unrelated = os.path.join(root, "src", "unrelated.mt")
         with open(unrelated, "w") as f:
             f.write("function broken( ->\n")
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_before = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_before = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, drain = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -338,8 +344,8 @@ def run_case_disk_bad_but_closed_after_open_good():
     with tempfile.TemporaryDirectory() as td:
         root = td
         write_project(root, BAD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_bad = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_bad = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, drain = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -351,8 +357,8 @@ def run_case_disk_bad_but_closed_after_open_good():
             notif("textDocument/didClose", {"textDocument": {"uri": tools_uri}})
             ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
             assert_rename_refused(ren2, "bad_disk after close")
-            expect(open(os.path.join(root, TOOLS_URI_NAME)).read() == tools_bad, "disk still bad")
-            expect(open(os.path.join(root, SCORE_URI_NAME)).read() == score_before, "score unchanged")
+            expect(open(os.path.join(root, TOOLS_URI_NAME), "rb").read() == tools_bad, "disk still bad")
+            expect(open(os.path.join(root, SCORE_URI_NAME), "rb").read() == score_before, "score unchanged")
             print("CASE disk_bad_but_closed_after_open_good PASS")
         finally:
             shutdown(p, req, notif)
@@ -371,9 +377,10 @@ def run_case_transitive_dirty_dep():
         score = "import mid as m\n\nfunction main() -> int:\n    let total = m.wrap(1)\n    return total\n"
         with open(os.path.join(root, "src", "score.mt"), "w") as f:
             f.write(score)
-        score_before = score
-        tools_before = GOOD_TOOLS
-        mid_before = open(os.path.join(root, "src", "mid.mt")).read()
+        score_before = score.encode()
+        tools_before = GOOD_TOOLS.encode()
+        mid_before = open(os.path.join(root, "src", "mid.mt"), "rb").read()
+        mid_text = mid_before.decode()
         p, req, notif, _ = make_client(root)
         try:
             score_uri = uri_for(os.path.join(root, "src/score.mt"))
@@ -383,7 +390,7 @@ def run_case_transitive_dirty_dep():
             notif("initialized", {})
             # open in mixed order (dep first, then mid, then score)
             notif("textDocument/didOpen", {"textDocument": {"uri": tools_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
-            notif("textDocument/didOpen", {"textDocument": {"uri": mid_uri, "languageId": "milktea", "version": 1, "text": mid_before}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": mid_uri, "languageId": "milktea", "version": 1, "text": mid_text}})
             notif("textDocument/didOpen", {"textDocument": {"uri": score_uri, "languageId": "milktea", "version": 1, "text": score}})
             # break deepest provider
             notif("textDocument/didChange", {"textDocument": {"uri": tools_uri, "version": 2}, "contentChanges": [{"text": BAD_TOOLS}]})
@@ -392,7 +399,7 @@ def run_case_transitive_dirty_dep():
             ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
             assert_rename_refused(ren, "transitive dirty dep rename")
             assert_no_disk_mutation(os.path.join(root), tools_before, score_before)
-            expect(open(os.path.join(root, "src/mid.mt")).read() == mid_before, "mid unchanged")
+            expect(open(os.path.join(root, "src/mid.mt"), "rb").read() == mid_before, "mid unchanged")
             # repair
             notif("textDocument/didChange", {"textDocument": {"uri": tools_uri, "version": 3}, "contentChanges": [{"text": GOOD_TOOLS}]})
             ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
@@ -406,8 +413,8 @@ def run_case_dirty_target_and_dirty_dep():
     with tempfile.TemporaryDirectory() as td:
         root = td
         write_project(root, GOOD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_before = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_before = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, _ = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
@@ -450,9 +457,9 @@ def run_case_two_importers_and_sequential_versions():
             f.write(score)
         with open(os.path.join(root, "src", "other.mt"), "w") as f:
             f.write(other)
-        tools_before = GOOD_TOOLS
-        score_before = score
-        other_before = other
+        tools_before = GOOD_TOOLS.encode()
+        score_before = score.encode()
+        other_before = other.encode()
         p, req, notif, _ = make_client(root)
         try:
             score_uri = uri_for(os.path.join(root, "src/score.mt"))
@@ -476,9 +483,9 @@ def run_case_two_importers_and_sequential_versions():
                     expect(items is not None and len(items) >= 1, f"v{ver} expected error diags")
                     ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
                     assert_rename_refused(ren, f"v{ver} rename")
-            expect(open(os.path.join(root, "src/tools.mt")).read() == tools_before, "tools disk unchanged")
-            expect(open(os.path.join(root, "src/score.mt")).read() == score_before, "score disk unchanged")
-            expect(open(os.path.join(root, "src/other.mt")).read() == other_before, "other disk unchanged")
+            expect(open(os.path.join(root, "src/tools.mt"), "rb").read() == tools_before, "tools disk unchanged")
+            expect(open(os.path.join(root, "src/score.mt"), "rb").read() == score_before, "score disk unchanged")
+            expect(open(os.path.join(root, "src/other.mt"), "rb").read() == other_before, "other disk unchanged")
             print("CASE two_importers_and_sequential_versions PASS")
         finally:
             shutdown(p, req, notif)
@@ -498,8 +505,8 @@ def run_case_utf16_positions():
             f.write(tools)
         with open(os.path.join(root, "src", "score.mt"), "w") as f:
             f.write(score)
-        tools_before = tools
-        score_before = score
+        tools_before = tools.encode("utf-8")
+        score_before = score.encode("utf-8")
         p, req, notif, _ = make_client(root)
         try:
             score_uri = uri_for(os.path.join(root, "src", "score.mt"))
@@ -547,8 +554,8 @@ def run_case_valid_i_roots():
         score = "import tools as t\n\nfunction main() -> int:\n    let total = t.add(1)\n    return total\n"
         with open(os.path.join(root, "src", "score.mt"), "w") as f:
             f.write(score)
-        tools_before = tools
-        score_before = score
+        tools_before = tools.encode("utf-8")
+        score_before = score.encode("utf-8")
         p, req, notif, _ = make_client(root)
         try:
             score_uri = uri_for(os.path.join(root, "src", "score.mt"))
@@ -573,8 +580,8 @@ def run_case_valid_i_roots():
             expect(items2 is not None and len(items2) == 0, "i-roots repaired diags")
             ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
             assert_rename_success(ren2, score_uri, "i-roots repaired rename")
-            expect(open(os.path.join(root, "lib", "tools.mt")).read() == tools_before, "i-roots lib disk unchanged")
-            expect(open(os.path.join(root, "src", "score.mt")).read() == score_before, "i-roots score disk unchanged")
+            expect(open(os.path.join(root, "lib", "tools.mt"), "rb").read() == tools_before, "i-roots lib disk unchanged")
+            expect(open(os.path.join(root, "src", "score.mt"), "rb").read() == score_before, "i-roots score disk unchanged")
             print("CASE valid_i_roots PASS")
         finally:
             shutdown(p, req, notif)
@@ -584,8 +591,8 @@ def run_case_stress_overlay_refresh():
     with tempfile.TemporaryDirectory() as td:
         root = td
         write_project(root, GOOD_TOOLS)
-        score_before = open(os.path.join(root, SCORE_URI_NAME)).read()
-        tools_before = open(os.path.join(root, TOOLS_URI_NAME)).read()
+        score_before = open(os.path.join(root, SCORE_URI_NAME), "rb").read()
+        tools_before = open(os.path.join(root, TOOLS_URI_NAME), "rb").read()
         p, req, notif, _ = make_client(root)
         try:
             score_uri, tools_uri = open_project(req, notif, root)
