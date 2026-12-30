@@ -158,5 +158,24 @@ with tempfile.TemporaryDirectory() as td:
     p=run('rename','brace.mt',str(src11[:brace].count('\n')+1),str(len(src11[:brace].split('\n')[-1].encode())+1),'y','--format','json',cwd=root); plan=json.loads(p.stdout)
     check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits'), 'closing brace position refused')
 
+    # 13) source-change stale plan (preview id changes / apply old id refused)
+    src12 = 'function main() -> int:\n    let x = 1\n    return x\n'
+    f12=root/'stale2.mt'; f12.write_text(src12)
+    p=run('rename','stale2.mt','2','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    old_id = plan['plan_id']
+    f12.write_text(src12.replace('return x','return x + 0'))
+    p2=run('rename','stale2.mt','2','9','y','--format','json',cwd=root); plan2=json.loads(p2.stdout)
+    p3=run('rename','stale2.mt','2','9','y','--apply',old_id,'--format','json',cwd=root); plan3=json.loads(p3.stdout)
+    check(plan2.get('plan_id') != old_id and p3.returncode==1 and plan3.get('ok') is False, 'stale plan after source change refused')
+
+    # 14) runtime before/after control (nonzero-safe variant)
+    src13 = 'import std.stdio as io\nfunction main() -> int:\n    let x = 3\n    io.print_format(f"#{x}")\n    return 0\n'
+    f13=root/'rt.mt'; f13.write_text(src13)
+    before=run('run','rt.mt',cwd=root)
+    p=run('rename','rt.mt','3','9','score','--format','json',cwd=root); plan=json.loads(p.stdout)
+    p2=run('rename','rt.mt','3','9','score','--apply',plan['plan_id'],'--format','json',cwd=root)
+    after=run('run','rt.mt',cwd=root)
+    check(before.returncode==0 and before.stdout==b'3' and p2.returncode==0 and after.returncode==0 and after.stdout==b'3', 'runtime before/after unchanged')
+
 print('Failures:', len(failures))
 sys.exit(1 if failures else 0)
