@@ -370,7 +370,6 @@ public struct ModuleCache:
     ## so freeing at replacement would be a use-after-free.
     retired_regions: vec.Vec[heap.Region]
 
-
 ## Request-scoped authoritative source override.  `path` is the original open
 ## document/provider path (exact key preserved); `source` is the current buffer.
 ## Canonical physical matching is resolved only for lookup, never stored as the
@@ -2098,7 +2097,11 @@ function canonical_path_or_empty(path: str) -> string.String:
 ## authoritative open provider matches.  On conflicting unsaved content for the
 ## same physical file, returns None and appends a deterministic message to
 ## `conflict_message` (caller must not fall back to disk).
-function module_buffer_source(run: ref[LoadRun], key: str, conflict_message: ref[string.String]) -> Option[string.String]:
+function module_buffer_source(
+    run: ref[LoadRun],
+    key: str,
+    conflict_message: ref[string.String],
+) -> Option[string.String]:
     let open_docs = run.open_docs
     if open_docs == null:
         return Option[string.String].none
