@@ -294,3 +294,14 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Did not run full `tools/bootstrap.sh` fixed-point, full `test/mt`, B5/B7 full suites, golden replays, compiler/stdlib full gates, or refactor_guard strict/ratchet in this turn (time/budget). Focused M5.2 rename/LSP/E2E/regression gates above passed.
 - The dirty-dep regression is a standalone LSP protocol script (follows existing `tools/rename_m52_lsp_freshness_check.py` pattern) and is not wired into B5; it is permanent and runnable directly.
 - No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### Full qualification (39cb366e, frozen)
+
+- `flock /tmp/heavy-dev.lock tools/bootstrap.sh` => EXIT 0, fixed point YES (`stage2.c == stage3.c`, sha256 `eac7e270cf91d1a41d33247e8df13a0fb146ef9b74cb35ea89f99d7840834415`), self-host `34 test file(s), 0 failed`.
+- `flock /tmp/heavy-dev.lock bash -c 'ulimit -v 20000000; timeout 1200 ./build/stage2/mtc test test/mt -I . --timeout 120'` => `265 test file(s), 0 failed`.
+- `bash tools/rename_b5_run_all.sh ./build/stage2/mtc` => PASS (no FAIL/failed/ERROR lines; tail: `24 of 24`, fault-injection `18/18 faults refused with zero edits, 2/2 controls exact, cache=stable`, counter `1001/1001 ... PASS`, cache isolation `virtual valid plan accepted True bad plan refused True / disk valid plan accepted True bad plan refused True`).
+- Goldens (differ=0): `tools/mtc-tools golden_diag --self ./build/stage2/mtc --expect tools/golden/diag.json -q` => `mode=check files=415 changed=111 unrecorded=294 differ=0`; `golden_lint` => `files=513 changed=217 unrecorded=90 differ=0`; `golden_format` => `modes=3 files=720 changed=240 unrecorded=342 differ=0`; `golden_cli` => `cases=301 golden=301 differ=0`.
+- `tools/mtc-tools lsp_conformance --bin ./tmp/mtc-dev` => `40 passed, 0 failed (40 cases)`.
+- Memory/stress: `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` => PASS (max growth 16 KiB); `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` => PASS.
+- Refactor guard: `tools/mtc-tools refactor_guard --check` => ok. `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (5): 2 dead-export anchor shifts (`lsp/rename.mt:295 handle_rename_test_hook`, `:313 handle_rename_test_inject_bad_plan`; same symbols moved by inserted helpers) + 3 pre-existing budget-ratchet overages (`duplicated lines 11875>11813`, `files >= 2000 code lines 23>22`, `total code lines 216784>215929+0`). No numeric baseline changes; budget decision deferred.
+- Additional cleanup evidence: selected-span/freshness mutation proof `python3 tools/rename_m52_lsp_freshness_check.py ./tmp/mtc-dev` => all mutations caught / `RESULT PASS`; dirty-dep LSP regression includes valid -I/extra-root case and stress refresh loop (`python3 tools/rename_m52_lsp_dirty_dep_check.py ./tmp/mtc-dev` => `RESULT PASS`).
