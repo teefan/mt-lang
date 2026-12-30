@@ -20,7 +20,7 @@ public struct Occurrence:
     line: ptr_uint
     column: ptr_uint
 
-## One renamed occurrence plus the hover text it rendered before the edit.
+## One lexical binding declaration site.
 
 public struct BindingSite:
     name: str
