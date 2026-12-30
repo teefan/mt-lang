@@ -2387,12 +2387,12 @@ function lint_file_scoped(
                         fix_refused = report.refused,
                         write_failed = false,
                     )
-                Option.some as error_opt:
-                    var wem = error_opt.value
+                Option.some as problem:
+                    var wem = problem.value
                     defer:
                         wem.release()
                     stdio.print_format(
-                        c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.len, wem.data
+                        c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.message.as_str().len, wem.message.as_str().data
                     )
                     return LintScan(
                         warnings = 0,

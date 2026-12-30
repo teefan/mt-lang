@@ -1574,25 +1574,15 @@ function finalize_local_rename_plan(
         let bounded = output_mod.truncate_utf8_with_ellipsis(plan.diff.as_str(), RENAME_DIFF_LIMIT)
         plan.diff.release()
         plan.diff = bounded
-    var snapshot_key = string.String.create()
     match doc.program:
         Option.some as program_opt:
             let program = program_opt.value
-            var mi: ptr_uint = 0
-            while mi < program.modules.len():
-                let module_ptr = program.modules.get(mi) else:
-                    break
-                unsafe:
-                    snapshot_key.append(read(module_ptr).module_name.as_str())
-                    snapshot_key.push_byte(58)
-                    snapshot_key.append(read(module_ptr).source_hash.as_str())
-                    snapshot_key.push_byte(59)
-                mi += 1
             plan.dependency_snapshot.release()
             plan.dependency_snapshot = dep_snapshot.capture(ref_of(program), plan.path_abs.as_str())
         Option.none:
             plan.dependency_snapshot.release()
             plan.dependency_snapshot = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create())
+    var snapshot_key = dep_snapshot.encode(ref_of(plan.dependency_snapshot))
     defer:
         snapshot_key.release()
     plan.plan_id = compute_plan_id(plan, options_key, snapshot_key.as_str())
@@ -1654,6 +1644,15 @@ function verify_and_finalize_local_rename(
             detail.append(plan.validation.detail.as_str())
         refuse(plan, line, column, "rename/validation-failed", detail.as_str())
         detail.release()
+        return
+    if not dependency_graph_is_proven(ref_of(doc)):
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/incomplete-graph",
+            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+        )
         return
     finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target_line, namesakes)
 
@@ -2146,6 +2145,10 @@ function noop_rename_before_write() -> void:
     pass
 
 
+function noop_rename_before_accept() -> void:
+    pass
+
+
 function empty_apply_result(plan_id: str) -> RenameApplyResult:
     return RenameApplyResult(
         ok = false,
@@ -2179,6 +2182,34 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
     ))
 
 
+function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
+    if ast_file.imports.len > 0:
+        return true
+    var index: ptr_uint = 0
+    while index < ast_file.directives.len:
+        var decl: ast.Decl
+        unsafe:
+            decl = read(ast_file.directives.data + index)
+        match decl:
+            ast.Decl.decl_include:
+                return true
+            _:
+                pass
+        index += 1
+    return false
+
+
+function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> bool:
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            if program.unresolved_import_paths.len() > 0:
+                return false
+            return true
+        Option.none:
+            return not has_import_dependencies(doc.ast_file)
+
+
 function current_dependency_snapshot(
     path_abs: str,
     package_root: str,
@@ -2210,10 +2241,14 @@ function current_dependency_snapshot(
             match doc.program:
                 Option.some as program_opt:
                     let program = program_opt.value
+                    if program.unresolved_import_paths.len() > 0:
+                        return Option[dep_snapshot.DependencySnapshot].none
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.capture(ref_of(program), path_abs),
                     )
                 Option.none:
+                    if has_import_dependencies(doc.ast_file):
+                        return Option[dep_snapshot.DependencySnapshot].none
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
                     )
@@ -2315,6 +2350,28 @@ function verify_final_file(plan: ref[RenamePlan], settings: RenameSettings, disk
     return mapped_ok and semantics_preserved
 
 
+function rollback_or_report(
+    result: ref[RenameApplyResult],
+    path_rel: str,
+    path_abs: str,
+    current_text: str,
+    original_text: str,
+) -> void:
+    match safe_write_mod.rewrite_file_safely_hooked(
+        path_abs, current_text, original_text, proc() -> void: noop_rename_before_write()
+    ):
+        Option.some as problem:
+            var refusal = problem.value
+            result.diagnostics.push(output_mod.create_diagnostic(
+                path_rel, 1, 1, 0, "error", "rename/rollback-failed", refusal.message.as_str()
+            ))
+            refusal.release()
+        Option.none:
+            result.diagnostics.push(output_mod.create_diagnostic(
+                path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
+            ))
+
+
 public function apply_plan(
     path_abs: str,
     path_rel: str,
@@ -2361,6 +2418,46 @@ public function apply_plan_with_hook(
     mode: str,
     roots: span[str],
 ) -> RenameApplyResult:
+    return apply_plan_with_hooks(
+        path_abs,
+        path_rel,
+        package_root,
+        line,
+        column,
+        new_name,
+        plan_id,
+        before_write,
+        proc() -> void: noop_rename_before_accept(),
+        options_key,
+        platform,
+        mode,
+        roots,
+    )
+
+
+## Apply with deterministic in-process transaction hooks.
+## `before_write` runs inside the safe writer before replacement (existing
+## race tests). `before_accept` runs after the post-replacement candidate
+## readback and before final acceptance; it exists for deterministic
+## concurrency/failure simulation and must not be used as an environment
+## bypass. Filesystem observation limits: checks are exact byte readbacks at
+## observation points; a mutation between the final readback and process
+## return cannot be observed by this process.
+public function apply_plan_with_hooks(
+    path_abs: str,
+    path_rel: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+    plan_id: str,
+    before_write: proc() -> void,
+    before_accept: proc() -> void,
+    options_key: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> RenameApplyResult:
     var result = empty_apply_result(plan_id)
     if not is_plan_id_text(plan_id):
         push_apply_diag(
@@ -2398,18 +2495,26 @@ public function apply_plan_with_hook(
     let pre_platform = platform
     let pre_mode = mode
     let pre_roots = roots
-    let precommit = proc() -> Option[string.String]:
-        return dependency_snapshot_drift(expected_dep_key_str, pre_abs, pre_root, pre_platform, pre_mode, pre_roots)
+    let precommit = proc() -> Option[safe_write_mod.SafeWriteRefusal]:
+        match dependency_snapshot_drift(expected_dep_key_str, pre_abs, pre_root, pre_platform, pre_mode, pre_roots):
+            Option.none:
+                return Option[safe_write_mod.SafeWriteRefusal].none
+            Option.some as drift:
+                var message = drift.value
+                return Option[safe_write_mod.SafeWriteRefusal].some(value = safe_write_mod.SafeWriteRefusal(
+                    code = string.String.from_str("rename/stale-plan"),
+                    message = message,
+                ))
     match safe_write_mod.rewrite_file_safely_hooked_precommit(
         path_abs, inspection.source.as_str(), candidate.as_str(), before_write, precommit
     ):
-        Option.some as refusal:
-            var message = refusal.value
-            let concurrent = message.as_str().contains_substring("concurrent")
-            let dep_drift = message.as_str().contains_substring("dependency")
-            let code = if concurrent: "rename/concurrent-edit" else: (if dep_drift: "rename/stale-plan" else: "rename/write-failed")
-            push_apply_diag(ref_of(result), path_rel, code, message.as_str())
-            message.release()
+        Option.some as problem:
+            var refusal = problem.value
+            let is_concurrent = refusal.code.as_str().equal("safe-write/concurrent-edit") or refusal.code.as_str().equal("safe-write/metadata-changed")
+            let is_dep_drift = refusal.code.as_str().equal("rename/stale-plan")
+            let code = if is_concurrent: "rename/concurrent-edit" else: (if is_dep_drift: "rename/stale-plan" else: "rename/write-failed")
+            push_apply_diag(ref_of(result), path_rel, code, refusal.message.as_str())
+            refusal.release()
             return result
         Option.none:
             pass
@@ -2432,26 +2537,51 @@ public function apply_plan_with_hook(
             "target changed concurrently after replacement; not reporting success",
         )
         return result
+    before_accept()
+    disk.release()
+    disk = string.String.create()
+    match fs.read_text(path_abs):
+        Result.failure as failure:
+            var err = failure.error
+            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
+            err.release()
+            return result
+        Result.success as payload:
+            disk = payload.value
+    if not disk.as_str().equal(candidate.as_str()):
+        push_apply_diag(
+            ref_of(result),
+            path_rel,
+            "rename/concurrent-edit",
+            "target changed concurrently before final acceptance; not reporting success",
+        )
+        return result
     result.new_sha256 = sha256_source(disk.as_str())
     result.validation.performed = true
     let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
     if not verify_final_file(ref_of(inspection), settings, disk.as_str()):
         result.validation.bindings_stable = false
         result.validation.detail.append("final file verification failed")
+        match fs.read_text(path_abs):
+            Result.failure as failure:
+                var err = failure.error
+                push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
+                err.release()
+                return result
+            Result.success as payload:
+                var now = payload.value
+                defer:
+                    now.release()
+                if not now.as_str().equal(candidate.as_str()):
+                    push_apply_diag(
+                        ref_of(result),
+                        path_rel,
+                        "rename/concurrent-edit",
+                        "target changed concurrently after replacement; not reporting success",
+                    )
+                    return result
         push_apply_diag(ref_of(result), path_rel, "rename/validation-failed", "written file did not revalidate")
-        match safe_write_mod.rewrite_file_safely_hooked(
-            path_abs, disk.as_str(), inspection.source.as_str(), proc() -> void: noop_rename_before_write()
-        ):
-            Option.some as rollback_refusal:
-                var rollback_message = rollback_refusal.value
-                result.diagnostics.push(output_mod.create_diagnostic(
-                    path_rel, 1, 1, 0, "error", "rename/rollback-failed", rollback_message.as_str()
-                ))
-                rollback_message.release()
-            Option.none:
-                result.diagnostics.push(output_mod.create_diagnostic(
-                    path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
-                ))
+        rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
         return result
     match dependency_snapshot_refusal(
         ref_of(inspection.dependency_snapshot), path_abs, package_root, platform, mode, roots
@@ -2460,24 +2590,53 @@ public function apply_plan_with_hook(
             var dep_message = dep_refusal.value
             result.validation.bindings_stable = false
             result.validation.detail.append("dependency drift detected after replacement")
+            match fs.read_text(path_abs):
+                Result.failure as failure:
+                    var err = failure.error
+                    dep_message.release()
+                    push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
+                    err.release()
+                    return result
+                Result.success as payload:
+                    var now = payload.value
+                    defer:
+                        now.release()
+                    if not now.as_str().equal(candidate.as_str()):
+                        dep_message.release()
+                        push_apply_diag(
+                            ref_of(result),
+                            path_rel,
+                            "rename/concurrent-edit",
+                            "target changed concurrently after replacement; not reporting success",
+                        )
+                        return result
             push_apply_diag(ref_of(result), path_rel, "rename/stale-plan", dep_message.as_str())
             dep_message.release()
-            match safe_write_mod.rewrite_file_safely_hooked(
-                path_abs, disk.as_str(), inspection.source.as_str(), proc() -> void: noop_rename_before_write()
-            ):
-                Option.some as rollback_refusal:
-                    var rollback_message = rollback_refusal.value
-                    result.diagnostics.push(output_mod.create_diagnostic(
-                        path_rel, 1, 1, 0, "error", "rename/rollback-failed", rollback_message.as_str()
-                    ))
-                    rollback_message.release()
-                Option.none:
-                    result.diagnostics.push(output_mod.create_diagnostic(
-                        path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
-                    ))
+            rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
             return result
         Option.none:
             pass
+    ## Final exact candidate-byte readback immediately before success.
+    ## Filesystem observation limit: a mutation after this readback cannot be
+    ## observed by this process.
+    disk.release()
+    disk = string.String.create()
+    match fs.read_text(path_abs):
+        Result.failure as failure:
+            var err = failure.error
+            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
+            err.release()
+            return result
+        Result.success as payload:
+            disk = payload.value
+    if not disk.as_str().equal(candidate.as_str()):
+        push_apply_diag(
+            ref_of(result),
+            path_rel,
+            "rename/concurrent-edit",
+            "target changed concurrently before final acceptance; not reporting success",
+        )
+        return result
     result.validation.parse_clean = true
     result.validation.bindings_stable = true
     result.validation.types_stable = true

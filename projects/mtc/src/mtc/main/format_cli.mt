@@ -99,13 +99,13 @@ function format_one_path(
                     match safe_write_mod.rewrite_file_safely(path, source_text, fmt_text):
                         Option.none:
                             stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
-                        Option.some as refusal:
-                            var reason = refusal.value
+                        Option.some as problem:
+                            var reason = problem.value
                             defer: reason.release()
                             stdio.print_format(
                                 c"error: cannot write %.*s: %.*s\n",
                                 int<-path.len, path.data,
-                                int<-reason.as_str().len, reason.as_str().data,
+                                int<-reason.message.as_str().len, reason.message.as_str().data,
                             )
                             exit_code = 1
             else if check_mode:
@@ -226,13 +226,13 @@ function format_paths_command(
                         Option.none:
                             stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
                             changed += 1
-                        Option.some as refusal:
-                            var reason = refusal.value
+                        Option.some as problem:
+                            var reason = problem.value
                             defer: reason.release()
                             stdio.print_format(
                                 c"error: cannot write %.*s: %.*s\n",
                                 int<-path.len, path.data,
-                                int<-reason.as_str().len, reason.as_str().data,
+                                int<-reason.message.as_str().len, reason.message.as_str().data,
                             )
                             failed += 1
             Result.failure as err:

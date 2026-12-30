@@ -111,13 +111,18 @@ public function capture(program: ref[loader.Program], target_path_abs: str) -> D
             module_path.release()
             index += 1
             continue
-        ## Deduplicate by canonical provider path+module identity.
+        ## Deduplicate by canonical provider path + module identity.
+        var dedupe_key = string.String.from_str(module_path.as_str())
+        dedupe_key.push_byte(0)
+        dedupe_key.append(loaded.module_name.as_str())
+        defer:
+            dedupe_key.release()
         var duplicate = false
         var ki: ptr_uint = 0
         while ki < seen.len():
             let key = seen.get(ki) else:
                 break
-            if unsafe: read(key).as_str().equal(module_path.as_str()):
+            if unsafe: read(key).as_str().equal(dedupe_key.as_str()):
                 duplicate = true
                 break
             ki += 1
@@ -125,7 +130,7 @@ public function capture(program: ref[loader.Program], target_path_abs: str) -> D
             module_path.release()
             index += 1
             continue
-        seen.push(string.String.from_str(module_path.as_str()))
+        seen.push(string.String.from_str(dedupe_key.as_str()))
         snapshot.entries.push(DependencySnapshotEntry(
             path = module_path,
             module_name = string.String.from_str(loaded.module_name.as_str()),
