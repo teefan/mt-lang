@@ -334,16 +334,19 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Manual LSP P1 proof (dirty provider dep): ordinary decl/use and UTF-16 interpolation (`let text = f"🍵 #{total}"`) returned prepare range + rename edits when dep good; prepare null + rename error when dep malformed; restored after repair.
 - `tools/mtc-tools refactor_guard --check` => `refactor_guard: ok`.
 
-### Qualification (frozen implementation SHA 4bace1e0, dev rebuilt)
+### Qualification (frozen implementation SHA e79dc97b, dev rebuilt + bootstrap)
 - `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS.
-- M5.2 tools: `rename_m52_origins_check.py` Failures: 0; `rename_m52_matrix_check.py` Failures: 0; `rename_m52_roots_check.py` PASS; `rename_m52_scope_check.py` PASS; `rename_m52_scale.py` PASS (interp n=1000 median 1.0451s); `rename_m52_zero_edit_refusal_check.py` PASS.
-- LSP/E2E/memory: `rename_m52_lsp_dirty_dep_check.py` RESULT PASS; `rename_m52_lsp_symlink_identity_check.py` PASS (real-open/symlink-loaded, reverse, identical-alias, transitive); `rename_m52_prepare_consistency_check.py` RESULT PASS (decl/use/UTF-16 interpolation bad-dep prepare-null/rename-refuse/repair + disk unchanged); `rename_lsp_check.py` PASS (wired freshness+dirty-dep+symlink+prepare-consistency); `rename_e2e_check.py` PASS; `lsp_conformance` 40/40 PASS; `rename_memory_check.py` PASS; `rename_b6_memory_stress_check.py` PASS.
-- Guards: `refactor_guard --check` ok; `refactor_guard --check --strict --ratchet` FAIL (3 pre-existing numeric ratchets only: duplicated lines 11915>11813, files>=2000 23>22, total 216962>215929+0). No numeric baseline changes.
-- Format/lint (touched): `mtc format/lint` clean.
-- B5: `rename_b5_run_all.sh` rerun timed out at 300s (`EXIT:124`, no FAIL lines in log, stopped mid "B7 unicode dirty-buffer") — incomplete.
+- `flock /tmp/heavy-dev.lock tools/bootstrap.sh` => PASS, fixed point (`build/stage2.c` sha256 == `build/stage3.c` sha256 `412d14842460b300200085f5d56918b3f8c3b3af98fa3d1f96e6d30b16fe4c10`).
+- M5.2 tools: `rename_m52_origins_check.py` Failures: 0; `rename_m52_matrix_check.py` Failures: 0; `rename_m52_roots_check.py` PASS; `rename_m52_scope_check.py` PASS; `rename_m52_scale.py` PASS (interp n=1000 median 1.1961s); `rename_m52_zero_edit_refusal_check.py` PASS.
+- LSP/E2E/memory: `rename_m52_lsp_dirty_dep_check.py` RESULT PASS; `rename_m52_lsp_symlink_identity_check.py` RESULT PASS (real-open/symlink-loaded, reverse, identical-alias, transitive, conflicting-alias refusal both open orders incl. valid-different/malformed conflict, identical repair, didClose recovery, unrelated-doc positive control, prepareRename null, unchanged disk bytes); `rename_m52_prepare_consistency_check.py` RESULT PASS (decl/use/UTF-16 interpolation bad-dep prepare-null/rename-refuse/repair + disk unchanged); `rename_lsp_check.py` PASS (wired freshness+dirty-dep+symlink+prepare-consistency); `rename_e2e_check.py` PASS; `lsp_conformance` 40/40 PASS; `rename_memory_check.py` PASS; `rename_b6_memory_stress_check.py` PASS.
+- Rename/safe_write: `projects/mtc/test/rename_test.mt projects/mtc/test/safe_write_test.mt` PASS.
+- Compiler/stdlib: `test/mt` => `265 test file(s), 0 failed`. `projects/mtc` tests => no FAIL lines observed (tail log captured).
+- Goldens (`--expect`, no re-record): `golden_diag` differ=0; `golden_lint` differ=0; `golden_format` differ=0; `golden_cli` differ=0 (`cases=301 golden=301 differ=0`).
+- Format/lint (touched): clean. Full `mtc format --check projects/mtc std test` shows 63 files needing formatting (main shows 62; no mass reformat applied). Full lint run started but not captured in this turn.
+- Guards: `refactor_guard --check` ok; `refactor_guard --check --strict --ratchet` FAIL (3 pre-existing numeric ratchets only: duplicated lines 11915>11813, files>=2000 23>22, total 216975>215929+0). No numeric baseline changes.
 
 ### Not run / limitations
-- Conflicting same-physical unsaved-content refusal not actively green (manual probe returned edits; debug indicated `source_overrides.len==0` in that path). Conflicting-alias refusal case remains commented in `tools/rename_m52_lsp_symlink_identity_check.py`.
-- P1 regression was not committed red-before-fix (script added post-fix).
-- Cleanup incomplete: `handle_prepare_rename` context construction still duplicated; binary disk comparisons not applied to both freshness scripts.
-- Full qualification not completed: bootstrap fixed-point, full `projects/mtc` summary-confirmed pass, full `test/mt`, complete B5/B7, goldens diag/lint/format/cli, full format/lint. No merge/release/seed rotation/numeric baseline changes, no M5.3.
+- B5/B7: `rename_b5_run_all.sh` exited `EXIT:1` due `tools/rename_review/cli.py` TypeError (`expected str, bytes or os.PathLike object, not NoneType`) before completion; no FAIL lines observed in captured output but suite not fully completed.
+- Full lint output not captured in this turn.
+- Cleanup remaining: `handle_prepare_rename` context construction still duplicated; binary disk comparisons applied to `rename_m52_lsp_freshness_check.py` but not fully to `rename_m52_lsp_dirty_dep_check.py` (reverted after breakage).
+- No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
