@@ -853,6 +853,210 @@ function test_dependency_changes_inside_apply_hook() -> void:
 
 
 @[test]
+function test_dependency_body_same_length_change_invalidates_plan() -> void:
+    var root = make_package("mt-rename-dep-body-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var dep_v1_body2 = string.String.from_str("public function add(a: int) -> int:\n    return a + 2\n")
+    defer: dep_v1_body2.release()
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with dependency succeeds")
+    if not before.ok:
+        return
+    write_in(root.as_str(), "src/tools.mt", dep_v1_body2.as_str())
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: applied.release()
+    expect(not applied.ok, "same-length dependency body change is refused")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "body drift is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target bytes preserved on body drift")
+
+
+@[test]
+function test_dependency_removal_invalidates_plan() -> void:
+    var root = make_package("mt-rename-dep-rm-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with dependency succeeds")
+    if not before.ok:
+        return
+    var dep_path = path_ops.join(root.as_str(), "src/tools.mt")
+    defer: dep_path.release()
+    match fs.remove(dep_path.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: applied.release()
+    expect(not applied.ok, "removed dependency invalidates the plan")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "removal is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target bytes preserved on dependency removal")
+
+
+@[test]
+function test_dependency_invalid_source_invalidates_plan() -> void:
+    var root = make_package("mt-rename-dep-bad-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with dependency succeeds")
+    if not before.ok:
+        return
+    write_in(root.as_str(), "src/tools.mt", "public function add(a: int ->\n")
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: applied.release()
+    expect(not applied.ok, "invalid dependency source invalidates the plan")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "invalid dependency is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target bytes preserved on invalid dependency")
+
+
+@[test]
+function test_dependency_change_then_fresh_repreview_applies() -> void:
+    var root = make_package("mt-rename-dep-repreview-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with dependency succeeds")
+    if not before.ok:
+        return
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V2)
+    var stale = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: stale.release()
+    expect(not stale.ok, "stale apply is refused")
+    var fresh = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: fresh.release()
+    expect(fresh.ok, "fresh re-preview succeeds")
+    if not fresh.ok:
+        return
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", fresh.plan_id.as_str())
+    defer: applied.release()
+    expect(applied.ok, "fresh plan applies after dependency change")
+    var updated = read_in(root.as_str(), "src/score.mt")
+    defer: updated.release()
+    expect(updated.as_str().contains_substring("let sum = t.add(1)"), "fresh apply renamed the target")
+
+
+@[test]
+function test_transitive_dependency_change_invalidates_plan() -> void:
+    var root = make_package(
+        "mt-rename-dep-trans-",
+        "import mid as m\n\nfunction main() -> int:\n    let total = m.add(1)\n    return total\n",
+    )
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "src/mid.mt", "import leaf as l\n\npublic function add(a: int) -> int:\n    return l.bump(a)\n"
+    )
+    write_in(root.as_str(), "src/leaf.mt", "public function bump(a: int) -> int:\n    return a + 1\n")
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with transitive dependency succeeds")
+    if not before.ok:
+        return
+    write_in(root.as_str(), "src/leaf.mt", "public function bump(a: int) -> int:\n    return a + 2\n")
+    var applied = apply_at(root.as_str(), "src/score.mt", 4, 9, "sum", before.plan_id.as_str())
+    defer: applied.release()
+    expect(not applied.ok, "transitive dependency change is refused")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "transitive drift is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().contains_substring("let total = m.add(1)"), "target preserved on transitive drift")
+
+
+@[test]
+function test_simultaneous_target_and_dependency_edit_is_refused() -> void:
+    var root = make_package("mt-rename-both-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with dependency succeeds")
+    if not before.ok:
+        return
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    var dep_path = path_ops.join(root.as_str(), "src/tools.mt")
+    defer: dep_path.release()
+    let hook_target_path = path.as_str()
+    let hook_dep_path = dep_path.as_str()
+    let hook_dep_text = DEP_TOOLS_V2
+    let hook_target_text = "import tools as t\n\nfunction main() -> int:\n    let total = t.add(99)\n    return total\n"
+    let mutate_both = proc() -> void:
+        match fs.write_text(hook_dep_path, hook_dep_text):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var err = failure.error
+                err.release()
+        match fs.write_text(hook_target_path, hook_target_text):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var err = failure.error
+                err.release()
+    var hook_roots = vec.Vec[str].create()
+    defer: hook_roots.release()
+    var result = rename_mod.apply_plan_with_hook(
+        path.as_str(), "src/score.mt", root.as_str(), 4, 9, "sum",
+        before.plan_id.as_str(), mutate_both,
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", hook_roots.as_span(),
+    )
+    defer: result.release()
+    expect(not result.ok, "simultaneous target+dependency edit is refused")
+    var code = apply_code(ref_of(result))
+    defer: code.release()
+    expect(
+        code.as_str().equal("rename/concurrent-edit") or code.as_str().equal("rename/stale-plan"),
+        "simultaneous edit is refused",
+    )
+    var score_after = read_in(root.as_str(), "src/score.mt")
+    defer: score_after.release()
+    var dep_after = read_in(root.as_str(), "src/tools.mt")
+    defer: dep_after.release()
+    expect(score_after.as_str().equal(hook_target_text), "external target change preserved")
+    expect(dep_after.as_str().equal(DEP_TOOLS_V2), "external dependency change preserved")
+
+
+@[test]
+function test_standalone_source_rename_applies() -> void:
+    var root = make_temp("mt-rename-standalone-")
+    defer: remove_temp(ref_of(root))
+    var source = string.String.from_str("function main() -> int:\n    let total = 1\n    return total\n")
+    defer: source.release()
+    write_in(root.as_str(), "score.mt", source.as_str())
+    var plan = inspect_at(root.as_str(), "score.mt", 2, 9, "sum")
+    defer: plan.release()
+    expect(plan.ok, "standalone preview succeeds")
+    if not plan.ok:
+        return
+    var applied = apply_at(root.as_str(), "score.mt", 2, 9, "sum", plan.plan_id.as_str())
+    defer: applied.release()
+    expect(applied.ok, "standalone apply succeeds")
+    var updated = read_in(root.as_str(), "score.mt")
+    defer: updated.release()
+    expect(updated.as_str().contains_substring("let sum = 1"), "standalone rename applied")
+
+
+@[test]
 function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
     var root = make_package("mt-rename-gate-", MULTILINE_CALL_LAST_SOURCE)
     defer: remove_temp(ref_of(root))
