@@ -31,6 +31,7 @@ import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
 import mtc.parser.ast as ast
 import mtc.query.output as output_mod
+import mtc.query.rename_snapshot as dep_snapshot
 import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 
@@ -91,6 +92,7 @@ public struct RenamePlan:
     validation: RenameValidation
     diagnostics: vec.Vec[output_mod.Diagnostic]
     source: string.String
+    dependency_snapshot: dep_snapshot.DependencySnapshot
 
 
 ## Semantic diagnostics after the proposed edit (set by validation).
@@ -115,6 +117,7 @@ extending RenamePlan:
         this.validation.release()
         output_mod.release_diagnostics(ref_of(this.diagnostics))
         this.source.release()
+        this.dependency_snapshot.release()
 
 public struct RenameApplyResult:
     ok: bool
@@ -204,6 +207,7 @@ function empty_plan(path_rel: str, line: ptr_uint, column: ptr_uint, new_name: s
         validation = default_validation(),
         diagnostics = vec.Vec[output_mod.Diagnostic].create(),
         source = string.String.create(),
+        dependency_snapshot = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
     )
 
 
@@ -1584,8 +1588,11 @@ function finalize_local_rename_plan(
                     snapshot_key.append(read(module_ptr).source_hash.as_str())
                     snapshot_key.push_byte(59)
                 mi += 1
+            plan.dependency_snapshot.release()
+            plan.dependency_snapshot = dep_snapshot.capture(ref_of(program), plan.path_abs.as_str())
         Option.none:
-            pass
+            plan.dependency_snapshot.release()
+            plan.dependency_snapshot = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create())
     defer:
         snapshot_key.release()
     plan.plan_id = compute_plan_id(plan, options_key, snapshot_key.as_str())
@@ -2172,6 +2179,95 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
     ))
 
 
+function current_dependency_snapshot(
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[dep_snapshot.DependencySnapshot]:
+    let settings = RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    var uri = navigation.file_uri_for_path(path_abs)
+    defer:
+        uri.release()
+    match fs.read_text(path_abs):
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+            return Option[dep_snapshot.DependencySnapshot].none
+        Result.success as payload:
+            var disk = payload.value
+            defer:
+                disk.release()
+            var ws = rename_workspace(settings)
+            defer:
+                ws.release()
+            ws.open(uri.as_str(), disk.as_str())
+            let doc_opt = workspace.document_analysis_for(ws, path_abs)
+            if doc_opt.is_none():
+                return Option[dep_snapshot.DependencySnapshot].none
+            let doc = doc_opt.unwrap()
+            match doc.program:
+                Option.some as program_opt:
+                    let program = program_opt.value
+                    return Option[dep_snapshot.DependencySnapshot].some(
+                        value = dep_snapshot.capture(ref_of(program), path_abs),
+                    )
+                Option.none:
+                    return Option[dep_snapshot.DependencySnapshot].some(
+                        value = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
+                    )
+
+
+function dependency_snapshot_refusal(
+    expected: ref[dep_snapshot.DependencySnapshot],
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[string.String]:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.none:
+            return Option[string.String].some(value = string.String.from_str(
+                "resolved dependencies could not be revalidated after preview",
+            ))
+        Option.some as current_payload:
+            var current = current_payload.value
+            defer:
+                current.release()
+            return dep_snapshot.compare(expected, ref_of(current))
+
+
+function dependency_snapshot_drift(
+    expected_key: str,
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[string.String]:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.none:
+            return Option[string.String].some(value = string.String.from_str(
+                "resolved dependencies could not be revalidated before replacement",
+            ))
+        Option.some as current_payload:
+            var current = current_payload.value
+            defer:
+                current.release()
+            var current_key = dep_snapshot.encode(ref_of(current))
+            defer:
+                current_key.release()
+            if current_key.as_str().equal(expected_key):
+                return Option[string.String].none
+            return Option[string.String].some(value = string.String.from_str(
+                "a resolved dependency changed, was removed, added, redirected, or became unresolved after preview; run preview again",
+            ))
+
+
 ## Re-read the written text: parse clean, the same semantic-diagnostic count
 ## and every mapped occurrence still resolving to the renamed declaration.
 function verify_final_file(plan: ref[RenamePlan], settings: RenameSettings, disk: str) -> bool:
@@ -2293,13 +2389,25 @@ public function apply_plan_with_hook(
     var candidate = apply_edits(inspection.source.as_str(), inspection.edits.as_span(), new_name)
     defer:
         candidate.release()
-    match safe_write_mod.rewrite_file_safely_hooked(
-        path_abs, inspection.source.as_str(), candidate.as_str(), before_write
+    var expected_dep_key = dep_snapshot.encode(ref_of(inspection.dependency_snapshot))
+    defer:
+        expected_dep_key.release()
+    let expected_dep_key_str = expected_dep_key.as_str()
+    let pre_abs = path_abs
+    let pre_root = package_root
+    let pre_platform = platform
+    let pre_mode = mode
+    let pre_roots = roots
+    let precommit = proc() -> Option[string.String]:
+        return dependency_snapshot_drift(expected_dep_key_str, pre_abs, pre_root, pre_platform, pre_mode, pre_roots)
+    match safe_write_mod.rewrite_file_safely_hooked_precommit(
+        path_abs, inspection.source.as_str(), candidate.as_str(), before_write, precommit
     ):
         Option.some as refusal:
             var message = refusal.value
             let concurrent = message.as_str().contains_substring("concurrent")
-            let code = if concurrent: "rename/concurrent-edit" else: "rename/write-failed"
+            let dep_drift = message.as_str().contains_substring("dependency")
+            let code = if concurrent: "rename/concurrent-edit" else: (if dep_drift: "rename/stale-plan" else: "rename/write-failed")
             push_apply_diag(ref_of(result), path_rel, code, message.as_str())
             message.release()
             return result
@@ -2345,6 +2453,29 @@ public function apply_plan_with_hook(
                     path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
                 ))
         return result
+    match dependency_snapshot_refusal(ref_of(inspection.dependency_snapshot), path_abs, package_root, platform, mode, roots):
+        Option.some as dep_refusal:
+            var dep_message = dep_refusal.value
+            result.validation.bindings_stable = false
+            result.validation.detail.append("dependency drift detected after replacement")
+            push_apply_diag(ref_of(result), path_rel, "rename/stale-plan", dep_message.as_str())
+            dep_message.release()
+            match safe_write_mod.rewrite_file_safely_hooked(
+                path_abs, disk.as_str(), inspection.source.as_str(), proc() -> void: noop_rename_before_write()
+            ):
+                Option.some as rollback_refusal:
+                    var rollback_message = rollback_refusal.value
+                    result.diagnostics.push(output_mod.create_diagnostic(
+                        path_rel, 1, 1, 0, "error", "rename/rollback-failed", rollback_message.as_str()
+                    ))
+                    rollback_message.release()
+                Option.none:
+                    result.diagnostics.push(output_mod.create_diagnostic(
+                        path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
+                    ))
+            return result
+        Option.none:
+            pass
     result.validation.parse_clean = true
     result.validation.bindings_stable = true
     result.validation.types_stable = true

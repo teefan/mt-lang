@@ -55,14 +55,19 @@ function noop_before_rename() -> void:
     pass
 
 
+function noop_precommit() -> Option[string.String]:
+    return Option[string.String].none
+
+
 public function rewrite_file_safely(
     path_abs: str,
     original_text: str,
     new_text: str,
 ) -> Option[string.String]:
-    return rewrite_file_safely_hooked(
+    return rewrite_file_safely_hooked_precommit(
         path_abs, original_text, new_text,
         proc() -> void: noop_before_rename(),
+        proc() -> Option[string.String]: noop_precommit(),
     )
 
 
@@ -71,6 +76,22 @@ public function rewrite_file_safely_hooked(
     original_text: str,
     new_text: str,
     before_rename: proc() -> void,
+) -> Option[string.String]:
+    return rewrite_file_safely_hooked_precommit(
+        path_abs,
+        original_text,
+        new_text,
+        before_rename,
+        proc() -> Option[string.String]: noop_precommit(),
+    )
+
+
+public function rewrite_file_safely_hooked_precommit(
+    path_abs: str,
+    original_text: str,
+    new_text: str,
+    before_rename: proc() -> void,
+    precommit: proc() -> Option[string.String],
 ) -> Option[string.String]:
     match check_safe_write_target(path_abs):
         Option.some as refusal:
@@ -137,6 +158,12 @@ public function rewrite_file_safely_hooked(
                         ))
                     current.release()
             before_rename()
+            match precommit():
+                Option.some as refusal:
+                    remove_quietly(staged.as_str())
+                    return Option[string.String].some(value = refusal.value)
+                Option.none:
+                    pass
             match fs.metadata(path_abs):
                 Result.failure as failure:
                     var err = failure.error
