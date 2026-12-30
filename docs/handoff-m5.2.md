@@ -221,9 +221,13 @@ Limitations / notes:
 ### Selected-span behavioral mutation proof (disposable worktree)
 - Disposable copy `/tmp/m52-mut` (deleted): fault-injected selected-occurrence omission + guard active => `ok:false, plan_id:null, edits:[], diff:"", code:"rename/partial-reference"` (caught). Same fault + guard disabled => `ok:true, status:"change-proposed"`, 2 edits, plan_id present (wrongly accepted). No production bypass.
 
-### Qualification (frozen SHA 5020455b)
-- `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` — PASS
+### Qualification (final SHA c5da3e4f; core-fix gates also recorded on 5020455b)
+
+Dev build (seed): `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` — PASS.
+
+On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main worktree for full env):
 - `./tmp/mtc-dev test projects/mtc -I . --timeout 120` — `34 test file(s), 0 failed` (includes rename/safe_write)
+- `./tmp/mtc-dev test projects/mtc/test/rename_test.mt projects/mtc/test/safe_write_test.mt -I . --timeout 120` — PASS
 - `python3 tools/rename_m52_zero_edit_refusal_check.py ./tmp/mtc-dev` — PASS
 - `python3 tools/rename_m52_lsp_freshness_check.py ./tmp/mtc-dev` — PASS (mutations caught)
 - `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` — `Failures: 0`
@@ -237,15 +241,16 @@ Limitations / notes:
 - `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` — PASS
 - `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` — PASS
 - `bash tools/rename_b5_run_all.sh ./tmp/mtc-dev` — PASS (fault injection 18/18 + 2/2 controls, counter 1001/1001, cache isolation PASS)
-- Goldens (`--expect`, no re-record): `golden_diag` `differ=0`; `golden_lint` `differ=0`; `golden_format` `differ=0`; `golden_cli` `differ=1` (`toolchain-doctor.stdout` only; environment-only missing third_party in this worktree, same class as prior handoff)
+- Goldens (`--expect`, no re-record): `golden_diag` `differ=0`; `golden_lint` `differ=0`; `golden_format` `differ=0`; `golden_cli` `differ=0` (`cases=301 golden=301 differ=0`)
 - `./tmp/mtc-dev format --check projects/mtc/src/mtc/query/rename.mt projects/mtc/src/mtc/query/rename_snapshot.mt projects/mtc/test/rename_test.mt projects/mtc/src/mtc/query/rename_transaction.mt` — clean
 - `tools/mtc-tools refactor_guard --check` — ok
 - `tools/mtc-tools refactor_guard --check --strict --ratchet` — FAIL (pre-existing numeric budget overage on this branch; no baseline change)
 - `flock /tmp/heavy-dev.lock tools/bootstrap.sh` — completed; fixed point verified (`build/stage2.c == build/stage3.c`, stage2/stage3 produced)
+- `./build/stage2/mtc test test/mt -I . --timeout 120` — `265 test file(s), 0 failed` (full stdlib/compiler suite, restored third_party env)
 
 ### Limitations / corrections
-- Bootstrap console tail was truncated by command capture (`tail -10`), but fixed-point artifact (`stage2.c == build/stage3.c`) and stage2/stage3 outputs were verified.
-- Full standalone `test/mt` (265-file) not rerun in this incomplete third_party worktree; `projects/mtc` suite passed (34/0) and bootstrap fixed point completed. Golden CLI delta is the same missing-third_party environment case.
+- Bootstrap console tail was truncated by command capture (`tail -10`), but fixed-point artifact (`build/stage2.c == build/stage3.c`) and stage2/stage3 outputs were verified.
+- Earlier 5020455b golden_cli showed `differ=1` only due incomplete third_party in worktree; after third_party restore on c5da3e4f golden_cli is `differ=0`.
 - `mtc lint` reports 2 pre-existing dead-assignment warnings in `projects/mtc/src/mtc/query/rename.mt` (existing apply readback pattern); not introduced/changed by this follow-up.
 - Strict ratchet remains over baseline (pre-existing numeric budget); deferred, no baseline change.
 - No merge, no release, no seed rotation, no M5.3.
