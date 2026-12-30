@@ -533,6 +533,53 @@ def run_case_utf16_positions():
             shutdown(p, req, notif)
 
 
+def run_case_valid_i_roots():
+    # dependency resolved via an extra workspace/module root (not source_root)
+    with tempfile.TemporaryDirectory() as td:
+        root = td
+        os.makedirs(os.path.join(root, "src"), exist_ok=True)
+        os.makedirs(os.path.join(root, "lib"), exist_ok=True)
+        with open(os.path.join(root, "package.toml"), "w") as f:
+            f.write('source_root="src"\nkind="library"\nname="scorelib"\nversion="0.1.0"\n')
+        tools = "public function add(a: int) -> int:\n    return a + 1\n"
+        with open(os.path.join(root, "lib", "tools.mt"), "w") as f:
+            f.write(tools)
+        score = "import tools as t\n\nfunction main() -> int:\n    let total = t.add(1)\n    return total\n"
+        with open(os.path.join(root, "src", "score.mt"), "w") as f:
+            f.write(score)
+        tools_before = tools
+        score_before = score
+        p, req, notif, _ = make_client(root)
+        try:
+            score_uri = uri_for(os.path.join(root, "src", "score.mt"))
+            tools_uri = uri_for(os.path.join(root, "lib", "tools.mt"))
+            # include both src and lib as workspace roots so lib is discoverable
+            req("initialize", {"processId": os.getpid(), "rootUri": uri_for(root), "capabilities": {}, "workspaceFolders": [
+                {"uri": uri_for(root), "name": "scorelib"},
+                {"uri": uri_for(os.path.join(root, "lib")), "name": "lib"},
+            ]})
+            notif("initialized", {})
+            notif("textDocument/didOpen", {"textDocument": {"uri": tools_uri, "languageId": "milktea", "version": 1, "text": tools}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": score_uri, "languageId": "milktea", "version": 1, "text": score}})
+            # dirty bad provider in lib root
+            notif("textDocument/didChange", {"textDocument": {"uri": tools_uri, "version": 2}, "contentChanges": [{"text": BAD_TOOLS}]})
+            items, _ = pull_diags(req, tools_uri)
+            expect(items is not None and len(items) >= 1, "i-roots bad dep diags")
+            ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_refused(ren, "i-roots bad dep rename")
+            # repair
+            notif("textDocument/didChange", {"textDocument": {"uri": tools_uri, "version": 3}, "contentChanges": [{"text": tools}]})
+            items2, _ = pull_diags(req, tools_uri)
+            expect(items2 is not None and len(items2) == 0, "i-roots repaired diags")
+            ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_success(ren2, score_uri, "i-roots repaired rename")
+            expect(open(os.path.join(root, "lib", "tools.mt")).read() == tools_before, "i-roots lib disk unchanged")
+            expect(open(os.path.join(root, "src", "score.mt")).read() == score_before, "i-roots score disk unchanged")
+            print("CASE valid_i_roots PASS")
+        finally:
+            shutdown(p, req, notif)
+
+
 def run_case_stress_overlay_refresh():
     with tempfile.TemporaryDirectory() as td:
         root = td
@@ -570,6 +617,7 @@ def main():
     run_case_dirty_target_and_dirty_dep()
     run_case_two_importers_and_sequential_versions()
     run_case_utf16_positions()
+    run_case_valid_i_roots()
     run_case_stress_overlay_refresh()
     print("RESULT PASS")
 

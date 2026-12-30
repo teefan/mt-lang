@@ -10,16 +10,21 @@ import mtc.safe_write as safe_write_mod
 
 
 ## Read the current on-disk bytes into `dest`. Returns Some(error message) on
-## failure, None on success.
+## failure, None on success. Uses read_bytes so equality is byte-exact.
 public function read_disk_into(path_abs: str, dest: ref[string.String]) -> Option[string.String]:
-    match fs.read_text(path_abs):
+    match fs.read_bytes(path_abs):
         Result.failure as failure:
             var err = failure.error
             var msg = string.String.from_str(err.message.as_str())
             err.release()
             return Option[string.String].some(value = msg)
         Result.success as payload:
-            var next = payload.value
+            var bytes_val = payload.value
+            let text = bytes_val.as_str() else:
+                bytes_val.release()
+                return Option[string.String].some(value = string.String.from_str("file is not valid UTF-8"))
+            var next = string.String.from_str(text)
+            bytes_val.release()
             unsafe:
                 read(dest).release()
                 read(dest) = next

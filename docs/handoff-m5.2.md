@@ -196,7 +196,7 @@ Limitations / notes:
 ## Follow-up (M5.2.3 authorization invariants / regression integrity / tx cleanup, 2026-12-30)
 
 - Baseline: `e5552afc0dbd591f8d601f1ba9d692defa3363f9` (`feat/m5.2-local-rename-origins`).
-- Implementation SHA (frozen): `5020455b` (pushed to `origin/feat/m5.2-local-rename-origins`).
+- Frozen qualified SHA: `c5da3e4f` (core fixes `5020455b`, transaction-helper extraction `c5da3e4f`; pushed to `origin/feat/m5.2-local-rename-origins`).
 - Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
 
 ### Fixes
