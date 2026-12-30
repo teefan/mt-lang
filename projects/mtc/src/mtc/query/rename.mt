@@ -1643,13 +1643,9 @@ function dependency_snapshot_drift(
     mode: str,
     roots: span[str],
 ) -> Option[string.String]:
-    match current_snapshot_or_error(
-        path_abs, package_root, platform, mode, roots,
-        "resolved dependencies could not be revalidated before replacement",
-    ):
-        Result.failure as failure:
-            return Option[string.String].some(value = failure.error)
-        Result.success as current_payload:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.some as current_payload:
             var current = current_payload.value
             defer:
                 current.release()
@@ -1660,6 +1656,10 @@ function dependency_snapshot_drift(
                 return Option[string.String].none
             return Option[string.String].some(value = string.String.from_str(
                 "a resolved dependency changed, was removed, added, redirected, or became unresolved after preview; run preview again",
+            ))
+        Option.none:
+            return Option[string.String].some(value = string.String.from_str(
+                "resolved dependencies could not be revalidated before replacement",
             ))
 
 
