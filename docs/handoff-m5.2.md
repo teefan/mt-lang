@@ -434,3 +434,35 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 ### Limitations / notes
 - Duplication, oversized-file, and oversized-function budgets restored. Total-code growth remains deferred for owner review (per task). The +32 guard duplication delta was traced to duplicated snapshot drift/refusal windows in `query/rename.mt` and removed with behavior-preserving refactor.
 - No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+## Final integration qualification (2026-12-31)
+
+- Reviewed branch tip at start: `86c143af725dd8ede9a1098f744309f728eb7931` (`origin/feat/m5.2-local-rename-origins`).
+- Reviewed/frozen implementation SHA (M5.2 code): `6f8b84dcdfcb10afd4f55fd885f97b5fe0d7d972`.
+- Base/main at qualification: `1ea0a4631377e0548a7eed809bba0c2e5f713ddf` (`origin/main`, unchanged).
+- Qualification SHA (code candidate; budget+comment changes only vs reviewed tip): `08e5a4ce4efbda036c3e273f73d7ef27a25fff0c`.
+- Implementation equivalence check: `git diff --name-only 6f8b84dc..08e5a4c` => only `docs/handoff-m5.2.md`, `projects/mtc/src/mtc/query/rename_scope.mt` (comment-only), `tools/refactor_baseline.json` (authorized total_code threshold only). No semantic/code-path changes.
+
+### Authorized structural-budget adjustment (only)
+- `tools/refactor_baseline.json`: `sizes.total_code` `215929 -> 217112` (only numeric change; no other thresholds, duplication fingerprint, dead-export rule, exclusion, or growth allowance changed; no wholesale baseline regeneration).
+- Comment fix (no semantic change): corrected stale comment preceding `BindingSite` in `projects/mtc/src/mtc/query/rename_scope.mt`.
+
+### Final measured structural results
+- Guard before adjustment: `refactor_guard --check --strict --ratchet` => FAIL (1) `ratchet: total code lines 217112 > baseline 215929 + 0`.
+- Actual measured values at qualification: duplicated_lines `11813`, files>=2000 `22`, functions>=200 `78`, total_code `217112` (matches expected).
+- Guard after authorized adjustment: `tools/mtc-tools refactor_guard --check --strict --ratchet` => `refactor_guard: ok` (exit 0).
+
+### Required gates rerun on qualification candidate (08e5a4c)
+- `git diff --check` => clean.
+- Changed-file format/lint (rebuilt `tmp/mtc-dev` from current source with verified seed): `mtc format --check projects/mtc/src/mtc/query/rename_scope.mt` => already formatted; `mtc lint projects/mtc/src/mtc/query/rename_scope.mt` => clean.
+- M5.2 regression scripts (all PASS): `rename_m52_origins_check.py` (Failures: 0), `rename_m52_matrix_check.py` (Failures: 0), `rename_m52_roots_check.py`, `rename_m52_scope_check.py`, `rename_m52_scale.py`, `rename_m52_provider_redirect_check.py` (absolute-path invocation), `rename_m52_zero_edit_refusal_check.py`, `rename_m52_lsp_dirty_dep_check.py`, `rename_m52_lsp_freshness_check.py`, `rename_m52_lsp_symlink_identity_check.py`, `rename_m52_lsp_target_alias_check.py`, `rename_m52_prepare_consistency_check.py`.
+- Integrated rename LSP check: `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => PASS.
+- E2E: `python3 -B tools/rename_e2e_check.py ./tmp/mtc-dev` => PASS (7/7).
+- LSP conformance: `tools/mtc-tools lsp_conformance --bin ./tmp/mtc-dev` => `40 passed, 0 failed (40 cases)`.
+
+### Retained evidence (implementation unchanged; not rerun)
+- Per M5.2.7 qualification record above (frozen impl 6f8b84d / branch 86c143af): bootstrap fixed point (`stage2.c == stage3.c`), compiler `34 test file(s), 0 failed`, stdlib `265 test file(s), 0 failed`, B5/B7 run-all PASS (fault injection 18/18 + 2/2 controls, counter 1001/1001, cache isolation PASS), goldens differ=0 (diag/lint/format/cli), memory/stress PASS. No executable compiler behavior changed by this integration commit (comment/baseline/docs only); full qualification rerun not required.
+
+### Remaining limitations
+- Total-code baseline was increased by the minimum authorized amount (+1183, 215929->217112) to cover the reviewed M5.2 implementation footprint; other ratchet dimensions remain at baseline (duplicated_lines/files>=2000/functions>=200 unchanged).
+- No merge/release/seed rotation/M5.3 performed as part of this qualification record; integration/merge is handled by the follow-up merge step.
