@@ -1609,7 +1609,21 @@ public function analysis_entry_for(ws: ref[Workspace], path: str) -> Option[ptr[
 
     var roots = ws.effective_module_roots_for(path)
     defer: roots.release()
-    var program = loader.check_program_with_source(
+    var overrides = vec.Vec[loader.ModuleSourceOverride].create()
+    defer: overrides.release()
+    var oi: ptr_uint = 0
+    while oi < ws.open_doc_order.len():
+        let pptr = ws.open_doc_order.get(oi) else:
+            break
+        let pth = unsafe: read(pptr)
+        var pk = string.String.from_str(pth.as_str())
+        defer: pk.release()
+        let sptr = ws.open_docs.get(pk) else:
+            oi += 1
+            continue
+        overrides.push(loader.ModuleSourceOverride(path = pth.as_str(), source = unsafe: read(sptr).as_str()))
+        oi += 1
+    var program = loader.check_program_with_source_overrides(
         path,
         roots.as_span(),
         ws.platform,
@@ -1617,6 +1631,7 @@ public function analysis_entry_for(ws: ref[Workspace], path: str) -> Option[ptr[
         true,
         ptr_of(ws.module_cache),
         ptr_of(ws.open_docs),
+        overrides.as_span(),
     )
 
     if program.analyses.len() == 0:

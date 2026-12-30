@@ -2691,7 +2691,22 @@ function verify_single_root_orig_vs_cand(
         rvi += 1
     var verify_region = heap.create_region()
     let prev = heap.begin_region(ptr_of(verify_region))
-    var orig_prog = loader.check_program_with_source(
+    var orig_overrides = vec.Vec[loader.ModuleSourceOverride].create()
+    var cand_overrides_vec = vec.Vec[loader.ModuleSourceOverride].create()
+    var oi: ptr_uint = 0
+    while oi < snap.docs.len():
+        let dp = unsafe: read(snap.docs.data + oi)
+        if dp.has_source:
+            var dkey = string.String.from_str(dp.path.as_str())
+            let optr = snap.open_overrides.get(dkey)
+            let cptr = cand_overrides.get(dkey)
+            dkey.release()
+            if optr != null:
+                orig_overrides.push(loader.ModuleSourceOverride(path = dp.path.as_str(), source = unsafe: read(optr).as_str()))
+            if cptr != null:
+                cand_overrides_vec.push(loader.ModuleSourceOverride(path = dp.path.as_str(), source = unsafe: read(cptr).as_str()))
+        oi += 1
+    var orig_prog = loader.check_program_with_source_overrides(
         doc.path.as_str(),
         root_views.as_span(),
         snap.platform,
@@ -2699,8 +2714,9 @@ function verify_single_root_orig_vs_cand(
         true,
         null,
         ptr_of(snap.open_overrides),
+        orig_overrides.as_span(),
     )
-    var cand_prog = loader.check_program_with_source(
+    var cand_prog = loader.check_program_with_source_overrides(
         doc.path.as_str(),
         root_views.as_span(),
         snap.platform,
@@ -2708,6 +2724,7 @@ function verify_single_root_orig_vs_cand(
         true,
         null,
         ptr_of(cand_overrides),
+        cand_overrides_vec.as_span(),
     )
     let ok = compare_orig_and_cand_programs(
         ref_of(orig_prog), ref_of(cand_prog), snap, plan, root_idx, cand_root_src, callable_req, obs
@@ -2716,6 +2733,8 @@ function verify_single_root_orig_vs_cand(
     orig_prog.release()
     heap.end_region(prev)
     verify_region.release_all()
+    orig_overrides.release()
+    cand_overrides_vec.release()
     root_views.release()
     return ok
 

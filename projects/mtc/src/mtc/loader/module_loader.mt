@@ -371,6 +371,15 @@ public struct ModuleCache:
     retired_regions: vec.Vec[heap.Region]
 
 
+## Request-scoped authoritative source override.  `path` is the original open
+## document/provider path (exact key preserved); `source` is the current buffer.
+## Canonical physical matching is resolved only for lookup, never stored as the
+## module identity.
+public struct ModuleSourceOverride:
+    path: str
+    source: str
+
+
 ## Per-run state threaded through the loader: each module's resolved
 ## direct-import paths (index-aligned with the run's module list) and the open
 ## editor buffers that override a module's disk content (the host's
@@ -379,6 +388,7 @@ public struct ModuleCache:
 struct LoadRun:
     cache: ptr[ModuleCache]?
     open_docs: ptr[map_mod.Map[string.String, string.String]]?
+    source_overrides: span[ModuleSourceOverride]
     dep_paths: vec.Vec[vec.Vec[string.String]]
     ## When true (fresh build with module cache enabled), unchanged on-disk
     ## modules are loaded from serialized `.mti` interfaces instead of parsing
@@ -1401,8 +1411,11 @@ public function check_program_with_interface_cache(
     platform: resolver.Platform,
     cache: ptr[ModuleCache]?,
 ) -> Program:
+    var no_overrides = vec.Vec[ModuleSourceOverride].create()
+    defer: no_overrides.release()
     var program = check_program_with_source_opts(
-        root_path, roots, platform, "", false, cache, null, true
+        root_path, roots, platform, "", false, cache, null, true,
+        no_overrides.as_span(),
     )
     if interface_dependencies_stale(program, cache):
         program.release()
@@ -1412,7 +1425,8 @@ public function check_program_with_interface_cache(
                 release_module_cache(ref_of(old_cache))
                 read(cache) = create_module_cache()
         return check_program_with_source_opts(
-            root_path, roots, platform, "", false, cache, null, false
+            root_path, roots, platform, "", false, cache, null, false,
+            no_overrides.as_span(),
         )
     return program
 
@@ -1474,8 +1488,28 @@ public function check_program_with_source(
     cache: ptr[ModuleCache]?,
     open_docs: ptr[map_mod.Map[string.String, string.String]]?,
 ) -> Program:
+    var no_overrides = vec.Vec[ModuleSourceOverride].create()
+    defer: no_overrides.release()
     return check_program_with_source_opts(
-        root_path, roots, platform, root_source, require_resolved_imports, cache, open_docs, false
+        root_path, roots, platform, root_source, require_resolved_imports, cache, open_docs, false,
+        no_overrides.as_span(),
+    )
+
+
+## Like check_program_with_source but with request-scoped override identity
+## metadata for canonical physical-path matching (symlink/realpath aliases).
+public function check_program_with_source_overrides(
+    root_path: str,
+    roots: span[str],
+    platform: resolver.Platform,
+    root_source: str,
+    require_resolved_imports: bool,
+    cache: ptr[ModuleCache]?,
+    open_docs: ptr[map_mod.Map[string.String, string.String]]?,
+    source_overrides: span[ModuleSourceOverride],
+) -> Program:
+    return check_program_with_source_opts(
+        root_path, roots, platform, root_source, require_resolved_imports, cache, open_docs, false, source_overrides,
     )
 
 
@@ -1488,6 +1522,7 @@ function check_program_with_source_opts(
     cache: ptr[ModuleCache]?,
     open_docs: ptr[map_mod.Map[string.String, string.String]]?,
     interface_cache: bool,
+    source_overrides: span[ModuleSourceOverride],
 ) -> Program:
     # Normalize the module roots to absolute paths once so every resolved
     # module path is absolute and consistent with the Ruby loader.
@@ -1515,6 +1550,7 @@ function check_program_with_source_opts(
     var run = LoadRun(
         cache = cache,
         open_docs = open_docs,
+        source_overrides = source_overrides,
         dep_paths = vec.Vec[vec.Vec[string.String]].create(),
         interface_cache = interface_cache,
     )
@@ -2046,19 +2082,103 @@ function seed_prelude_module(
             error.release()
 
 
+function canonical_path_or_empty(path: str) -> string.String:
+    match fs.canonicalize(path):
+        Result.success as ok:
+            return ok.value
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+            return string.String.create()
+
+
 ## The open editor buffer for a module path, when the client has the document
-## open — the host's `source_overrides`.  The returned String is an owned copy
-## the caller (the parsed module) keeps; None when the module reads from disk.
-function module_buffer_source(run: ref[LoadRun], key: str) -> Option[string.String]:
+## open — the host's `source_overrides`.  Matches exact path first, then
+## canonical physical path for symlink/realpath aliases.  Returns None when no
+## authoritative open provider matches.  On conflicting unsaved content for the
+## same physical file, returns None and appends a deterministic message to
+## `conflict_message` (caller must not fall back to disk).
+function module_buffer_source(run: ref[LoadRun], key: str, conflict_message: ref[string.String]) -> Option[string.String]:
     let open_docs = run.open_docs
     if open_docs == null:
         return Option[string.String].none
-    var buffer_key = string.String.from_str(key)
-    defer: buffer_key.release()
-    let buffer_ptr = unsafe: read(open_docs).get(buffer_key)
-    if buffer_ptr == null:
-        return Option[string.String].none
-    return Option[string.String].some(value = string.String.from_str(unsafe: read(buffer_ptr).as_str()))
+
+    var key_canonical = canonical_path_or_empty(key)
+    defer: key_canonical.release()
+
+    var found = false
+    var found_source = string.String.create()
+    var found_path = string.String.create()
+
+    # Exact match.
+    var exact_key = string.String.from_str(key)
+    defer: exact_key.release()
+    let exact_ptr = unsafe: read(open_docs).get(exact_key)
+    if exact_ptr != null:
+        found = true
+        found_source = string.String.from_str(unsafe: read(exact_ptr).as_str())
+        found_path = string.String.from_str(key)
+
+    # Case 1 shortcut: canonical(module path) resolves to an open-doc key.
+    # Also detects conflicts when an exact match exists under a different alias.
+    if key_canonical.len() > 0:
+        var canon_key = string.String.from_str(key_canonical.as_str())
+        defer: canon_key.release()
+        let canon_ptr = unsafe: read(open_docs).get(canon_key)
+        if canon_ptr != null:
+            if not found:
+                found = true
+                found_source = string.String.from_str(unsafe: read(canon_ptr).as_str())
+                found_path = string.String.from_str(key_canonical.as_str())
+            else if not canon_key.as_str().equal(found_path.as_str()):
+                if not found_source.as_str().equal(unsafe: read(canon_ptr).as_str()):
+                    conflict_message.append("conflicting open overrides for physical module path ")
+                    conflict_message.append(key)
+                    conflict_message.append(": ")
+                    conflict_message.append(found_path.as_str())
+                    conflict_message.append(" vs ")
+                    conflict_message.append(key_canonical.as_str())
+                    found_source.release()
+                    found_path.release()
+                    return Option[string.String].none
+
+    # Scan request-scoped overrides for alias matches/conflicts (covers
+    # case 2: open symlink path, module loaded by real path, and conflict
+    # detection across equivalent paths).
+    var i: ptr_uint = 0
+    while i < run.source_overrides.len:
+        let ov = unsafe: read(run.source_overrides.data + i)
+        i += 1
+        var same = ov.path.equal(key)
+        if not same and key_canonical.len() > 0:
+            var ov_canonical = canonical_path_or_empty(ov.path)
+            same = ov_canonical.len() > 0 and ov_canonical.as_str().equal(key_canonical.as_str())
+            ov_canonical.release()
+        if not same:
+            continue
+        if not found:
+            found = true
+            found_source = string.String.from_str(ov.source)
+            found_path = string.String.from_str(ov.path)
+            continue
+        if ov.path.equal(found_path.as_str()):
+            continue
+        if not found_source.as_str().equal(ov.source):
+            conflict_message.append("conflicting open overrides for physical module path ")
+            conflict_message.append(key)
+            conflict_message.append(": ")
+            conflict_message.append(found_path.as_str())
+            conflict_message.append(" vs ")
+            conflict_message.append(ov.path)
+            found_source.release()
+            found_path.release()
+            return Option[string.String].none
+    if found:
+        found_path.release()
+        return Option[string.String].some(value = found_source)
+    found_source.release()
+    found_path.release()
+    return Option[string.String].none
 
 
 ## Depth-first transitive parse.  Uses three-colour marking: `on_stack` (gray,
@@ -2099,10 +2219,27 @@ function parse_all(
     if root_source.len > 0 and key.equal(root_key):
         source = string.String.from_str(root_source)
     else:
-        match module_buffer_source(run, key):
+        var override_conflict = string.String.create()
+        let buffered = module_buffer_source(run, key, ref_of(override_conflict))
+        match buffered:
             Option.some as buffered_source:
+                override_conflict.release()
                 source = buffered_source.value
             Option.none:
+                if override_conflict.len() > 0:
+                    diagnostics.push(LoadDiagnostic(
+                        path = string.String.from_str(key),
+                        line = 0,
+                        column = 0,
+                        length = 0,
+                        message = override_conflict,
+                        severity = "error",
+                        code = "module/override-conflict",
+                        symbol_name = string.String.from_str(""),
+                    ))
+                    owned_path.release()
+                    return
+                override_conflict.release()
                 match fs.read_text(key):
                     Result.failure as failure:
                         var error = failure.error
