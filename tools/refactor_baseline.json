@@ -470,8 +470,8 @@
   },
   "dead_exports": {
     "unused": [
-      "projects/mtc/src/mtc/lsp/rename.mt:269:function:handle_rename_test_hook",
-      "projects/mtc/src/mtc/lsp/rename.mt:287:function:handle_rename_test_inject_bad_plan"
+      "projects/mtc/src/mtc/lsp/rename.mt:278:function:handle_rename_test_hook",
+      "projects/mtc/src/mtc/lsp/rename.mt:296:function:handle_rename_test_inject_bad_plan"
     ],
     "test_only": [
       "projects/mtc/src/mtc/linter/fix_engine.mt:61:function:is_fixable",
