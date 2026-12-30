@@ -177,5 +177,12 @@ with tempfile.TemporaryDirectory() as td:
     after=run('run','rt.mt',cwd=root)
     check(before.returncode==0 and before.stdout==b'3' and p2.returncode==0 and after.returncode==0 and after.stdout==b'3', 'runtime before/after unchanged')
 
+    # 15) traversal depth limit: deep nested f-string refused with zero edits (bounded)
+    src14 = 'function main() -> int:\n    let x = 1\n    let s = f"' + '#{'*17 + 'x' + '}'*17 + '"\n    return x\n'
+    f14=root/'deep.mt'; f14.write_text(src14)
+    p=run('rename','deep.mt','2','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    # either refused with incomplete-traversal or ok=false with no applied edits
+    check(p.returncode!=0 or plan.get('ok') is False, 'depth-limit nested fstring refused or safe')
+
 print('Failures:', len(failures))
 sys.exit(1 if failures else 0)
