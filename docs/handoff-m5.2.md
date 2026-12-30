@@ -192,3 +192,60 @@ Limitations / notes:
 - B5 full log not retained as a file in-repo; command exited with PASS markers and no FAIL lines in captured output.
 - Strict ratchet remains over baseline due code/test additions for the required P0/P1 fixes; baseline not changed.
 - No merge, no release, no seed rotation, no M5.3.
+
+## Follow-up (M5.2.3 authorization invariants / regression integrity / tx cleanup, 2026-12-30)
+
+- Baseline: `e5552afc0dbd591f8d601f1ba9d692defa3363f9` (`feat/m5.2-local-rename-origins`).
+- Implementation SHA (frozen): `5020455b` (pushed to `origin/feat/m5.2-local-rename-origins`).
+- Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### Fixes
+
+1. **Refused plans expose zero actionable edits (central)**
+   - `projects/mtc/src/mtc/query/rename.mt`: `refuse()` now scrubs actionable plan state on every refusal (`ok=false`, `status="refused"`, clears `plan_id`, clears `diff`, clears `edits`) while preserving diagnostics/metadata/`identity_retry`.
+   - Covers late refusal paths (validation, capture, overlap, traversal, incomplete graph, malformed dependency, ambiguous scope, etc.). CLI JSON (`complete` derives from `ok`, `plan_id` null when empty, edits rendered from plan) / internal `RenamePlan` / `RenameServiceResult` / LSP engine result carry no actionable edits on refusal.
+
+2. **Malformed dependency graph proof (stable structured refusal)**
+   - `projects/mtc/src/mtc/query/rename_snapshot.mt`: consolidated dependency-closure proof (`dependency_closure_is_proven`, `has_malformed_dependency`, `malformed_dependency_message`) checking unresolved imports and module `lex_diagnostics`/`parse_diagnostics` across resolved dependency closure (target excluded).
+   - `projects/mtc/src/mtc/query/rename.mt`: proof runs before validation/finalization; malformed providers refused as `rename/malformed-dependency` with stable message; `current_dependency_snapshot()` reuses closure proof so precommit/postwrite revalidation also refuses malformed/unresolved closure.
+
+3. **False-positive test hardening**
+   - `tools/rename_m52_zero_edit_refusal_check.py` (new): direct/transitive/partially-resolved missing imports and malformed direct/transitive dependencies must return `ok=false, complete=false, status=refused, plan_id=null, edits=[], diff=""`; malformed apply refused/no mutation; fresh preview succeeds after repair.
+   - `tools/rename_m52_lsp_freshness_check.py` (rewritten): isolated temp dir; exact prepare ranges/placeholders; exact edited URI set/ranges/newText/edit count; unchanged disk bytes; broken-buffer refusal; self-mutation proof (every injected mutation caught).
+   - `projects/mtc/test/rename_test.mt`: invalid-dependency-source case expects `rename/malformed-dependency` (structured refusal) while preserving refusal + bytes unchanged.
+
+4. **Structural cleanup**
+   - Extracted transaction/readback helpers: `projects/mtc/src/mtc/query/rename_transaction.mt` (`read_disk_into`, `disk_matches_candidate`, `rollback_original_if_candidate`) and focused rename-side validation helpers (`read_apply_disk_text`, `refuse_if_candidate_mismatch`, `ensure_target_still_candidate`); `rollback_or_report` uses transaction rollback helper. No RenamePlan dependency cycle.
+   - Graph proof consolidated in `rename_snapshot.mt`; refusal scrubbing centralized in `rename.mt`.
+
+### Selected-span behavioral mutation proof (disposable worktree)
+- Disposable copy `/tmp/m52-mut` (deleted): fault-injected selected-occurrence omission + guard active => `ok:false, plan_id:null, edits:[], diff:"", code:"rename/partial-reference"` (caught). Same fault + guard disabled => `ok:true, status:"change-proposed"`, 2 edits, plan_id present (wrongly accepted). No production bypass.
+
+### Qualification (frozen SHA 5020455b)
+- `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` — PASS
+- `./tmp/mtc-dev test projects/mtc -I . --timeout 120` — `34 test file(s), 0 failed` (includes rename/safe_write)
+- `python3 tools/rename_m52_zero_edit_refusal_check.py ./tmp/mtc-dev` — PASS
+- `python3 tools/rename_m52_lsp_freshness_check.py ./tmp/mtc-dev` — PASS (mutations caught)
+- `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` — `Failures: 0`
+- `python3 -B tools/rename_m52_matrix_check.py ./tmp/mtc-dev` — `Failures: 0`
+- `python3 tools/rename_m52_roots_check.py ./tmp/mtc-dev` — PASS
+- `python3 tools/rename_m52_scope_check.py ./tmp/mtc-dev` — PASS
+- `python3 -B tools/rename_m52_provider_redirect_check.py $(pwd)/tmp/mtc-dev` — PASS
+- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` — PASS
+- `python3 -B tools/rename_e2e_check.py ./tmp/mtc-dev` — PASS
+- `tools/mtc-tools lsp_conformance --bin ./tmp/mtc-dev` — `40 passed, 0 failed`
+- `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` — PASS
+- `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` — PASS
+- `bash tools/rename_b5_run_all.sh ./tmp/mtc-dev` — PASS (fault injection 18/18 + 2/2 controls, counter 1001/1001, cache isolation PASS)
+- Goldens (`--expect`, no re-record): `golden_diag` `differ=0`; `golden_lint` `differ=0`; `golden_format` `differ=0`; `golden_cli` `differ=1` (`toolchain-doctor.stdout` only; environment-only missing third_party in this worktree, same class as prior handoff)
+- `./tmp/mtc-dev format --check projects/mtc/src/mtc/query/rename.mt projects/mtc/src/mtc/query/rename_snapshot.mt projects/mtc/test/rename_test.mt projects/mtc/src/mtc/query/rename_transaction.mt` — clean
+- `tools/mtc-tools refactor_guard --check` — ok
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` — FAIL (pre-existing numeric budget overage on this branch; no baseline change)
+- `flock /tmp/heavy-dev.lock tools/bootstrap.sh` — completed; fixed point verified (`build/stage2.c == build/stage3.c`, stage2/stage3 produced)
+
+### Limitations / corrections
+- Bootstrap console tail was truncated by command capture (`tail -10`), but fixed-point artifact (`stage2.c == build/stage3.c`) and stage2/stage3 outputs were verified.
+- Full standalone `test/mt` (265-file) not rerun in this incomplete third_party worktree; `projects/mtc` suite passed (34/0) and bootstrap fixed point completed. Golden CLI delta is the same missing-third_party environment case.
+- `mtc lint` reports 2 pre-existing dead-assignment warnings in `projects/mtc/src/mtc/query/rename.mt` (existing apply readback pattern); not introduced/changed by this follow-up.
+- Strict ratchet remains over baseline (pre-existing numeric budget); deferred, no baseline change.
+- No merge, no release, no seed rotation, no M5.3.

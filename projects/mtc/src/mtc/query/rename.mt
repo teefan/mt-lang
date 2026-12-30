@@ -32,6 +32,7 @@ import mtc.lsp.workspace as workspace
 import mtc.parser.ast as ast
 import mtc.query.output as output_mod
 import mtc.query.rename_snapshot as dep_snapshot
+import mtc.query.rename_transaction as rename_tx
 import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 
@@ -2188,6 +2189,53 @@ function push_apply_diag(result: ref[RenameApplyResult], path_rel: str, code: st
     result.diagnostics.push(output_mod.create_diagnostic(path_rel, 1, 1, 0, "error", code, message))
 
 
+## Read disk bytes for apply/transaction validation. On failure records
+## rename/write-failed and returns false.
+function read_apply_disk_text(
+    result: ref[RenameApplyResult], path_abs: str, path_rel: str, dest: ref[string.String],
+) -> bool:
+    match rename_tx.read_disk_into(path_abs, dest):
+        Option.some as failure:
+            var msg = failure.value
+            push_apply_diag(result, path_rel, "rename/write-failed", msg.as_str())
+            msg.release()
+            return false
+        Option.none:
+            return true
+
+
+## Refuse when on-disk bytes no longer exactly match the expected candidate.
+function refuse_if_candidate_mismatch(
+    result: ref[RenameApplyResult], path_rel: str, disk: str, candidate: str, message: str,
+) -> bool:
+    if rename_tx.disk_matches_candidate(disk, candidate):
+        return false
+    push_apply_diag(result, path_rel, "rename/concurrent-edit", message)
+    return true
+
+
+## Read current disk and require it to still equal candidate. Returns false (and
+## records a diagnostic) on read failure or concurrent target change.
+function ensure_target_still_candidate(
+    result: ref[RenameApplyResult], path_abs: str, path_rel: str, candidate: str, mismatch_message: str,
+) -> bool:
+    var now = string.String.create()
+    defer:
+        now.release()
+    match rename_tx.read_disk_into(path_abs, ref_of(now)):
+        Option.some as failure:
+            var msg = failure.value
+            push_apply_diag(result, path_rel, "rename/write-failed", msg.as_str())
+            msg.release()
+            return false
+        Option.none:
+            pass
+    if rename_tx.disk_matches_candidate(now.as_str(), candidate):
+        return true
+    push_apply_diag(result, path_rel, "rename/concurrent-edit", mismatch_message)
+    return false
+
+
 ## Copy the inspection's first refusal into the apply result (owned).
 function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[RenamePlan]) -> void:
     if inspection.diagnostics.len() == 0:
@@ -2381,9 +2429,7 @@ function rollback_or_report(
     current_text: str,
     original_text: str,
 ) -> void:
-    match safe_write_mod.rewrite_file_safely_hooked(
-        path_abs, current_text, original_text, proc() -> void: noop_rename_before_write()
-    ):
+    match rename_tx.rollback_original_if_candidate(path_abs, current_text, original_text):
         Option.some as problem:
             var refusal = problem.value
             result.diagnostics.push(output_mod.create_diagnostic(
@@ -2545,40 +2591,20 @@ public function apply_plan_with_hooks(
     var disk = string.String.create()
     defer:
         disk.release()
-    match fs.read_text(path_abs):
-        Result.failure as failure:
-            var err = failure.error
-            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-            err.release()
-            return result
-        Result.success as payload:
-            disk = payload.value
-    if not disk.as_str().equal(candidate.as_str()):
-        push_apply_diag(
-            ref_of(result),
-            path_rel,
-            "rename/concurrent-edit",
-            "target changed concurrently after replacement; not reporting success",
-        )
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently after replacement; not reporting success",
+    ):
         return result
     before_accept()
-    disk.release()
-    disk = string.String.create()
-    match fs.read_text(path_abs):
-        Result.failure as failure:
-            var err = failure.error
-            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-            err.release()
-            return result
-        Result.success as payload:
-            disk = payload.value
-    if not disk.as_str().equal(candidate.as_str()):
-        push_apply_diag(
-            ref_of(result),
-            path_rel,
-            "rename/concurrent-edit",
-            "target changed concurrently before final acceptance; not reporting success",
-        )
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently before final acceptance; not reporting success",
+    ):
         return result
     result.new_sha256 = sha256_source(disk.as_str())
     result.validation.performed = true
@@ -2586,24 +2612,11 @@ public function apply_plan_with_hooks(
     if not verify_final_file(ref_of(inspection), settings, disk.as_str()):
         result.validation.bindings_stable = false
         result.validation.detail.append("final file verification failed")
-        match fs.read_text(path_abs):
-            Result.failure as failure:
-                var err = failure.error
-                push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-                err.release()
-                return result
-            Result.success as payload:
-                var now = payload.value
-                defer:
-                    now.release()
-                if not now.as_str().equal(candidate.as_str()):
-                    push_apply_diag(
-                        ref_of(result),
-                        path_rel,
-                        "rename/concurrent-edit",
-                        "target changed concurrently after replacement; not reporting success",
-                    )
-                    return result
+        if not ensure_target_still_candidate(
+            ref_of(result), path_abs, path_rel, candidate.as_str(),
+            "target changed concurrently after replacement; not reporting success",
+        ):
+            return result
         push_apply_diag(ref_of(result), path_rel, "rename/validation-failed", "written file did not revalidate")
         rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
         return result
@@ -2614,26 +2627,12 @@ public function apply_plan_with_hooks(
             var dep_message = dep_refusal.value
             result.validation.bindings_stable = false
             result.validation.detail.append("dependency drift detected after replacement")
-            match fs.read_text(path_abs):
-                Result.failure as failure:
-                    var err = failure.error
-                    dep_message.release()
-                    push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-                    err.release()
-                    return result
-                Result.success as payload:
-                    var now = payload.value
-                    defer:
-                        now.release()
-                    if not now.as_str().equal(candidate.as_str()):
-                        dep_message.release()
-                        push_apply_diag(
-                            ref_of(result),
-                            path_rel,
-                            "rename/concurrent-edit",
-                            "target changed concurrently after replacement; not reporting success",
-                        )
-                        return result
+            if not ensure_target_still_candidate(
+                ref_of(result), path_abs, path_rel, candidate.as_str(),
+                "target changed concurrently after replacement; not reporting success",
+            ):
+                dep_message.release()
+                return result
             push_apply_diag(ref_of(result), path_rel, "rename/stale-plan", dep_message.as_str())
             dep_message.release()
             rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
@@ -2643,23 +2642,12 @@ public function apply_plan_with_hooks(
     ## Final exact candidate-byte readback immediately before success.
     ## Filesystem observation limit: a mutation after this readback cannot be
     ## observed by this process.
-    disk.release()
-    disk = string.String.create()
-    match fs.read_text(path_abs):
-        Result.failure as failure:
-            var err = failure.error
-            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-            err.release()
-            return result
-        Result.success as payload:
-            disk = payload.value
-    if not disk.as_str().equal(candidate.as_str()):
-        push_apply_diag(
-            ref_of(result),
-            path_rel,
-            "rename/concurrent-edit",
-            "target changed concurrently before final acceptance; not reporting success",
-        )
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently before final acceptance; not reporting success",
+    ):
         return result
     result.validation.parse_clean = true
     result.validation.bindings_stable = true
