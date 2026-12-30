@@ -83,6 +83,84 @@ function sort_entries(entries: ref[vec.Vec[DependencySnapshotEntry]]) -> void:
         i += 1
 
 
+## True when any resolved dependency module (excluding the rename target) has
+## lex or parse diagnostics.  A malformed provider means the dependency graph is
+## not structurally provable for rename authorization.
+public function has_malformed_dependency(program: ref[loader.Program], target_path_abs: str) -> bool:
+    var target = canonical_path_or_same(target_path_abs)
+    defer:
+        target.release()
+    var index: ptr_uint = 0
+    while index < program.modules.len():
+        let module_ptr = program.modules.get(index) else:
+            break
+        let loaded = unsafe: read(module_ptr)
+        var module_path = canonical_path_or_same(loaded.path.as_str())
+        let is_target = module_path.as_str().equal(target.as_str())
+        module_path.release()
+        if is_target:
+            index += 1
+            continue
+        if loaded.lex_diagnostics.len() > 0 or loaded.parse_diagnostics.len() > 0:
+            return true
+        index += 1
+    return false
+
+
+function malformed_dependency_detail(program: ref[loader.Program], target_path_abs: str) -> Option[string.String]:
+    var target = canonical_path_or_same(target_path_abs)
+    defer:
+        target.release()
+    var index: ptr_uint = 0
+    while index < program.modules.len():
+        let module_ptr = program.modules.get(index) else:
+            break
+        let loaded = unsafe: read(module_ptr)
+        var module_path = canonical_path_or_same(loaded.path.as_str())
+        let is_target = module_path.as_str().equal(target.as_str())
+        if is_target:
+            module_path.release()
+            index += 1
+            continue
+        let lex_count = loaded.lex_diagnostics.len()
+        let parse_count = loaded.parse_diagnostics.len()
+        if lex_count > 0 or parse_count > 0:
+            var detail = string.String.from_str("required dependency is structurally malformed: ")
+            detail.append(module_path.as_str())
+            detail.append(" (")
+            if lex_count > 0:
+                detail.append("lex diagnostics")
+            if lex_count > 0 and parse_count > 0:
+                detail.append(", ")
+            if parse_count > 0:
+                detail.append("parse diagnostics")
+            detail.append(")")
+            module_path.release()
+            return Option[string.String].some(value = detail)
+        module_path.release()
+        index += 1
+    return Option[string.String].none
+
+
+## Stable refusal message when the dependency closure is not provable.
+public function malformed_dependency_message(program: ref[loader.Program], target_path_abs: str) -> string.String:
+    match malformed_dependency_detail(program, target_path_abs):
+        Option.some as detail:
+            return detail.value
+        Option.none:
+            return string.String.from_str("required dependency is structurally malformed")
+
+
+## True when the resolved dependency closure is provable for rename: no
+## unresolved imports and no malformed (lex/parse-diagnosed) dependency module.
+public function dependency_closure_is_proven(program: ref[loader.Program], target_path_abs: str) -> bool:
+    if program.unresolved_import_paths.len() > 0:
+        return false
+    if has_malformed_dependency(program, target_path_abs):
+        return false
+    return true
+
+
 ## Capture an owned snapshot of every resolved module except the rename target.
 ## `target_path_abs` is the target file path; exclusion is by canonical path
 ## identity so the renamed file itself does not count as a dependency drift.

@@ -215,7 +215,20 @@ function push_diag(plan: ref[RenamePlan], line: ptr_uint, column: ptr_uint, code
     plan.diagnostics.push(output_mod.create_diagnostic(plan.path_rel.as_str(), line, column, 0, "error", code, message))
 
 
+## Every unsuccessful authorization must expose zero actionable edits/plan id.
+## Diagnostics and target metadata are preserved for the caller.
+function scrub_refused_plan(plan: ref[RenamePlan]) -> void:
+    plan.ok = false
+    plan.status = "refused"
+    plan.plan_id.release()
+    plan.plan_id = string.String.create()
+    plan.diff.release()
+    plan.diff = string.String.create()
+    plan.edits.clear()
+
+
 function refuse(plan: ref[RenamePlan], line: ptr_uint, column: ptr_uint, code: str, message: str) -> void:
+    scrub_refused_plan(plan)
     push_diag(plan, line, column, code, message)
 
 
@@ -1623,6 +1636,26 @@ function verify_and_finalize_local_rename(
             before_lex = entry.lex_diagnostics.len()
         Option.none:
             pass
+    if not dependency_graph_is_proven(ref_of(doc)):
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/incomplete-graph",
+            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+        )
+        return
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            if dep_snapshot.has_malformed_dependency(ref_of(program), plan.path_abs.as_str()):
+                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), plan.path_abs.as_str())
+                defer:
+                    msg.release()
+                refuse(plan, line, column, "rename/malformed-dependency", msg.as_str())
+                return
+        Option.none:
+            pass
     var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
     defer:
         candidate.release()
@@ -1644,15 +1677,6 @@ function verify_and_finalize_local_rename(
             detail.append(plan.validation.detail.as_str())
         refuse(plan, line, column, "rename/validation-failed", detail.as_str())
         detail.release()
-        return
-    if not dependency_graph_is_proven(ref_of(doc)):
-        refuse(
-            plan,
-            line,
-            column,
-            "rename/incomplete-graph",
-            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
-        )
         return
     finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target_line, namesakes)
 
@@ -2241,7 +2265,7 @@ function current_dependency_snapshot(
             match doc.program:
                 Option.some as program_opt:
                     let program = program_opt.value
-                    if program.unresolved_import_paths.len() > 0:
+                    if not dep_snapshot.dependency_closure_is_proven(ref_of(program), path_abs):
                         return Option[dep_snapshot.DependencySnapshot].none
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.capture(ref_of(program), path_abs),

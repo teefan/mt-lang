@@ -1094,7 +1094,7 @@ function test_dependency_invalid_source_invalidates_plan() -> void:
     expect(not applied.ok, "invalid dependency source invalidates the plan")
     var code = apply_code(ref_of(applied))
     defer: code.release()
-    expect(code.as_str().equal("rename/stale-plan"), "invalid dependency is a stale plan")
+    expect(code.as_str().equal("rename/malformed-dependency"), "invalid dependency is a malformed dependency refusal")
     var unchanged = read_in(root.as_str(), "src/score.mt")
     defer: unchanged.release()
     expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target bytes preserved on invalid dependency")
