@@ -350,3 +350,42 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - `handle_prepare_rename` context construction deduped in `lsp/rename.mt` (cleanup commit 6e7438c); repeated graph-check duplication remains minimal but not fully consolidated beyond shared snapshot/query proof.
 - Binary disk comparison applied to `tools/rename_m52_lsp_freshness_check.py`; `tools/rename_m52_lsp_dirty_dep_check.py` left text-comparison form after a binary patch broke the script.
 - No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+## Follow-up (M5.2.6 active-target alias consistency, 2026-12-30)
+
+- Baseline: `a87cf4fc6c7408849e8b0e319f627431f1a7c210` (`feat/m5.2-local-rename-origins`).
+- Frozen implementation SHA: `d0d47fcd104dc4adf87620553972f84f527398d0` (`fix(rename): reject conflicting target alias buffers in LSP rename`).
+- Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### Problem / proof (red before production changes)
+- Reproduced with real LSP protocol requests on `tmp/mtc-dev` (baseline tree before fix): real target alone prepare+rename OK; symlink-only target prepared but rename failed candidate validation (`bindings=FAILED; types=FAILED`); both open identical contents => real cursor OK, alias cursor failed validation; both open then real buffer changed `total->tally` unsaved => prepare succeeded on both but real cursor incorrectly authorized rename edits despite conflicting physical target aliases (alias still `total`). Same pattern observed in both opening orders.
+- Permanent red regression added before production changes: `tools/rename_m52_lsp_target_alias_check.py` (failed on unfixed build at `alias_only rename decl`).
+
+### Fix
+- `projects/mtc/src/mtc/query/rename.mt`: added shared target physical-identity proof (`canonical_or_self` / `same_target_identity` / `target_override_conflict` / `normalized_target_overrides`). Before local prepare/rename authorization, conflicting unsaved target-alias buffers (same canonical physical target, different contents) are refused deterministically (`rename/target-alias-conflict`, zero actionable edits/plan). Target-equivalent overrides are normalized to the authoritative requested source for analysis/validation (keeps equivalent aliases, preserves unrelated dependency overlays, replaces candidate target authority consistently without manufacturing a self-conflict). Target workspace insertion uses exact requested path (`open_path`) instead of canonicalized URI; removed unused internal `uri` plumbing from validate/verify/collect path. Requested path/URI identity preserved; LSP returns edits only for requested target URI.
+- `projects/mtc/src/mtc/lsp/cursor.mt`: formatted only (task-requested; no behavior change).
+- `tools/rename_m52_lsp_dirty_dep_check.py`: completed binary disk-comparison handling (cleanup requested).
+
+### Regression coverage (`tools/rename_m52_lsp_target_alias_check.py`)
+- Real-only (decl/use), symlink-only (decl/use), both identical (real cursor, alias cursor, alias-opened-first), conflicting real-changed and alias-changed (both cursors, both opening orders), conflict repair and didClose recovery, interpolation decl/use origins under alias/conflict.
+- Assertions: exact prepare ranges/placeholders, null prepare on conflicts, refused rename has no actionable edits, exact successful requested URI/ranges/text, byte-identical disk, unrelated document unchanged.
+
+### Qualification (frozen implementation SHA d0d47fcd)
+- Build/dev: `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS.
+- New regression: `python3 tools/rename_m52_lsp_target_alias_check.py ./tmp/mtc-dev` => `RESULT PASS`; also PASS on `./build/stage2/mtc`.
+- M5.2.5 preserved: `rename_m52_lsp_symlink_identity_check.py` PASS; `rename_m52_lsp_dirty_dep_check.py` RESULT PASS; `rename_m52_prepare_consistency_check.py` RESULT PASS; `rename_m52_provider_redirect_check.py` RESULT PASS (`$(pwd)/tmp/mtc-dev`); `rename_m52_zero_edit_refusal_check.py` RESULT PASS; `rename_m52_lsp_freshness_check.py` RESULT PASS.
+- M5.2 tools: `rename_m52_origins_check.py` Failures: 0; `rename_m52_matrix_check.py` Failures: 0; `rename_m52_roots_check.py` PASS; `rename_m52_scope_check.py` PASS; `rename_m52_scale.py` PASS.
+- LSP/E2E: `rename_lsp_check.py` PASS (wired subchecks); `rename_e2e_check.py` PASS (7/7); `lsp_conformance --bin ./tmp/mtc-dev` => `40 passed, 0 failed`.
+- Rename/safe_write: `tmp/mtc-dev test projects/mtc/test/rename_test.mt projects/mtc/test/safe_write_test.mt -I . --timeout 120` => PASS.
+- Memory/stress: `rename_memory_check.py` PASS (max growth 52 KiB); `rename_b6_memory_stress_check.py` PASS.
+- Bootstrap: `flock /tmp/heavy-dev.lock tools/bootstrap.sh` => EXIT 0, fixed point (`stage2.c == stage3.c`), self-host `34 test file(s), 0 failed`.
+- Compiler/stdlib: `build/stage2/mtc test projects/mtc -I . --timeout 120` => `34 test file(s), 0 failed`; `build/stage2/mtc test test/mt -I . --timeout 120` => `265 test file(s), 0 failed`.
+- B5/B7: `bash tools/rename_b5_run_all.sh ./build/stage2/mtc` => PASS (no FAIL; tail includes `24 of 24`, fault injection `18/18 faults refused with zero edits, 2/2 controls exact, cache=stable`, counter `1001/1001 ... PASS`, cache isolation `virtual valid plan accepted True bad plan refused True / disk valid plan accepted True bad plan refused True`).
+- Goldens (`--expect`, no re-record): `golden_diag` `mode=check files=415 changed=111 unrecorded=294 differ=0`; `golden_lint` `files=513 changed=217 unrecorded=90 differ=0`; `golden_format` `modes=3 files=720 changed=240 unrecorded=342 differ=0`; `golden_cli` `cases=301 golden=301 differ=0`.
+- Format/lint: `mtc format --check` clean for touched files (`cursor.mt`, `query/rename.mt`); `mtc lint` clean (2 files); `git diff --check` clean.
+- Guards: `tools/mtc-tools refactor_guard --check` => `ok`; `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (4 numeric/pre-existing ratchets only): duplicated lines 11885>11813, files>=2000 23>22, functions>=200 79>78, total code lines 217070>215929+0. No numeric baseline changes.
+
+### Remaining structural deltas / notes
+- Strict ratchet remains over baseline due accumulated numeric budget deltas (no baseline change; numeric budget decision deferred).
+- Target-alias conflict proof is centralized in query rename; loader conflict detection remains intact (defense in depth). Candidate/open-path normalization avoids alias-stale workspace entries for the active target.
+- No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
