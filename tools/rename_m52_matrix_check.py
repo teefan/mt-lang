@@ -119,11 +119,44 @@ with tempfile.TemporaryDirectory() as td:
     plan3=json.loads(p3.stdout)
     check(p3.returncode==0 and plan3.get('ok') is True and 'let score = 3' in f7.read_text() and 'g(x = score)' in f7.read_text(), 'apply writes exact bytes')
 
-    # 8) runtime after apply
+        # 8) runtime after apply
     b=root/'out'
     p4=run('build','apply.mt','-I','.', '-o', str(b), cwd=root)
     r=subprocess.run([str(b)], capture_output=True, text=True, timeout=60)
     check(p4.returncode==0 and r.returncode==0 and r.stdout=='32 / 3', f'runtime after apply stdout={r.stdout!r} rc={r.returncode}')
+
+    # 9) dot role / member protection
+    src8 = 'struct P:\n    x: int\nfunction main() -> int:\n    let p = P(x = 1)\n    let x = 2\n    return p.x + x\n'
+    f8=root/'dot.mt'; f8.write_text(src8)
+    # rename local x (line 5 col 9) should not touch p.x
+    p=run('rename','dot.mt','5','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    edits=[(e['start_byte'],e['end_byte']) for e in plan.get('edits',[])]
+    check(p.returncode==0 and plan.get('ok') and edits==[(src8.index('x = 2'),src8.index('x = 2')+1),(src8.rfind('+ x')+2,src8.rfind('+ x')+3)], 'dot member preserved; local x renamed')
+    # clicking member x after dot refuses
+    member = src8.find('p.x')+2
+    p=run('rename','dot.mt',str(src8[:member].count('\n')+1),str(len(src8[:member].split('\n')[-1].encode())+1),'y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits'), 'member click refused')
+
+    # 10) same-name and invalid identifier
+    src9 = 'function main() -> int:\n    let x = 1\n    return x\n'
+    f9=root/'same.mt'; f9.write_text(src9)
+    p=run('rename','same.mt','2','9','x','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits'), 'same-name refused')
+    p=run('rename','same.mt','2','9','1bad','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits'), 'invalid identifier refused')
+
+    # 11) capture (outward)
+    src10 = 'function main() -> int:\n    let x = 1\n    if true:\n        let y = 2\n        return x + y\n    return x\n'
+    f10=root/'cap.mt'; f10.write_text(src10)
+    p=run('rename','cap.mt','2','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False, 'outward capture refused')
+
+    # 12) interpolation non-identifier/closing brace position refused (containment only)
+    src11 = 'import std.stdio as io\nfunction main() -> int:\n    let x = 1\n    io.print_format(f"#{x}")\n    return 0\n'
+    f11=root/'brace.mt'; f11.write_text(src11)
+    brace = src11.find('x}') + 1
+    p=run('rename','brace.mt',str(src11[:brace].count('\n')+1),str(len(src11[:brace].split('\n')[-1].encode())+1),'y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits'), 'closing brace position refused')
 
 print('Failures:', len(failures))
 sys.exit(1 if failures else 0)
