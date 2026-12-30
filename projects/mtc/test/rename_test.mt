@@ -1072,7 +1072,7 @@ function test_dependency_removal_invalidates_plan() -> void:
     expect(not applied.ok, "removed dependency invalidates the plan")
     var code = apply_code(ref_of(applied))
     defer: code.release()
-    expect(code.as_str().equal("rename/stale-plan"), "removal is a stale plan")
+    expect(code.as_str().equal("rename/incomplete-graph"), "removal makes dependency graph incomplete")
     var unchanged = read_in(root.as_str(), "src/score.mt")
     defer: unchanged.release()
     expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target bytes preserved on dependency removal")
