@@ -177,12 +177,39 @@ with tempfile.TemporaryDirectory() as td:
     after=run('run','rt.mt',cwd=root)
     check(before.returncode==0 and before.stdout==b'3' and p2.returncode==0 and after.returncode==0 and after.stdout==b'3', 'runtime before/after unchanged')
 
-    # 15) traversal depth limit: deep nested f-string refused with zero edits (bounded)
-    src14 = 'function main() -> int:\n    let x = 1\n    let s = f"' + '#{'*17 + 'x' + '}'*17 + '"\n    return x\n'
-    f14=root/'deep.mt'; f14.write_text(src14)
-    p=run('rename','deep.mt','2','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
-    # either refused with incomplete-traversal or ok=false with no applied edits
-    check(p.returncode!=0 or plan.get('ok') is False, 'depth-limit nested fstring refused or safe')
+    # 15) traversal depth limit: at-limit positive, over-limit refused with zero edits/unchanged bytes
+    def nested_depth_src(n):
+        expr = "#{x}"
+        for _ in range(n):
+            expr = '#{f"' + expr + '"}'
+        expr += " / #{x}"
+        return (
+            "import std.stdio as io\n\n"
+            "function main() -> int:\n"
+            "    let x = 3\n"
+            '    io.print_format(f"' + expr + '")\n'
+            "    return 0\n\n"
+            "function size(s: str) -> int:\n"
+            "    return int<-s.len\n"
+        )
+    # at limit (16): declaration origin should succeed
+    src_ok = nested_depth_src(16)
+    f15=root/'deep_ok.mt'; f15.write_text(src_ok)
+    p=run('rename','deep_ok.mt','4','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==0 and plan.get('ok') is True and len(plan.get('edits',[])) >= 3, 'depth-limit at-limit declaration origin ok')
+    # over limit (17): declaration origin refused, zero edits, unchanged
+    src_bad = nested_depth_src(17)
+    f16=root/'deep_bad.mt'; f16.write_text(src_bad)
+    before = f16.read_bytes()
+    p=run('rename','deep_bad.mt','4','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits') and 'rename/incomplete-traversal' in str(plan.get('diagnostics')) and f16.read_bytes()==before, 'depth-limit over-limit declaration refused zero edits unchanged')
+    # deepest interpolation cursor on over-limit also refused
+    # find the innermost x (first #{x} occurrence in the nested expression)
+    inner_x = src_bad.find('#{x}') + 2
+    line=src_bad[:inner_x].count('\n')+1
+    col=len(src_bad[:inner_x].split('\n')[-1].encode())+1
+    p=run('rename','deep_bad.mt',str(line),str(col),'y','--format','json',cwd=root); plan=json.loads(p.stdout)
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits') and f16.read_bytes()==before, 'depth-limit over-limit deepest interpolation cursor refused zero edits')
 
 print('Failures:', len(failures))
 sys.exit(1 if failures else 0)
