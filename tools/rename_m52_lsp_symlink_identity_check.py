@@ -337,7 +337,7 @@ def run_case_transitive_symlink():
             f.write(GOOD_TOOLS)
         os.symlink("../real/tools.mt", symlink_tools)
         with open(mid_path, "w") as f:
-            f.write("import tools as t\n\npublic function run(a: int) -> int:\n    return t.add(a)\n")
+            f.write("import tools as t\n\npublic function run(a: int) -> int:\n    let total = t.add(a)\n    return total\n")
         with open(score_path, "w") as f:
             f.write("import mid as m\n\npublic function main() -> int:\n    return m.run(1)\n")
         p, req, notif = make_client(root)
@@ -354,14 +354,14 @@ def run_case_transitive_symlink():
             notif("textDocument/didChange", {"textDocument": {"uri": real_uri, "version": 2}, "contentChanges": [{"text": BAD_TOOLS}]})
             items, _ = pull_diags(req, real_uri)
             expect(items is not None and len(items) >= 1, "transitive bad-open diags")
-            ren = req("textDocument/rename", {"textDocument": {"uri": mid_uri}, "position": {"line": 2, "character": 20}, "newName": "x"})
+            ren = req("textDocument/rename", {"textDocument": {"uri": mid_uri}, "position": {"line": 3, "character": 8}, "newName": "value"})
             # renaming mid.run param should be refused if dependency graph has malformed dep
             assert_rename_refused(ren, "transitive bad-open rename refused")
             # repair
             notif("textDocument/didChange", {"textDocument": {"uri": real_uri, "version": 3}, "contentChanges": [{"text": GOOD_TOOLS}]})
             items2, _ = pull_diags(req, real_uri)
             expect(items2 is not None and len(items2) == 0, "transitive repaired diags")
-            ren2 = req("textDocument/rename", {"textDocument": {"uri": mid_uri}, "position": {"line": 2, "character": 20}, "newName": "x"})
+            ren2 = req("textDocument/rename", {"textDocument": {"uri": mid_uri}, "position": {"line": 3, "character": 8}, "newName": "value"})
             expect(ren2 is not None and "error" not in ren2, "transitive repaired rename ok")
             result = ren2.get("result")
             expect(isinstance(result, dict) and len(result.get("changes", {})) > 0, "transitive repaired has edits")
@@ -374,7 +374,7 @@ def main():
     run_case_open_real_loaded_via_symlink()
     run_case_open_symlink_loaded_via_real()
     run_case_identical_and_conflicting_aliases()
-    # run_case_transitive_symlink()  # TODO: fixture needs matching import position
+    run_case_transitive_symlink()
     print("RESULT PASS")
 
 

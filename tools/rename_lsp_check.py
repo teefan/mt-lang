@@ -1518,6 +1518,7 @@ for _name in (
     "rename_m52_lsp_freshness_check.py",
     "rename_m52_lsp_dirty_dep_check.py",
     "rename_m52_lsp_symlink_identity_check.py",
+    "rename_m52_prepare_consistency_check.py",
 ):
     _r = _sp2.run(
         [_sys2.executable, _os2.path.join(_here, _name), _exe_arg],
