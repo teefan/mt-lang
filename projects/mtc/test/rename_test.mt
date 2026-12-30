@@ -1057,6 +1057,43 @@ function test_standalone_source_rename_applies() -> void:
 
 
 @[test]
+function test_include_root_dependency_change_invalidates_plan() -> void:
+    var root = make_package("mt-rename-iroot-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    var dep_root = make_temp("mt-rename-iroot-dep-")
+    defer: remove_temp(ref_of(dep_root))
+    write_in(dep_root.as_str(), "tools.mt", DEP_TOOLS_V1)
+    var dep_dir = path_ops.join(dep_root.as_str(), ".")
+    defer: dep_dir.release()
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    roots.push(dep_root.as_str())
+    var score_path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: score_path.release()
+    var before = rename_mod.inspect_file(
+        score_path.as_str(), "src/score.mt", root.as_str(), 4, 9, "sum",
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", roots.as_span(),
+    )
+    defer: before.release()
+    expect(before.ok, "preview with -I dependency succeeds")
+    if not before.ok:
+        return
+    write_in(dep_root.as_str(), "tools.mt", DEP_TOOLS_V2)
+    var applied = rename_mod.apply_plan(
+        score_path.as_str(), "src/score.mt", root.as_str(), 4, 9, "sum", before.plan_id.as_str(),
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", roots.as_span(),
+    )
+    defer: applied.release()
+    expect(not applied.ok, "-I dependency change is refused")
+    var code = apply_code(ref_of(applied))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "-I dependency drift is a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "target preserved on -I dependency drift")
+
+
+@[test]
 function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
     var root = make_package("mt-rename-gate-", MULTILINE_CALL_LAST_SOURCE)
     defer: remove_temp(ref_of(root))
