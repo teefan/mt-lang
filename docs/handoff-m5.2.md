@@ -305,3 +305,37 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Memory/stress: `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` => PASS (max growth 16 KiB); `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` => PASS.
 - Refactor guard: `tools/mtc-tools refactor_guard --check` => ok. `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (5): 2 dead-export anchor shifts (`lsp/rename.mt:295 handle_rename_test_hook`, `:313 handle_rename_test_inject_bad_plan`; same symbols moved by inserted helpers) + 3 pre-existing budget-ratchet overages (`duplicated lines 11875>11813`, `files >= 2000 code lines 23>22`, `total code lines 216784>215929+0`). No numeric baseline changes; budget decision deferred.
 - Additional cleanup evidence: selected-span/freshness mutation proof `python3 tools/rename_m52_lsp_freshness_check.py ./tmp/mtc-dev` => all mutations caught / `RESULT PASS`; dirty-dep LSP regression includes valid -I/extra-root case and stress refresh loop (`python3 tools/rename_m52_lsp_dirty_dep_check.py ./tmp/mtc-dev` => `RESULT PASS`).
+
+## Follow-up (M5.2.5 canonical overlay identity + prepare consistency, 2026-12-30)
+
+- Baseline: `fa58e4f89d3fbe776c7921732f7338b7c4e8d5dd` (`feat/m5.2-local-rename-origins`).
+- Final SHAs (this follow-up): `6155109` (red symlink regression), `639af64` (P0 fix + wiring), `c106b291` (verify-plumbing rollback cleanup), `bffff437` (P1 prepare/rename consistency).
+- Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### P0 symlinked overlay identity
+- `projects/mtc/src/mtc/loader/module_loader.mt`: `module_buffer_source` resolves authoritative open overrides by exact path, then canonical physical path (`fs.canonicalize`) for the loaded module key. When override metadata is present, canonical alias matches/conflicts are detected across request-scoped override entries; conflicting unsaved content for the same physical module path refuses with `module/override-conflict` (no disk fallback). Virtual/non-existent paths remain exact-match only.
+- Added `ModuleSourceOverride` + `check_program_with_source_overrides(...)`; existing callers remain compatible (empty span).
+- `projects/mtc/src/mtc/lsp/workspace.mt`: `analysis_entry_for` passes request-scoped open-doc overrides to loader.
+- A verify-path override-plumbing attempt in `lsp/rename.mt` regressed 22 existing LSP rename cases and was reverted (`c106b291`); case-1 canonical lookup in loader covers the reported symptom.
+
+### P1 prepare/rename consistency
+- `projects/mtc/src/mtc/query/rename.mt`: dependency-graph proof + malformed-dependency proof now run before local prepare success and before local rename finalization/capture validation (`collect_and_finalize_local_rename`).
+- `projects/mtc/src/mtc/lsp/rename.mt`: ordinary (non-interpolation) prepare now requires query prepare proof; nonlocal/module-value identity-routing cases remain preparable via `identity_retry`. Interpolation prepare already used query prepare service.
+
+### Regression/wiring
+- `tools/rename_m52_lsp_symlink_identity_check.py` added (real provider opened, module loaded via symlink; reverse alias direction; identical-alias sanity). Wired into `tools/rename_lsp_check.py` alongside existing dirty-dep/freshness checks.
+
+### Qualification (this session)
+- `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS.
+- `python3 tools/rename_m52_lsp_symlink_identity_check.py ./tmp/mtc-dev` => `RESULT PASS` (case1/case2/identical-alias cases).
+- `python3 tools/rename_m52_lsp_dirty_dep_check.py ./tmp/mtc-dev` => `RESULT PASS`.
+- `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0`.
+- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => PASS (includes wired freshness + dirty-dep + symlink checks; final `RESULT PASS`).
+- Manual LSP P1 proof (dirty provider dep): ordinary decl/use and UTF-16 interpolation (`let text = f"🍵 #{total}"`) returned prepare range + rename edits when dep good; prepare null + rename error when dep malformed; restored after repair.
+- `tools/mtc-tools refactor_guard --check` => `refactor_guard: ok`.
+
+### Not run / limitations
+- Full qualification not completed in this session: bootstrap fixed-point, full `test/mt`, full `projects/mtc` test suite, B5/B7 full suites, golden replays (diag/lint/format/cli), memory/stress/cache isolation, format/lint full-tree, `refactor_guard --strict --ratchet`.
+- P0 test still needs hardening: conflicting-alias refusal case (same physical path, different unsaved content) not asserted in the active script; transitive-symlink case is present but commented out after fixture mismatch; didClose/open-order/unrelated-file coverage should be expanded to match objective text.
+- P1 needs permanent scripted regression in tree (UTF-16 interpolation + decl/use bad-dep prepare-null/rename-refuse/repair) beyond manual proof.
+- No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
