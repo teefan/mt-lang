@@ -130,3 +130,65 @@ Final addendum (`ca7a967`, `60da0a1`, plus this note):
 
 - Executable postwrite/rollback guard proof: `projects/mtc/test/safe_write_test.mt` (`test_safe_write_rejects_concurrent_change_and_preserves_newer_writer`, `test_safe_write_precommit_refusal_preserves_original`, `test_safe_write_rollback_does_not_overwrite_newer_writer`) PASS via `tmp/mtc-dev test .../safe_write_test.mt`.
 - LSP freshness/selected-span mutation proof integrated into tracked `tools/rename_lsp_check.py` (runs `tools/rename_m52_lsp_freshness_check.py`) and observed PASS in `python3 tools/rename_lsp_check.py ./build/stage2/mtc` tail.
+
+## Follow-up (P0/P1 hardening, 2026-12-30)
+
+- Baseline: `05bf6b134fe828244e0af8c109ca7a8e84e09dc5` (`feat/m5.2-local-rename-origins`).
+- Final SHAs: `5f6aa37edb35ac3a3185c650bc6beedd20ad8259` (code fixes), `eae4b48edcf8823055f35c9d51c89c52b9de8b8b` (test classification fix).
+- Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### Fixes
+
+1. **P0 provider identity / stale-apply false success**
+   - `projects/mtc/src/mtc/query/rename_snapshot.mt`: dedupe by canonical provider path + module identity (not path-only), so distinct module identities are not discarded.
+   - `projects/mtc/src/mtc/query/rename.mt`: plan dependency identity now bound via `dep_snapshot.encode()` (canonical provider path + module identity + source hash, unambiguous `\0` separators) in `compute_plan_id` snapshot input. Target excluded by resolved canonical identity in snapshot capture. Different-content control retained; identical-content redirected provider now yields different plan IDs and stale apply is refused.
+   - `tools/rename_m52_provider_redirect_check.py` extended: identical-content redirect case (same bytes, different canonical provider path) asserts different IDs, `rename/stale-plan`, unchanged target, preserved redirect, fresh re-preview apply succeeds.
+
+2. **P0 concurrent target false success / transaction integrity**
+   - `projects/mtc/src/mtc/safe_write.mt`: typed `SafeWriteRefusal{code,message}` (explicit codes: `safe-write/concurrent-edit`, `safe-write/metadata-changed`, `safe-write/io-failed`, etc.); no substring classification in safe-write.
+   - `projects/mtc/src/mtc/query/rename.mt`: `apply_plan_with_hooks(... before_write, before_accept ...)` adds deterministic in-process transaction hook after post-replacement readback and before final acceptance (no env bypass). Post-hook exact candidate-byte readback; final exact candidate-byte readback immediately before success; fail-closed on read errors. On target drift: `rename/concurrent-edit`, preserve newer writer, never rollback over it. Dependency drift rolls back only when target still equals candidate; simultaneous drift preserves external target bytes. Filesystem observation limits documented in code comment.
+   - `projects/mtc/src/mtc/query/repair.mt`, `projects/mtc/src/mtc/main.mt`, `projects/mtc/src/mtc/main/format_cli.mt`, `projects/mtc/test/safe_write_test.mt` updated for typed refusal.
+   - Regressions (`projects/mtc/test/rename_test.mt`): `test_apply_target_drift_before_accept_preserves_external_bytes`, `test_apply_dependency_only_drift_before_accept_restores_original`, `test_apply_simultaneous_drift_before_accept_preserves_external_target` (hook execution asserted via marker file, exact diagnostics, final bytes, preserved external bytes).
+
+3. **P1 incomplete graph**
+   - `projects/mtc/src/mtc/query/rename.mt`: `has_import_dependencies` (parsed imports + include directives) + `dependency_graph_is_proven` (resolver evidence: `program.unresolved_import_paths` empty; no required imports when no program). `current_dependency_snapshot` returns none / plan finalization refuses `rename/incomplete-graph` when required dependency evidence is unavailable. Standalone no-import support preserved.
+   - Regression: `test_unresolved_import_refuses_incomplete_graph` (unresolved import => incomplete-graph, apply refused, bytes unchanged). Existing removal case updated to `rename/incomplete-graph` (missing required dependency = incomplete graph, not stale-plan).
+
+4. **Architecture/proof**
+   - Extracted duplicated rollback into `rollback_or_report` helper; removed diagnostic substring matching in rename apply path (explicit safe-write/rename code classification).
+   - Runtime mutation proof (isolated temp worktree copy, discarded): disabled post-hook/final-acceptance readback guard, rebuilt, `projects/mtc/test/rename_test.mt` => `FAIL - test_apply_target_drift_before_accept_preserves_external_bytes: target drift before acceptance is refused`; restored guard, rebuilt, suite green.
+   - Selected-span safety-check source mutation proof (isolated temp copy): disabled `if not selected` guard => active-guard check false (`MUT_HAS_ACTIVE_GUARD False`, `ORIG_HAS_ACTIVE_GUARD True`); restored/proved green. Existing LSP freshness/selected-span proof passes and asserts exact LSP URI/ranges/text and unchanged disk.
+
+### Qualification evidence (this session)
+
+- `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS.
+- `tmp/mtc-dev test projects/mtc/test/rename_test.mt -I . --timeout 120` => PASS (includes new regressions).
+- `tmp/mtc-dev test projects/mtc/test/safe_write_test.mt -I . --timeout 120` => PASS.
+- `tools/rename_m52_provider_redirect_check.py ./tmp/mtc-dev` => `RESULT PASS` (different-content control PASS; identical-content IDs different / stale refused / target preserved / redirect preserved / fresh apply PASS).
+- `tools/rename_m52_roots_check.py ./tmp/mtc-dev` => PASS.
+- `tools/rename_m52_scope_check.py ./tmp/mtc-dev` => PASS.
+- `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0`.
+- `python3 -B tools/rename_m52_matrix_check.py ./tmp/mtc-dev` => `Failures: 0`.
+- `python3 -B tools/rename_m52_scale.py ./tmp/mtc-dev` => PASS (decl/interp n=1/100/1000, median ~0.016/0.034/1.18s).
+- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => PASS (`RESULT PASS`, freshness selected-span assertions incl. exact URI/ranges/text and unchanged disk).
+- `python3 -B tools/rename_e2e_check.py ./tmp/mtc-dev` => PASS.
+- `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` => PASS.
+- `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` => PASS.
+- `tools/bootstrap.sh` (final SHA `eae4b48`, flock, full log `/tmp/m52-bootstrap2.txt`) => EXIT 0, fixed point (`stage2.c == stage3.c`), self-host `34 test file(s), 0 failed`.
+- `build/stage2/mtc test projects/mtc -I . --timeout 120` => `34 test file(s), 0 failed`.
+- `build/stage2/mtc test test/mt -I . --timeout 120` (third_party symlinked to main worktree) => EXIT 0, `265 test file(s), 0 failed`.
+- `bash tools/rename_b5_run_all.sh ./build/stage2/mtc` => PASS (no FAIL lines; tail: B6 fault injection 18/18 + 2/2 controls, counter 1001/1001, cache isolation PASS).
+- `tools/mtc-tools golden_diag --self ./build/stage2/mtc --expect tools/golden/diag.json -q` => `mode=check files=415 changed=111 unrecorded=293 differ=0`.
+- `tools/mtc-tools golden_lint --self ./build/stage2/mtc --expect tools/golden/lint.json -q` => `files=513 changed=217 unrecorded=89 differ=0`.
+- `tools/mtc-tools golden_format --self ./build/stage2/mtc --expect tools/golden/format.json -q` => `modes=3 files=720 changed=240 unrecorded=341 differ=0`.
+- `tools/mtc-tools golden_cli --self ./build/stage2/mtc --expect tools/golden/cli.json -q` => `cases=301 golden=301 differ=0`.
+- M5.2 tools on `build/stage2/mtc`: provider redirect `RESULT PASS`, origins `Failures: 0`, matrix `Failures: 0`.
+- `mtc format --check` on touched files => clean.
+- `tools/mtc-tools refactor_guard --check` => ok.
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (4): duplicated lines 11845>11813, files>=2000 23>22, functions>=200 79>78, total code lines 216612>215929 (+683). No numeric baseline changes (budget decision deferred).
+
+Limitations / notes:
+- This run did not re-record goldens (no reviewed behavior change requiring re-record).
+- B5 full log not retained as a file in-repo; command exited with PASS markers and no FAIL lines in captured output.
+- Strict ratchet remains over baseline due code/test additions for the required P0/P1 fixes; baseline not changed.
+- No merge, no release, no seed rotation, no M5.3.
