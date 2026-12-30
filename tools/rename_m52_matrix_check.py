@@ -192,24 +192,47 @@ with tempfile.TemporaryDirectory() as td:
             "function size(s: str) -> int:\n"
             "    return int<-s.len\n"
         )
-    # at limit (16): declaration origin should succeed
+    # at limit (16): declaration origin and deepest interpolation cursor produce identical plans
     src_ok = nested_depth_src(16)
     f15=root/'deep_ok.mt'; f15.write_text(src_ok)
-    p=run('rename','deep_ok.mt','4','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
-    check(p.returncode==0 and plan.get('ok') is True and len(plan.get('edits',[])) >= 3, 'depth-limit at-limit declaration origin ok')
+    p=run('rename','deep_ok.mt','4','9','y','--format','json',cwd=root); plan_decl=json.loads(p.stdout)
+    inner_x_ok = src_ok.find('#{x}') + 2
+    line_ok=src_ok[:inner_x_ok].count('\n')+1
+    col_ok=len(src_ok[:inner_x_ok].split('\n')[-1].encode())+1
+    p2=run('rename','deep_ok.mt',str(line_ok),str(col_ok),'y','--format','json',cwd=root); plan_inner=json.loads(p2.stdout)
+    edits_decl = plan_decl.get('edits', [])
+    edits_inner = plan_inner.get('edits', [])
+    spans_decl = [(e.get('line'), e.get('column'), e.get('length')) for e in edits_decl]
+    spans_inner = [(e.get('line'), e.get('column'), e.get('length')) for e in edits_inner]
+    check(p.returncode==0 and plan_decl.get('ok') is True and len(edits_decl) == 3, 'depth-limit at-limit declaration origin ok with exactly three spans')
+    check(p2.returncode==0 and plan_inner.get('ok') is True and len(edits_inner) == 3, 'depth-limit at-limit deepest interpolation cursor ok with exactly three spans')
+    check(plan_decl.get('plan_id') == plan_inner.get('plan_id'), 'depth-limit at-limit declaration/deepest cursor identical IDs')
+    check(spans_decl == spans_inner, 'depth-limit at-limit declaration/deepest cursor identical spans')
+    # apply declaration plan and assert complete applied byte equality
+    before_ok = f15.read_bytes()
+    p_apply=run('rename','deep_ok.mt','4','9','y','--apply',plan_decl['plan_id'],'--format','json',cwd=root); applied=json.loads(p_apply.stdout)
+    expected_bytes = src_ok.replace('let x = 3', 'let y = 3').replace('#{x}', '#{y}').replace('/ #{x}', '/ #{y}').encode()
+    after_ok = f15.read_bytes()
+    check(p_apply.returncode==0 and applied.get('ok') is True, 'depth-limit at-limit apply succeeds')
+    check(after_ok == expected_bytes, 'depth-limit at-limit complete applied byte equality')
+    check(after_ok != before_ok, 'depth-limit at-limit bytes changed')
+
     # over limit (17): declaration origin refused, zero edits, unchanged
     src_bad = nested_depth_src(17)
     f16=root/'deep_bad.mt'; f16.write_text(src_bad)
     before = f16.read_bytes()
     p=run('rename','deep_bad.mt','4','9','y','--format','json',cwd=root); plan=json.loads(p.stdout)
-    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits') and 'rename/incomplete-traversal' in str(plan.get('diagnostics')) and f16.read_bytes()==before, 'depth-limit over-limit declaration refused zero edits unchanged')
-    # deepest interpolation cursor on over-limit also refused
-    # find the innermost x (first #{x} occurrence in the nested expression)
+    diags = plan.get('diagnostics', [])
+    codes = [d.get('code') for d in diags]
+    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits') and codes == ['rename/incomplete-traversal'] and f16.read_bytes()==before, 'depth-limit over-limit declaration refused zero edits unchanged')
+    # deepest interpolation cursor on over-limit also refused (exact same refusal)
     inner_x = src_bad.find('#{x}') + 2
     line=src_bad[:inner_x].count('\n')+1
     col=len(src_bad[:inner_x].split('\n')[-1].encode())+1
-    p=run('rename','deep_bad.mt',str(line),str(col),'y','--format','json',cwd=root); plan=json.loads(p.stdout)
-    check(p.returncode==1 and plan.get('ok') is False and not plan.get('edits') and f16.read_bytes()==before, 'depth-limit over-limit deepest interpolation cursor refused zero edits')
+    p=run('rename','deep_bad.mt',str(line),str(col),'y','--format','json',cwd=root); plan2=json.loads(p.stdout)
+    diags2 = plan2.get('diagnostics', [])
+    codes2 = [d.get('code') for d in diags2]
+    check(p.returncode==1 and plan2.get('ok') is False and not plan2.get('edits') and codes2 == ['rename/incomplete-traversal'] and f16.read_bytes()==before, 'depth-limit over-limit deepest interpolation cursor refused zero edits unchanged')
 
 print('Failures:', len(failures))
 sys.exit(1 if failures else 0)
