@@ -803,6 +803,56 @@ function test_dependency_signature_change_invalidates_plan() -> void:
 
 
 @[test]
+function test_dependency_changes_inside_apply_hook() -> void:
+    var root = make_package("mt-rename-dep-hook-", DEP_SCORE_SOURCE)
+    defer: remove_temp(ref_of(root))
+    write_in(root.as_str(), "src/tools.mt", DEP_TOOLS_V1)
+    var before = inspect_at(root.as_str(), "src/score.mt", 4, 9, "sum")
+    defer: before.release()
+    expect(before.ok, "preview with the one-parameter dependency succeeds")
+    if not before.ok:
+        return
+    var path = path_ops.join(root.as_str(), "src/score.mt")
+    defer: path.release()
+    var dep_path = path_ops.join(root.as_str(), "src/tools.mt")
+    defer: dep_path.release()
+    let hook_dep_path = dep_path.as_str()
+    let hook_dep_text = DEP_TOOLS_V2
+    let change_dep = proc() -> void:
+        match fs.write_text(hook_dep_path, hook_dep_text):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+    var hook_roots = vec.Vec[str].create()
+    defer: hook_roots.release()
+    var result = rename_mod.apply_plan_with_hook(
+        path.as_str(), "src/score.mt", root.as_str(), 4, 9, "sum",
+        before.plan_id.as_str(), change_dep,
+        TEST_RENAME_OPTIONS, resolver.Platform.linux, "auto", hook_roots.as_span(),
+    )
+    defer: result.release()
+    var dep_after = read_in(root.as_str(), "src/tools.mt")
+    defer: dep_after.release()
+    expect(
+        dep_after.as_str().equal(DEP_TOOLS_V2),
+        "the hook actually changed the dependency on disk",
+    )
+    expect(not result.ok, "a dependency change inside the apply hook is refused")
+    var code = apply_code(ref_of(result))
+    defer: code.release()
+    expect(code.as_str().equal("rename/stale-plan"), "dependency drift is reported as a stale plan")
+    var unchanged = read_in(root.as_str(), "src/score.mt")
+    defer: unchanged.release()
+    expect(unchanged.as_str().equal(DEP_SCORE_SOURCE), "the stale apply does not write score.mt")
+    expect(
+        dep_after.as_str().equal(DEP_TOOLS_V2),
+        "the external dependency change is preserved",
+    )
+
+
+@[test]
 function test_wrong_label_edit_is_rejected_by_role_gate() -> void:
     var root = make_package("mt-rename-gate-", MULTILINE_CALL_LAST_SOURCE)
     defer: remove_temp(ref_of(root))
