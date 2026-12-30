@@ -3141,6 +3141,34 @@ public function handle_prepare_rename(
             Option.none:
                 pass
 
+    # Ordinary origin: run shared name-independent local eligibility proof.
+    # Nonlocal/module-value identity cases keep existing prepare behavior via
+    # identity_retry; local malformed/missing dependency graphs are refused.
+    if hit.state != 2:
+        var root_views_pr = vec.Vec[str].create()
+        defer: root_views_pr.release()
+        collect_root_views(ws, ref_of(root_views_pr))
+        var overrides_pr = vec.Vec[RenameSourceOverride].create()
+        defer: overrides_pr.release()
+        collect_overrides(ws, ref_of(overrides_pr))
+        let ctx_pr = RenameInspectionContext(
+            root = ws.root_path.as_str(),
+            platform = ws.platform,
+            mode = ws.dependency_resolution_mode.as_str(),
+            roots = root_views_pr.as_span(),
+            overrides = overrides_pr.as_span(),
+        )
+        let pr2 = prepare_service(
+            content.as_str(),
+            file_path.as_str(),
+            target.line,
+            target.column,
+            ctx_pr,
+        )
+        if not pr2.ok and not pr2.identity_retry:
+            proto.write_response(id, json.null_value())
+            return
+
     let lz = if target.line > 0: target.line - 1 else: 0z
     var col = if target.column > 0: target.column - 1 else: 0z
     var end_col = col + target.length

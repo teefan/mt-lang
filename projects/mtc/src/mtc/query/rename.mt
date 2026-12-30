@@ -1785,6 +1785,29 @@ function collect_and_finalize_local_rename(
         plan.edits.clear()
         refuse(plan, line, column, "rename/partial-reference", "selected occurrence is outside the proven edit set")
         return
+    # Shared name-independent eligibility proof: dependency closure and
+    # structural validity must hold before prepare success and before rename.
+    # Capture/collision remain rename-only below.
+    if not dependency_graph_is_proven(ref_of(doc)):
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/incomplete-graph",
+            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+        )
+        return
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            if dep_snapshot.has_malformed_dependency(ref_of(program), plan.path_abs.as_str()):
+                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), plan.path_abs.as_str())
+                defer:
+                    msg.release()
+                refuse(plan, line, column, "rename/malformed-dependency", msg.as_str())
+                return
+        Option.none:
+            pass
     if prepare != null:
         unsafe:
             read(prepare).ok = true
