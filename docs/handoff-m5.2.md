@@ -38,14 +38,18 @@ Ownership/proof: role/occurrence collection remains `collect_role_map`/`collect_
 
 ## Verification evidence
 
-Commands (sandboxed; `ulimit -v 20000000`, timeout):
+Commands (sandboxed; `ulimit -v 20000000`, timeouts as noted):
 
 - `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0` (28 PASS). EXIT 0.
-- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => EXIT 0 (all PASS; tail includes import-pad cases).
+- `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => EXIT 0 (all PASS).
 - `python3 -B tools/rename_e2e_check.py ./tmp/mtc-dev` => EXIT 0 (`ordinary/label/label_unicode/field/nested/nested_string/depth_limit` all passed).
 - `tools/mtc-tools refactor_guard --check` => `refactor_guard: ok`.
 - `git diff --check` => clean.
 - Manual CLI runtime smoke: rename `x` -> `score` at declaration line in kit-shaped fixture, apply plan, build/run => stdout `Điểm 🍵 32 / 3`, status 0.
+- `tools/bootstrap.sh` (flocked, timeout 1800) => EXIT 0, fixed point held (`stage2.c == stage3.c`), self-host test suite `34 test file(s), 0 failed`.
+- `build/stage2/mtc test test/mt -I .` (flocked, timeout 1800) => EXIT 1, `265 test file(s), 5 failed`. Failures (all missing vendored stb/clay headers in this worktree, not rename-related): `clay_test.mt` (`stb_truetype.h`), `image_progress_test.mt`/`image_test.mt` (`deprecated/stb_image_resize2.h`), `stb_rect_pack_test.mt`, `stb_truetype_test.mt`.
+- Golden replays (differ=0): `golden_diag --expect tools/golden/diag.json -q` EXIT 0 (`files=513 changed=217 unrecorded=88 differ=0`); `golden_lint` EXIT 0 (`files=415 changed=111 unrecorded=292 differ=0`); `golden_format` EXIT 0 (`modes=3 files=720 changed=240 unrecorded=340 differ=0`).
+- `golden_cli --expect tools/golden/cli.json -q` => EXIT 1, `cases=301 golden=301 differ=3` (environment only): `test-sanitize` ASAN OOM allocation failure in sandbox, and `toolchain-doctor.stdout` diff caused by missing vendored third_party sources in this worktree (same env root cause as stb test/mt failures). No rename-related diff.
 
 Mutation evidence (disposable worktrees, restored):
 
@@ -55,9 +59,11 @@ Mutation evidence (disposable worktrees, restored):
 
 ## Guard / risks
 
-- `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (5): known dead-export test hooks moved by line shifts (`lsp/rename.mt` 269->278, 287->296; same symbols, no baseline edit), and ratchet growth from this feature (`files >=2000 code lines 23>22`, `functions >=200 lines 79>78`, `total code lines 216261>215929`). Baseline unchanged.
-- Full `mtc test projects/mtc` was started (sandboxed) but hit the 300s outer cap (EXIT 124) while still passing; observed rename-focused cases passing (`shadowing`, `reads_and_writes`, `format_string_interpolation`, `lexical_block_end_multiline_statements`, capture/collision/invalid-names). Not a full green suite claim.
-- Full Tier-2 frozen gates (`bootstrap.sh`, `build/stage2/mtc test test/mt`, golden replays, B5/B6/B7 aggregate, memory/stress, conformance/snapshot) were not fully rerun in this turn due runtime limits; no goldens were re-recorded.
+- Base (`1ea0a463`, main worktree) `refactor_guard --check --strict --ratchet` => **ok** (EXIT 0). Candidate (`e7304830` / code `dd76c2d8`) => **FAIL (5)**.
+  - Dead-export location shifts only (same symbols, lines moved by inserted code): `lsp/rename.mt:278 handle_rename_test_hook` (baseline 269), `lsp/rename.mt:296 handle_rename_test_inject_bad_plan` (baseline 287). Baseline unchanged.
+  - Ratchet growth from feature: `files >= 2000 code lines 23 > 22`, `functions >= 200 lines 79 > 78`, `total code lines 216261 > 215929`. Identified delta: `query/rename.inspect_source` grew 187 -> 225 lines (crossed 200-line limit); total +332 code lines across 5 touched files.
+- `test/mt` 5 failures are environment-only (missing vendored stb/clay headers in this worktree); same class as golden_cli toolchain-doctor diff. No rename-related failures observed.
+- Not run in this pass: full B5/B6/B7 aggregate, editor conformance suite, memory/stress harnesses, lsp_conformance/snapshot, 3 cold scale runs. No goldens re-recorded.
 - No merge, release, seed rotation, or M5.2 work.
 
 ## Residual risk
