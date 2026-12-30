@@ -114,6 +114,31 @@ public function rewrite_file_safely_hooked(
     )
 
 
+function ensure_original_unchanged(
+    path_abs: str,
+    original_text: str,
+    staged: ref[string.String],
+) -> Option[SafeWriteRefusal]:
+    match fs.read_text(path_abs):
+        Result.failure as failure:
+            var err = failure.error
+            var message = string.String.from_str(err.message.as_str())
+            err.release()
+            remove_quietly(staged.as_str())
+            return refusal_owned("safe-write/io-failed", message)
+        Result.success as current_payload:
+            var current = current_payload.value
+            if not current.as_str().equal(original_text):
+                current.release()
+                remove_quietly(staged.as_str())
+                return refusal(
+                    "safe-write/concurrent-edit",
+                    "source changed concurrently before replacement; refusing to overwrite",
+                )
+            current.release()
+            return Option[SafeWriteRefusal].none
+
+
 public function rewrite_file_safely_hooked_precommit(
     path_abs: str,
     original_text: str,
@@ -169,23 +194,11 @@ public function rewrite_file_safely_hooked_precommit(
                     pass
             # Verify the target is still exactly the inspected original before
             # invoking a synchronized hook and again after it.
-            match fs.read_text(path_abs):
-                Result.failure as failure:
-                    var err = failure.error
-                    var message = string.String.from_str(err.message.as_str())
-                    err.release()
-                    remove_quietly(staged.as_str())
-                    return refusal_owned("safe-write/io-failed", message)
-                Result.success as current_payload:
-                    var current = current_payload.value
-                    if not current.as_str().equal(original_text):
-                        current.release()
-                        remove_quietly(staged.as_str())
-                        return refusal(
-                            "safe-write/concurrent-edit",
-                            "source changed concurrently before replacement; refusing to overwrite",
-                        )
-                    current.release()
+            match ensure_original_unchanged(path_abs, original_text, ref_of(staged)):
+                Option.some as problem:
+                    return Option[SafeWriteRefusal].some(value = problem.value)
+                Option.none:
+                    pass
             before_rename()
             match precommit():
                 Option.some as problem:
@@ -212,23 +225,11 @@ public function rewrite_file_safely_hooked_precommit(
                             "safe-write/metadata-changed",
                             "target metadata changed concurrently before replacement; refusing to overwrite",
                         )
-            match fs.read_text(path_abs):
-                Result.failure as failure:
-                    var err = failure.error
-                    var message = string.String.from_str(err.message.as_str())
-                    err.release()
-                    remove_quietly(staged.as_str())
-                    return refusal_owned("safe-write/io-failed", message)
-                Result.success as current_payload:
-                    var current = current_payload.value
-                    if not current.as_str().equal(original_text):
-                        current.release()
-                        remove_quietly(staged.as_str())
-                        return refusal(
-                            "safe-write/concurrent-edit",
-                            "source changed concurrently before replacement; refusing to overwrite",
-                        )
-                    current.release()
+            match ensure_original_unchanged(path_abs, original_text, ref_of(staged)):
+                Option.some as problem:
+                    return Option[SafeWriteRefusal].some(value = problem.value)
+                Option.none:
+                    pass
             match fs.rename(staged.as_str(), path_abs):
                 Result.failure as failure:
                     var err = failure.error

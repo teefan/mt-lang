@@ -1596,6 +1596,24 @@ function current_dependency_snapshot(
                     )
 
 
+function current_snapshot_or_error(
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+    missing_message: str,
+) -> Result[dep_snapshot.DependencySnapshot, string.String]:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.none:
+            return Result[dep_snapshot.DependencySnapshot, string.String].failure(
+                error = string.String.from_str(missing_message),
+            )
+        Option.some as current_payload:
+            return Result[dep_snapshot.DependencySnapshot, string.String].success(value = current_payload.value)
+
+
 function dependency_snapshot_refusal(
     expected: ref[dep_snapshot.DependencySnapshot],
     path_abs: str,
@@ -1604,13 +1622,13 @@ function dependency_snapshot_refusal(
     mode: str,
     roots: span[str],
 ) -> Option[string.String]:
-    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
-    match current_opt:
-        Option.none:
-            return Option[string.String].some(value = string.String.from_str(
-                "resolved dependencies could not be revalidated after preview",
-            ))
-        Option.some as current_payload:
+    match current_snapshot_or_error(
+        path_abs, package_root, platform, mode, roots,
+        "resolved dependencies could not be revalidated after preview",
+    ):
+        Result.failure as failure:
+            return Option[string.String].some(value = failure.error)
+        Result.success as current_payload:
             var current = current_payload.value
             defer:
                 current.release()
@@ -1625,13 +1643,13 @@ function dependency_snapshot_drift(
     mode: str,
     roots: span[str],
 ) -> Option[string.String]:
-    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
-    match current_opt:
-        Option.none:
-            return Option[string.String].some(value = string.String.from_str(
-                "resolved dependencies could not be revalidated before replacement",
-            ))
-        Option.some as current_payload:
+    match current_snapshot_or_error(
+        path_abs, package_root, platform, mode, roots,
+        "resolved dependencies could not be revalidated before replacement",
+    ):
+        Result.failure as failure:
+            return Option[string.String].some(value = failure.error)
+        Result.success as current_payload:
             var current = current_payload.value
             defer:
                 current.release()
