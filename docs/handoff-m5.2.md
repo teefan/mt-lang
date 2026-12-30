@@ -127,3 +127,6 @@ Final addendum (`ca7a967`, `60da0a1`, plus this note):
 - Compiler tests: `tmp/mtc-dev test projects/mtc -I . --timeout 120` => `34 test file(s), 0 failed`.
 - Full restored-env `test/mt` (third_party symlinked): `build/stage2/mtc test test/mt -I .` => `265 test file(s), 0 failed`.
 - Goldens: `golden_diag` differ=0, `golden_lint` differ=0, `golden_format` differ=0, `golden_cli` differ=0 (`cases=301 golden=301 differ=0`) on candidate; main (`/home/teefan/Projects/MilkTea/MTLang`) golden_cli also `differ=0` under identical conditions (sanitizer comparison: no delta vs main).
+
+- Executable postwrite/rollback guard proof: `projects/mtc/test/safe_write_test.mt` (`test_safe_write_rejects_concurrent_change_and_preserves_newer_writer`, `test_safe_write_precommit_refusal_preserves_original`, `test_safe_write_rollback_does_not_overwrite_newer_writer`) PASS via `tmp/mtc-dev test .../safe_write_test.mt`.
+- LSP freshness/selected-span mutation proof integrated into tracked `tools/rename_lsp_check.py` (runs `tools/rename_m52_lsp_freshness_check.py`) and observed PASS in `python3 tools/rename_lsp_check.py ./build/stage2/mtc` tail.

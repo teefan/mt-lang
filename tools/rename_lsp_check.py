@@ -1164,5 +1164,16 @@ for pad in [0,6,8,9,10]:
         print('PASS' if ok else 'FAIL', 'import-pad%d-%s' % (pad, cursor))
         if not ok:
             _ok = False
+
+# M5.2.1 freshness / isolated selected-span mutation proof (tracked integration)
+import subprocess as _sp2, sys as _sys2, os as _os2
+_here = _os2.path.dirname(_os2.path.abspath(__file__))
+_fresh = _os2.path.join(_here, 'rename_m52_lsp_freshness_check.py')
+_r = _sp2.run([_sys2.executable, _fresh, sys.argv[1] if len(sys.argv) > 1 else './build/stage2/mtc'], capture_output=True, text=True)
+print(_r.stdout.strip())
+if _r.returncode != 0:
+    print(_r.stderr.strip())
+    sys.exit(1)
+
 if not _ok:
     sys.exit(1)
