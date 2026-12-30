@@ -120,3 +120,10 @@ Qualification (worktree `/tmp/opencode/m52-origins`, seed `9cfa81ac...6ed9`, fro
 - Guard: `refactor_guard --check` => ok. `refactor_guard --check --strict --ratchet` => FAIL (3): `duplicated lines 11845 > baseline 11813`, `files >= 2000 code lines 23 > baseline 22`, `total code lines 216442 > baseline 215929 + 0` (+513 total, includes pre-existing +222 budget noted for owner review; no thresholds weakened).
 
 Limitations / not run: full restored-env `test/mt` single-run not rerun to completion (env confirmed by 5 previously-failing tests passing after third_party symlink); golden_cli/diag/lint/format replay not rerun in this follow-up; no LSP snapshot re-record; no merge, release, seed rotation, or numerical baseline changes.
+
+Final addendum (`ca7a967`, `60da0a1`, plus this note):
+- Added MT regressions: dependency body/same-length change, dependency removal, invalid dependency source, fresh re-preview after drift, transitive dependency drift, simultaneous target+dependency hook edit (preserves both), standalone source rename/apply.
+- Added `tools/rename_m52_lsp_freshness_check.py` (LSP didChange freshness + isolated selected-span mutation proof) => PASS (`PREP_BEFORE True ... placeholder total`, after didChange placeholder `tally`, rename `EDIT_COUNT 1 ONLY_DECL True`, broken buffer refused).
+- Compiler tests: `tmp/mtc-dev test projects/mtc -I . --timeout 120` => `34 test file(s), 0 failed`.
+- Full restored-env `test/mt` (third_party symlinked): `build/stage2/mtc test test/mt -I .` => `265 test file(s), 0 failed`.
+- Goldens: `golden_diag` differ=0, `golden_lint` differ=0, `golden_format` differ=0, `golden_cli` differ=0 (`cases=301 golden=301 differ=0`) on candidate; main (`/home/teefan/Projects/MilkTea/MTLang`) golden_cli also `differ=0` under identical conditions (sanitizer comparison: no delta vs main).
