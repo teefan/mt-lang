@@ -2104,7 +2104,7 @@ public function prepare_source(
     column: ptr_uint,
     ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenamePrepareResult:
-    var prep = rename_mod.RenamePrepareResult(ok = false, line = 0, column = 0, length = 0)
+    var prep = rename_mod.RenamePrepareResult(ok = false, identity_retry = false, line = 0, column = 0, length = 0)
     let settings = RenameSettings(
         root = ctx.root,
         platform = ctx.platform,
@@ -2113,6 +2113,8 @@ public function prepare_source(
         overrides = ctx.overrides,
     )
     var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
+    if not prep.ok and plan.identity_retry:
+        prep.identity_retry = true
     plan.release()
     return prep
 
