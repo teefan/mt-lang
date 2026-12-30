@@ -73,7 +73,7 @@ Mutation evidence (disposable worktrees, restored):
 - `test/mt` 5 failures are environment-only (missing vendored stb/clay headers in this worktree; worktree has 6 third_party dirs vs full set on main) — same class as golden_cli toolchain-doctor diff. No rename-related failures observed.
 - `rename_b5_run_all.sh` clean EXIT 0 after fixing pre-existing `tools/rename_review/cli.py` line target (base-reproduced failure; fix committed).
 - Strict ratchet text reports: `docs/m52-ratchet-base.txt` (base ok, EXIT 0) and `docs/m52-ratchet-candidate.txt` (FAIL 5, EXIT 1); `--json FILE` flag accepted by tool help but produced no file in this build.
-- `python3 -B tools/rename_m52_matrix_check.py ./build/stage2/mtc` => **13 PASS / 0 FAIL** (nested f-string decl/inner/outer interpolation-origin same plan, scope outer/inner, CRLF+unicode interpolation origin, literal string refused, plain-string `#{x}` refused, label refused, parameter refused, collision refused, stale-plan refused no write, apply writes exact bytes, runtime after apply).
+- `python3 -B tools/rename_m52_matrix_check.py ./tmp/mtc-dev` => **21 PASS / 0 FAIL** (nested decl/inner/outer same plan, scope outer/inner, CRLF+unicode, literal/plain-string refused, label/param/member refused, dot-member preserved, same-name/invalid-id refused, outward capture refused, closing-brace containment refused, stale-plan refused no write, apply+runtime before/after, depth-limit at-limit ok / over-limit incomplete-traversal zero edits unchanged for decl and deepest interpolation cursor).
 - Not run: editor UI suite beyond LSP/rename/conformance checks. No `tools/scale.py` in this tree; manual 3-run cold scale recorded instead. No goldens re-recorded.
 - No merge, release, seed rotation, or M5.2 work.
 
@@ -81,3 +81,23 @@ Mutation evidence (disposable worktrees, restored):
 
 - Interpolation cursor uses a coarse f-string-token span guard before enumeration (safe, but scans the containing f-string token); nested strings with exotic Unicode line boundaries should be covered by further matrix tests.
 - Prepare service duplicates name-independent target-proof logic (by design, narrow) rather than a larger inspect_source refactor; keep in sync with local-scope rules.
+
+## Review follow-up (Milk-Tea-M5.2-Review-e22027b7.zip)
+
+- Kit extracted to `/tmp/m52-review` (`README.md`, `AGENT-PROMPT.md`, `shared-proof.patch`, `anchors.patch`, `roots.py`, `scope.py`, `scale.py`, results).
+- Reproduced stale include-root dependency plan bug (same plan_id after dep change; old apply wrote file). Fixed by applying `shared-proof.patch` (shared `RenameSettings`, workspace roots set before open, selected-span proof before finalization, unified prepare/inspect_local).
+- Applied `anchors.patch` (dead-export hook line anchors only; no numeric budget change).
+- Permanent tests added: `tools/rename_m52_roots_check.py`, `tools/rename_m52_scope_check.py`, `tools/rename_m52_scale.py`. Depth matrix case replaced with valid recursive builder (at-limit positive, over-limit incomplete-traversal zero edits unchanged, decl + deepest interpolation cursor).
+
+Qualification (sandboxed):
+- `roots.py` PASS (distinct plan IDs, stale apply refused, fresh apply ok).
+- `scope.py` PASS.
+- `origins.py` PASS (Failures: 0).
+- `scale.py` PASS (decl/interp n=1/100/1000, median 0.0157/0.0154, 0.0338/0.0353, 1.2493/1.1998s).
+- `rename_m52_origins_check.py` 28 PASS. `rename_m52_matrix_check.py` 21 PASS. `rename_lsp_check.py` EXIT 0. `rename_e2e_check.py` 7/7 PASS. `lsp_conformance` 40/40 PASS.
+- `format --check projects/mtc/src/mtc/query/rename.mt` ok.
+- `refactor_guard --root $PWD --json /tmp/m52-guard/guard.json` (309971 bytes). `refactor_guard --check --strict --ratchet` => **FAIL (1)**: `total code lines 216151 > baseline 215929 + 0` (+222). Hook-anchor dead-exports resolved. Remaining numeric budget delta reported for owner review (no baseline change).
+- Restored third_party env (rsync --ignore-existing from main to /home worktree): 5 previously env-failing tests (`clay_test.mt`, `image_progress_test.mt`, `image_test.mt`, `stb_rect_pack_test.mt`, `stb_truetype_test.mt`) => EXIT 0. Full `test/mt` => **265 test file(s), 0 failed** (EXIT 0).
+- `golden_cli` in restored env => EXIT 1, `cases=301 golden=301 differ=2` (only `test-sanitize` ASAN OOM rc+stdout; no toolchain-doctor diff). golden diag/lint/format remain differ=0.
+
+No merge, release, seed rotation, or numerical baseline changes.
