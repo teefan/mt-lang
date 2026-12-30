@@ -1874,18 +1874,27 @@ public function inspect_source(
     ws.platform = platform
     if mode.len > 0 and not mode.equal("auto"):
         ws.set_dependency_resolution_mode(mode)
-    if roots.len > 0:
-        ws.set_roots(roots)
     ws.open(uri.as_str(), plan.source.as_str())
-    let target_token = cursor.identifier_at(plan.source.as_str(), line - 1, column - 1) else:
+    let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
+    if hit.state == 0:
         refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
         return plan
+    if hit.state == 3:
+        refuse(
+            ref_of(plan),
+            line,
+            column,
+            "rename/incomplete-traversal",
+            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
+        )
+        return plan
+    let target_token = hit.token
+    let token_offset = hit.start_offset
     plan.target_name = string.String.from_str(target_token.text)
     plan.target_length = target_token.length
     if plan.target_name.as_str().equal(new_name):
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
-    let token_offset = offset_of_position(plan.source.as_str(), target_token.line, target_token.column)
     let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
     if clicked_role == ROLE_MEMBER:
         # A direct click on a member after `.` is an intentional non-local
@@ -1893,8 +1902,11 @@ public function inspect_source(
         # protected-member span of a local rename.  Let the transport try the
         # proven definition-identity rename; unresolved/ambiguous identity
         # still fails closed there.  ROLE_LABEL and local safety refusals stay
-        # non-retryable.
-        plan.identity_retry = true
+        # non-retryable.  Interpolation origins never retry: the cursor is
+        # inside an interpolation expression and must not fall through to the
+        # B7/module-value identity path.
+        if hit.state != 2:
+            plan.identity_retry = true
         refuse(
             ref_of(plan),
             line,
@@ -1932,7 +1944,10 @@ public function inspect_source(
         sites.as_span(), plan.target_name.as_str(), target_token.line, target_token.column
     )
     if target_index_opt.is_none():
-        plan.identity_retry = true
+        # Interpolation origins must not reach the B7/module-value identity
+        # retry: only ordinary outer-token clicks may fall through.
+        if hit.state != 2:
+            plan.identity_retry = true
         refuse(
             ref_of(plan), line, column, "rename/unsupported-target", "the identifier is not a local binding in scope"
         )
@@ -1945,7 +1960,10 @@ public function inspect_source(
         return plan
     let target = unsafe: read(target_ptr)
     if target.is_toplevel:
-        plan.identity_retry = true
+        # Interpolation origins must not reach the B7/module-value identity
+        # retry path.
+        if hit.state != 2:
+            plan.identity_retry = true
         refuse(
             ref_of(plan),
             line,
@@ -2002,7 +2020,164 @@ public function inspect_source(
         ref_of(plan), ws, ref_of(doc), ref_of(analysis), ref_of(roles), sites.as_span(), ref_of(occurrences),
         target, target_index, uri.as_str(), path_abs, package_root, line, column, new_name, options_key,
     )
+    if plan.ok:
+        var selected_found = false
+        var ei: ptr_uint = 0
+        while ei < plan.edits.len():
+            let ep = plan.edits.get(ei) else:
+                break
+            let e = unsafe: read(ep)
+            if e.start_byte == token_offset and e.end_byte == token_offset + target_token.length:
+                selected_found = true
+                break
+            ei += 1
+        if not selected_found:
+            plan.edits.clear()
+            refuse(
+                ref_of(plan),
+                line,
+                column,
+                "rename/partial-reference",
+                "the selected occurrence was not proven to belong to the renamed binding",
+            )
     return plan
+
+
+## Name-independent local-rename eligibility for prepareRename.  Proves the
+## cursor selects a supported ordinary local let/var binding with complete role
+## traversal, provable scope and exact selected-occurrence membership.  Does
+## not check capture/collision against a new name (those depend on the real
+## rename request).
+public function prepare_source(
+    source: str,
+    path_abs: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    platform: resolver.Platform,
+    mode: str,
+) -> rename_mod.RenamePrepareResult:
+    var prep = rename_mod.RenamePrepareResult(ok = false, line = 0, column = 0, length = 0)
+    if line == 0 or column == 0:
+        return prep
+    let hit = cursor.rename_identifier_at(source, line - 1, column - 1)
+    if hit.state != 1 and hit.state != 2:
+        return prep
+    let target_token = hit.token
+    let token_offset = hit.start_offset
+    var roles = collect_role_map(source)
+    defer:
+        release_role_map(ref_of(roles))
+    if roles.incomplete:
+        return prep
+    let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
+    if clicked_role == ROLE_LABEL or clicked_role == ROLE_MEMBER:
+        return prep
+    var uri = navigation.file_uri_for_path(path_abs)
+    defer:
+        uri.release()
+    var ws = workspace.Workspace.create(package_root)
+    defer:
+        ws.release()
+    ws.platform = platform
+    if mode.len > 0 and not mode.equal("auto"):
+        ws.set_dependency_resolution_mode(mode)
+    ws.open(uri.as_str(), source)
+    let doc_opt = workspace.document_analysis_for(ws, path_abs)
+    if doc_opt.is_none():
+        return prep
+    let doc = doc_opt.unwrap()
+    var analysis = doc.analysis
+    var map = build_block_map(source)
+    defer:
+        release_block_map(ref_of(map))
+    var sites = build_binding_sites(source, doc.ast_file, ref_of(map))
+    defer:
+        sites.release()
+    let target_index_opt = effective_binding(sites.as_span(), target_token.text, target_token.line, target_token.column)
+    if target_index_opt.is_none():
+        return prep
+    let target_index = target_index_opt.unwrap()
+    let target_ptr = sites.get(target_index) else:
+        return prep
+    let target = unsafe: read(target_ptr)
+    if target.is_toplevel:
+        return prep
+    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
+        return prep
+    if not plain_local_decl(source, target.line, target_token.text):
+        return prep
+    match statement_name_check(source, target.line, target_token.text):
+        Option.some:
+            return prep
+        Option.none:
+            pass
+    # Guard: reject nested namesakes in ambiguous statement forms.
+    var guard_index: ptr_uint = 0
+    while guard_index < sites.len():
+        let guard_ptr = sites.get(guard_index) else:
+            break
+        let guard = unsafe: read(guard_ptr)
+        guard_index += 1
+        if (
+            guard.is_toplevel
+            or not guard.name.equal(target_token.text)
+            or guard.line <= target.line
+            or guard.line > target.end_line
+        ):
+            continue
+        match statement_name_check(source, guard.line, guard.name):
+            Option.some:
+                return prep
+            Option.none:
+                pass
+    var occ_hit = false
+    var occurrences = collect_occurrences(source, target_token.text, ref_of(occ_hit))
+    defer:
+        occurrences.release()
+    if occ_hit:
+        return prep
+    var selected_found = false
+    var declaration_seen = false
+    var index: ptr_uint = 0
+    while index < occurrences.len():
+        let occ_ptr = occurrences.get(index) else:
+            break
+        let occ = unsafe: read(occ_ptr)
+        index += 1
+        if occ.line < target.line or occ.line > target.end_line:
+            continue
+        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
+            continue
+        if is_ambiguous_colon_occurrence(source, occ):
+            return prep
+        var same_binding = false
+        match effective_binding(sites.as_span(), target_token.text, occ.line, occ.column):
+            Option.some as found:
+                same_binding = found.value == target_index
+            Option.none:
+                same_binding = false
+        if not same_binding:
+            continue
+        if occ.start_byte == token_offset and occ.end_byte == token_offset + target_token.length:
+            selected_found = true
+        if occ.line == target.line:
+            declaration_seen = true
+    if not selected_found or not declaration_seen:
+        return prep
+    prep.ok = true
+    prep.line = target_token.line
+    prep.column = target_token.column
+    prep.length = target_token.length
+    return prep
+
+
+public function lsp_prepare_service_proc() -> proc(
+    src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+) -> rename_mod.RenamePrepareResult:
+    return proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenamePrepareResult: prepare_source(src, pth, root, ln, col, pf, md)
 
 
 ## Composition-root adapter: the LSP transport injects this as its rename
