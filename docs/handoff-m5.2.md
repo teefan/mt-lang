@@ -414,22 +414,22 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Removed redundant `ws.open_path` after `rename_workspace` in original and candidate analysis paths (normalized target overrides already guarantee target presence).
 - Consolidated duplicated dependency-graph refusal proof in rename orchestration (`refuse_if_dependency_graph_unproven`).
 
-### Qualification (dev compiler / tmp/mtc-dev, seed `9cfa81ac...6ed9`)
-- Build: `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS (`split: 0 object(s) reused, 289 compiled`, exit 0).
-- `tmp/mtc-dev test projects/mtc/test/rename_test.mt projects/mtc/test/safe_write_test.mt -I . --timeout 120` => PASS (targeted rename/safe_write suite).
-- `flock /tmp/heavy-dev.lock timeout 600 bash -c 'ulimit -v 20000000; ./tmp/mtc-dev test projects/mtc -I . --timeout 120'` => EXIT 0, `34 test file(s), 0 failed` (full compiler suite, log `/tmp/opencode/m52-compiler-tests.txt`).
-- `flock /tmp/heavy-dev.lock tools/bootstrap.sh` => EXIT 0, fixed point YES (`build/stage2.c` sha256 == `build/stage3.c` sha256 `d874668a78ab645684c3360a1bd30f1e28ed7ed8307112af81c6c1833a05129d`, 19583948 bytes), self-host `34 test file(s), 0 failed`.
-- `flock /tmp/heavy-dev.lock bash -c 'ulimit -v 20000000; timeout 1200 ./build/stage2/mtc test test/mt -I . --timeout 120'` => `265 test file(s), 0 failed`.
-- `flock /tmp/heavy-dev.lock bash -c 'ulimit -v 20000000; timeout 1200 bash tools/rename_b5_run_all.sh ./build/stage2/mtc'` => completed, no FAIL/failed/ERROR lines in output; tail: fault-injection `18/18 faults refused with zero edits, 2/2 controls exact, cache=stable`, counter `1001/1001 ... PASS`, cache isolation `virtual valid plan accepted True bad plan refused True / disk valid plan accepted True bad plan refused True`.
-- Goldens (no rerecord, stage2): `golden_diag` `mode=check files=415 changed=111 unrecorded=297 differ=0`; `golden_lint` `files=513 changed=217 unrecorded=93 differ=0`; `golden_format` `modes=3 files=720 changed=240 unrecorded=345 differ=0`; `golden_cli` `cases=301 golden=301 differ=0`.
-- M5.2 scripts (PASS): `rename_m52_origins_check.py` Failures: 0; `rename_m52_matrix_check.py` Failures: 0; `rename_m52_roots_check.py` PASS; `rename_m52_scope_check.py` PASS; `rename_m52_zero_edit_refusal_check.py` PASS; `rename_m52_provider_redirect_check.py` PASS; `rename_m52_lsp_dirty_dep_check.py` PASS; `rename_m52_lsp_freshness_check.py` PASS; `rename_m52_lsp_symlink_identity_check.py` PASS; `rename_m52_prepare_consistency_check.py` PASS; `rename_m52_lsp_target_alias_check.py` PASS (standalone + wired in `rename_lsp_check.py`); `rename_lsp_check.py` PASS; `rename_e2e_check.py` PASS (7/7); `rename_m52_scale.py` PASS (decl n=1000 median 1.1218s, interp n=1000 median 1.1064s); `rename_memory_check.py` PASS (max growth 0 KiB); `rename_b6_memory_stress_check.py` PASS.
+### Qualification (final frozen SHA `6f8b84dcdfcb10afd4f55fd885f97b5fe0d7d972`, seed `9cfa81ac...6ed9`)
+- Build: `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS (`289 compiled`, exit 0).
+- Compiler suite: `flock /tmp/heavy-dev.lock timeout 600 bash -c 'ulimit -v 20000000; ./tmp/mtc-dev test projects/mtc -I . --timeout 120'` => EXIT 0, `34 test file(s), 0 failed`.
+- Bootstrap fixed point: `flock /tmp/heavy-dev.lock tools/bootstrap.sh` => EXIT 0, fixed point YES (`build/stage2.c` == `build/stage3.c` sha256 `38871ddbb4552533ffc12324b32050a08a97cd212409087eff41712553a4a6bc`, 19588220 bytes), self-host `34 test file(s), 0 failed`.
+- stdlib: `flock /tmp/heavy-dev.lock bash -c 'ulimit -v 20000000; timeout 1200 ./build/stage2/mtc test test/mt -I . --timeout 120'` => `265 test file(s), 0 failed`.
+- B5/B7 run-all: `bash tools/rename_b5_run_all.sh ./build/stage2/mtc` => PASS (no FAIL/failed/ERROR lines); tail includes fault injection PASS, `1001/1001 ... PASS`, cache isolation PASS (`virtual valid plan accepted True bad plan refused True / disk valid plan accepted True bad plan refused True`).
+- Goldens (no rerecord, stage2): diag `files=415 changed=111 unrecorded=297 differ=0`; lint `files=513 changed=217 unrecorded=93 differ=0`; format `modes=3 files=720 changed=240 unrecorded=345 differ=0`; cli `cases=301 golden=301 differ=0`.
+- M5.2 scripts (all PASS on final SHA): origins Failures 0; matrix Failures 0; roots PASS; scope PASS; zero_edit_refusal PASS; provider_redirect PASS; dirty_dep PASS; freshness PASS; symlink_identity PASS; prepare_consistency PASS; target_alias PASS; rename_lsp_check PASS (wired); e2e PASS (7/7); scale PASS (interp n=1000 median 1.0436s); memory PASS; stress PASS.
 - LSP conformance: `tools/mtc-tools lsp_conformance --bin ./tmp/mtc-dev` => `40 passed, 0 failed (40 cases)`.
-- Format: `tmp/mtc-dev format --check` clean for touched rename/query MT files. Lint: clean (`clean 4 file(s)`).
+- Format/lint: `tmp/mtc-dev format --check` clean for touched rename/query MT files; `lint` clean (4 files).
 
 ### Guard
 - `tools/mtc-tools refactor_guard --check --strict --ratchet` (post-refactor, final SHA 6f8b84d): EXIT 1, FAIL (1)
   - `ratchet: total code lines 217112 > baseline 215929 + 0` (+1183; total-code budget deferred for owner review per task)
 - Restored budgets: `duplicated lines`, `files >= 2000 code lines`, and `functions >= 200 lines` no longer fail (all were over baseline before this follow-up).
+- Structural baseline/candidate JSON evidence (matching env, guard report): main=`{"files":254,"lines":257914,"dup_clusters":1807,"duplicated_lines":11813,"code_lines":215926,"functions_ge_200":78,"files_ge_2000":22,"dead_unused":2,"dead_test_only":7}` candidate=`{"files":259,"lines":259352,"dup_clusters":1807,"duplicated_lines":11813,"code_lines":217112,"functions_ge_200":78,"files_ge_2000":22,"dead_unused":2,"dead_test_only":7}` delta duplicated_lines=0, functions_ge_200=0, files_ge_2000=0, dead exports unchanged; only code_lines +1186 (deferred).
 
 ### Limitations / notes
 - Duplication, oversized-file, and oversized-function budgets restored. Total-code growth remains deferred for owner review (per task). The +32 guard duplication delta was traced to duplicated snapshot drift/refusal windows in `query/rename.mt` and removed with behavior-preserving refactor.
