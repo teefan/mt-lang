@@ -378,7 +378,7 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     if cmd == "lsp":
         if validate_lsp_args(args) != 0:
             return 1
-        return lsp.run(args, rename_mod.lsp_rename_service_proc())
+        return lsp.run(args, rename_mod.lsp_rename_service_proc(), rename_mod.lsp_prepare_service_proc())
     if cmd == "dap":
         if validate_dap_args(args) != 0:
             return 1

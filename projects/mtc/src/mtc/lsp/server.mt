@@ -49,6 +49,9 @@ public function run(
     rename_service: proc(
         src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
     ) -> rename_mod.RenameServiceResult,
+    prepare_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenamePrepareResult,
 ) -> int:
     parse_log_level(args)
     let root = workspace_root_from_args(args)
@@ -91,7 +94,7 @@ public function run(
                         # rather than kept in a stale id set.
                         pass
                     else if method.len > 0:
-                        running = dispatch_method(ws, method, msg, rename_service)
+                        running = dispatch_method(ws, method, msg, rename_service, prepare_service)
             Option.none:
                 # Only a real EOF ends the session: a malformed frame is
                 # reported (JSON-RPC ParseError, id null) and the loop goes on,
@@ -165,6 +168,9 @@ function dispatch_method(
     rename_service: proc(
         src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
     ) -> rename_mod.RenameServiceResult,
+    prepare_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenamePrepareResult,
 ) -> bool:
     let req_id = extract_request_id(msg.id)
     let started_ms = monotonic_ms()
@@ -183,7 +189,7 @@ function dispatch_method(
         log.info(perf.as_str())
         perf.release()
     # Lifecycle
-    let outcome = dispatch_known_method(ws, method, msg, req_id, rename_service)
+    let outcome = dispatch_known_method(ws, method, msg, req_id, rename_service, prepare_service)
     match outcome:
         Option.some as should_continue:
             return should_continue.value
@@ -208,6 +214,9 @@ function dispatch_known_method(
     rename_service: proc(
         src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
     ) -> rename_mod.RenameServiceResult,
+    prepare_service: proc(
+        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, pf: resolver.Platform, md: str
+    ) -> rename_mod.RenamePrepareResult,
 ) -> Option[bool]:
     if method == "initialize":
         lifecycle.handle_initialize(msg.id, msg.params, ws)
@@ -353,7 +362,7 @@ function dispatch_known_method(
         sighelp.handle_signature_help(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/prepareRename":
         let pos = position_params(ws, msg.params)
-        rename_mod.handle_prepare_rename(ws, pos.uri, pos.line, pos.character, msg.id)
+        rename_mod.handle_prepare_rename(ws, pos.uri, pos.line, pos.character, msg.id, prepare_service)
     else if method == "textDocument/rename":
         let pos = position_params(ws, msg.params)
         let new_name_ptr = extract_new_name(msg.params)
