@@ -356,6 +356,22 @@ function collect_overrides(ws: ref[workspace.Workspace], items: ref[vec.Vec[Rena
         i += 1
 
 
+function build_rename_inspection_context(
+    ws: ref[workspace.Workspace],
+    root_views: ref[vec.Vec[str]],
+    overrides: ref[vec.Vec[RenameSourceOverride]],
+) -> RenameInspectionContext:
+    collect_root_views(ws, root_views)
+    collect_overrides(ws, overrides)
+    return RenameInspectionContext(
+        root = ws.root_path.as_str(),
+        platform = ws.platform,
+        mode = ws.dependency_resolution_mode.as_str(),
+        roots = root_views.as_span(),
+        overrides = overrides.as_span(),
+    )
+
+
 function handle_rename_with_hook(
     ws: ref[workspace.Workspace],
     uri: str,
@@ -421,18 +437,10 @@ function handle_rename_with_hook(
     var root_views = vec.Vec[str].create()
     defer:
         root_views.release()
-    collect_root_views(ws, ref_of(root_views))
     var overrides = vec.Vec[RenameSourceOverride].create()
     defer:
         overrides.release()
-    collect_overrides(ws, ref_of(overrides))
-    let ctx = RenameInspectionContext(
-        root = ws.root_path.as_str(),
-        platform = ws.platform,
-        mode = ws.dependency_resolution_mode.as_str(),
-        roots = root_views.as_span(),
-        overrides = overrides.as_span(),
-    )
+    let ctx = build_rename_inspection_context(ws, ref_of(root_views), ref_of(overrides))
     var result = service(
         source,
         file_path.as_str(),
@@ -3056,18 +3064,10 @@ public function handle_prepare_rename(
         var root_views = vec.Vec[str].create()
         defer:
             root_views.release()
-        collect_root_views(ws, ref_of(root_views))
         var overrides = vec.Vec[RenameSourceOverride].create()
         defer:
             overrides.release()
-        collect_overrides(ws, ref_of(overrides))
-        let ctx = RenameInspectionContext(
-            root = ws.root_path.as_str(),
-            platform = ws.platform,
-            mode = ws.dependency_resolution_mode.as_str(),
-            roots = root_views.as_span(),
-            overrides = overrides.as_span(),
-        )
+        let ctx = build_rename_inspection_context(ws, ref_of(root_views), ref_of(overrides))
         let pr = prepare_service(
             content.as_str(),
             file_path.as_str(),
@@ -3147,17 +3147,9 @@ public function handle_prepare_rename(
     if hit.state != 2:
         var root_views_pr = vec.Vec[str].create()
         defer: root_views_pr.release()
-        collect_root_views(ws, ref_of(root_views_pr))
         var overrides_pr = vec.Vec[RenameSourceOverride].create()
         defer: overrides_pr.release()
-        collect_overrides(ws, ref_of(overrides_pr))
-        let ctx_pr = RenameInspectionContext(
-            root = ws.root_path.as_str(),
-            platform = ws.platform,
-            mode = ws.dependency_resolution_mode.as_str(),
-            roots = root_views_pr.as_span(),
-            overrides = overrides_pr.as_span(),
-        )
+        let ctx_pr = build_rename_inspection_context(ws, ref_of(root_views_pr), ref_of(overrides_pr))
         let pr2 = prepare_service(
             content.as_str(),
             file_path.as_str(),
