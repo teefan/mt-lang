@@ -28,16 +28,28 @@ def unpack(data):
 with tempfile.TemporaryDirectory() as td:
     root=Path(td)
 
-    # 1) nested string case is covered by tools/rename_e2e_check.py (nested_string runtime). 
-    # Here: interpolation-origin click on simple f-string works for decl/outer use.
-    src = 'import std.stdio as io\n\nfunction main() -> int:\n    let x = 3\n    io.print_format(f\"#{x} / #{x}\")\n    return 0\n'
+    # 1) nested f-string: interpolation-origin clicks (inner and outer) produce same plan as declaration
+    src = (
+        "import std.stdio as io\n\n"
+        "function main() -> int:\n"
+        "    let x = 3\n"
+        '    io.print_format(f"#{size(f"#{x}")} / #{x}")\n'
+        "    return 0\n\n"
+        "function size(s: str) -> int:\n"
+        "    return int<-s.len\n"
+    )
     f=root/'nested.mt'; f.write_text(src)
-    first = src.find('#{x}') + 2
-    p=run('rename','nested.mt',str(src[:first].count('\n')+1),str(len(src[:first].split('\n')[-1].encode())+1),'score','--format','json',cwd=root)
-    plan=json.loads(p.stdout)
-    edits=[(e['start_byte'],e['end_byte']) for e in plan.get('edits',[])]
-    expected=[(src.index('x = 3'),src.index('x = 3')+1),(first,first+1),(src.rfind('#{x}')+2,src.rfind('#{x}')+3)]
-    check(p.returncode==0 and plan.get('ok') and edits==expected, 'simple fstring interpolation-origin exact plan')
+    decl = src.index('x = 3')
+    inner = src.find('f"#{x}"') + 4
+    outer = src.rfind('#{x}') + 2
+    expected=[(decl,decl+1),(inner,inner+1),(outer,outer+1)]
+    for name,off in [('decl',decl),('inner',inner),('outer',outer)]:
+        line=src[:off].count('\n')+1
+        col=len(src[:off].split('\n')[-1].encode())+1
+        p=run('rename','nested.mt',str(line),str(col),'score','--format','json',cwd=root)
+        plan=json.loads(p.stdout)
+        edits=[(e['start_byte'],e['end_byte']) for e in plan.get('edits',[])]
+        check(p.returncode==0 and plan.get('ok') and edits==expected, f'nested-fstring {name} origin exact plan')
 
     # 2) scope/shadow: inner and outer x
     src2 = 'function main() -> int:\n    let x = 1\n    if true:\n        let x = 2\n        return x\n    return x\n'

@@ -72,8 +72,7 @@ Mutation evidence (disposable worktrees, restored):
 - `test/mt` 5 failures are environment-only (missing vendored stb/clay headers in this worktree; worktree has 6 third_party dirs vs full set on main) — same class as golden_cli toolchain-doctor diff. No rename-related failures observed.
 - `rename_b5_run_all.sh` overall EXIT 1 is caused by pre-existing `tools/rename_review/cli.py` TypeError (None plan_id) reproduced on base compiler; not caused by M5.2.
 - Strict ratchet text reports: `/tmp/m52-ratchet-base.txt` (base ok, EXIT 0) and `/tmp/m52-ratchet-candidate.txt` (FAIL 5, EXIT 1); `--json FILE` flag accepted by tool help but produced no file in this build.
-- `python3 -B tools/rename_m52_matrix_check.py ./build/stage2/mtc` => **11 PASS / 0 FAIL** (simple fstring interpolation-origin, scope outer/inner, CRLF+unicode interpolation origin, literal string refused, plain-string `#{x}` refused, label refused, parameter refused, collision refused, stale-plan refused no write, apply writes exact bytes, runtime after apply).
-- Known gap: interpolation-origin click on an identifier inside a *nested* f-string (`f"...#{f\"#{x}\"}..."`) currently resolves as `no-identifier` (declaration-origin rename still covers/renames those occurrences; e2e `nested_string` passes). Not fixed in this pass.
+- `python3 -B tools/rename_m52_matrix_check.py ./build/stage2/mtc` => **13 PASS / 0 FAIL** (nested f-string decl/inner/outer interpolation-origin same plan, scope outer/inner, CRLF+unicode interpolation origin, literal string refused, plain-string `#{x}` refused, label refused, parameter refused, collision refused, stale-plan refused no write, apply writes exact bytes, runtime after apply).
 - Not run: editor UI suite beyond LSP/rename/conformance checks. No `tools/scale.py` in this tree; manual 3-run cold scale recorded instead. No goldens re-recorded.
 - No merge, release, seed rotation, or M5.2 work.
 
