@@ -191,9 +191,17 @@ def assert_rename_refused(res, label):
     # Must be an error or null result (no actionable workspace edit)
     if res is None:
         raise AssertionError(label + ": no response")
-    if "error" in res and res["error"] is not None:
-        return
+    has_error = "error" in res and res["error"] is not None
     result = res.get("result")
+    if isinstance(result, dict):
+        changes = result.get("changes")
+        if isinstance(changes, dict):
+            expect(all(not v for v in changes.values()), label + ": no actionable changes")
+        doc_changes = result.get("documentChanges")
+        if isinstance(doc_changes, list):
+            expect(len(doc_changes) == 0, label + ": no actionable documentChanges")
+    if has_error:
+        return
     expect(result is None, label + ": expected null/error refusal, got " + json.dumps(result))
 
 

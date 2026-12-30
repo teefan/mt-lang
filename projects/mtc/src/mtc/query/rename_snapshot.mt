@@ -41,7 +41,7 @@ extending DependencySnapshot:
         this.entries.release()
 
 
-function canonical_path_or_same(path: str) -> string.String:
+public function canonical_path_or_same(path: str) -> string.String:
     match fs.canonicalize(path):
         Result.success as payload:
             return payload.value
@@ -87,24 +87,14 @@ function sort_entries(entries: ref[vec.Vec[DependencySnapshotEntry]]) -> void:
 ## lex or parse diagnostics.  A malformed provider means the dependency graph is
 ## not structurally provable for rename authorization.
 public function has_malformed_dependency(program: ref[loader.Program], target_path_abs: str) -> bool:
-    var target = canonical_path_or_same(target_path_abs)
-    defer:
-        target.release()
-    var index: ptr_uint = 0
-    while index < program.modules.len():
-        let module_ptr = program.modules.get(index) else:
-            break
-        let loaded = unsafe: read(module_ptr)
-        var module_path = canonical_path_or_same(loaded.path.as_str())
-        let is_target = module_path.as_str().equal(target.as_str())
-        module_path.release()
-        if is_target:
-            index += 1
-            continue
-        if loaded.lex_diagnostics.len() > 0 or loaded.parse_diagnostics.len() > 0:
+    var detail = malformed_dependency_detail(program, target_path_abs)
+    match detail:
+        Option.some as d:
+            var msg = d.value
+            msg.release()
             return true
-        index += 1
-    return false
+        Option.none:
+            return false
 
 
 function malformed_dependency_detail(program: ref[loader.Program], target_path_abs: str) -> Option[string.String]:

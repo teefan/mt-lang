@@ -116,9 +116,17 @@ def pull_diags(req, uri):
 
 def assert_rename_refused(res, label):
     expect(res is not None, label + " response")
-    if "error" in res:
-        return
+    has_error = "error" in res
     result = res.get("result")
+    if isinstance(result, dict):
+        changes = result.get("changes")
+        if isinstance(changes, dict):
+            expect(all(not v for v in changes.values()), label + " no actionable changes")
+        doc_changes = result.get("documentChanges")
+        if isinstance(doc_changes, list):
+            expect(len(doc_changes) == 0, label + " no actionable documentChanges")
+    if has_error:
+        return
     expect(result is None or (isinstance(result, dict) and len(result.get("changes", {})) == 0), label + " no edits")
 
 

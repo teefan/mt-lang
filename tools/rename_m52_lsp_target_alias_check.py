@@ -178,10 +178,21 @@ def assert_rename_refused(res, label):
         expect(isinstance(err.get("code"), int), label + " error code")
         msg = err.get("message", "")
         expect(isinstance(msg, str) and len(msg) > 0, label + " error message")
-        # no actionable edits can exist in an error response
-        return
     result = res.get("result")
-    expect(result is None or (isinstance(result, dict) and len(result.get("changes", {})) == 0), label + " no edits")
+    if result is None:
+        return
+    if isinstance(result, dict):
+        changes = result.get("changes")
+        if isinstance(changes, dict):
+            expect(all(not v for v in changes.values()), label + " no actionable changes")
+        doc_changes = result.get("documentChanges")
+        if isinstance(doc_changes, list):
+            expect(len(doc_changes) == 0, label + " no actionable documentChanges")
+        if "error" not in res:
+            expect((changes is None or (isinstance(changes, dict) and len(changes) == 0)) and doc_changes is None, label + " no edits")
+        return
+    if "error" not in res:
+        expect(False, label + " no edits")
 
 
 def assert_rename_ok(res, path, label, edits, new_name="sum"):
