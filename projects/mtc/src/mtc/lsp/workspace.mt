@@ -361,18 +361,21 @@ extending Workspace:
             this.index = idx.Index(entries = vec.Vec[idx.Entry].create())
             this.index_built = false
 
+    public editable function open_path(path: str, text: str) -> void:
+        this.track_open_path(path)
+        this.set_open_doc(path, text)
+        loader.invalidate_module_cache(ref_of(this.module_cache))
+        this.mark_index_dirty(path)
+        defidx.forget(ref_of(this.definition_index), path)
+        refidx.forget(ref_of(this.reference_index), path)
+        this.warm_definition_names(path, text)
+
     public editable function open(uri: str, text: str) -> void:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
             Option.some as path_payload:
                 defer: path_payload.value.release()
-                this.track_open_path(path_payload.value.as_str())
-                this.set_open_doc(path_payload.value.as_str(), text)
-                loader.invalidate_module_cache(ref_of(this.module_cache))
-                this.mark_index_dirty(path_payload.value.as_str())
-                defidx.forget(ref_of(this.definition_index), path_payload.value.as_str())
-                refidx.forget(ref_of(this.reference_index), path_payload.value.as_str())
-                this.warm_definition_names(path_payload.value.as_str(), text)
+                this.open_path(path_payload.value.as_str(), text)
             Option.none:
                 pass
 

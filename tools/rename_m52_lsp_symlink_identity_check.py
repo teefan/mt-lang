@@ -370,7 +370,95 @@ def run_case_transitive_symlink():
             shutdown(p, req, notif)
 
 
+def _prepare_rename(req, uri, line, ch):
+    return req("textDocument/prepareRename", {"textDocument": {"uri": uri}, "position": {"line": line, "character": ch}})
+
+
+def assert_prepare_null(res, label):
+    expect(res is not None, label + " response")
+    if "error" in res:
+        return
+    expect(res.get("result") is None, label + " prepare null")
+
+
 def run_case_conflicting_aliases_refuse():
+    GOOD_ALT = "public function add(a: int) -> int:\n    return a + 2\n"
+    with tempfile.TemporaryDirectory() as td:
+        root = os.path.realpath(td)
+        src = os.path.join(root, "src")
+        real = os.path.join(root, "real")
+        os.makedirs(src)
+        os.makedirs(real)
+        with open(os.path.join(root, "package.toml"), "w") as f:
+            f.write('source_root="src"\nkind="library"\nname="scorelib"\nversion="0.1.0"\n')
+        real_tools = os.path.join(real, "tools.mt")
+        symlink_tools = os.path.join(src, "tools.mt")
+        score_path = os.path.join(src, "score.mt")
+        other_path = os.path.join(src, "other.mt")
+        OTHER = "function other() -> int:\n    let value = 1\n    return value\n"
+        with open(real_tools, "w") as f:
+            f.write(GOOD_TOOLS)
+        os.symlink("../real/tools.mt", symlink_tools)
+        with open(score_path, "w") as f:
+            f.write(SCORE)
+        with open(other_path, "w") as f:
+            f.write(OTHER)
+        tools_before = open(real_tools, "rb").read()
+        score_before = open(score_path, "rb").read()
+        other_before = open(other_path, "rb").read()
+        p, req, notif = make_client(root)
+        try:
+            req("initialize", {"processId": None, "rootUri": uri_for(root), "capabilities": {}})
+            notif("initialized", {})
+            real_uri = uri_for(real_tools)
+            sym_uri = uri_for(symlink_tools)
+            score_uri = uri_for(score_path)
+            other_uri = uri_for(other_path)
+            # Open order A: real then symlink
+            notif("textDocument/didOpen", {"textDocument": {"uri": real_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": sym_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": score_uri, "languageId": "milktea", "version": 1, "text": SCORE}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": other_uri, "languageId": "milktea", "version": 1, "text": OTHER}})
+            ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_success(ren, score_uri, "conflict-case identical aliases")
+            # Unrelated document positive control remains renamable.
+            ren_other = req("textDocument/rename", {"textDocument": {"uri": other_uri}, "position": {"line": 1, "character": 8}, "newName": "n"})
+            expect(ren_other is not None and "error" not in ren_other and isinstance(ren_other.get("result"), dict), "unrelated rename ok")
+
+            # Change real alias to different valid content -> conflict.
+            notif("textDocument/didChange", {"textDocument": {"uri": real_uri, "version": 2}, "contentChanges": [{"text": GOOD_ALT}]})
+            ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_refused(ren2, "conflicting aliases refuse affected dep")
+            prep2 = _prepare_rename(req, score_uri, 3, 8)
+            assert_prepare_null(prep2, "conflicting aliases prepare null")
+            expect(open(real_tools, "rb").read() == tools_before, "conflict-case real disk unchanged")
+            expect(open(score_path, "rb").read() == score_before, "conflict-case score disk unchanged")
+            expect(open(other_path, "rb").read() == other_before, "conflict-case other disk unchanged")
+
+            # Identical repair across both aliases.
+            notif("textDocument/didChange", {"textDocument": {"uri": sym_uri, "version": 2}, "contentChanges": [{"text": GOOD_ALT}]})
+            ren3 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_success(ren3, score_uri, "conflict-case identical repair")
+
+            # Change symlink alias to malformed content -> conflict/refusal.
+            notif("textDocument/didChange", {"textDocument": {"uri": sym_uri, "version": 3}, "contentChanges": [{"text": BAD_TOOLS}]})
+            ren4 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_refused(ren4, "conflicting malformed alias refuses")
+            prep4 = _prepare_rename(req, score_uri, 3, 8)
+            assert_prepare_null(prep4, "conflicting malformed prepare null")
+            expect(open(real_tools, "rb").read() == tools_before, "conflict-case malformed disk unchanged")
+            expect(open(score_path, "rb").read() == score_before, "conflict-case malformed score disk unchanged")
+
+            # didClose recovery: close conflicting symlink alias, keep real alias good.
+            notif("textDocument/didChange", {"textDocument": {"uri": real_uri, "version": 3}, "contentChanges": [{"text": GOOD_TOOLS}]})
+            notif("textDocument/didClose", {"textDocument": {"uri": sym_uri}})
+            ren5 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_success(ren5, score_uri, "conflict-case didClose recovery")
+            print("CASE conflicting_aliases_refuse PASS")
+        finally:
+            shutdown(p, req, notif)
+
+    # Open order B: symlink then real, change either alias.
     with tempfile.TemporaryDirectory() as td:
         root = os.path.realpath(td)
         src = os.path.join(root, "src")
@@ -396,18 +484,22 @@ def run_case_conflicting_aliases_refuse():
             real_uri = uri_for(real_tools)
             sym_uri = uri_for(symlink_tools)
             score_uri = uri_for(score_path)
-            notif("textDocument/didOpen", {"textDocument": {"uri": real_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
             notif("textDocument/didOpen", {"textDocument": {"uri": sym_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
+            notif("textDocument/didOpen", {"textDocument": {"uri": real_uri, "languageId": "milktea", "version": 1, "text": GOOD_TOOLS}})
             notif("textDocument/didOpen", {"textDocument": {"uri": score_uri, "languageId": "milktea", "version": 1, "text": SCORE}})
             ren = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
-            assert_rename_success(ren, score_uri, "conflict-case identical aliases")
-            # make conflicting
-            notif("textDocument/didChange", {"textDocument": {"uri": real_uri, "version": 2}, "contentChanges": [{"text": BAD_TOOLS}]})
+            assert_rename_success(ren, score_uri, "conflict-orderB identical")
+            notif("textDocument/didChange", {"textDocument": {"uri": sym_uri, "version": 2}, "contentChanges": [{"text": GOOD_ALT}]})
             ren2 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
-            assert_rename_refused(ren2, "conflicting aliases refuse affected dep")
-            expect(open(real_tools, "rb").read() == tools_before, "conflict-case real disk unchanged")
-            expect(open(score_path, "rb").read() == score_before, "conflict-case score disk unchanged")
-            print("CASE conflicting_aliases_refuse PASS")
+            assert_rename_refused(ren2, "conflict-orderB changed symlink refuses")
+            prep2 = _prepare_rename(req, score_uri, 3, 8)
+            assert_prepare_null(prep2, "conflict-orderB prepare null")
+            expect(open(real_tools, "rb").read() == tools_before, "conflict-orderB disk unchanged")
+            expect(open(score_path, "rb").read() == score_before, "conflict-orderB score unchanged")
+            notif("textDocument/didClose", {"textDocument": {"uri": real_uri}})
+            ren3 = req("textDocument/rename", {"textDocument": {"uri": score_uri}, "position": {"line": 3, "character": 8}, "newName": "sum"})
+            assert_rename_success(ren3, score_uri, "conflict-orderB didClose recovery")
+            print("CASE conflicting_aliases_refuse_order_b PASS")
         finally:
             shutdown(p, req, notif)
 
@@ -417,7 +509,7 @@ def main():
     run_case_open_symlink_loaded_via_real()
     run_case_identical_and_conflicting_aliases()
     run_case_transitive_symlink()
-    # run_case_conflicting_aliases_refuse()  # TODO: debug span propagation
+    run_case_conflicting_aliases_refuse()
     print("RESULT PASS")
 
 

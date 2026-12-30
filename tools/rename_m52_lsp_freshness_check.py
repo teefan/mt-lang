@@ -112,17 +112,20 @@ def validate_fresh(actual):
 
 def mutation_proof(actual):
     # Each mutation must be detected by validate_fresh.
+    import copy
+    def clone(v):
+        return copy.deepcopy(v)
     mutations = []
-    m = json.loads(json.dumps(actual)); m["prep1"]["result"]["placeholder"] = "tally"; mutations.append(("prep1 placeholder", m))
-    m = json.loads(json.dumps(actual)); m["prep1"]["result"]["range"]["start"]["line"] = 99; mutations.append(("prep1 range", m))
-    m = json.loads(json.dumps(actual)); m["prep2"]["result"]["placeholder"] = "total"; mutations.append(("prep2 stale placeholder", m))
-    m = json.loads(json.dumps(actual)); m["ren"]["result"]["changes"][actual["uri"]][0]["newText"] = "WRONG"; mutations.append(("rename newText", m))
-    m = json.loads(json.dumps(actual)); m["ren"]["result"]["changes"][actual["uri"]][0]["range"]["start"]["line"] = 99; mutations.append(("rename range line", m))
-    m = json.loads(json.dumps(actual)); m["ren"]["result"]["changes"]["file:///wrong.mt"] = m["ren"]["result"]["changes"].pop(actual["uri"]); mutations.append(("rename uri", m))
-    m = json.loads(json.dumps(actual)); extra = json.loads(json.dumps(m["ren"]["result"]["changes"][actual["uri"]][0])); extra["range"]["start"]["line"] = 2; extra["range"]["end"]["line"] = 2; extra["range"]["start"]["character"] = 11; extra["range"]["end"]["character"] = 16; m["ren"]["result"]["changes"][actual["uri"]].append(extra); mutations.append(("extra edit", m))
-    m = json.loads(json.dumps(actual)); m["disk_after"] = m["disk_after"] + "\n"; mutations.append(("disk mutated", m))
-    m = json.loads(json.dumps(actual)); m["prep_broken"]["result"] = {"placeholder": "x"}; mutations.append(("broken prep accepted", m))
-    m = json.loads(json.dumps(actual)); m["ren_broken"] = {"jsonrpc": "2.0", "id": 99, "result": {"changes": {actual["uri"]: []}}}; mutations.append(("broken rename accepted", m))
+    m = clone(actual); m["prep1"]["result"]["placeholder"] = "tally"; mutations.append(("prep1 placeholder", m))
+    m = clone(actual); m["prep1"]["result"]["range"]["start"]["line"] = 99; mutations.append(("prep1 range", m))
+    m = clone(actual); m["prep2"]["result"]["placeholder"] = "total"; mutations.append(("prep2 stale placeholder", m))
+    m = clone(actual); m["ren"]["result"]["changes"][actual["uri"]][0]["newText"] = "WRONG"; mutations.append(("rename newText", m))
+    m = clone(actual); m["ren"]["result"]["changes"][actual["uri"]][0]["range"]["start"]["line"] = 99; mutations.append(("rename range line", m))
+    m = clone(actual); m["ren"]["result"]["changes"]["file:///wrong.mt"] = m["ren"]["result"]["changes"].pop(actual["uri"]); mutations.append(("rename uri", m))
+    m = clone(actual); extra = clone(m["ren"]["result"]["changes"][actual["uri"]][0]); extra["range"]["start"]["line"] = 2; extra["range"]["end"]["line"] = 2; extra["range"]["start"]["character"] = 11; extra["range"]["end"]["character"] = 16; m["ren"]["result"]["changes"][actual["uri"]].append(extra); mutations.append(("extra edit", m))
+    m = clone(actual); m["disk_after"] = m["disk_after"] + b"\n"; mutations.append(("disk mutated", m))
+    m = clone(actual); m["prep_broken"]["result"] = {"placeholder": "x"}; mutations.append(("broken prep accepted", m))
+    m = clone(actual); m["ren_broken"] = {"jsonrpc": "2.0", "id": 99, "result": {"changes": {actual["uri"]: []}}}; mutations.append(("broken rename accepted", m))
 
     for name, mutated in mutations:
         try:
@@ -140,7 +143,7 @@ with tempfile.TemporaryDirectory() as td:
     with open(path, "w") as f:
         f.write(src)
     uri = "file://" + path
-    disk_before = open(path).read()
+    disk_before = open(path, "rb").read()
 
     p, req, notif = make_client(root)
     try:
@@ -167,7 +170,7 @@ with tempfile.TemporaryDirectory() as td:
         print("BROKEN_PREP", json.dumps(prep_broken.get("result")))
         print("BROKEN_RENAME_ERR", json.dumps(ren_broken.get("error")))
 
-        disk_after = open(path).read()
+        disk_after = open(path, "rb").read()
 
         actual = {
             "uri": uri,

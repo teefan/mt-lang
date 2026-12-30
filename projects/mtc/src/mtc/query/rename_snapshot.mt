@@ -151,10 +151,22 @@ public function malformed_dependency_message(program: ref[loader.Program], targe
             return string.String.from_str("required dependency is structurally malformed")
 
 
+public function has_override_conflict(program: ref[loader.Program]) -> bool:
+    var i: ptr_uint = 0
+    while i < program.diagnostics.len():
+        let item = program.diagnostics.get(i) else:
+            break
+        let diag = unsafe: read(item)
+        if diag.code.equal("module/override-conflict"):
+            return true
+        i += 1
+    return false
+
+
 ## True when the resolved dependency closure is provable for rename: no
 ## unresolved imports and no malformed (lex/parse-diagnosed) dependency module.
 public function dependency_closure_is_proven(program: ref[loader.Program], target_path_abs: str) -> bool:
-    if program.unresolved_import_paths.len() > 0:
+    if program.unresolved_import_paths.len() > 0 or has_override_conflict(program):
         return false
     if has_malformed_dependency(program, target_path_abs):
         return false

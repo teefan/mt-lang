@@ -1436,10 +1436,7 @@ function rename_workspace(settings: RenameSettings) -> workspace.Workspace:
     var i: ptr_uint = 0
     while i < settings.overrides.len:
         let ov = unsafe: read(settings.overrides.data + i)
-        var uri = navigation.file_uri_for_path(ov.path)
-        defer:
-            uri.release()
-        ws.open(uri.as_str(), ov.source)
+        ws.open_path(ov.path, ov.source)
         i += 1
     return ws
 
@@ -2327,7 +2324,7 @@ function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> boo
     match doc.program:
         Option.some as program_opt:
             let program = program_opt.value
-            if program.unresolved_import_paths.len() > 0:
+            if program.unresolved_import_paths.len() > 0 or dep_snapshot.has_override_conflict(ref_of(program)):
                 return false
             return true
         Option.none:
