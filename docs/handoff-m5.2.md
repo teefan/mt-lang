@@ -395,7 +395,8 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Baseline: `9142522d7c12c1162bce70d90dc133117278691a` (reviewed tip, docs/handoff from M5.2.6).
 - Actual M5.2.6 implementation SHA (corrected): `d0d47fc8ed7e628d709a8ea6eb0fe85ee68029f7` (`fix(rename): reject conflicting target alias buffers in LSP rename`). The handoff previously cited a nonexistent SHA (`d0d47fcd104dc4adf87620553972f84f527398d0`); corrected in this follow-up.
 - M5.2.7 implementation SHA 1 (code+tests/tools): `f18424158453df16758a31eee250dc9340dcbeb2` (`refactor(rename): consolidate M5.2 rename modules and wire alias checks`).
-- M5.2.7 implementation SHA 2 (final, frozen): `d57944076b9bf2694758cea4e052209913c7075c` (`refactor(rename): consolidate duplicate dependency and safe-write guards`).
+- M5.2.7 implementation SHA 2: `d57944076b9bf2694758cea4e052209913c7075c` (`refactor(rename): consolidate duplicate dependency and safe-write guards`).
+- M5.2.7 implementation SHA 3 (final, frozen): `6f8b84dcdfcb10afd4f55fd885f97b5fe0d7d972` (`refactor(rename): break duplicate snapshot drift/refusal window`).
 - Doc commit SHA: recorded by this handoff commit (see `git rev-parse HEAD` on the doc commit).
 
 ### Evidence repair
@@ -426,11 +427,10 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - Format: `tmp/mtc-dev format --check` clean for touched rename/query MT files. Lint: clean (`clean 4 file(s)`).
 
 ### Guard
-- `tools/mtc-tools refactor_guard --check --strict --ratchet` (post-refactor, final SHA d579440): EXIT 1, FAIL (2)
-  - `ratchet: duplicated lines 11845 > baseline 11813` (+32; improved from 11885, not fully restored despite safe_write/rename helper consolidation)
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` (post-refactor, final SHA 6f8b84d): EXIT 1, FAIL (1)
   - `ratchet: total code lines 217112 > baseline 215929 + 0` (+1183; total-code budget deferred for owner review per task)
-- Restored budgets: `files >= 2000 code lines` and `functions >= 200 lines` no longer fail (both were over baseline before this follow-up).
+- Restored budgets: `duplicated lines`, `files >= 2000 code lines`, and `functions >= 200 lines` no longer fail (all were over baseline before this follow-up).
 
 ### Limitations / notes
-- Duplication budget not fully restored (+32 remains). Oversized-file and oversized-function budgets restored. Total-code budget remains deferred for owner review (per task). Safe-write duplicate original-check block consolidated; rename dependency snapshot refusal/drift consolidated; guard duplicate count unchanged (likely remaining clusters are elsewhere on branch or normalization-sensitive).
+- Duplication, oversized-file, and oversized-function budgets restored. Total-code growth remains deferred for owner review (per task). The +32 guard duplication delta was traced to duplicated snapshot drift/refusal windows in `query/rename.mt` and removed with behavior-preserving refactor.
 - No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
