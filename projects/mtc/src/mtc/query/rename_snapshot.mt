@@ -26,7 +26,6 @@ extending DependencySnapshotEntry:
         this.module_name.release()
         this.source_hash.release()
 
-
 public struct DependencySnapshot:
     entries: vec.Vec[DependencySnapshotEntry]
 

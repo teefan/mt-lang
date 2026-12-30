@@ -2453,7 +2453,9 @@ public function apply_plan_with_hook(
                     path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
                 ))
         return result
-    match dependency_snapshot_refusal(ref_of(inspection.dependency_snapshot), path_abs, package_root, platform, mode, roots):
+    match dependency_snapshot_refusal(
+        ref_of(inspection.dependency_snapshot), path_abs, package_root, platform, mode, roots
+    ):
         Option.some as dep_refusal:
             var dep_message = dep_refusal.value
             result.validation.bindings_stable = false
