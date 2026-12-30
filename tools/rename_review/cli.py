@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as td:
         (root/p.name).write_text(p.read_text().replace('let a =','let box =').replace('return a.BONUS','return box.BONUS'))
     before=run('run','-I','.','main.mt')
     print('before',before.returncode,before.stderr)
-    args=['rename','main.mt','7','9','a','--format','json']
+    args=['rename','main.mt','9','9','a','--format','json','-I','.']
     preview=run(*args)
     print(preview.stdout,preview.stderr)
     plan=json.loads(preview.stdout)

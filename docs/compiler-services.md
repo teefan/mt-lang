@@ -1107,11 +1107,24 @@ additional checks and do not expand the single-file CLI contract.
 
 Named-argument
 labels and member names inside `#{...}` format-string interpolations are
-classified and preserved like outer code; ordinary local references there are
-renamed when the rename starts from the declaration or a normal reference,
-but clicking directly on an interpolation token is not yet an offered cursor
-target.  No build or test suite is run automatically; the caller decides what
-to verify afterwards.
+classified and preserved like outer code.  Ordinary local references inside
+interpolations are also direct rename targets (declaration, ordinary use, or
+interpolation use produce the same plan/edits) when the selected token is a
+proven local `let`/`var` value identifier; labels/members/literals and
+unsupported non-local origins inside interpolations refuse with no edits.
+Nested f-strings use the same bounded traversal as role/occurrence
+collection (depth-cap/conflict is `rename/incomplete-traversal`).  No build
+or test suite is run automatically; the caller decides what to verify
+afterwards.
+
+Example (1-based UTF-8 byte column; `x` value inside interpolation is
+column 44 on the `io.print_format` line, the label `x =` is column 40):
+
+```sh
+mtc rename main.mt 4 9 score --format json          # declaration
+mtc rename main.mt 5 44 score --format json         # interpolation value
+mtc rename main.mt 5 40 score --format json         # label -> unsupported-target, no edits
+```
 
 Exit codes: `0` for a proposed preview or an applied plan; `1` for every
 refusal or failure.  JSON mode emits exactly one UTF-8 object followed by one

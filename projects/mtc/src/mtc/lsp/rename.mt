@@ -48,6 +48,33 @@ extending RenameServiceResult:
         this.message.release()
         this.edits.release()
 
+## Name-independent local-rename eligibility probe result.  Returned by the
+## query-side prepare service for interpolation-origin prepareRename.
+public struct RenamePrepareResult:
+    ok: bool
+    identity_retry: bool
+    line: ptr_uint
+    column: ptr_uint
+    length: ptr_uint
+
+## One open-document snapshot forwarded into a rename inspection.  The path is
+## the canonical file path key (same key workspace/document_source uses) and the
+## source is the current editor buffer.  Borrowed for the request scope.
+public struct RenameSourceOverride:
+    path: str
+    source: str
+
+## Narrow request-scoped inspection context.  Carries the effective workspace
+## settings and frozen open-document overlays so the query-side rename engine
+## can analyze the same bytes the LSP diagnostics see, without importing the
+## mutable workspace.
+public struct RenameInspectionContext:
+    root: str
+    platform: resolver.Platform
+    mode: str
+    roots: span[str]
+    overrides: span[RenameSourceOverride]
+
 
 ## The declaration a rename targets: the declaring document path and the
 ## definition pipeline's 1-based line / 0-based column.
@@ -258,7 +285,7 @@ public function handle_rename(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
 ) -> void:
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, null)
@@ -274,7 +301,7 @@ public function handle_rename_test_hook(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
     hook: ptr[RenameTestHook]?,
 ) -> void:
@@ -292,12 +319,57 @@ public function handle_rename_test_inject_bad_plan(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
 ) -> void:
     var hook = make_rename_test_hook(FAULT_EXTRA_EDIT)
     defer: release_rename_test_hook(ref_of(hook))
     handle_rename_with_hook(ws, uri, line, character, new_name, id, service, ptr_of(hook))
+
+
+function collect_root_views(ws: ref[workspace.Workspace], views: ref[vec.Vec[str]]) -> void:
+    var i: ptr_uint = 0
+    while i < ws.module_roots.len():
+        let root_ptr = ws.module_roots.get(i) else:
+            break
+        let root = unsafe: read(root_ptr)
+        views.push(root.as_str())
+        i += 1
+
+
+function collect_overrides(ws: ref[workspace.Workspace], items: ref[vec.Vec[RenameSourceOverride]]) -> void:
+    var i: ptr_uint = 0
+    while i < ws.open_doc_order.len():
+        let path_ptr = ws.open_doc_order.get(i) else:
+            break
+        let path = unsafe: read(path_ptr)
+        var key = string.String.from_str(path.as_str())
+        defer:
+            key.release()
+        let source_ptr = ws.open_docs.get(key) else:
+            i += 1
+            continue
+        items.push(RenameSourceOverride(
+            path = path.as_str(),
+            source = unsafe: read(source_ptr).as_str(),
+        ))
+        i += 1
+
+
+function build_rename_inspection_context(
+    ws: ref[workspace.Workspace],
+    root_views: ref[vec.Vec[str]],
+    overrides: ref[vec.Vec[RenameSourceOverride]],
+) -> RenameInspectionContext:
+    collect_root_views(ws, root_views)
+    collect_overrides(ws, overrides)
+    return RenameInspectionContext(
+        root = ws.root_path.as_str(),
+        platform = ws.platform,
+        mode = ws.dependency_resolution_mode.as_str(),
+        roots = root_views.as_span(),
+        overrides = overrides.as_span(),
+    )
 
 
 function handle_rename_with_hook(
@@ -308,7 +380,7 @@ function handle_rename_with_hook(
     new_name: str,
     id: json.Value,
     service: proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: RenameInspectionContext
     ) -> RenameServiceResult,
     hook: ptr[RenameTestHook]?,
 ) -> void:
@@ -323,32 +395,36 @@ function handle_rename_with_hook(
     defer:
         content.release()
     let source = content.as_str()
-    let target = cursor.identifier_at(source, line, character) else:
+    let hit = cursor.rename_identifier_at(source, line, character)
+    if hit.state == 0 or hit.state == 3:
         proto.write_response(id, json.null_value())
         return
+    let target = hit.token
+    let is_interpolation = (hit.state == 2)
     # Module-value name at a non-occurrence position (field decl/label etc.)
     # must not be renamed as the module value.
-    match workspace.analysis_entry_for(ws, file_path.as_str()):
-        Option.some as epmv:
-            let emv = unsafe: read(epmv.value)
-            let vbmv = emv.analysis.value_binding_ids.get(target.text)
-            if vbmv != null:
-                var incmv = false
-                var probemv = navigation.collect_module_value_occurrences(
-                    ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv)
-                )
-                let inmv = if not incmv: navigation.occurrence_set_contains(
-                    ref_of(probemv), file_path.as_str(), target.line, target.column
-                ) else: false
-                let probemv_len = probemv.len()
-                probemv.release()
-                if not inmv and not incmv and probemv_len > 0:
-                    var msgmv = string.String.from_str("rename/incomplete: cursor is not a semantic occurrence of this module value; no WorkspaceEdit was produced")
-                    proto.write_error(id, -32603, msgmv.as_str())
-                    msgmv.release()
-                    return
-        Option.none:
-            pass
+    if not is_interpolation:
+        match workspace.analysis_entry_for(ws, file_path.as_str()):
+            Option.some as epmv:
+                let emv = unsafe: read(epmv.value)
+                let vbmv = emv.analysis.value_binding_ids.get(target.text)
+                if vbmv != null:
+                    var incmv = false
+                    var probemv = navigation.collect_module_value_occurrences(
+                        ws, file_path.as_str(), emv.analysis.module_name, target.text, true, ref_of(incmv)
+                    )
+                    let inmv = if not incmv: navigation.occurrence_set_contains(
+                        ref_of(probemv), file_path.as_str(), target.line, target.column
+                    ) else: false
+                    let probemv_len = probemv.len()
+                    probemv.release()
+                    if not inmv and not incmv and probemv_len > 0:
+                        var msgmv = string.String.from_str("rename/incomplete: cursor is not a semantic occurrence of this module value; no WorkspaceEdit was produced")
+                        proto.write_error(id, -32603, msgmv.as_str())
+                        msgmv.release()
+                        return
+            Option.none:
+                pass
     # One authoritative local-binding resolution for both declaration and
     # reference cursors, including multiline continuations: the shared,
     # validated in-memory engine (`query.rename.inspect_source`).  The old
@@ -358,15 +434,20 @@ function handle_rename_with_hook(
     # buffer, classifies labels/members/interpolations from exact token spans,
     # proves reference completeness and binding preservation, and returns
     # complete non-overlapping edits or a classified refusal.
+    var root_views = vec.Vec[str].create()
+    defer:
+        root_views.release()
+    var overrides = vec.Vec[RenameSourceOverride].create()
+    defer:
+        overrides.release()
+    let ctx = build_rename_inspection_context(ws, ref_of(root_views), ref_of(overrides))
     var result = service(
         source,
         file_path.as_str(),
-        ws.root_path.as_str(),
         target.line,
         target.column,
         new_name,
-        ws.platform,
-        ws.dependency_resolution_mode.as_str(),
+        ctx,
     )
     defer:
         result.release()
@@ -385,7 +466,8 @@ function handle_rename_with_hook(
     # traversal, ambiguous scope, labels, parameters), unresolved/ambiguous
     # identity, and any interpolated reference that cannot be proven complete
     # fail closed with zero edits.  There is no broad spelling/lexical fallback.
-    if result.identity_retry:
+    # Interpolation origins must never reach identity retry (B7/module-value).
+    if (not is_interpolation) and result.identity_retry:
         match resolve_rename_identity(ws, uri, line, character):
             Option.some as identity:
                 var incomplete = false
@@ -2956,6 +3038,9 @@ public function handle_prepare_rename(
     line: ptr_uint,
     character: ptr_uint,
     id: json.Value,
+    prepare_service: proc(
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: RenameInspectionContext
+    ) -> RenamePrepareResult,
 ) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         proto.write_response(id, json.null_value())
@@ -2967,69 +3052,114 @@ public function handle_prepare_rename(
         return
     defer:
         content.release()
-    let target = cursor.identifier_at(content.as_str(), line, character) else:
+    let hit = cursor.rename_identifier_at(content.as_str(), line, character)
+    if hit.state == 0 or hit.state == 3:
         proto.write_response(id, json.null_value())
         return
-    # Shared imported-value / local-field / local-method classification:
-    # a receiver shadowed by a nearer local is a local field on a non-call read
-    # (prepareRename answers null), while a method call (`a.BONUS()`) proceeds.
-    match workspace.analysis_entry_for(ws, file_path.as_str()):
-        Option.some as doc_pr:
-            let epr = unsafe: read(doc_pr.value)
-            let cls = navigation.classify_imported_value(
-                content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target
-            )
-            if cls.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
-                proto.write_response(id, json.null_value())
-                return
-            if cls.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
-                proto.write_response(id, json.null_value())
-                return
-            if (
-                cls.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE
-                and cursor.member_dot_at(content.as_str(), line, character)
-                and not cursor.member_call_at(content.as_str(), line, character)
-            ):
-                match cursor.dot_receiver_at(content.as_str(), line, character):
-                    Option.some as recv_pr:
-                        var bpr = scope_mod.collect_bindings(content.as_str(), epr.analysis.source_file)
-                        let ilpr = scope_mod.local_binding_line(ref_of(bpr), recv_pr.value, target.line)
-                        bpr.release()
-                        match ilpr:
-                            Option.some:
-                                proto.write_response(id, json.null_value())
-                                return
-                            Option.none:
-                                pass
-                    Option.none:
-                        pass
-        Option.none:
-            pass
-    # A module-value name at a non-occurrence position (field decl/label etc.)
-    # must not be prepared as the module value.
-    match workspace.analysis_entry_for(ws, file_path.as_str()):
-        Option.some as doc_pr2:
-            let epr2 = unsafe: read(doc_pr2.value)
-            let vb2 = epr2.analysis.value_binding_ids.get(target.text)
-            if vb2 != null:
-                var prep_incomplete = false
-                var probe2 = navigation.collect_module_value_occurrences(
-                    ws, file_path.as_str(), epr2.analysis.module_name, target.text, true, ref_of(prep_incomplete)
+    let target = hit.token
+
+    if hit.state == 2:
+        # Interpolation origin: prove local-rename eligibility without a probe
+        # new name.  Only a proven plain local let/var is preparable.
+        var root_views = vec.Vec[str].create()
+        defer:
+            root_views.release()
+        var overrides = vec.Vec[RenameSourceOverride].create()
+        defer:
+            overrides.release()
+        let ctx = build_rename_inspection_context(ws, ref_of(root_views), ref_of(overrides))
+        let pr = prepare_service(
+            content.as_str(),
+            file_path.as_str(),
+            target.line,
+            target.column,
+            ctx,
+        )
+        if not pr.ok:
+            proto.write_response(id, json.null_value())
+            return
+        # Prepare returns the clicked occurrence range, not the declaration.
+    else:
+        # Shared imported-value / local-field / local-method classification:
+        # a receiver shadowed by a nearer local is a local field on a non-call read
+        # (prepareRename answers null), while a method call (`a.BONUS()`) proceeds.
+        match workspace.analysis_entry_for(ws, file_path.as_str()):
+            Option.some as doc_pr:
+                let epr = unsafe: read(doc_pr.value)
+                let cls = navigation.classify_imported_value(
+                    content.as_str(), epr.analysis.source_file, ref_of(epr.analysis), line, character, target
                 )
-                if prep_incomplete:
+                if cls.kind == navigation.IMPORTED_CURSOR_LOCAL_FIELD:
+                    proto.write_response(id, json.null_value())
+                    return
+                if cls.kind == navigation.IMPORTED_CURSOR_UNKNOWN:
+                    proto.write_response(id, json.null_value())
+                    return
+                if (
+                    cls.kind == navigation.IMPORTED_CURSOR_NOT_APPLICABLE
+                    and cursor.member_dot_at(content.as_str(), line, character)
+                    and not cursor.member_call_at(content.as_str(), line, character)
+                ):
+                    match cursor.dot_receiver_at(content.as_str(), line, character):
+                        Option.some as recv_pr:
+                            var bpr = scope_mod.collect_bindings(content.as_str(), epr.analysis.source_file)
+                            let ilpr = scope_mod.local_binding_line(ref_of(bpr), recv_pr.value, target.line)
+                            bpr.release()
+                            match ilpr:
+                                Option.some:
+                                    proto.write_response(id, json.null_value())
+                                    return
+                                Option.none:
+                                    pass
+                        Option.none:
+                            pass
+            Option.none:
+                pass
+        # A module-value name at a non-occurrence position (field decl/label etc.)
+        # must not be prepared as the module value.
+        match workspace.analysis_entry_for(ws, file_path.as_str()):
+            Option.some as doc_pr2:
+                let epr2 = unsafe: read(doc_pr2.value)
+                let vb2 = epr2.analysis.value_binding_ids.get(target.text)
+                if vb2 != null:
+                    var prep_incomplete = false
+                    var probe2 = navigation.collect_module_value_occurrences(
+                        ws, file_path.as_str(), epr2.analysis.module_name, target.text, true, ref_of(prep_incomplete)
+                    )
+                    if prep_incomplete:
+                        probe2.release()
+                        proto.write_response(id, json.null_value())
+                        return
+                    let in_set2 = navigation.occurrence_set_contains(
+                        ref_of(probe2), file_path.as_str(), target.line, target.column
+                    )
+                    let probe2_len = probe2.len()
                     probe2.release()
-                    proto.write_response(id, json.null_value())
-                    return
-                let in_set2 = navigation.occurrence_set_contains(
-                    ref_of(probe2), file_path.as_str(), target.line, target.column
-                )
-                let probe2_len = probe2.len()
-                probe2.release()
-                if not in_set2 and not prep_incomplete and probe2_len > 0:
-                    proto.write_response(id, json.null_value())
-                    return
-        Option.none:
-            pass
+                    if not in_set2 and not prep_incomplete and probe2_len > 0:
+                        proto.write_response(id, json.null_value())
+                        return
+            Option.none:
+                pass
+
+    # Ordinary origin: run shared name-independent local eligibility proof.
+    # Nonlocal/module-value identity cases keep existing prepare behavior via
+    # identity_retry; local malformed/missing dependency graphs are refused.
+    if hit.state != 2:
+        var root_views_pr = vec.Vec[str].create()
+        defer: root_views_pr.release()
+        var overrides_pr = vec.Vec[RenameSourceOverride].create()
+        defer: overrides_pr.release()
+        let ctx_pr = build_rename_inspection_context(ws, ref_of(root_views_pr), ref_of(overrides_pr))
+        let pr2 = prepare_service(
+            content.as_str(),
+            file_path.as_str(),
+            target.line,
+            target.column,
+            ctx_pr,
+        )
+        if not pr2.ok and not pr2.identity_retry:
+            proto.write_response(id, json.null_value())
+            return
 
     let lz = if target.line > 0: target.line - 1 else: 0z
     var col = if target.column > 0: target.column - 1 else: 0z

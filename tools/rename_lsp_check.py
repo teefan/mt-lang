@@ -51,7 +51,7 @@ MULTI = (
 )
 SIMPLE = "function f() -> int:\n    let y = 1\n    return y\n"
 # 🍵 is 4 UTF-8 bytes but 2 UTF-16 code units; the use `y` is on this line.
-UTF16 = "function f() -> int:\n    let y = 1\n    return \"🍵\" + y\n"
+UTF16 = 'function f() -> int:\n    let y = 1\n    return "🍵" + y\n'
 
 
 def drive(initial_text, position, new_name, dirty_text=None):
@@ -134,7 +134,9 @@ def expect_refusal(name, reply):
         )
         print("FAIL %s: no refusal" % name)
         return
-    if error.get("code") != -32603 or "rename/incomplete" not in error.get("message", ""):
+    if error.get("code") != -32603 or "rename/incomplete" not in error.get(
+        "message", ""
+    ):
         FAILURES.append((name, "unexpected error shape: %r" % (error,)))
         print("FAIL %s: wrong error %r" % (name, error))
         return
@@ -153,7 +155,9 @@ def expect_edits(name, reply, count, new_name):
     changes = reply.get("result", {}).get("changes", {})
     edits = next(iter(changes.values()), [])
     if len(edits) != count:
-        FAILURES.append((name, "expected %d edits, got %d: %r" % (count, len(edits), edits)))
+        FAILURES.append(
+            (name, "expected %d edits, got %d: %r" % (count, len(edits), edits))
+        )
         print("FAIL %s: %d edits" % (name, len(edits)))
         return edits
     for edit in edits:
@@ -224,13 +228,17 @@ r_utf16 = drive(UTF16, (1, 8), "inner")
 utf_edits = expect_edits("utf16 multibyte line", r_utf16, 2, "inner")
 use_edits = [e for e in utf_edits if e["range"]["start"]["line"] == 2]
 if len(use_edits) != 1:
-    FAILURES.append(("utf16 multibyte line", "missing the line-2 use edit: %r" % utf_edits))
+    FAILURES.append(
+        ("utf16 multibyte line", "missing the line-2 use edit: %r" % utf_edits)
+    )
 else:
     use_char = use_edits[0]["range"]["start"]["character"]
     # Byte 0-based offset of `y` is 20; the emoji is 4 bytes but 2 UTF-16 units,
     # so the UTF-16 character is 20 - 4 + 2 = 18.
     if use_char != 18:
-        FAILURES.append(("utf16 multibyte line", "expected use character 18, got %d" % use_char))
+        FAILURES.append(
+            ("utf16 multibyte line", "expected use character 18, got %d" % use_char)
+        )
     else:
         print("PASS %-34s use range UTF-16 char=18" % "utf16 multibyte line")
 
@@ -302,8 +310,7 @@ for case_name, text in [("plain", BOUNDARY), ("collision", COLLISION)]:
                     )
                 )
                 print(
-                    "FAIL boundary %s %s: lines %r"
-                    % (case_name, cursor_label, lines)
+                    "FAIL boundary %s %s: lines %r" % (case_name, cursor_label, lines)
                 )
 
 
@@ -338,6 +345,7 @@ expect_refusal("deep interpolation over capacity refuses", r_deep)
 # apply-and-run equivalence, plus the global-function-in-interpolation refusal.
 # ---------------------------------------------------------------------------
 
+
 def _m515_pos(text, line_fragment, token):
     for i, line in enumerate(text.splitlines()):
         if line_fragment in line:
@@ -347,8 +355,10 @@ def _m515_pos(text, line_fragment, token):
 
 def _m515_run(root, entry):
     r = subprocess.run(
-        [EXE, "run", "-I", ".", entry], cwd=root,
-        capture_output=True, timeout=90,
+        [EXE, "run", "-I", ".", entry],
+        cwd=root,
+        capture_output=True,
+        timeout=90,
     )
     err = r.stderr.decode().replace(str(root), "ROOT")[:160]
     return [r.returncode, r.stdout.decode(), err]
@@ -361,7 +371,10 @@ def _m515_apply(root, changes):
         lines = path.read_text().splitlines(True)
         for e in sorted(
             edits,
-            key=lambda x: (x["range"]["start"]["line"], x["range"]["start"]["character"]),
+            key=lambda x: (
+                x["range"]["start"]["line"],
+                x["range"]["start"]["character"],
+            ),
             reverse=True,
         ):
             s, en = e["range"]["start"], e["range"]["end"]
@@ -369,9 +382,9 @@ def _m515_apply(root, changes):
             i = s["line"]
             b = lines[i].encode("utf-16-le")
             lines[i] = (
-                b[:2 * s["character"]]
+                b[: 2 * s["character"]]
                 + e["newText"].encode("utf-16-le")
-                + b[2 * en["character"]:]
+                + b[2 * en["character"] :]
             ).decode("utf-16-le")
         text = "".join(lines)
         path.write_text(text)
@@ -405,18 +418,36 @@ def drive_project(files, entry, position, new_name, closed_files=()):
         for name, text in files.items():
             if name in closed_files:
                 continue
-            add("textDocument/didOpen", dict(textDocument=dict(
-                uri=(root / name).as_uri(), languageId="milktea", version=1, text=text)), False)
+            add(
+                "textDocument/didOpen",
+                dict(
+                    textDocument=dict(
+                        uri=(root / name).as_uri(),
+                        languageId="milktea",
+                        version=1,
+                        text=text,
+                    )
+                ),
+                False,
+            )
         line, character = position
-        add("textDocument/rename", dict(
-            textDocument=dict(uri=(root / entry).as_uri()),
-            position=dict(line=line, character=character), newName=new_name))
+        add(
+            "textDocument/rename",
+            dict(
+                textDocument=dict(uri=(root / entry).as_uri()),
+                position=dict(line=line, character=character),
+                newName=new_name,
+            ),
+        )
         add("shutdown", None)
         add("exit", None, False)
 
         result = subprocess.run(
-            [EXE, "lsp", "--stdio"], cwd=root, input=b"".join(frames),
-            capture_output=True, timeout=30,
+            [EXE, "lsp", "--stdio"],
+            cwd=root,
+            input=b"".join(frames),
+            capture_output=True,
+            timeout=30,
         )
         responses = [
             json.loads(chunk)
@@ -440,8 +471,14 @@ def drive_project(files, entry, position, new_name, closed_files=()):
         before = _m515_run(root, entry)
         applied = _m515_apply(root, changes) if changes else {}
         after = _m515_run(root, entry) if changes else before
-        return dict(reply=reply, error=error, changes=changes,
-                    before=before, after=after, applied=applied)
+        return dict(
+            reply=reply,
+            error=error,
+            changes=changes,
+            before=before,
+            after=after,
+            applied=applied,
+        )
 
 
 METHOD_SRC = (
@@ -470,7 +507,9 @@ for cursor_label, pos in [("use", METHOD_USE), ("declaration", METHOD_DECL)]:
     r = drive_project({"main.mt": METHOD_SRC}, "main.mt", pos, "renamed_sum")
     tag = "method identity %s" % cursor_label
     if r["error"] is not None or len(r["changes"]) != 1:
-        FAILURES.append((tag, "expected one-file identity edits, got %r" % (r["reply"],)))
+        FAILURES.append(
+            (tag, "expected one-file identity edits, got %r" % (r["reply"],))
+        )
         print("FAIL %-34s %r" % (tag, r["reply"]))
         continue
     edits = next(iter(r["changes"].values()))
@@ -486,31 +525,33 @@ for cursor_label, pos in [("use", METHOD_USE), ("declaration", METHOD_DECL)]:
         FAILURES.append((tag, "expected def + 2 call renames, got %r" % (applied,)))
         print("FAIL %-34s applied=%r" % (tag, applied))
     if r["before"][0] != 8 or r["after"][:2] != r["before"][:2]:
-        FAILURES.append((tag, "runtime mismatch before=%r after=%r" % (r["before"], r["after"])))
+        FAILURES.append(
+            (tag, "runtime mismatch before=%r after=%r" % (r["before"], r["after"]))
+        )
         print("FAIL %-34s runtime before=%r after=%r" % (tag, r["before"], r["after"]))
     if not any(f[0] == tag for f in FAILURES):
-        print("PASS %-34s 3 identity edits (def + 2 calls), apply+run rc=%s"
-              % (tag, r["after"][0]))
+        print(
+            "PASS %-34s 3 identity edits (def + 2 calls), apply+run rc=%s"
+            % (tag, r["after"][0])
+        )
 
 
 IMP_MAIN_SRC = (
-    "import flat_mod\n"
-    "\n"
-    "function main() -> int:\n"
-    "    return flat_mod.flat_fn(5)\n"
+    "import flat_mod\n\nfunction main() -> int:\n    return flat_mod.flat_fn(5)\n"
 )
-FLAT_MOD_SRC = (
-    "public function flat_fn(value: int) -> int:\n"
-    "    return value + 2\n"
-)
+FLAT_MOD_SRC = "public function flat_fn(value: int) -> int:\n    return value + 2\n"
 IMP_POS = _m515_pos(IMP_MAIN_SRC, "flat_mod.flat_fn", "flat_fn")
 r_imp = drive_project(
     {"main.mt": IMP_MAIN_SRC, "flat_mod.mt": FLAT_MOD_SRC},
-    "main.mt", IMP_POS, "renamed_flat_fn",
+    "main.mt",
+    IMP_POS,
+    "renamed_flat_fn",
 )
 imp_tag = "imported function two-file identity"
 if r_imp["error"] is not None or len(r_imp["changes"]) != 2:
-    FAILURES.append((imp_tag, "expected two-file identity edits, got %r" % (r_imp["reply"],)))
+    FAILURES.append(
+        (imp_tag, "expected two-file identity edits, got %r" % (r_imp["reply"],))
+    )
     print("FAIL %-34s %r" % (imp_tag, r_imp["reply"]))
 else:
     by_name = {}
@@ -520,29 +561,53 @@ else:
         FAILURES.append((imp_tag, "URI set %r" % (sorted(by_name),)))
     main_e = by_name.get("main.mt", [])
     flat_e = by_name.get("flat_mod.mt", [])
+
     def _span(e):
         s, en = e["range"]["start"], e["range"]["end"]
         return (s["line"], s["character"], en["line"], en["character"])
-    if (len(main_e) != 1 or _span(main_e[0]) != (3, 20, 3, 27)
-            or main_e[0].get("newText") != "renamed_flat_fn"):
+
+    if (
+        len(main_e) != 1
+        or _span(main_e[0]) != (3, 20, 3, 27)
+        or main_e[0].get("newText") != "renamed_flat_fn"
+    ):
         FAILURES.append((imp_tag, "main.mt edit wrong: %r" % (main_e,)))
-    if (len(flat_e) != 1 or _span(flat_e[0]) != (0, 16, 0, 23)
-            or flat_e[0].get("newText") != "renamed_flat_fn"):
+    if (
+        len(flat_e) != 1
+        or _span(flat_e[0]) != (0, 16, 0, 23)
+        or flat_e[0].get("newText") != "renamed_flat_fn"
+    ):
         FAILURES.append((imp_tag, "flat_mod.mt edit wrong: %r" % (flat_e,)))
     applied_main = r_imp["applied"].get("main.mt", "")
     applied_flat = r_imp["applied"].get("flat_mod.mt", "")
-    if ("import flat_mod" not in applied_main
-            or "flat_mod.renamed_flat_fn(5)" not in applied_main
-            or "function renamed_flat_fn" not in applied_flat):
-        FAILURES.append((imp_tag, "applied sources wrong: main=%r flat=%r"
-                                 % (applied_main, applied_flat)))
+    if (
+        "import flat_mod" not in applied_main
+        or "flat_mod.renamed_flat_fn(5)" not in applied_main
+        or "function renamed_flat_fn" not in applied_flat
+    ):
+        FAILURES.append(
+            (
+                imp_tag,
+                "applied sources wrong: main=%r flat=%r" % (applied_main, applied_flat),
+            )
+        )
     if r_imp["before"][0] != 7 or r_imp["after"][:2] != r_imp["before"][:2]:
-        FAILURES.append((imp_tag, "runtime mismatch before=%r after=%r"
-                                  % (r_imp["before"], r_imp["after"])))
-        print("FAIL %-34s runtime before=%r after=%r" % (imp_tag, r_imp["before"], r_imp["after"]))
+        FAILURES.append(
+            (
+                imp_tag,
+                "runtime mismatch before=%r after=%r"
+                % (r_imp["before"], r_imp["after"]),
+            )
+        )
+        print(
+            "FAIL %-34s runtime before=%r after=%r"
+            % (imp_tag, r_imp["before"], r_imp["after"])
+        )
     if not any(f[0] == imp_tag for f in FAILURES):
-        print("PASS %-34s two-file exact edits, apply+run rc=%s"
-              % (imp_tag, r_imp["after"][0]))
+        print(
+            "PASS %-34s two-file exact edits, apply+run rc=%s"
+            % (imp_tag, r_imp["after"][0])
+        )
 
 
 # A global function used inside an f-string interpolation is invisible to the
@@ -551,23 +616,30 @@ else:
 # interpolation calling the old name.  This is independent of the depth cap:
 # the interpolation is shallow and valid; the miss is the plain-token scan.
 P_GLOBALFMT = (
-    'import std.stdio as io\n'
-    '\n'
-    'function x() -> int:\n'
-    '    return 3\n'
-    '\n'
-    'function main() -> int:\n'
+    "import std.stdio as io\n"
+    "\n"
+    "function x() -> int:\n"
+    "    return 3\n"
+    "\n"
+    "function main() -> int:\n"
     '    io.print_format(f"#{x()}")\n'
-    '    return x()\n'
+    "    return x()\n"
 )
 r_gf = drive(P_GLOBALFMT, (2, 9), "y")
 expect_refusal("global function in interpolation refuses", r_gf)
 _gf_err = (r_gf or {}).get("error") or {}
 if _gf_err and "interpolated" not in _gf_err.get("message", ""):
-    FAILURES.append(("globalformat", "expected the interpolation-completeness refusal, got %r" % (_gf_err,)))
+    FAILURES.append(
+        (
+            "globalformat",
+            "expected the interpolation-completeness refusal, got %r" % (_gf_err,),
+        )
+    )
     print("FAIL globalformat wrong refusal: %r" % (_gf_err,))
 
-P_GLOBAL = "function x() -> int:\n    return 3\n\nfunction main() -> int:\n    return x()\n"
+P_GLOBAL = (
+    "function x() -> int:\n    return 3\n\nfunction main() -> int:\n    return x()\n"
+)
 r_g = drive(P_GLOBAL, (0, 9), "y")
 expect_edits("ordinary global rename keeps working", r_g, 2, "y")
 
@@ -595,12 +667,12 @@ r_sib = drive(P_SIBLING, (6, 15), "y")
 expect_edits("sibling if/else scope use", r_sib, 2, "y")
 
 P_RADIX = (
-    'import std.stdio as io\n'
-    '\n'
-    'function main() -> int:\n'
-    '    let x = 31\n'
+    "import std.stdio as io\n"
+    "\n"
+    "function main() -> int:\n"
+    "    let x = 31\n"
     '    io.print_format(f"#{x:x} #{x:b}")\n'
-    '    return x\n'
+    "    return x\n"
 )
 r_rad = drive(P_RADIX, (3, 8), "y")
 expect_edits("format-spec interpolation local", r_rad, 4, "y")
@@ -623,13 +695,16 @@ expect_refusal("direct named-argument label target refuses", r_lbl)
 # fails closed.  Permanent form of the M5.1.6 review-kit cases.
 # ---------------------------------------------------------------------------
 
+
 def _m516_method_case(tag, src, new_name, expected_rc, pos=None):
     """Rename Sample.sum (the s.sum() use by default); require 3 method-only edits."""
     if pos is None:
         pos = _m515_pos(src, "s.sum()", "sum")
     r = drive_project({"main.mt": src}, "main.mt", pos, new_name)
     if r["error"] is not None or len(r["changes"]) != 1:
-        FAILURES.append((tag, "expected one-file identity edits, got %r" % (r["reply"],)))
+        FAILURES.append(
+            (tag, "expected one-file identity edits, got %r" % (r["reply"],))
+        )
         print("FAIL %-36s %r" % (tag, r["reply"]))
         return
     edits = next(iter(r["changes"].values()))
@@ -645,16 +720,22 @@ def _m516_method_case(tag, src, new_name, expected_rc, pos=None):
         and r["after"][:2] == r["before"][:2]
     )
     if len(edits) != 3 or applied != expected or not runtime_ok:
-        FAILURES.append((
-            tag,
-            "edits=%d before=%r after=%r applied=%r expected=%r"
-            % (len(edits), r["before"], r["after"], applied, expected),
-        ))
-        print("FAIL %-36s edits=%d rc %s->%s"
-              % (tag, len(edits), r["before"][0], r["after"][0]))
+        FAILURES.append(
+            (
+                tag,
+                "edits=%d before=%r after=%r applied=%r expected=%r"
+                % (len(edits), r["before"], r["after"], applied, expected),
+            )
+        )
+        print(
+            "FAIL %-36s edits=%d rc %s->%s"
+            % (tag, len(edits), r["before"][0], r["after"][0])
+        )
         return
-    print("PASS %-36s 3 method-only edits, local untouched, apply+run rc=%s"
-          % (tag, r["after"][0]))
+    print(
+        "PASS %-36s 3 method-only edits, local untouched, apply+run rc=%s"
+        % (tag, r["after"][0])
+    )
 
 
 # shadow: a bare `let sum = 5` local and its use must not follow the method.
@@ -695,7 +776,9 @@ _m516_method_case("other-type method excluded", TWO_TYPES_SRC, "renamed_sum", 12
 # than ship a main-only partial change (rc 7 -> unknown member / build failure).
 r_closed = drive_project(
     {"main.mt": IMP_MAIN_SRC, "flat_mod.mt": FLAT_MOD_SRC},
-    "main.mt", IMP_POS, "renamed_flat_fn",
+    "main.mt",
+    IMP_POS,
+    "renamed_flat_fn",
     closed_files=("flat_mod.mt",),
 )
 _closed_err = r_closed.get("error")
@@ -710,14 +793,19 @@ _closed_ok = (
     and r_closed["after"][:2] == r_closed["before"][:2]
 )
 if not _closed_ok:
-    FAILURES.append((
-        "closed imported definition refuses",
-        "reply=%r before=%r after=%r" % (_closed_reply, r_closed["before"], r_closed["after"]),
-    ))
+    FAILURES.append(
+        (
+            "closed imported definition refuses",
+            "reply=%r before=%r after=%r"
+            % (_closed_reply, r_closed["before"], r_closed["after"]),
+        )
+    )
     print("FAIL %-36s %r" % ("closed imported definition refuses", _closed_reply))
 else:
-    print("PASS %-36s zero-edit refusal, rc=%s unchanged"
-          % ("closed imported definition refuses", r_closed["after"][0]))
+    print(
+        "PASS %-36s zero-edit refusal, rc=%s unchanged"
+        % ("closed imported definition refuses", r_closed["after"][0])
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -731,11 +819,17 @@ else:
 # P0 cursor parity: the shadow/capture locals stay untouched when the rename
 # starts at the method declaration (`function sum()`), not only at `s.sum()`.
 _m516_method_case(
-    "shadow decl cursor parity", SHADOW_SRC, "renamed_sum", 13,
+    "shadow decl cursor parity",
+    SHADOW_SRC,
+    "renamed_sum",
+    13,
     pos=_m515_pos(SHADOW_SRC, "function sum()", "sum"),
 )
 _m516_method_case(
-    "capture decl cursor parity", CAPTURE_SRC, "points", 22,
+    "capture decl cursor parity",
+    CAPTURE_SRC,
+    "points",
+    22,
     pos=_m515_pos(CAPTURE_SRC, "function sum()", "sum"),
 )
 
@@ -751,8 +845,10 @@ FIELD_SRC = (
     "    x: int\n"
 )
 r_field = drive_project(
-    {"main.mt": FIELD_SRC}, "main.mt",
-    _m515_pos(FIELD_SRC, "s.x", "x"), "value",
+    {"main.mt": FIELD_SRC},
+    "main.mt",
+    _m515_pos(FIELD_SRC, "s.x", "x"),
+    "value",
 )
 _field_err = r_field.get("error")
 _field_reply = r_field.get("reply") or {}
@@ -766,14 +862,19 @@ _field_ok = (
     and r_field["after"][:2] == r_field["before"][:2]
 )
 if not _field_ok:
-    FAILURES.append((
-        "field partial rename refuses",
-        "reply=%r before=%r after=%r" % (_field_reply, r_field["before"], r_field["after"]),
-    ))
+    FAILURES.append(
+        (
+            "field partial rename refuses",
+            "reply=%r before=%r after=%r"
+            % (_field_reply, r_field["before"], r_field["after"]),
+        )
+    )
     print("FAIL %-36s %r" % ("field partial rename refuses", _field_reply))
 else:
-    print("PASS %-36s zero-edit refusal, rc=%s unchanged"
-          % ("field partial rename refuses", r_field["after"][0]))
+    print(
+        "PASS %-36s zero-edit refusal, rc=%s unchanged"
+        % ("field partial rename refuses", r_field["after"][0])
+    )
 
 # Cross-file free function with a legitimate bare intra-module call:
 # flat_mod.wrapper calls flat_fn(4) unqualified; main calls flat_mod.flat_fn(5)
@@ -796,7 +897,9 @@ MOD_FLAT_SRC = (
 MOD_POS = _m515_pos(MOD_MAIN_SRC, "flat_mod.flat_fn", "flat_fn")
 r_mod = drive_project(
     {"main.mt": MOD_MAIN_SRC, "flat_mod.mt": MOD_FLAT_SRC},
-    "main.mt", MOD_POS, "renamed_flat_fn",
+    "main.mt",
+    MOD_POS,
+    "renamed_flat_fn",
 )
 _mod_by = {}
 for _uri, _edits in (r_mod.get("changes") or {}).items():
@@ -818,15 +921,19 @@ _mod_ok = (
     and r_mod["after"][:2] == r_mod["before"][:2]
 )
 if not _mod_ok:
-    FAILURES.append((
-        "module internal bare call included",
-        "reply=%r before=%r after=%r main=%r flat=%r"
-        % (r_mod["reply"], r_mod["before"], r_mod["after"], _mod_main, _mod_flat),
-    ))
+    FAILURES.append(
+        (
+            "module internal bare call included",
+            "reply=%r before=%r after=%r main=%r flat=%r"
+            % (r_mod["reply"], r_mod["before"], r_mod["after"], _mod_main, _mod_flat),
+        )
+    )
     print("FAIL %-36s %r" % ("module internal bare call included", r_mod["reply"]))
 else:
-    print("PASS %-36s 3 edits incl internal call, apply+run rc=%s"
-          % ("module internal bare call included", r_mod["after"][0]))
+    print(
+        "PASS %-36s 3 edits incl internal call, apply+run rc=%s"
+        % ("module internal bare call included", r_mod["after"][0])
+    )
 
 
 # ---- M5.1.8: comment placement, destination collision, module constant ----
@@ -835,57 +942,86 @@ else:
 # make an indentation scan mistake the method for a free function.  From either
 # cursor the rename edits exactly the method (def + 2 calls); the competing
 # local sum and the inner points=9 stay untouched (rc22, not 26).
-_m518_tail = ("let sum = 5\n    if true:\n        let points = 9\n"
-              "        return total + sum + points\n    return total")
+_m518_tail = (
+    "let sum = 5\n    if true:\n        let points = 9\n"
+    "        return total + sum + points\n    return total"
+)
 _m518_cap = METHOD_SRC.replace("return total", _m518_tail)
-_m518_comment = _m518_cap.replace(
-    "    function sum()", "# docs\n    function sum()")
-_m518_comment_want = (_m518_comment.replace(".sum()", ".points()")
-                     .replace("function sum()", "function points()"))
+_m518_comment = _m518_cap.replace("    function sum()", "# docs\n    function sum()")
+_m518_comment_want = _m518_comment.replace(".sum()", ".points()").replace(
+    "function sum()", "function points()"
+)
 for _tag, _frag in [("use", "s.sum()"), ("decl", "function sum()")]:
     _pos = _m515_pos(_m518_comment, _frag, "sum")
     _r = drive_project({"main.mt": _m518_comment}, "main.mt", _pos, "points")
     _edits = sum(len(v) for v in (_r["changes"] or {}).values())
     _name = "m518 column-zero comment %s" % _tag
-    if (not _r["error"] and _edits == 3
-            and _r["applied"] == {"main.mt": _m518_comment_want}
-            and _r["before"][0] == 22 and _r["after"][0] == 22):
+    if (
+        not _r["error"]
+        and _edits == 3
+        and _r["applied"] == {"main.mt": _m518_comment_want}
+        and _r["before"][0] == 22
+        and _r["after"][0] == 22
+    ):
         print("PASS %-36s 3 method edits, local preserved, rc=22" % _name)
     else:
-        FAILURES.append((_name, "reply=%r before=%r after=%r applied=%r"
-                         % (_r["reply"], _r["before"], _r["after"], _r["applied"])))
+        FAILURES.append(
+            (
+                _name,
+                "reply=%r before=%r after=%r applied=%r"
+                % (_r["reply"], _r["before"], _r["after"], _r["applied"]),
+            )
+        )
         print("FAIL %-36s %r" % (_name, _r["reply"]))
 
 # P1: module constant BONUS -> REWARD restores the exact declaration + bound use
 # (the M5.1.7 function-only def_included gate had wrongly refused non-function
 # module values); struct-field refusal is covered separately above.
 _m518_const = "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n"
-_r = drive_project({"main.mt": _m518_const}, "main.mt",
-                   _m515_pos(_m518_const, "const BONUS", "BONUS"), "REWARD")
+_r = drive_project(
+    {"main.mt": _m518_const},
+    "main.mt",
+    _m515_pos(_m518_const, "const BONUS", "BONUS"),
+    "REWARD",
+)
 _edits = sum(len(v) for v in (_r["changes"] or {}).values())
 _m518_const_want = _m518_const.replace("BONUS", "REWARD")
-if (not _r["error"] and _edits == 2
-        and _r["applied"] == {"main.mt": _m518_const_want}
-        and _r["before"][0] == 3 and _r["after"][0] == 3):
+if (
+    not _r["error"]
+    and _edits == 2
+    and _r["applied"] == {"main.mt": _m518_const_want}
+    and _r["before"][0] == 3
+    and _r["after"][0] == 3
+):
     print("PASS %-36s 2 constant edits, rc=3" % "m518 module constant")
 else:
-    FAILURES.append(("m518 module constant", "reply=%r applied=%r after=%r"
-                     % (_r["reply"], _r["applied"], _r["after"])))
+    FAILURES.append(
+        (
+            "m518 module constant",
+            "reply=%r applied=%r after=%r" % (_r["reply"], _r["applied"], _r["after"]),
+        )
+    )
     print("FAIL %-36s %r" % ("m518 module constant", _r["reply"]))
 
 # P0: Sample already declares points(); renaming sum -> points collides in the
 # same owner/namespace (two same-signature methods).  Refuse before any edit.
 _m518_coll = METHOD_SRC.replace(
     "    function sum()",
-    "    function points() -> int:\n        return 5\n\n    function sum()")
+    "    function points() -> int:\n        return 5\n\n    function sum()",
+)
 _r = drive_project({"main.mt": _m518_coll}, "main.mt", METHOD_USE, "points")
-if (_r["error"] and not _r["changes"] and not _r["applied"]
-        and "rename/incomplete" in str(_r["error"])
-        and "result" not in (_r["reply"] or {})):
+if (
+    _r["error"]
+    and not _r["changes"]
+    and not _r["applied"]
+    and "rename/incomplete" in str(_r["error"])
+    and "result" not in (_r["reply"] or {})
+):
     print("PASS %-36s zero-edit rename/incomplete refusal" % "m518 collision refuses")
 else:
-    FAILURES.append(("m518 collision refuses", "reply=%r changes=%r"
-                     % (_r["reply"], _r["changes"])))
+    FAILURES.append(
+        ("m518 collision refuses", "reply=%r changes=%r" % (_r["reply"], _r["changes"]))
+    )
     print("FAIL %-36s %r" % ("m518 collision refuses", _r["reply"]))
 
 # Control: the same destination name on a DIFFERENT type must not block the
@@ -902,16 +1038,27 @@ _m518_ctrl = METHOD_SRC + (
 _ctrl_pos = _m515_pos(_m518_ctrl, "s.sum()", "sum")
 _r = drive_project({"main.mt": _m518_ctrl}, "main.mt", _ctrl_pos, "points")
 _edits = sum(len(v) for v in (_r["changes"] or {}).values())
-_m518_ctrl_want = (_m518_ctrl.replace(".sum()", ".points()")
-                  .replace("function sum()", "function points()"))
-if (not _r["error"] and _edits == 3
-        and _r["applied"] == {"main.mt": _m518_ctrl_want}
-        and _r["before"][0] == 8 and _r["after"][0] == 8):
-    print("PASS %-36s 3 edits, Other.points not a Sample collision, rc=8"
-          % "m518 other-type control")
+_m518_ctrl_want = _m518_ctrl.replace(".sum()", ".points()").replace(
+    "function sum()", "function points()"
+)
+if (
+    not _r["error"]
+    and _edits == 3
+    and _r["applied"] == {"main.mt": _m518_ctrl_want}
+    and _r["before"][0] == 8
+    and _r["after"][0] == 8
+):
+    print(
+        "PASS %-36s 3 edits, Other.points not a Sample collision, rc=8"
+        % "m518 other-type control"
+    )
 else:
-    FAILURES.append(("m518 other-type control", "reply=%r applied=%r after=%r"
-                     % (_r["reply"], _r["applied"], _r["after"])))
+    FAILURES.append(
+        (
+            "m518 other-type control",
+            "reply=%r applied=%r after=%r" % (_r["reply"], _r["applied"], _r["after"]),
+        )
+    )
     print("FAIL %-36s %r" % ("m518 other-type control", _r["reply"]))
 
 
@@ -927,145 +1074,275 @@ def _m519_const(tag, src, pos, new_name, expect_edits_count, expect_rc):
     edits = sum(len(v) for v in (r["changes"] or {}).values())
     want = src.replace("BONUS", new_name) if "BONUS" in src else src
     if expect_edits_count is None:
-        ok = (r["error"] is not None and not r["changes"] and not r["applied"]
-              and "rename/incomplete" in str(r["error"])
-              and "result" not in (r["reply"] or {})
-              and r["before"][0] == expect_rc
-              and r["after"][:2] == r["before"][:2])
+        ok = (
+            r["error"] is not None
+            and not r["changes"]
+            and not r["applied"]
+            and "rename/incomplete" in str(r["error"])
+            and "result" not in (r["reply"] or {})
+            and r["before"][0] == expect_rc
+            and r["after"][:2] == r["before"][:2]
+        )
     else:
-        ok = (r["error"] is None and edits == expect_edits_count
-              and r["applied"] == {"main.mt": want}
-              and r["before"][0] == expect_rc and r["after"][0] == expect_rc)
+        ok = (
+            r["error"] is None
+            and edits == expect_edits_count
+            and r["applied"] == {"main.mt": want}
+            and r["before"][0] == expect_rc
+            and r["after"][0] == expect_rc
+        )
     if ok:
-        print("PASS %-36s %s" % (tag, "refused" if expect_edits_count is None else "%d edits" % edits))
+        print(
+            "PASS %-36s %s"
+            % (tag, "refused" if expect_edits_count is None else "%d edits" % edits)
+        )
     else:
-        FAILURES.append((tag, "reply=%r before=%r after=%r applied=%r edits=%d"
-                        % (r["reply"], r["before"], r["after"], r["applied"], edits)))
+        FAILURES.append(
+            (
+                tag,
+                "reply=%r before=%r after=%r applied=%r edits=%d"
+                % (r["reply"], r["before"], r["after"], r["applied"], edits),
+            )
+        )
         print("FAIL %-36s %r" % (tag, r["reply"]))
 
+
 # constant: safe (no competing binding) restores declaration + use.
-_m519_const_src_safe = "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n"
-_m519_const("m519 constant safe decl", _m519_const_src_safe,
-            _m515_pos(_m519_const_src_safe, "const BONUS", "BONUS"), "REWARD", 2, 3)
-_m519_const("m519 constant safe use", _m519_const_src_safe,
-            _m515_pos(_m519_const_src_safe, "return BONUS", "BONUS"), "REWARD", 2, 3)
+_m519_const_src_safe = (
+    "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n"
+)
+_m519_const(
+    "m519 constant safe decl",
+    _m519_const_src_safe,
+    _m515_pos(_m519_const_src_safe, "const BONUS", "BONUS"),
+    "REWARD",
+    2,
+    3,
+)
+_m519_const(
+    "m519 constant safe use",
+    _m519_const_src_safe,
+    _m515_pos(_m519_const_src_safe, "return BONUS", "BONUS"),
+    "REWARD",
+    2,
+    3,
+)
 
 # capture: a same-named local in the same function captures the use (3 -> would be 9).
-_m519_const_src_cap = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
-                       "    let REWARD = 9\n    return BONUS\n")
+_m519_const_src_cap = (
+    "const BONUS: int = 3\n\nfunction main() -> int:\n"
+    "    let REWARD = 9\n    return BONUS\n"
+)
 for _frag in ("const BONUS", "return BONUS"):
-    _m519_const("m519 constant capture %s" % ("decl" if _frag.startswith("const") else "use"),
-                _m519_const_src_cap,
-                _m515_pos(_m519_const_src_cap, _frag, "BONUS"), "REWARD", None, 3)
+    _m519_const(
+        "m519 constant capture %s" % ("decl" if _frag.startswith("const") else "use"),
+        _m519_const_src_cap,
+        _m515_pos(_m519_const_src_cap, _frag, "BONUS"),
+        "REWARD",
+        None,
+        3,
+    )
 
 # other: a same-named local in an unrelated function must not block.
-_m519_const_src_other = (_m519_const_src_safe
-                         + "\nfunction unrelated() -> int:\n    let REWARD = 9\n    return REWARD\n")
-_m519_const("m519 constant other decl", _m519_const_src_other,
-            _m515_pos(_m519_const_src_other, "const BONUS", "BONUS"), "REWARD", 2, 3)
-_m519_const("m519 constant other use", _m519_const_src_other,
-            _m515_pos(_m519_const_src_other, "return BONUS", "BONUS"), "REWARD", 2, 3)
+_m519_const_src_other = (
+    _m519_const_src_safe
+    + "\nfunction unrelated() -> int:\n    let REWARD = 9\n    return REWARD\n"
+)
+_m519_const(
+    "m519 constant other decl",
+    _m519_const_src_other,
+    _m515_pos(_m519_const_src_other, "const BONUS", "BONUS"),
+    "REWARD",
+    2,
+    3,
+)
+_m519_const(
+    "m519 constant other use",
+    _m519_const_src_other,
+    _m515_pos(_m519_const_src_other, "return BONUS", "BONUS"),
+    "REWARD",
+    2,
+    3,
+)
 
 # duplicate: a module-level REWARD already exists.
-_m519_const_src_dup = ("const BONUS: int = 3\nconst REWARD: int = 9\n\n"
-                       "function main() -> int:\n    return BONUS + REWARD\n")
+_m519_const_src_dup = (
+    "const BONUS: int = 3\nconst REWARD: int = 9\n\n"
+    "function main() -> int:\n    return BONUS + REWARD\n"
+)
 _m519_const("m519 duplicate constant", _m519_const_src_dup, (0, 6), "REWARD", None, 12)
 
 # nested scope: enclosing local captures; a non-enclosing sibling local does not.
-_m519_const_src_nested_cap = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
-                              "    if true:\n        let REWARD = 9\n        return BONUS\n")
-_m519_const("m519 nested capture", _m519_const_src_nested_cap,
-            _m515_pos(_m519_const_src_nested_cap, "return BONUS", "BONUS"), "REWARD", None, 3)
-_m519_const_src_nested_ok = ("const BONUS: int = 3\n\nfunction main() -> int:\n"
-                             "    if true:\n        let REWARD = 9\n    return BONUS\n")
-_m519_const("m519 nested non-enclosing", _m519_const_src_nested_ok,
-            _m515_pos(_m519_const_src_nested_ok, "return BONUS", "BONUS"), "REWARD", 2, 3)
+_m519_const_src_nested_cap = (
+    "const BONUS: int = 3\n\nfunction main() -> int:\n"
+    "    if true:\n        let REWARD = 9\n        return BONUS\n"
+)
+_m519_const(
+    "m519 nested capture",
+    _m519_const_src_nested_cap,
+    _m515_pos(_m519_const_src_nested_cap, "return BONUS", "BONUS"),
+    "REWARD",
+    None,
+    3,
+)
+_m519_const_src_nested_ok = (
+    "const BONUS: int = 3\n\nfunction main() -> int:\n"
+    "    if true:\n        let REWARD = 9\n    return BONUS\n"
+)
+_m519_const(
+    "m519 nested non-enclosing",
+    _m519_const_src_nested_ok,
+    _m515_pos(_m519_const_src_nested_ok, "return BONUS", "BONUS"),
+    "REWARD",
+    2,
+    3,
+)
 
 # dirty buffer: an unsaved REWARD local makes the capture refuse.
-_r_dirty_cap = drive("const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
-                     _m515_pos("const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
-                               "return BONUS", "BONUS"),
-                     "REWARD",
-                     dirty_text="const BONUS: int = 3\n\nfunction main() -> int:\n    let REWARD = 9\n    return BONUS\n")
+_r_dirty_cap = drive(
+    "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
+    _m515_pos(
+        "const BONUS: int = 3\n\nfunction main() -> int:\n    return BONUS\n",
+        "return BONUS",
+        "BONUS",
+    ),
+    "REWARD",
+    dirty_text="const BONUS: int = 3\n\nfunction main() -> int:\n    let REWARD = 9\n    return BONUS\n",
+)
 expect_refusal("m519 dirty-buffer capture refuses", _r_dirty_cap)
 
 # static method: ordinary rename succeeds; collision with an existing static
 # points() refuses (both extension-block orderings).
-_m519_static_src = ("function main() -> int:\n    return Sample.sum()\n\n"
-                    "struct Sample:\n    x: int\n\n"
-                    "extending Sample:\n"
-                    "    static function points() -> int:\n        return 5\n\n"
-                    "    static function sum() -> int:\n        return 3\n")
+_m519_static_src = (
+    "function main() -> int:\n    return Sample.sum()\n\n"
+    "struct Sample:\n    x: int\n\n"
+    "extending Sample:\n"
+    "    static function points() -> int:\n        return 5\n\n"
+    "    static function sum() -> int:\n        return 3\n"
+)
 _m519_spos = _m515_pos(_m519_static_src, "Sample.sum", "sum")
 _r = drive_project({"main.mt": _m519_static_src}, "main.mt", _m519_spos, "new_sum")
 _edits = sum(len(v) for v in (_r["changes"] or {}).values())
 _want = _m519_static_src.replace("sum()", "new_sum()")
-if (not _r["error"] and _edits == 2 and _r["applied"] == {"main.mt": _want}
-        and _r["before"][0] == 3 and _r["after"][0] == 3):
+if (
+    not _r["error"]
+    and _edits == 2
+    and _r["applied"] == {"main.mt": _want}
+    and _r["before"][0] == 3
+    and _r["after"][0] == 3
+):
     print("PASS %-36s 2 static edits, rc=3" % "m519 static new_sum")
 else:
-    FAILURES.append(("m519 static new_sum", "reply=%r before=%r after=%r applied=%r"
-                    % (_r["reply"], _r["before"], _r["after"], _r["applied"])))
+    FAILURES.append(
+        (
+            "m519 static new_sum",
+            "reply=%r before=%r after=%r applied=%r"
+            % (_r["reply"], _r["before"], _r["after"], _r["applied"]),
+        )
+    )
     print("FAIL %-36s %r" % ("m519 static new_sum", _r["reply"]))
 _r = drive_project({"main.mt": _m519_static_src}, "main.mt", _m519_spos, "points")
-if (_r["error"] and not _r["changes"] and not _r["applied"]
-        and "rename/incomplete" in str(_r["error"])
-        and "result" not in (_r["reply"] or {})):
+if (
+    _r["error"]
+    and not _r["changes"]
+    and not _r["applied"]
+    and "rename/incomplete" in str(_r["error"])
+    and "result" not in (_r["reply"] or {})
+):
     print("PASS %-36s zero-edit rename/incomplete refusal" % "m519 static points")
 else:
-    FAILURES.append(("m519 static points", "reply=%r changes=%r" % (_r["reply"], _r["changes"])))
+    FAILURES.append(
+        ("m519 static points", "reply=%r changes=%r" % (_r["reply"], _r["changes"]))
+    )
     print("FAIL %-36s %r" % ("m519 static points", _r["reply"]))
 
 # order variants: instance method before or after the statics must both refuse.
-for _tag, _body in [("first", ""), ("after", "    function other() -> int:\n        return 1\n\n")]:
-    _src = ("function main() -> int:\n    return Sample.sum()\n\nstruct Sample:\n    x: int\n\n"
-            "extending Sample:\n" + _body +
-            "    static function points() -> int:\n        return 5\n\n"
-            "    static function sum() -> int:\n        return 3\n")
+for _tag, _body in [
+    ("first", ""),
+    ("after", "    function other() -> int:\n        return 1\n\n"),
+]:
+    _src = (
+        "function main() -> int:\n    return Sample.sum()\n\nstruct Sample:\n    x: int\n\n"
+        "extending Sample:\n"
+        + _body
+        + "    static function points() -> int:\n        return 5\n\n"
+        "    static function sum() -> int:\n        return 3\n"
+    )
     _pos = _m515_pos(_src, "Sample.sum", "sum")
     _r = drive_project({"main.mt": _src}, "main.mt", _pos, "points")
-    if (_r["error"] and not _r["changes"] and not _r["applied"]
-            and "rename/incomplete" in str(_r["error"])
-            and "result" not in (_r["reply"] or {})
-            and _r["before"][0] == 3):
+    if (
+        _r["error"]
+        and not _r["changes"]
+        and not _r["applied"]
+        and "rename/incomplete" in str(_r["error"])
+        and "result" not in (_r["reply"] or {})
+        and _r["before"][0] == 3
+    ):
         print("PASS %-36s order variant refused" % ("m519 order %s" % _tag))
     else:
-        FAILURES.append(("m519 order %s" % _tag, "reply=%r before=%r" % (_r["reply"], _r["before"])))
+        FAILURES.append(
+            ("m519 order %s" % _tag, "reply=%r before=%r" % (_r["reply"], _r["before"]))
+        )
         print("FAIL %-36s %r" % ("m519 order %s" % _tag, _r["reply"]))
 
 # duplicate free function: score -> points where points already declared.
-_m519_dup_fn_src = ("function score() -> int:\n    return 3\n\nfunction points() -> int:\n"
-                    "    return 5\n\nfunction main() -> int:\n    return score()\n")
+_m519_dup_fn_src = (
+    "function score() -> int:\n    return 3\n\nfunction points() -> int:\n"
+    "    return 5\n\nfunction main() -> int:\n    return score()\n"
+)
 _r = drive_project({"main.mt": _m519_dup_fn_src}, "main.mt", (0, 9), "points")
-if (_r["error"] and not _r["changes"] and not _r["applied"]
-        and "rename/incomplete" in str(_r["error"])
-        and "result" not in (_r["reply"] or {})
-        and _r["before"][0] == 3):
+if (
+    _r["error"]
+    and not _r["changes"]
+    and not _r["applied"]
+    and "rename/incomplete" in str(_r["error"])
+    and "result" not in (_r["reply"] or {})
+    and _r["before"][0] == 3
+):
     print("PASS %-36s zero-edit rename/incomplete refusal" % "m519 duplicate function")
 else:
-    FAILURES.append(("m519 duplicate function", "reply=%r before=%r" % (_r["reply"], _r["before"])))
+    FAILURES.append(
+        ("m519 duplicate function", "reply=%r before=%r" % (_r["reply"], _r["before"]))
+    )
     print("FAIL %-36s %r" % ("m519 duplicate function", _r["reply"]))
 
 # control: same destination name on a different type must not block.  Sample has
 # no `points` of its own, so the only `points` is on Other (different owner);
 # Sample.sum -> points must still edit def + the call (rc=3).
-_m519_ctrl_base = ("function main() -> int:\n    return Sample.sum()\n\n"
-                   "struct Sample:\n    x: int\n\n"
-                   "extending Sample:\n"
-                   "    static function sum() -> int:\n        return 3\n")
-_m519_ctrl_src = _m519_ctrl_base + ("\nstruct Other:\n    v: int\n\n"
-                                    "extending Other:\n    function points() -> int:\n        return this.v\n")
-_ctrl_pos = _m515_pos(_m519_ctrl_src, "s.sum()" if "s.sum()" in _m519_ctrl_src else "Sample.sum()", "sum")
+_m519_ctrl_base = (
+    "function main() -> int:\n    return Sample.sum()\n\n"
+    "struct Sample:\n    x: int\n\n"
+    "extending Sample:\n"
+    "    static function sum() -> int:\n        return 3\n"
+)
+_m519_ctrl_src = _m519_ctrl_base + (
+    "\nstruct Other:\n    v: int\n\n"
+    "extending Other:\n    function points() -> int:\n        return this.v\n"
+)
+_ctrl_pos = _m515_pos(
+    _m519_ctrl_src, "s.sum()" if "s.sum()" in _m519_ctrl_src else "Sample.sum()", "sum"
+)
 _r = drive_project({"main.mt": _m519_ctrl_src}, "main.mt", _ctrl_pos, "points")
 _edits = sum(len(v) for v in (_r["changes"] or {}).values())
 _want = _m519_ctrl_src.replace("sum()", "points()")
-if (not _r["error"] and _edits == 2 and _r["applied"] == {"main.mt": _want}
-        and _r["before"][0] == 3 and _r["after"][0] == 3):
-    print("PASS %-36s 2 edits, unrelated owner not a collision, rc=3"
-          % "m519 other-type control")
+if (
+    not _r["error"]
+    and _edits == 2
+    and _r["applied"] == {"main.mt": _want}
+    and _r["before"][0] == 3
+    and _r["after"][0] == 3
+):
+    print(
+        "PASS %-36s 2 edits, unrelated owner not a collision, rc=3"
+        % "m519 other-type control"
+    )
 else:
-    FAILURES.append(("m519 other-type control", "reply=%r before=%r after=%r"
-                    % (_r["reply"], _r["before"], _r["after"])))
+    FAILURES.append(
+        (
+            "m519 other-type control",
+            "reply=%r before=%r after=%r" % (_r["reply"], _r["before"], _r["after"]),
+        )
+    )
     print("FAIL %-36s %r" % ("m519 other-type control", _r["reply"]))
 
 
@@ -1080,15 +1357,19 @@ print("\nAll LSP rename safety checks passed.")
 
 # --- M5.1.12 cross-document (imports) cases ---
 import tempfile as _tmpmod
+
+
 def _imports_drive(files, entry, position, new_name, exe):
     import json as _j, subprocess as _sp, re as _re
+
     root = None
     with _tmpmod.TemporaryDirectory() as td:
-        root = __import__('pathlib').Path(td)
+        root = __import__("pathlib").Path(td)
         for name, text in files.items():
             (root / name).write_text(text)
         frames = []
         rid = [0]
+
         def add(method, params, request=True):
             obj = dict(jsonrpc="2.0", method=method, params=params)
             if request:
@@ -1096,20 +1377,45 @@ def _imports_drive(files, entry, position, new_name, exe):
                 obj["id"] = rid[0]
             body = _j.dumps(obj).encode()
             frames.append(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+
         add("initialize", dict(processId=None, rootUri=root.as_uri(), capabilities={}))
         add("initialized", {}, False)
         for name, text in files.items():
-            add("textDocument/didOpen", dict(textDocument=dict(
-                uri=(root / name).as_uri(), languageId="milktea", version=1, text=text)), False)
+            add(
+                "textDocument/didOpen",
+                dict(
+                    textDocument=dict(
+                        uri=(root / name).as_uri(),
+                        languageId="milktea",
+                        version=1,
+                        text=text,
+                    )
+                ),
+                False,
+            )
         line, character = position
-        add("textDocument/rename", dict(
-            textDocument=dict(uri=(root / entry).as_uri()),
-            position=dict(line=line, character=character), newName=new_name))
+        add(
+            "textDocument/rename",
+            dict(
+                textDocument=dict(uri=(root / entry).as_uri()),
+                position=dict(line=line, character=character),
+                newName=new_name,
+            ),
+        )
         add("shutdown", None)
         add("exit", None, False)
-        result = _sp.run([exe, "lsp", "--stdio"], cwd=root, input=b"".join(frames),
-                         capture_output=True, timeout=30)
-        responses = [_j.loads(c) for c in _re.split(rb"Content-Length: \d+\r\n\r\n", result.stdout) if c.strip()]
+        result = _sp.run(
+            [exe, "lsp", "--stdio"],
+            cwd=root,
+            input=b"".join(frames),
+            capture_output=True,
+            timeout=30,
+        )
+        responses = [
+            _j.loads(c)
+            for c in _re.split(rb"Content-Length: \d+\r\n\r\n", result.stdout)
+            if c.strip()
+        ]
         reply = None
         for response in responses:
             if "method" in response or response.get("id") != 2:
@@ -1123,24 +1429,51 @@ def _imports_drive(files, entry, position, new_name, exe):
         res = (reply or {}).get("result")
         if isinstance(res, dict) and "changes" in res:
             changes = res["changes"]
+
         def run_entry(e):
-            r = _sp.run([exe, "run", "-I", ".", e], cwd=root, capture_output=True, timeout=90)
+            r = _sp.run(
+                [exe, "run", "-I", ".", e], cwd=root, capture_output=True, timeout=90
+            )
             return [r.returncode, r.stdout.decode(), r.stderr.decode()[:80]]
-        before = run_entry('main.mt')
+
+        before = run_entry("main.mt")
         applied = {}
         if changes:
             for uri, edits in changes.items():
-                path = __import__('pathlib').Path(uri[7:]) if uri.startswith("file://") else __import__('pathlib').Path(uri)
+                path = (
+                    __import__("pathlib").Path(uri[7:])
+                    if uri.startswith("file://")
+                    else __import__("pathlib").Path(uri)
+                )
                 lines = path.read_text().splitlines(True)
-                for e in sorted(edits, key=lambda x: (x["range"]["start"]["line"], x["range"]["start"]["character"]), reverse=True):
+                for e in sorted(
+                    edits,
+                    key=lambda x: (
+                        x["range"]["start"]["line"],
+                        x["range"]["start"]["character"],
+                    ),
+                    reverse=True,
+                ):
                     s, en = e["range"]["start"], e["range"]["end"]
                     i = s["line"]
                     b = lines[i].encode("utf-16-le")
-                    lines[i] = (b[:2*s["character"]] + e["newText"].encode("utf-16-le") + b[2*en["character"]:]).decode("utf-16-le")
+                    lines[i] = (
+                        b[: 2 * s["character"]]
+                        + e["newText"].encode("utf-16-le")
+                        + b[2 * en["character"] :]
+                    ).decode("utf-16-le")
                 path.write_text("".join(lines))
                 applied[path.name] = path.read_text()
-        after = run_entry('main.mt') if changes else before
-        return dict(reply=reply, error=error, changes=changes, before=before, after=after, applied=applied)
+        after = run_entry("main.mt") if changes else before
+        return dict(
+            reply=reply,
+            error=error,
+            changes=changes,
+            before=before,
+            after=after,
+            applied=applied,
+        )
+
 
 def _m515_pos(text, frag, token):
     for i, line in enumerate(text.splitlines()):
@@ -1148,21 +1481,55 @@ def _m515_pos(text, frag, token):
             return (i, line.index(token))
     raise AssertionError(frag)
 
+
 _ok = True
-for pad in [0,6,8,9,10]:
-    for cursor in ['decl','use']:
-        main='import flat_mod\n\nfunction main() -> int:\n    return flat_mod.BONUS\n'
-        provider='public const BONUS: int = 3\n\npublic function internal() -> int:\n    return '+' '*pad+'BONUS + 1\n'
-        files={'main.mt':main,'flat_mod.mt':provider}
-        entry='flat_mod.mt' if cursor=='decl' else 'main.mt'
-        pos=_m515_pos(files[entry],'const BONUS' if cursor=='decl' else 'flat_mod.BONUS','BONUS')
-        r=_imports_drive(files, entry, pos, 'REWARD', str(EXE))
+for pad in [0, 6, 8, 9, 10]:
+    for cursor in ["decl", "use"]:
+        main = "import flat_mod\n\nfunction main() -> int:\n    return flat_mod.BONUS\n"
+        provider = (
+            "public const BONUS: int = 3\n\npublic function internal() -> int:\n    return "
+            + " " * pad
+            + "BONUS + 1\n"
+        )
+        files = {"main.mt": main, "flat_mod.mt": provider}
+        entry = "flat_mod.mt" if cursor == "decl" else "main.mt"
+        pos = _m515_pos(
+            files[entry],
+            "const BONUS" if cursor == "decl" else "flat_mod.BONUS",
+            "BONUS",
+        )
+        r = _imports_drive(files, entry, pos, "REWARD", str(EXE))
         # exe not available here; skip if no exe
         if r is None:
             continue
-        ok = r['before']==r['after']==[3,'',''] and r['applied']=={k:v.replace('BONUS','REWARD') for k,v in files.items()}
-        print('PASS' if ok else 'FAIL', 'import-pad%d-%s' % (pad, cursor))
+        ok = r["before"] == r["after"] == [3, "", ""] and r["applied"] == {
+            k: v.replace("BONUS", "REWARD") for k, v in files.items()
+        }
+        print("PASS" if ok else "FAIL", "import-pad%d-%s" % (pad, cursor))
         if not ok:
             _ok = False
+
+# M5.2.1 freshness / isolated selected-span mutation proof (tracked integration)
+import subprocess as _sp2, sys as _sys2, os as _os2
+
+_here = _os2.path.dirname(_os2.path.abspath(__file__))
+_exe_arg = sys.argv[1] if len(sys.argv) > 1 else "./build/stage2/mtc"
+for _name in (
+    "rename_m52_lsp_freshness_check.py",
+    "rename_m52_lsp_dirty_dep_check.py",
+    "rename_m52_lsp_symlink_identity_check.py",
+    "rename_m52_prepare_consistency_check.py",
+    "rename_m52_lsp_target_alias_check.py",
+):
+    _r = _sp2.run(
+        [_sys2.executable, _os2.path.join(_here, _name), _exe_arg],
+        capture_output=True,
+        text=True,
+    )
+    print(_r.stdout.strip())
+    if _r.returncode != 0:
+        print(_r.stderr.strip())
+        sys.exit(1)
+
 if not _ok:
     sys.exit(1)

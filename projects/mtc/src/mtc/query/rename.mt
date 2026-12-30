@@ -31,6 +31,11 @@ import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
 import mtc.parser.ast as ast
 import mtc.query.output as output_mod
+import mtc.query.rename_snapshot as dep_snapshot
+import mtc.query.rename_transaction as rename_tx
+import mtc.query.rename_overlay as rename_overlay
+import mtc.query.rename_diff as rename_diff
+import mtc.query.rename_scope as rename_scope
 import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 
@@ -91,6 +96,7 @@ public struct RenamePlan:
     validation: RenameValidation
     diagnostics: vec.Vec[output_mod.Diagnostic]
     source: string.String
+    dependency_snapshot: dep_snapshot.DependencySnapshot
 
 
 ## Semantic diagnostics after the proposed edit (set by validation).
@@ -115,6 +121,7 @@ extending RenamePlan:
         this.validation.release()
         output_mod.release_diagnostics(ref_of(this.diagnostics))
         this.source.release()
+        this.dependency_snapshot.release()
 
 public struct RenameApplyResult:
     ok: bool
@@ -133,42 +140,10 @@ extending RenameApplyResult:
         output_mod.release_diagnostics(ref_of(this.diagnostics))
 
 
-## One identifier occurrence with absolute byte offsets and 1-based line and
-## byte column.
-struct Occurrence:
-    start_byte: ptr_uint
-    end_byte: ptr_uint
-    line: ptr_uint
-    column: ptr_uint
-
-
 ## One renamed occurrence plus the hover text it rendered before the edit.
 struct RenameSite:
-    occurrence: Occurrence
+    occurrence: rename_scope.Occurrence
     hover: string.String
-
-
-## A binding with the lexical extent of its block, in 1-based lines.
-struct BindingSite:
-    name: str
-    line: ptr_uint
-    end_line: ptr_uint
-    decl_column: ptr_uint
-    is_toplevel: bool
-    kind: ptr_uint
-
-
-## Per-line block depth from the lexer's indent/dedent tokens, so a binding's
-## scope is its real lexical block instead of the AST's under-approximated
-## region end (statement nodes record only their first line).
-struct BlockMap:
-    entries: vec.Vec[DepthEntry]
-    last_line: ptr_uint
-
-
-struct DepthEntry:
-    line: ptr_uint
-    depth: ptr_uint
 
 
 function default_validation() -> RenameValidation:
@@ -204,6 +179,7 @@ function empty_plan(path_rel: str, line: ptr_uint, column: ptr_uint, new_name: s
         validation = default_validation(),
         diagnostics = vec.Vec[output_mod.Diagnostic].create(),
         source = string.String.create(),
+        dependency_snapshot = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
     )
 
 
@@ -211,7 +187,20 @@ function push_diag(plan: ref[RenamePlan], line: ptr_uint, column: ptr_uint, code
     plan.diagnostics.push(output_mod.create_diagnostic(plan.path_rel.as_str(), line, column, 0, "error", code, message))
 
 
+## Every unsuccessful authorization must expose zero actionable edits/plan id.
+## Diagnostics and target metadata are preserved for the caller.
+function scrub_refused_plan(plan: ref[RenamePlan]) -> void:
+    plan.ok = false
+    plan.status = "refused"
+    plan.plan_id.release()
+    plan.plan_id = string.String.create()
+    plan.diff.release()
+    plan.diff = string.String.create()
+    plan.edits.clear()
+
+
 function refuse(plan: ref[RenamePlan], line: ptr_uint, column: ptr_uint, code: str, message: str) -> void:
+    scrub_refused_plan(plan)
     push_diag(plan, line, column, code, message)
 
 
@@ -254,554 +243,6 @@ function valid_identifier(text: str) -> bool:
 
 ## Every identifier token spelling `name`, including identifiers inside
 ## `#{...}` format-string interpolations, in source order.
-function collect_occurrences(source: str, name: str, hit_limit: ref[bool]) -> vec.Vec[Occurrence]:
-    var result = vec.Vec[Occurrence].create()
-    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
-    defer:
-        lex_diags.release()
-    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
-    defer:
-        tokens.release()
-    var index: ptr_uint = 0
-    while index < tokens.len():
-        let token_ptr = tokens.get(index) else:
-            break
-        let token = unsafe: read(token_ptr)
-        index += 1
-        if token.kind == tk.TokenKind.identifier:
-            if token_mod.token_lexeme(token, source).equal(name):
-                result.push(Occurrence(
-                    start_byte = token.start_offset,
-                    end_byte = token.end_offset,
-                    line = token.line,
-                    column = token.column,
-                ))
-        else if token.kind == tk.TokenKind.fstring:
-            let lexeme = token_mod.token_lexeme(token, source)
-            var inner = fstring.interpolation_tokens(token.start_offset, lexeme, token.line, token.column, hit_limit)
-            defer:
-                inner.release()
-            var inner_index: ptr_uint = 0
-            while inner_index < inner.len():
-                let inner_ptr = inner.get(inner_index) else:
-                    break
-                let part = unsafe: read(inner_ptr)
-                inner_index += 1
-                if part.kind != tk.TokenKind.identifier:
-                    continue
-                let text = source.slice(part.start_offset, part.end_offset - part.start_offset)
-                if text.equal(name):
-                    result.push(Occurrence(
-                        start_byte = part.start_offset,
-                        end_byte = part.end_offset,
-                        line = part.line,
-                        column = part.column,
-                    ))
-    return result
-
-
-## Occurrences of `name` per line, as a count lookup by 1-based line.
-function count_occurrences_on_line(occurrences: span[Occurrence], line: ptr_uint) -> ptr_uint:
-    var count: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < occurrences.len:
-        if occurrences[index].line == line:
-            count += 1
-        index += 1
-    return count
-
-
-function first_occurrence_column(occurrences: span[Occurrence], line: ptr_uint) -> Option[ptr_uint]:
-    var best: ptr_uint = 0
-    var found = false
-    var index: ptr_uint = 0
-    while index < occurrences.len:
-        let occ = occurrences[index]
-        index += 1
-        if occ.line != line:
-            continue
-        if not found or occ.column < best:
-            best = occ.column
-            found = true
-    if not found:
-        return Option[ptr_uint].none
-    return Option[ptr_uint].some(value = best)
-
-
-function last_line_of(source: str) -> ptr_uint:
-    var count: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < source.len:
-        if source.byte_at(index) == 10:
-            count += 1
-        index += 1
-    if source.len > 0 and source.byte_at(source.len - 1) != 10:
-        count += 1
-    return count
-
-
-## Depth of every statement-start line (the lexer's block structure).  Blank
-## lines and continuations inherit the previous statement's depth through
-## `depth_at`, which is what the block-end scan wants.
-function build_block_map(source: str) -> BlockMap:
-    var entries = vec.Vec[DepthEntry].create()
-    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
-    defer:
-        lex_diags.release()
-    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
-    defer:
-        tokens.release()
-    var depth: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < tokens.len():
-        let token_ptr = tokens.get(index) else:
-            break
-        let token = unsafe: read(token_ptr)
-        index += 1
-        if token.kind == tk.TokenKind.indent:
-            depth += 1
-            continue
-        if token.kind == tk.TokenKind.dedent:
-            if depth > 0:
-                depth -= 1
-            continue
-        if token.kind == tk.TokenKind.newline or token.kind == tk.TokenKind.eof:
-            continue
-        if entries.len() > 0:
-            let previous = entries.get(entries.len() - 1) else:
-                break
-            if unsafe: read(previous).line == token.line:
-                continue
-        entries.push(DepthEntry(line = token.line, depth = depth))
-    return BlockMap(entries = entries, last_line = last_line_of(source))
-
-
-function release_block_map(map: ref[BlockMap]) -> void:
-    map.entries.release()
-
-
-## The block depth in effect at `line` (the last statement at or before it).
-function depth_at(map: ref[BlockMap], line: ptr_uint) -> ptr_uint:
-    var depth: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < map.entries.len():
-        let entry_ptr = map.entries.get(index) else:
-            break
-        let entry = unsafe: read(entry_ptr)
-        index += 1
-        if entry.line > line:
-            break
-        depth = entry.depth
-    return depth
-
-
-## The last line of the block that contains `line` at `depth`: the line before
-## the first later statement at a shallower depth.
-function block_end(map: ref[BlockMap], line: ptr_uint, depth: ptr_uint) -> ptr_uint:
-    var probe = line + 1
-    while probe <= map.last_line:
-        if depth_at(map, probe) < depth:
-            return probe - 1
-        probe += 1
-    return map.last_line
-
-
-function is_name_byte(ch: ubyte) -> bool:
-    return utils.is_word_byte(ch) or ch >= 128
-
-
-function bytes_match_at(text: str, offset: ptr_uint, needle: str) -> bool:
-    if offset + needle.len > text.len:
-        return false
-    var i: ptr_uint = 0
-    while i < needle.len:
-        if text.byte_at(offset + i) != needle.byte_at(i):
-            return false
-        i += 1
-    return true
-
-
-## 1-based byte column of the first whole-word `name` in `line_text`.
-function first_word_column(line_text: str, name: str) -> Option[ptr_uint]:
-    if name.len == 0:
-        return Option[ptr_uint].none
-    var index: ptr_uint = 0
-    while index + name.len <= line_text.len:
-        if (
-            bytes_match_at(line_text, index, name)
-            and (index == 0 or not is_name_byte(line_text.byte_at(index - 1)))
-            and (index + name.len == line_text.len or not is_name_byte(line_text.byte_at(index + name.len)))
-        ):
-            return Option[ptr_uint].some(value = index + 1)
-        index += 1
-    return Option[ptr_uint].none
-
-
-## Build identity sites for every binding the scope walk reports.  Extents are
-## lexical (indentation), not the AST's region approximation.
-function build_binding_sites(source: str, ast_file: ast.SourceFile, map: ref[BlockMap]) -> vec.Vec[BindingSite]:
-    var bindings = scope_mod.collect_bindings(source, ast_file)
-    defer:
-        bindings.release()
-    var sites = vec.Vec[BindingSite].create()
-    var index: ptr_uint = 0
-    while index < bindings.len():
-        let binding_ptr = bindings.get(index) else:
-            break
-        let binding = unsafe: read(binding_ptr)
-        index += 1
-        var end_line: ptr_uint = map.last_line
-        var decl_column: ptr_uint = 0
-        let line_text = utils.source_line(source, binding.line)
-        if binding.is_toplevel:
-            end_line = map.last_line
-        else if binding.kind == scope_mod.BINDING_PARAM:
-            # A parameter is declared on the function header line, whose
-            # indentation depth is the outer one (0 at top level); block_end
-            # from that depth scans to EOF and made a later helper's parameter
-            # cover an earlier function.  The scope walk already bounds a
-            # parameter to its enclosing declaration region.
-            end_line = binding.scope_end
-        else:
-            end_line = block_end(map, binding.line, depth_at(map, binding.line))
-        match first_word_column(line_text, binding.name):
-            Option.some as column:
-                decl_column = column.value
-            Option.none:
-                decl_column = 1
-        sites.push(BindingSite(
-            name = binding.name,
-            line = binding.line,
-            end_line = end_line,
-            decl_column = decl_column,
-            is_toplevel = binding.is_toplevel,
-            kind = binding.kind,
-        ))
-    return sites
-
-
-## True when the binding is in effect at the 1-based `line`/`column`.
-function site_covers(site: BindingSite, line: ptr_uint, column: ptr_uint) -> bool:
-    if site.is_toplevel:
-        return true
-    if line < site.line or line > site.end_line:
-        return false
-    if line == site.line and column < site.decl_column:
-        return false
-    return true
-
-
-## The innermost binding of `name` in effect at a position.
-function effective_binding(sites: span[BindingSite], name: str, line: ptr_uint, column: ptr_uint) -> Option[ptr_uint]:
-    var best: ptr_uint = 0
-    var best_line: ptr_uint = 0
-    var found = false
-    var index: ptr_uint = 0
-    while index < sites.len:
-        let site = sites[index]
-        index += 1
-        if not site.name.equal(name):
-            continue
-        if not site_covers(site, line, column):
-            continue
-        if not found or site.line >= best_line:
-            best = index - 1
-            best_line = site.line
-            found = true
-    if not found:
-        return Option[ptr_uint].none
-    return Option[ptr_uint].some(value = best)
-
-
-## Check the declaration statement that starts at `line` for the binding
-## `name`: the statement must contain no other occurrence of the name (an
-## initializer or inline branch that refers to an outer binding would be
-## indistinguishable from the new binding in a line-range scope), and a
-## top-level `else:` must not open a block (a guarded `let ... else:` binds the
-## name only on success, but the scope walk covers the else body too).
-## None when the statement is safe to rename; otherwise the refusal text.
-function statement_name_check(source: str, line: ptr_uint, name: str) -> Option[str]:
-    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
-    defer:
-        lex_diags.release()
-    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
-    defer:
-        tokens.release()
-    var started = false
-    var depth: ptr_uint = 0
-    var occurrences: ptr_uint = 0
-    var else_pending = false
-    var incomplete = false
-    var last_kind: tk.TokenKind = tk.TokenKind.eof
-    var index: ptr_uint = 0
-    while index < tokens.len():
-        let token_ptr = tokens.get(index) else:
-            break
-        let token = unsafe: read(token_ptr)
-        index += 1
-        if not started:
-            if (
-                token.line == line
-                and token.kind == tk.TokenKind.identifier
-                and token_mod.token_lexeme(token, source).equal(name)
-            ):
-                started = true
-                occurrences = 1
-            continue
-        if else_pending:
-            if token.kind == tk.TokenKind.colon:
-                continue
-            if token.kind == tk.TokenKind.newline or token.kind == tk.TokenKind.eof:
-                return Option[str].some(value = "the declaration is a guarded `let ... else:` binding; the scope walk cannot separate the success binding from the else body")
-            else_pending = false
-        if token.kind == tk.TokenKind.lparen or token.kind == tk.TokenKind.lbracket:
-            depth += 1
-            continue
-        if token.kind == tk.TokenKind.rparen or token.kind == tk.TokenKind.rbracket:
-            if depth > 0:
-                depth -= 1
-            continue
-        if depth == 0 and token.kind == tk.TokenKind.newline:
-            if last_kind == tk.TokenKind.colon:
-                return Option[str].some(value = "the declaration opens a block before its end; the statement span cannot be established")
-            break
-        if depth == 0 and token.kind == tk.TokenKind.tk_else:
-            else_pending = true
-        if token.kind == tk.TokenKind.identifier:
-            if token_mod.token_lexeme(token, source).equal(name):
-                occurrences += 1
-        else if token.kind == tk.TokenKind.fstring:
-            let lexeme = token_mod.token_lexeme(token, source)
-            var inner = fstring.interpolation_tokens(
-                token.start_offset, lexeme, token.line, token.column, ref_of(incomplete)
-            )
-            defer:
-                inner.release()
-            var inner_index: ptr_uint = 0
-            while inner_index < inner.len():
-                let inner_ptr = inner.get(inner_index) else:
-                    break
-                let part = unsafe: read(inner_ptr)
-                inner_index += 1
-                if part.kind != tk.TokenKind.identifier:
-                    continue
-                let text = source.slice(part.start_offset, part.end_offset - part.start_offset)
-                if text.equal(name):
-                    occurrences += 1
-        if (
-            token.kind != tk.TokenKind.newline
-            and token.kind != tk.TokenKind.indent
-            and token.kind != tk.TokenKind.dedent
-        ):
-            last_kind = token.kind
-    if incomplete:
-        return Option[str].some(value = "a format-string interpolation in the declaration is nested beyond the bounded traversal depth; its references cannot be proven complete")
-    if occurrences > 1:
-        return Option[str].some(value = "the declaration statement contains another occurrence of the same name; the scope walk cannot prove which one each reference means")
-    return Option[str].none
-
-const ROLE_LABEL: ptr_uint = 1
-const ROLE_MEMBER: ptr_uint = 2
-
-
-## An identifier name that is not a local-variable reference: a named
-## argument/constructor label (`f(name = ...)`, `Point(name = ...)`) or a
-## member-access name (`obj.field`).  Spans are exact original byte ranges.
-struct SpecialSpan:
-    start_byte: ptr_uint
-    end_byte: ptr_uint
-    role: ptr_uint
-
-
-## Syntactic role map for one source file.  Built from the lexer tokens (which
-## already remove comments and whitespace), so a label is recognized even when
-## a newline or comment follows the opening paren — the case the old
-## space/tab-only backward scan missed.
-struct RoleMap:
-    spans: vec.Vec[SpecialSpan]
-    ## True when an interpolation traversal hit the depth bound and the role
-    ## set may be incomplete; gates fail closed rather than trust partial facts.
-    incomplete: bool
-
-
-function release_role_map(roles: ref[RoleMap]) -> void:
-    roles.spans.release()
-
-
-## Index of the nearest significant token strictly before `pos`, skipping
-## newline/indent/dedent (comments are never lexed).  None at the start.
-function prev_significant_index(tokens: span[token_mod.Token], pos: ptr_uint) -> Option[ptr_uint]:
-    var j = pos
-    while j > 0:
-        j -= 1
-        let kind = tokens[j].kind
-        if kind == tk.TokenKind.newline or kind == tk.TokenKind.indent or kind == tk.TokenKind.dedent:
-            continue
-        return Option[ptr_uint].some(value = j)
-    return Option[ptr_uint].none
-
-
-## The syntactic role of one identifier from its significant neighbor kinds:
-## a named-argument label (`name =` directly after `(` or `,`) or a member name
-## (`.name`, but not `..name`).  Outer-code and interpolation-group traversals
-## share this decision so both apply the parser's exact named-argument grammar.
-## Returns 0 for an ordinary declaration/reference.
-function role_from_kinds(
-    has_next: bool,
-    next_kind: tk.TokenKind,
-    has_prev: bool,
-    prev_kind: tk.TokenKind,
-    has_before_dot: bool,
-    before_dot_kind: tk.TokenKind,
-) -> ptr_uint:
-    if has_next and next_kind == tk.TokenKind.equal and has_prev:
-        if prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma:
-            return ROLE_LABEL
-    if has_prev and prev_kind == tk.TokenKind.dot:
-        if not has_before_dot:
-            return ROLE_MEMBER
-        if before_dot_kind != tk.TokenKind.dot and before_dot_kind != tk.TokenKind.dot_dot:
-            return ROLE_MEMBER
-    return 0
-
-
-## Classify argument labels and member names inside every `#{...}` interpolation
-## of one fstring token.  Each interpolation part is classified on its own
-## significant-token group (the lexer already drops newline/indent/dedent), so
-## neighbor context never joins across the `}` / `#{` boundary.  Spans are
-## absolute document offsets, matching `collect_occurrences`.
-function collect_interpolation_roles(
-    spans: ref[vec.Vec[SpecialSpan]],
-    source: str,
-    token: token_mod.Token,
-    hit_limit: ref[bool],
-) -> void:
-    let lexeme = token_mod.token_lexeme(token, source)
-    var inner = fstring.interpolation_tokens(token.start_offset, lexeme, token.line, token.column, hit_limit)
-    defer:
-        inner.release()
-    var group_start: ptr_uint = 0
-    while group_start < inner.len():
-        let first_ptr = inner.get(group_start) else:
-            break
-        let first = unsafe: read(first_ptr)
-        let group = first.part
-        var group_end = group_start + 1
-        while group_end < inner.len():
-            let group_ptr = inner.get(group_end) else:
-                break
-            let group_token = unsafe: read(group_ptr)
-            if group_token.part != group:
-                break
-            group_end += 1
-        var k = group_start
-        while k < group_end:
-            let inner_ptr = inner.get(k) else:
-                break
-            let it = unsafe: read(inner_ptr)
-            if it.kind == tk.TokenKind.identifier:
-                var has_next = false
-                var next_kind: tk.TokenKind = tk.TokenKind.eof
-                if k + 1 < group_end:
-                    let next_ptr = inner.get(k + 1) else:
-                        break
-                    let next_token = unsafe: read(next_ptr)
-                    has_next = true
-                    next_kind = next_token.kind
-                var has_prev = false
-                var prev_kind: tk.TokenKind = tk.TokenKind.eof
-                if k > group_start:
-                    let prev_ptr = inner.get(k - 1) else:
-                        break
-                    let prev_token = unsafe: read(prev_ptr)
-                    has_prev = true
-                    prev_kind = prev_token.kind
-                var has_before_dot = false
-                var before_dot_kind: tk.TokenKind = tk.TokenKind.eof
-                if has_prev and prev_kind == tk.TokenKind.dot and k - 1 > group_start:
-                    let before_ptr = inner.get(k - 2) else:
-                        break
-                    let before_token = unsafe: read(before_ptr)
-                    has_before_dot = true
-                    before_dot_kind = before_token.kind
-                let role = role_from_kinds(has_next, next_kind, has_prev, prev_kind, has_before_dot, before_dot_kind)
-                if role != 0:
-                    spans.push(SpecialSpan(start_byte = it.start_offset, end_byte = it.end_offset, role = role))
-            k += 1
-        group_start = group_end
-
-
-## Classify every identifier token as an argument label, a member name or an
-## ordinary reference, mirroring the parser's own named-argument grammar
-## (`call_args`: a name followed by a single `=`, after `(` or `,`).
-function collect_role_map(source: str) -> RoleMap:
-    var spans = vec.Vec[SpecialSpan].create()
-    var incomplete = false
-    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
-    defer:
-        lex_diags.release()
-    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
-    defer:
-        tokens.release()
-    let token_span = tokens.as_span()
-    var index: ptr_uint = 0
-    while index < tokens.len():
-        let token_ptr = tokens.get(index) else:
-            break
-        let token = unsafe: read(token_ptr)
-        index += 1
-        if token.kind == tk.TokenKind.fstring:
-            collect_interpolation_roles(ref_of(spans), source, token, ref_of(incomplete))
-            continue
-        if token.kind != tk.TokenKind.identifier:
-            continue
-        let start = token.start_offset
-        let end = token.end_offset
-        var has_next = false
-        var next_kind: tk.TokenKind = tk.TokenKind.eof
-        if index < tokens.len():
-            let next_ptr = tokens.get(index) else:
-                break
-            let next_token = unsafe: read(next_ptr)
-            has_next = true
-            next_kind = next_token.kind
-        var prev_index: ptr_uint = 0
-        var has_prev = false
-        var prev_kind: tk.TokenKind = tk.TokenKind.eof
-        match prev_significant_index(token_span, index - 1):
-            Option.some as prev:
-                has_prev = true
-                prev_index = prev.value
-                prev_kind = token_span[prev.value].kind
-            Option.none:
-                pass
-        var has_before_dot = false
-        var before_dot_kind: tk.TokenKind = tk.TokenKind.eof
-        if has_prev and prev_kind == tk.TokenKind.dot:
-            match prev_significant_index(token_span, prev_index):
-                Option.some as before_dot:
-                    has_before_dot = true
-                    before_dot_kind = token_span[before_dot.value].kind
-                Option.none:
-                    pass
-        let role = role_from_kinds(has_next, next_kind, has_prev, prev_kind, has_before_dot, before_dot_kind)
-        if role != 0:
-            spans.push(SpecialSpan(start_byte = start, end_byte = end, role = role))
-    return RoleMap(spans = spans, incomplete = incomplete)
-
-
-## The special role of the exact identifier span, or 0 for an ordinary
-## declaration/reference/interpolation occurrence.
-function role_at(spans: span[SpecialSpan], start: ptr_uint, end: ptr_uint) -> ptr_uint:
-    var index: ptr_uint = 0
-    while index < spans.len:
-        let sp = spans[index]
-        if sp.start_byte == start and sp.end_byte == end:
-            return sp.role
-        index += 1
-    return 0
-
-
 ## The ordered protected-name facts of one source: every named-argument label
 ## (`L:name`) and member-access name (`M:name`), including identifiers inside
 ## `#{...}` interpolations, in source order and newline-joined.  A correct local
@@ -809,9 +250,9 @@ function role_at(spans: span[SpecialSpan], start: ptr_uint, end: ptr_uint) -> pt
 ## (which carry no protected role) may change.
 function protected_fact_string(source: str, incomplete: ref[bool]) -> string.String:
     var facts = string.String.create()
-    var roles = collect_role_map(source)
+    var roles = rename_scope.collect_role_map(source)
     defer:
-        release_role_map(ref_of(roles))
+        rename_scope.release_role_map(ref_of(roles))
     read(incomplete) = roles.incomplete
     var index: ptr_uint = 0
     while index < roles.spans.len():
@@ -819,7 +260,7 @@ function protected_fact_string(source: str, incomplete: ref[bool]) -> string.Str
             break
         let special = unsafe: read(span_ptr)
         index += 1
-        if special.role == ROLE_LABEL:
+        if special.role == rename_scope.ROLE_LABEL:
             facts.append("L:")
         else:
             facts.append("M:")
@@ -852,128 +293,6 @@ public function candidate_semantics_preserved(original: str, candidate: str) -> 
 ## True when the occurrence is the first token of its line and is followed by
 ## `:`: a match-arm pattern, a label or another construct whose meaning the
 ## scope walk does not prove.  Rename refuses instead of guessing.
-function is_ambiguous_colon_occurrence(source: str, occ: Occurrence) -> bool:
-    var next = occ.end_byte
-    while next < source.len and (source.byte_at(next) == 32 or source.byte_at(next) == 9):
-        next += 1
-    if next >= source.len or source.byte_at(next) != 58:
-        return false
-    if next + 1 < source.len and source.byte_at(next + 1) == 58:
-        return false
-    let line_text = utils.source_line(source, occ.line)
-    var start: ptr_uint = 0
-    while start < line_text.len and (line_text.byte_at(start) == 32 or line_text.byte_at(start) == 9):
-        start += 1
-    return start == occ.column - 1
-
-
-## True when the declaration line is a plain top-of-line `let NAME` / `var NAME`
-## statement (not destructuring, a parameter, a loop or an arm binding).
-function plain_local_decl(source: str, line: ptr_uint, name: str) -> bool:
-    let text = utils.source_line(source, line).trim_ascii_whitespace()
-    var after_keyword: str
-    if text.starts_with("let "):
-        after_keyword = text.slice(4, text.len - 4)
-    else if text.starts_with("var "):
-        after_keyword = text.slice(4, text.len - 4)
-    else:
-        return false
-    if not after_keyword.starts_with(name):
-        return false
-    if after_keyword.len > name.len:
-        if is_name_byte(after_keyword.byte_at(name.len)):
-            return false
-    return true
-
-
-## True when some occurrence of `new_name` inside the target's scope would be
-## captured by the renamed binding (it currently resolves to an outer binding,
-## a parameter declared before the target, a module-level name or nothing).
-function capture_inward(
-    source: str,
-    roles: ref[RoleMap],
-    sites: span[BindingSite],
-    target_line: ptr_uint,
-    target_end: ptr_uint,
-    new_name: str,
-) -> bool:
-    var new_hit = false
-    var occurrences = collect_occurrences(source, new_name, ref_of(new_hit))
-    defer:
-        occurrences.release()
-    if new_hit:
-        return true
-    var index: ptr_uint = 0
-    while index < occurrences.len():
-        let occ_ptr = occurrences.get(index) else:
-            break
-        let occ = unsafe: read(occ_ptr)
-        index += 1
-        if occ.line < target_line or occ.line > target_end:
-            continue
-        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
-            continue
-        if is_ambiguous_colon_occurrence(source, occ):
-            return true
-        match effective_binding(sites, new_name, occ.line, occ.column):
-            Option.some as found:
-                let site = sites[found.value]
-                if site.line > target_line:
-                    continue
-                return true
-            Option.none:
-                return true
-    return false
-
-
-## True when a renamed occurrence would be captured by an inner binding of
-## `new_name` declared after the target.
-function capture_outward(
-    sites: span[BindingSite],
-    target_line: ptr_uint,
-    new_name: str,
-    renamed_lines: span[ptr_uint],
-) -> bool:
-    var index: ptr_uint = 0
-    while index < sites.len:
-        let site = sites[index]
-        index += 1
-        if site.is_toplevel or not site.name.equal(new_name):
-            continue
-        if site.line <= target_line:
-            continue
-        var occurrence: ptr_uint = 0
-        while occurrence < renamed_lines.len:
-            let line = renamed_lines[occurrence]
-            occurrence += 1
-            if line >= site.line and line <= site.end_line:
-                return true
-    return false
-
-
-## True when `new_name` already declares a binding on the target's line, in
-## the target's scope, or later in the same block.
-function binding_collision(
-    sites: span[BindingSite],
-    target_line: ptr_uint,
-    target_end: ptr_uint,
-    new_name: str,
-) -> bool:
-    var index: ptr_uint = 0
-    while index < sites.len:
-        let site = sites[index]
-        index += 1
-        if not site.name.equal(new_name):
-            continue
-        if site.line == target_line:
-            return true
-        if site_covers(site, target_line, 1):
-            return true
-        if site.line >= target_line and site.line <= target_end and site.end_line == target_end:
-            return true
-    return false
-
-
 ## Apply the plan's edits (ordered and non-overlapping) to `source`.
 public function apply_edits(source: str, edits: span[RenameEdit], new_name: str) -> string.String:
     var result = string.String.create()
@@ -1040,110 +359,6 @@ function declaration_edit_index(
     return Option[ptr_uint].none
 
 
-## Push the lines of `text` (without the newline) into `lines`.
-function split_lines(text: str, lines: ref[vec.Vec[str]]) -> void:
-    var start: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < text.len:
-        if text.byte_at(index) == 10:
-            lines.push(text.slice(start, index - start))
-            start = index + 1
-        index += 1
-    if start < text.len:
-        lines.push(text.slice(start, text.len - start))
-
-
-function line_at(lines: ref[vec.Vec[str]], index: ptr_uint) -> str:
-    let item = lines.get(index) else:
-        return ""
-    return unsafe: read(item)
-
-
-## Unified diff with two context lines.  Identifier replacement never changes
-## the line count, so old and new lines compare index by index; each run of
-## changed lines emits all removals before all additions.
-function build_rename_diff(source: str, candidate: str, path_rel: str) -> string.String:
-    var old_lines = vec.Vec[str].create()
-    defer:
-        old_lines.release()
-    var new_lines = vec.Vec[str].create()
-    defer:
-        new_lines.release()
-    split_lines(source, ref_of(old_lines))
-    split_lines(candidate, ref_of(new_lines))
-    let total = old_lines.len()
-    var diff = string.String.create()
-    diff.append("--- a/")
-    diff.append(path_rel)
-    diff.push_byte(10)
-    diff.append("+++ b/")
-    diff.append(path_rel)
-    diff.push_byte(10)
-    var changes = vec.Vec[ptr_uint].create()
-    defer:
-        changes.release()
-    var scan: ptr_uint = 0
-    while scan < total:
-        if not line_at(old_lines, scan).equal(line_at(new_lines, scan)):
-            changes.push(scan)
-        scan += 1
-    var group_start_index: ptr_uint = 0
-    while group_start_index < changes.len():
-        let first_ptr = changes.get(group_start_index) else:
-            break
-        let first_change = unsafe: read(first_ptr)
-        var last_change = first_change
-        var next = group_start_index + 1
-        while next < changes.len():
-            let candidate_change_ptr = changes.get(next) else:
-                break
-            let candidate_change = unsafe: read(candidate_change_ptr)
-            if candidate_change - last_change - 1 > 4:
-                break
-            last_change = candidate_change
-            next += 1
-        let hunk_start = if first_change > 2: first_change - 2 else: 0
-        var hunk_end = last_change + 2
-        if hunk_end >= total:
-            hunk_end = total - 1
-        append_hunk_header(ref_of(diff), hunk_start, hunk_end)
-        var line_index = hunk_start
-        while line_index <= hunk_end:
-            if line_at(old_lines, line_index).equal(line_at(new_lines, line_index)):
-                diff.push_byte(32)
-                diff.append(line_at(old_lines, line_index))
-                diff.push_byte(10)
-                line_index += 1
-                continue
-            var run_end = line_index
-            while run_end <= hunk_end and not line_at(old_lines, run_end).equal(line_at(new_lines, run_end)):
-                run_end += 1
-            var removal = line_index
-            while removal < run_end:
-                diff.push_byte(45)
-                diff.append(line_at(old_lines, removal))
-                diff.push_byte(10)
-                removal += 1
-            var addition = line_index
-            while addition < run_end:
-                diff.push_byte(43)
-                diff.append(line_at(new_lines, addition))
-                diff.push_byte(10)
-                addition += 1
-            line_index = run_end
-        group_start_index = next
-    return diff
-
-
-function append_hunk_header(output: ref[string.String], start: ptr_uint, end: ptr_uint) -> void:
-    output.append("@@ -")
-    output.append_format(f"#{start + 1},#{end - start + 1}")
-    output.append(" +")
-    output.append_format(f"#{start + 1},#{end - start + 1}")
-    output.append(" @@")
-    output.push_byte(10)
-
-
 ## Canonical plan identity: schema, path, original bytes, target declaration,
 ## new name, every edit, the normalized analysis options (platform, resolver
 ## mode, include roots) and the resolved dependency snapshot.  Any semantic
@@ -1201,7 +416,7 @@ function is_plan_id_text(text: str) -> bool:
 
 ## Insert the edit in source order, rejecting empty, overlapping or unordered
 ## ranges (a partial reference set must never reach the writer).
-function push_edit(edits: ref[vec.Vec[RenameEdit]], occ: Occurrence) -> bool:
+function push_edit(edits: ref[vec.Vec[RenameEdit]], occ: rename_scope.Occurrence) -> bool:
     if occ.end_byte <= occ.start_byte:
         return false
     if edits.len() > 0:
@@ -1231,9 +446,9 @@ function replace_words(text: str, from_name: str, to_name: str) -> string.String
     while index < text.len:
         if (
             index + from_name.len <= text.len
-            and bytes_match_at(text, index, from_name)
-            and (index == 0 or not is_name_byte(text.byte_at(index - 1)))
-            and (index + from_name.len == text.len or not is_name_byte(text.byte_at(index + from_name.len)))
+            and rename_scope.bytes_match_at(text, index, from_name)
+            and (index == 0 or not rename_scope.is_name_byte(text.byte_at(index - 1)))
+            and (index + from_name.len == text.len or not rename_scope.is_name_byte(text.byte_at(index + from_name.len)))
         ):
             result.append(to_name)
             index += from_name.len
@@ -1243,20 +458,13 @@ function replace_words(text: str, from_name: str, to_name: str) -> string.String
     return result
 
 
-function offset_of_position(source: str, line: ptr_uint, column: ptr_uint) -> ptr_uint:
-    var line_start: ptr_uint = 0
-    var current: ptr_uint = 1
-    var index: ptr_uint = 0
-    while index < source.len and current < line:
-        if source.byte_at(index) == 10:
-            current += 1
-            line_start = index + 1
-        index += 1
-    return line_start + column - 1
-
-
 ## The unique binding site with this name, declaration line and column.
-function unique_site(sites: span[BindingSite], name: str, line: ptr_uint, column: ptr_uint) -> Option[ptr_uint]:
+function unique_site(
+    sites: span[rename_scope.BindingSite],
+    name: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> Option[ptr_uint]:
     var found: ptr_uint = 0
     var count: ptr_uint = 0
     var index: ptr_uint = 0
@@ -1284,10 +492,10 @@ function mapped_bindings_ok(
     new_len: ptr_uint,
     target_name: str,
 ) -> bool:
-    var map = build_block_map(candidate)
+    var map = rename_scope.build_block_map(candidate)
     defer:
-        release_block_map(ref_of(map))
-    var sites = build_binding_sites(candidate, ast_file, ref_of(map))
+        rename_scope.release_block_map(ref_of(map))
+    var sites = rename_scope.build_binding_sites(candidate, ast_file, ref_of(map))
     defer:
         sites.release()
     let target_opt = unique_site(sites.as_span(), new_name, target_line, expected_column)
@@ -1300,7 +508,7 @@ function mapped_bindings_ok(
         var column: ptr_uint = 0
         if not map_column_before(edits, edit.line, edit.column, old_len, new_len, ref_of(column)):
             return false
-        match effective_binding(sites.as_span(), new_name, edit.line, column):
+        match rename_scope.effective_binding(sites.as_span(), new_name, edit.line, column):
             Option.some as found:
                 if found.value != target_index:
                     return false
@@ -1320,12 +528,12 @@ function mapped_bindings_ok(
     let target_site = unsafe: read(target_ptr)
     let target_end = target_site.end_line
     var leftover_hit = false
-    var leftover = collect_occurrences(candidate, target_name, ref_of(leftover_hit))
+    var leftover = rename_scope.collect_occurrences(candidate, target_name, ref_of(leftover_hit))
     defer:
         leftover.release()
-    var leftover_roles = collect_role_map(candidate)
+    var leftover_roles = rename_scope.collect_role_map(candidate)
     defer:
-        release_role_map(ref_of(leftover_roles))
+        rename_scope.release_role_map(ref_of(leftover_roles))
     if leftover_hit or leftover_roles.incomplete:
         return false
     var li: ptr_uint = 0
@@ -1336,9 +544,9 @@ function mapped_bindings_ok(
         li += 1
         if lo.line < target_line or lo.line > target_end:
             continue
-        if role_at(leftover_roles.spans.as_span(), lo.start_byte, lo.end_byte) != 0:
+        if rename_scope.role_at(leftover_roles.spans.as_span(), lo.start_byte, lo.end_byte) != 0:
             continue
-        match effective_binding(sites.as_span(), target_name, lo.line, lo.column):
+        match rename_scope.effective_binding(sites.as_span(), target_name, lo.line, lo.column):
             Option.some as bound_index:
                 let bound_ptr = sites.get(bound_index.value) else:
                     continue
@@ -1414,8 +622,7 @@ function append_bool_detail(output: ref[string.String], label: str, value: bool)
 ## diagnostics.  A clean parse alone is not accepted.
 function validate_candidate(
     plan: ref[RenamePlan],
-    package_root: str,
-    uri: str,
+    settings: rename_overlay.RenameSettings,
     sites: span[RenameSite],
     before_semantic: span[analyzer.SemanticDiagnostic],
     before_parse: ptr_uint,
@@ -1424,10 +631,23 @@ function validate_candidate(
 ) -> RenameValidation:
     var validation = default_validation()
     validation.performed = true
-    var ws = workspace.Workspace.create(package_root)
+    var candidate_overrides = rename_overlay.normalized_target_overrides(
+        plan.path_abs.as_str(),
+        candidate,
+        settings.overrides,
+    )
+    defer:
+        candidate_overrides.release()
+    let candidate_settings = rename_overlay.RenameSettings(
+        root = settings.root,
+        platform = settings.platform,
+        mode = settings.mode,
+        roots = settings.roots,
+        overrides = candidate_overrides.as_span(),
+    )
+    var ws = rename_overlay.rename_workspace(candidate_settings)
     defer:
         ws.release()
-    ws.open(uri, candidate)
     var after_parse: ptr_uint = 1
     var after_lex: ptr_uint = 1
     var parsed_ok = false
@@ -1531,6 +751,9 @@ public function inspect_file(
             return plan
         Result.success as payload:
             var text = payload.value
+            var empty_overrides = vec.Vec[rename_mod.RenameSourceOverride].create()
+            defer:
+                empty_overrides.release()
             var inspected = inspect_source(
                 text.as_str(),
                 path_abs,
@@ -1543,6 +766,7 @@ public function inspect_file(
                 platform,
                 mode,
                 roots,
+                empty_overrides.as_span(),
             )
             text.release()
             return inspected
@@ -1560,27 +784,20 @@ function finalize_local_rename_plan(
     target_line: ptr_uint,
     namesakes: ptr_uint,
 ) -> void:
-    plan.diff = build_rename_diff(plan.source.as_str(), candidate, plan.path_rel.as_str())
+    plan.diff = rename_diff.build_rename_diff(plan.source.as_str(), candidate, plan.path_rel.as_str())
     if plan.diff.as_str().len > RENAME_DIFF_LIMIT:
         let bounded = output_mod.truncate_utf8_with_ellipsis(plan.diff.as_str(), RENAME_DIFF_LIMIT)
         plan.diff.release()
         plan.diff = bounded
-    var snapshot_key = string.String.create()
     match doc.program:
         Option.some as program_opt:
             let program = program_opt.value
-            var mi: ptr_uint = 0
-            while mi < program.modules.len():
-                let module_ptr = program.modules.get(mi) else:
-                    break
-                unsafe:
-                    snapshot_key.append(read(module_ptr).module_name.as_str())
-                    snapshot_key.push_byte(58)
-                    snapshot_key.append(read(module_ptr).source_hash.as_str())
-                    snapshot_key.push_byte(59)
-                mi += 1
+            plan.dependency_snapshot.release()
+            plan.dependency_snapshot = dep_snapshot.capture(ref_of(program), plan.path_abs.as_str())
         Option.none:
-            pass
+            plan.dependency_snapshot.release()
+            plan.dependency_snapshot = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create())
+    var snapshot_key = dep_snapshot.encode(ref_of(plan.dependency_snapshot))
     defer:
         snapshot_key.release()
     plan.plan_id = compute_plan_id(plan, options_key, snapshot_key.as_str())
@@ -1601,9 +818,8 @@ function verify_and_finalize_local_rename(
     doc: ref[workspace.DocumentAnalysis],
     analysis: ref[analyzer.Analysis],
     rename_sites: ref[vec.Vec[RenameSite]],
-    uri: str,
     path_abs: str,
-    package_root: str,
+    settings: rename_overlay.RenameSettings,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
@@ -1621,14 +837,15 @@ function verify_and_finalize_local_rename(
             before_lex = entry.lex_diagnostics.len()
         Option.none:
             pass
+    if refuse_if_dependency_graph_unproven(plan, ref_of(doc), line, column):
+        return
     var candidate = apply_edits(plan.source.as_str(), plan.edits.as_span(), new_name)
     defer:
         candidate.release()
     plan.validation.release()
     plan.validation = validate_candidate(
         plan,
-        package_root,
-        uri,
+        settings,
         rename_sites.as_span(),
         analysis.diagnostics.as_span(),
         before_parse,
@@ -1646,28 +863,59 @@ function verify_and_finalize_local_rename(
     finalize_local_rename_plan(plan, candidate.as_str(), options_key, doc, target_line, namesakes)
 
 
+function refuse_if_dependency_graph_unproven(
+    plan: ref[RenamePlan],
+    doc: ref[workspace.DocumentAnalysis],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    if not dependency_graph_is_proven(ref_of(doc)):
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/incomplete-graph",
+            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+        )
+        return true
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            if dep_snapshot.has_malformed_dependency(ref_of(program), plan.path_abs.as_str()):
+                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), plan.path_abs.as_str())
+                defer:
+                    msg.release()
+                refuse(plan, line, column, "rename/malformed-dependency", msg.as_str())
+                return true
+        Option.none:
+            pass
+    return false
+
+
 function collect_and_finalize_local_rename(
     plan: ref[RenamePlan],
     ws: ref[workspace.Workspace],
     doc: ref[workspace.DocumentAnalysis],
     analysis: ref[analyzer.Analysis],
-    roles: ref[RoleMap],
-    sites: span[BindingSite],
-    occurrences: ref[vec.Vec[Occurrence]],
-    target: BindingSite,
+    roles: ref[rename_scope.RoleMap],
+    sites: span[rename_scope.BindingSite],
+    occurrences: ref[vec.Vec[rename_scope.Occurrence]],
+    target: rename_scope.BindingSite,
     target_index: ptr_uint,
-    uri: str,
     path_abs: str,
-    package_root: str,
+    settings: rename_overlay.RenameSettings,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
     options_key: str,
+    hit: cursor.RenameCursorHit,
+    prepare: ptr[rename_mod.RenamePrepareResult]?,
 ) -> void:
     var rename_sites = vec.Vec[RenameSite].create()
     defer:
         release_sites(ref_of(rename_sites))
     var namesakes: ptr_uint = 0
+    var selected = false
     var declaration_seen = false
     var index: ptr_uint = 0
     while index < occurrences.len():
@@ -1677,9 +925,9 @@ function collect_and_finalize_local_rename(
         index += 1
         if occ.line < target.line or occ.line > target.end_line:
             continue
-        if role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
+        if rename_scope.role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
             continue
-        if is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
+        if rename_scope.is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
             refuse(
                 plan,
                 occ.line,
@@ -1689,7 +937,7 @@ function collect_and_finalize_local_rename(
             )
             return
         var same_binding = false
-        match effective_binding(sites, plan.target_name.as_str(), occ.line, occ.column):
+        match rename_scope.effective_binding(sites, plan.target_name.as_str(), occ.line, occ.column):
             Option.some as found:
                 same_binding = found.value == target_index
             Option.none:
@@ -1708,6 +956,10 @@ function collect_and_finalize_local_rename(
             return
         if occ.line == target.line and occ.column == plan.target_column:
             declaration_seen = true
+        if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
+            selected = true
+        if prepare != null:
+            continue
         var hover = string.String.create()
         match navigation.binding_hover_at(ws, path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1):
             Option.some as hover_text:
@@ -1725,7 +977,23 @@ function collect_and_finalize_local_rename(
             "the declaration occurrence was not found; refusing an unprovable reference set",
         )
         return
-    if binding_collision(sites, target.line, target.end_line, new_name):
+    if not selected:
+        plan.edits.clear()
+        refuse(plan, line, column, "rename/partial-reference", "selected occurrence is outside the proven edit set")
+        return
+    # Shared name-independent eligibility proof: dependency closure and
+    # structural validity must hold before prepare success and before rename.
+    # Capture/collision remain rename-only below.
+    if refuse_if_dependency_graph_unproven(plan, ref_of(doc), line, column):
+        return
+    if prepare != null:
+        unsafe:
+            read(prepare).ok = true
+            read(prepare).line = hit.token.line
+            read(prepare).column = hit.token.column
+            read(prepare).length = hit.token.length
+        return
+    if rename_scope.binding_collision(sites, target.line, target.end_line, new_name):
         refuse(
             plan,
             line,
@@ -1734,7 +1002,7 @@ function collect_and_finalize_local_rename(
             "new name already declares a binding on this line, in this scope, or later in this block",
         )
         return
-    if capture_inward(plan.source.as_str(), roles, sites, target.line, target.end_line, new_name):
+    if rename_scope.capture_inward(plan.source.as_str(), roles, sites, target.line, target.end_line, new_name):
         refuse(
             plan,
             line,
@@ -1753,7 +1021,7 @@ function collect_and_finalize_local_rename(
         let site = unsafe: read(site_ptr)
         renamed_lines.push(site.occurrence.line)
         index += 1
-    if capture_outward(sites, target.line, new_name, renamed_lines.as_span()):
+    if rename_scope.capture_outward(sites, target.line, new_name, renamed_lines.as_span()):
         refuse(
             plan,
             line,
@@ -1768,9 +1036,8 @@ function collect_and_finalize_local_rename(
         doc,
         analysis,
         ref_of(rename_sites),
-        uri,
         path_abs,
-        package_root,
+        settings,
         line,
         column,
         new_name,
@@ -1783,12 +1050,12 @@ function collect_and_finalize_local_rename(
 ## Check the selected declaration before nested namesakes, in source order.
 function local_scope_proven(
     plan: ref[RenamePlan],
-    sites: span[BindingSite],
-    target: BindingSite,
+    sites: span[rename_scope.BindingSite],
+    target: rename_scope.BindingSite,
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    match statement_name_check(plan.source.as_str(), target.line, plan.target_name.as_str()):
+    match rename_scope.statement_name_check(plan.source.as_str(), target.line, plan.target_name.as_str()):
         Option.some as problem:
             refuse(plan, line, column, "rename/ambiguous-scope", problem.value)
             return false
@@ -1805,7 +1072,7 @@ function local_scope_proven(
             or guard.line > target.end_line
         ):
             continue
-        if not plain_local_decl(plan.source.as_str(), guard.line, plan.target_name.as_str()):
+        if not rename_scope.plain_local_decl(plan.source.as_str(), guard.line, plan.target_name.as_str()):
             refuse(
                 plan,
                 guard.line,
@@ -1814,7 +1081,7 @@ function local_scope_proven(
                 "a same-named binding in this scope is not a plain let/var declaration; capture cannot be proven",
             )
             return false
-        match statement_name_check(plan.source.as_str(), guard.line, plan.target_name.as_str()):
+        match rename_scope.statement_name_check(plan.source.as_str(), guard.line, plan.target_name.as_str()):
             Option.some as problem:
                 refuse(plan, guard.line, 1, "rename/ambiguous-scope", problem.value)
                 return false
@@ -1835,6 +1102,63 @@ public function inspect_source(
     platform: resolver.Platform,
     mode: str,
     roots: span[str],
+    overrides: span[rename_mod.RenameSourceOverride],
+) -> RenamePlan:
+    let settings = rename_overlay.RenameSettings(
+        root = package_root,
+        platform = platform,
+        mode = mode,
+        roots = roots,
+        overrides = overrides,
+    )
+    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings, null)
+
+
+function refuse_retryable_nonlocal(
+    plan: ref[RenamePlan],
+    line: ptr_uint,
+    column: ptr_uint,
+    interpolation_origin: bool,
+    message: str,
+) -> void:
+    if not interpolation_origin:
+        plan.identity_retry = true
+    refuse(plan, line, column, "rename/unsupported-target", message)
+
+
+function refuse_unsupported_role(
+    plan: ref[RenamePlan],
+    line: ptr_uint,
+    column: ptr_uint,
+    role: ptr_uint,
+    interpolation_origin: bool,
+) -> bool:
+    if role == rename_scope.ROLE_MEMBER:
+        if not interpolation_origin:
+            plan.identity_retry = true
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/unsupported-target",
+            "the identifier is a member name after `.`; M5.1 renames local bindings only",
+        )
+        return true
+    if role == rename_scope.ROLE_LABEL:
+        refuse(
+            plan,
+            line,
+            column,
+            "rename/unsupported-target",
+            "the identifier is a named-argument label; M5.1 renames local bindings only",
+        )
+        return true
+    return false
+
+
+function inspect_local(
+    source: str, path_abs: str, path_rel: str, line: ptr_uint, column: ptr_uint,
+    new_name: str, options_key: str, settings: rename_overlay.RenameSettings, prepare: ptr[rename_mod.RenamePrepareResult]?,
 ) -> RenamePlan:
     var plan = empty_plan(path_rel, line, column, new_name)
     plan.path_abs.release()
@@ -1842,7 +1166,7 @@ public function inspect_source(
     if line == 0 or column == 0:
         refuse(ref_of(plan), line, column, "rename/invalid-position", "line and column are 1-based positive positions")
         return plan
-    if not valid_identifier(new_name):
+    if prepare == null and not valid_identifier(new_name):
         refuse(
             ref_of(plan),
             line,
@@ -1853,10 +1177,33 @@ public function inspect_source(
         return plan
     plan.source = string.String.from_str(source)
     plan.original_sha256 = sha256_source(plan.source.as_str())
-    var roles = collect_role_map(plan.source.as_str())
+    var conflict_message = string.String.create()
+    if rename_overlay.target_override_conflict(
+        path_abs, plan.source.as_str(), settings.overrides, ref_of(conflict_message)
+    ):
+        var conflict = string.String.from_str(conflict_message.as_str())
+        conflict_message.release()
+        refuse(ref_of(plan), line, column, "rename/target-alias-conflict", conflict.as_str())
+        conflict.release()
+        return plan
+    conflict_message.release()
+    var normalized_overrides = rename_overlay.normalized_target_overrides(
+        path_abs, plan.source.as_str(), settings.overrides
+    )
     defer:
-        release_role_map(ref_of(roles))
-    if roles.incomplete:
+        normalized_overrides.release()
+    let local_settings = rename_overlay.RenameSettings(
+        root = settings.root,
+        platform = settings.platform,
+        mode = settings.mode,
+        roots = settings.roots,
+        overrides = normalized_overrides.as_span(),
+    )
+    var roles = rename_scope.collect_role_map(plan.source.as_str())
+    defer:
+        rename_scope.release_role_map(ref_of(roles))
+    let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
+    if roles.incomplete or hit.state == 3:
         refuse(
             ref_of(plan),
             line,
@@ -1865,52 +1212,20 @@ public function inspect_source(
             "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
         )
         return plan
-    var uri = navigation.file_uri_for_path(path_abs)
-    defer:
-        uri.release()
-    var ws = workspace.Workspace.create(package_root)
-    defer:
-        ws.release()
-    ws.platform = platform
-    if mode.len > 0 and not mode.equal("auto"):
-        ws.set_dependency_resolution_mode(mode)
-    if roots.len > 0:
-        ws.set_roots(roots)
-    ws.open(uri.as_str(), plan.source.as_str())
-    let target_token = cursor.identifier_at(plan.source.as_str(), line - 1, column - 1) else:
+    var ws = rename_overlay.rename_workspace(local_settings)
+    defer: ws.release()
+    if hit.state == 0:
         refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
         return plan
+    let target_token = hit.token
+    let token_offset = hit.start_offset
     plan.target_name = string.String.from_str(target_token.text)
     plan.target_length = target_token.length
-    if plan.target_name.as_str().equal(new_name):
+    if prepare == null and plan.target_name.as_str().equal(new_name):
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
-    let token_offset = offset_of_position(plan.source.as_str(), target_token.line, target_token.column)
-    let clicked_role = role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
-    if clicked_role == ROLE_MEMBER:
-        # A direct click on a member after `.` is an intentional non-local
-        # target (a method, an imported module function or a field), not the
-        # protected-member span of a local rename.  Let the transport try the
-        # proven definition-identity rename; unresolved/ambiguous identity
-        # still fails closed there.  ROLE_LABEL and local safety refusals stay
-        # non-retryable.
-        plan.identity_retry = true
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "the identifier is a member name after `.`; M5.1 renames local bindings only",
-        )
-        return plan
-    if clicked_role == ROLE_LABEL:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "the identifier is a named-argument label; M5.1 renames local bindings only",
-        )
+    let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
+    if refuse_unsupported_role(ref_of(plan), line, column, clicked_role, hit.state == 2):
         return plan
     let doc_opt = workspace.document_analysis_for(ws, path_abs)
     if doc_opt.is_none():
@@ -1922,35 +1237,33 @@ public function inspect_source(
     var analysis = doc.analysis
     plan.module_name.release()
     plan.module_name = string.String.from_str(analysis.module_name)
-    var map = build_block_map(plan.source.as_str())
+    var map = rename_scope.build_block_map(plan.source.as_str())
     defer:
-        release_block_map(ref_of(map))
-    var sites = build_binding_sites(plan.source.as_str(), doc.ast_file, ref_of(map))
+        rename_scope.release_block_map(ref_of(map))
+    var sites = rename_scope.build_binding_sites(plan.source.as_str(), doc.ast_file, ref_of(map))
     defer:
         sites.release()
-    let target_index_opt = effective_binding(
+    let target_index_opt = rename_scope.effective_binding(
         sites.as_span(), plan.target_name.as_str(), target_token.line, target_token.column
     )
     if target_index_opt.is_none():
-        plan.identity_retry = true
-        refuse(
-            ref_of(plan), line, column, "rename/unsupported-target", "the identifier is not a local binding in scope"
+        refuse_retryable_nonlocal(
+            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
         )
         return plan
     let target_index = target_index_opt.unwrap()
     let target_ptr = sites.get(target_index) else:
-        refuse(
-            ref_of(plan), line, column, "rename/unsupported-target", "the identifier is not a local binding in scope"
+        refuse_retryable_nonlocal(
+            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
         )
         return plan
     let target = unsafe: read(target_ptr)
     if target.is_toplevel:
-        plan.identity_retry = true
-        refuse(
+        refuse_retryable_nonlocal(
             ref_of(plan),
             line,
             column,
-            "rename/unsupported-target",
+            hit.state == 2,
             "target is a module-level declaration; M5.1 renames function-local let/var bindings only",
         )
         return plan
@@ -1963,7 +1276,7 @@ public function inspect_source(
             "target is a parameter or a non-local binding; M5.1 renames let/var locals only",
         )
         return plan
-    if not plain_local_decl(plan.source.as_str(), target.line, plan.target_name.as_str()):
+    if not rename_scope.plain_local_decl(plan.source.as_str(), target.line, plan.target_name.as_str()):
         refuse(
             ref_of(plan),
             line,
@@ -1974,7 +1287,7 @@ public function inspect_source(
         return plan
     plan.target_line = target.line
     var occ_hit = false
-    var occurrences = collect_occurrences(plan.source.as_str(), plan.target_name.as_str(), ref_of(occ_hit))
+    var occurrences = rename_scope.collect_occurrences(plan.source.as_str(), plan.target_name.as_str(), ref_of(occ_hit))
     defer:
         occurrences.release()
     if occ_hit:
@@ -1988,7 +1301,7 @@ public function inspect_source(
         return plan
     if not local_scope_proven(ref_of(plan), sites.as_span(), target, line, column):
         return plan
-    let decl_column = first_occurrence_column(occurrences.as_span(), target.line) else:
+    let decl_column = rename_scope.first_occurrence_column(occurrences.as_span(), target.line) else:
         refuse(
             ref_of(plan),
             line,
@@ -1999,10 +1312,60 @@ public function inspect_source(
         return plan
     plan.target_column = decl_column
     collect_and_finalize_local_rename(
-        ref_of(plan), ws, ref_of(doc), ref_of(analysis), ref_of(roles), sites.as_span(), ref_of(occurrences),
-        target, target_index, uri.as_str(), path_abs, package_root, line, column, new_name, options_key,
+        ref_of(plan),
+        ws,
+        ref_of(doc),
+        ref_of(analysis),
+        ref_of(roles),
+        sites.as_span(),
+        ref_of(occurrences),
+        target,
+        target_index,
+        path_abs,
+        local_settings,
+        line,
+        column,
+        new_name,
+        options_key,
+        hit,
+        prepare,
     )
     return plan
+
+
+## Name-independent local-rename eligibility for prepareRename.  Proves the
+## cursor selects a supported ordinary local let/var binding with complete role
+## traversal, provable scope and exact selected-occurrence membership.  Does
+## not check capture/collision against a new name (those depend on the real
+## rename request).
+public function prepare_source(
+    source: str,
+    path_abs: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    ctx: rename_mod.RenameInspectionContext,
+) -> rename_mod.RenamePrepareResult:
+    var prep = rename_mod.RenamePrepareResult(ok = false, identity_retry = false, line = 0, column = 0, length = 0)
+    let settings = rename_overlay.RenameSettings(
+        root = ctx.root,
+        platform = ctx.platform,
+        mode = ctx.mode,
+        roots = ctx.roots,
+        overrides = ctx.overrides,
+    )
+    var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
+    if not prep.ok and plan.identity_retry:
+        prep.identity_retry = true
+    plan.release()
+    return prep
+
+
+public function lsp_prepare_service_proc() -> proc(
+    src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
+) -> rename_mod.RenamePrepareResult:
+    return proc(
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, ctx: rename_mod.RenameInspectionContext
+    ) -> rename_mod.RenamePrepareResult: prepare_source(src, pth, ln, col, ctx)
 
 
 ## Composition-root adapter: the LSP transport injects this as its rename
@@ -2013,18 +1376,25 @@ public function inspect_source(
 public function lsp_rename_service(
     source: str,
     path_abs: str,
-    package_root: str,
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
-    platform: resolver.Platform,
-    mode: str,
+    ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenameServiceResult:
-    var roots = vec.Vec[str].create()
     var plan = inspect_source(
-        source, path_abs, path_abs, package_root, line, column, new_name, "", platform, mode, roots.as_span()
+        source,
+        path_abs,
+        path_abs,
+        ctx.root,
+        line,
+        column,
+        new_name,
+        "",
+        ctx.platform,
+        ctx.mode,
+        ctx.roots,
+        ctx.overrides,
     )
-    roots.release()
     var message = string.String.create()
     if not plan.ok and plan.diagnostics.len() > 0:
         let diag_ptr = plan.diagnostics.get(0)
@@ -2056,19 +1426,21 @@ public function lsp_rename_service(
 public function lsp_rename_service_proc() -> proc(
     src: str,
     pth: str,
-    root: str,
     ln: ptr_uint,
     col: ptr_uint,
     nn: str,
-    pf: resolver.Platform,
-    md: str,
+    ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenameServiceResult:
     return proc(
-        src: str, pth: str, root: str, ln: ptr_uint, col: ptr_uint, nn: str, pf: resolver.Platform, md: str
-    ) -> rename_mod.RenameServiceResult: lsp_rename_service(src, pth, root, ln, col, nn, pf, md)
+        src: str, pth: str, ln: ptr_uint, col: ptr_uint, nn: str, ctx: rename_mod.RenameInspectionContext
+    ) -> rename_mod.RenameServiceResult: lsp_rename_service(src, pth, ln, col, nn, ctx)
 
 
 function noop_rename_before_write() -> void:
+    pass
+
+
+function noop_rename_before_accept() -> void:
     pass
 
 
@@ -2085,6 +1457,53 @@ function empty_apply_result(plan_id: str) -> RenameApplyResult:
 
 function push_apply_diag(result: ref[RenameApplyResult], path_rel: str, code: str, message: str) -> void:
     result.diagnostics.push(output_mod.create_diagnostic(path_rel, 1, 1, 0, "error", code, message))
+
+
+## Read disk bytes for apply/transaction validation. On failure records
+## rename/write-failed and returns false.
+function read_apply_disk_text(
+    result: ref[RenameApplyResult], path_abs: str, path_rel: str, dest: ref[string.String],
+) -> bool:
+    match rename_tx.read_disk_into(path_abs, dest):
+        Option.some as failure:
+            var msg = failure.value
+            push_apply_diag(result, path_rel, "rename/write-failed", msg.as_str())
+            msg.release()
+            return false
+        Option.none:
+            return true
+
+
+## Refuse when on-disk bytes no longer exactly match the expected candidate.
+function refuse_if_candidate_mismatch(
+    result: ref[RenameApplyResult], path_rel: str, disk: str, candidate: str, message: str,
+) -> bool:
+    if rename_tx.disk_matches_candidate(disk, candidate):
+        return false
+    push_apply_diag(result, path_rel, "rename/concurrent-edit", message)
+    return true
+
+
+## Read current disk and require it to still equal candidate. Returns false (and
+## records a diagnostic) on read failure or concurrent target change.
+function ensure_target_still_candidate(
+    result: ref[RenameApplyResult], path_abs: str, path_rel: str, candidate: str, mismatch_message: str,
+) -> bool:
+    var now = string.String.create()
+    defer:
+        now.release()
+    match rename_tx.read_disk_into(path_abs, ref_of(now)):
+        Option.some as failure:
+            var msg = failure.value
+            push_apply_diag(result, path_rel, "rename/write-failed", msg.as_str())
+            msg.release()
+            return false
+        Option.none:
+            pass
+    if rename_tx.disk_matches_candidate(now.as_str(), candidate):
+        return true
+    push_apply_diag(result, path_rel, "rename/concurrent-edit", mismatch_message)
+    return false
 
 
 ## Copy the inspection's first refusal into the apply result (owned).
@@ -2105,13 +1524,152 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
     ))
 
 
+function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
+    if ast_file.imports.len > 0:
+        return true
+    var index: ptr_uint = 0
+    while index < ast_file.directives.len:
+        var decl: ast.Decl
+        unsafe:
+            decl = read(ast_file.directives.data + index)
+        match decl:
+            ast.Decl.decl_include:
+                return true
+            _:
+                pass
+        index += 1
+    return false
+
+
+function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> bool:
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            if program.unresolved_import_paths.len() > 0 or dep_snapshot.has_override_conflict(ref_of(program)):
+                return false
+            return true
+        Option.none:
+            return not has_import_dependencies(doc.ast_file)
+
+
+function current_dependency_snapshot(
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[dep_snapshot.DependencySnapshot]:
+    let settings = rename_overlay.RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    var uri = navigation.file_uri_for_path(path_abs)
+    defer:
+        uri.release()
+    match fs.read_text(path_abs):
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+            return Option[dep_snapshot.DependencySnapshot].none
+        Result.success as payload:
+            var disk = payload.value
+            defer:
+                disk.release()
+            var ws = rename_overlay.rename_workspace(settings)
+            defer:
+                ws.release()
+            ws.open(uri.as_str(), disk.as_str())
+            let doc_opt = workspace.document_analysis_for(ws, path_abs)
+            if doc_opt.is_none():
+                return Option[dep_snapshot.DependencySnapshot].none
+            let doc = doc_opt.unwrap()
+            match doc.program:
+                Option.some as program_opt:
+                    let program = program_opt.value
+                    if not dep_snapshot.dependency_closure_is_proven(ref_of(program), path_abs):
+                        return Option[dep_snapshot.DependencySnapshot].none
+                    return Option[dep_snapshot.DependencySnapshot].some(
+                        value = dep_snapshot.capture(ref_of(program), path_abs),
+                    )
+                Option.none:
+                    if has_import_dependencies(doc.ast_file):
+                        return Option[dep_snapshot.DependencySnapshot].none
+                    return Option[dep_snapshot.DependencySnapshot].some(
+                        value = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
+                    )
+
+
+function current_snapshot_or_error(
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+    missing_message: str,
+) -> Result[dep_snapshot.DependencySnapshot, string.String]:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.none:
+            return Result[dep_snapshot.DependencySnapshot, string.String].failure(
+                error = string.String.from_str(missing_message),
+            )
+        Option.some as current_payload:
+            return Result[dep_snapshot.DependencySnapshot, string.String].success(value = current_payload.value)
+
+
+function dependency_snapshot_refusal(
+    expected: ref[dep_snapshot.DependencySnapshot],
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[string.String]:
+    match current_snapshot_or_error(
+        path_abs, package_root, platform, mode, roots,
+        "resolved dependencies could not be revalidated after preview",
+    ):
+        Result.failure as failure:
+            return Option[string.String].some(value = failure.error)
+        Result.success as current_payload:
+            var current = current_payload.value
+            defer:
+                current.release()
+            return dep_snapshot.compare(expected, ref_of(current))
+
+
+function dependency_snapshot_drift(
+    expected_key: str,
+    path_abs: str,
+    package_root: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> Option[string.String]:
+    let current_opt = current_dependency_snapshot(path_abs, package_root, platform, mode, roots)
+    match current_opt:
+        Option.some as current_payload:
+            var current = current_payload.value
+            defer:
+                current.release()
+            var current_key = dep_snapshot.encode(ref_of(current))
+            defer:
+                current_key.release()
+            if current_key.as_str().equal(expected_key):
+                return Option[string.String].none
+            return Option[string.String].some(value = string.String.from_str(
+                "a resolved dependency changed, was removed, added, redirected, or became unresolved after preview; run preview again",
+            ))
+        Option.none:
+            return Option[string.String].some(value = string.String.from_str(
+                "resolved dependencies could not be revalidated before replacement",
+            ))
+
+
 ## Re-read the written text: parse clean, the same semantic-diagnostic count
 ## and every mapped occurrence still resolving to the renamed declaration.
-function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) -> bool:
+function verify_final_file(plan: ref[RenamePlan], settings: rename_overlay.RenameSettings, disk: str) -> bool:
     var uri = navigation.file_uri_for_path(plan.path_abs.as_str())
     defer:
         uri.release()
-    var ws = workspace.Workspace.create(package_root)
+    var ws = rename_overlay.rename_workspace(settings)
     defer:
         ws.release()
     ws.open(uri.as_str(), disk)
@@ -2150,6 +1708,26 @@ function verify_final_file(plan: ref[RenamePlan], package_root: str, disk: str) 
     )
     let semantics_preserved = candidate_semantics_preserved(plan.source.as_str(), disk)
     return mapped_ok and semantics_preserved
+
+
+function rollback_or_report(
+    result: ref[RenameApplyResult],
+    path_rel: str,
+    path_abs: str,
+    current_text: str,
+    original_text: str,
+) -> void:
+    match rename_tx.rollback_original_if_candidate(path_abs, current_text, original_text):
+        Option.some as problem:
+            var refusal = problem.value
+            result.diagnostics.push(output_mod.create_diagnostic(
+                path_rel, 1, 1, 0, "error", "rename/rollback-failed", refusal.message.as_str()
+            ))
+            refusal.release()
+        Option.none:
+            result.diagnostics.push(output_mod.create_diagnostic(
+                path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
+            ))
 
 
 public function apply_plan(
@@ -2198,6 +1776,46 @@ public function apply_plan_with_hook(
     mode: str,
     roots: span[str],
 ) -> RenameApplyResult:
+    return apply_plan_with_hooks(
+        path_abs,
+        path_rel,
+        package_root,
+        line,
+        column,
+        new_name,
+        plan_id,
+        before_write,
+        proc() -> void: noop_rename_before_accept(),
+        options_key,
+        platform,
+        mode,
+        roots,
+    )
+
+
+## Apply with deterministic in-process transaction hooks.
+## `before_write` runs inside the safe writer before replacement (existing
+## race tests). `before_accept` runs after the post-replacement candidate
+## readback and before final acceptance; it exists for deterministic
+## concurrency/failure simulation and must not be used as an environment
+## bypass. Filesystem observation limits: checks are exact byte readbacks at
+## observation points; a mutation between the final readback and process
+## return cannot be observed by this process.
+public function apply_plan_with_hooks(
+    path_abs: str,
+    path_rel: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+    plan_id: str,
+    before_write: proc() -> void,
+    before_accept: proc() -> void,
+    options_key: str,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+) -> RenameApplyResult:
     var result = empty_apply_result(plan_id)
     if not is_plan_id_text(plan_id):
         push_apply_diag(
@@ -2226,56 +1844,98 @@ public function apply_plan_with_hook(
     var candidate = apply_edits(inspection.source.as_str(), inspection.edits.as_span(), new_name)
     defer:
         candidate.release()
-    match safe_write_mod.rewrite_file_safely_hooked(
-        path_abs, inspection.source.as_str(), candidate.as_str(), before_write
+    var expected_dep_key = dep_snapshot.encode(ref_of(inspection.dependency_snapshot))
+    defer:
+        expected_dep_key.release()
+    let expected_dep_key_str = expected_dep_key.as_str()
+    let pre_abs = path_abs
+    let pre_root = package_root
+    let pre_platform = platform
+    let pre_mode = mode
+    let pre_roots = roots
+    let precommit = proc() -> Option[safe_write_mod.SafeWriteRefusal]:
+        match dependency_snapshot_drift(expected_dep_key_str, pre_abs, pre_root, pre_platform, pre_mode, pre_roots):
+            Option.none:
+                return Option[safe_write_mod.SafeWriteRefusal].none
+            Option.some as drift:
+                var message = drift.value
+                return Option[safe_write_mod.SafeWriteRefusal].some(value = safe_write_mod.SafeWriteRefusal(
+                    code = string.String.from_str("rename/stale-plan"),
+                    message = message,
+                ))
+    match safe_write_mod.rewrite_file_safely_hooked_precommit(
+        path_abs, inspection.source.as_str(), candidate.as_str(), before_write, precommit
     ):
-        Option.some as refusal:
-            var message = refusal.value
-            let concurrent = message.as_str().contains_substring("concurrent")
-            let code = if concurrent: "rename/concurrent-edit" else: "rename/write-failed"
-            push_apply_diag(ref_of(result), path_rel, code, message.as_str())
-            message.release()
+        Option.some as problem:
+            var refusal = problem.value
+            let is_concurrent = refusal.code.as_str().equal("safe-write/concurrent-edit") or refusal.code.as_str().equal("safe-write/metadata-changed")
+            let is_dep_drift = refusal.code.as_str().equal("rename/stale-plan")
+            let code = if is_concurrent: "rename/concurrent-edit" else: (if is_dep_drift: "rename/stale-plan" else: "rename/write-failed")
+            push_apply_diag(ref_of(result), path_rel, code, refusal.message.as_str())
+            refusal.release()
             return result
         Option.none:
             pass
     var disk = string.String.create()
     defer:
         disk.release()
-    match fs.read_text(path_abs):
-        Result.failure as failure:
-            var err = failure.error
-            push_apply_diag(ref_of(result), path_rel, "rename/write-failed", err.message.as_str())
-            err.release()
-            return result
-        Result.success as payload:
-            disk = payload.value
-    if not disk.as_str().equal(candidate.as_str()):
-        push_apply_diag(
-            ref_of(result),
-            path_rel,
-            "rename/concurrent-edit",
-            "target changed concurrently after replacement; not reporting success",
-        )
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently after replacement; not reporting success",
+    ):
+        return result
+    before_accept()
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently before final acceptance; not reporting success",
+    ):
         return result
     result.new_sha256 = sha256_source(disk.as_str())
     result.validation.performed = true
-    if not verify_final_file(ref_of(inspection), package_root, disk.as_str()):
+    let settings = rename_overlay.RenameSettings(root = package_root, platform = platform, mode = mode, roots = roots)
+    if not verify_final_file(ref_of(inspection), settings, disk.as_str()):
         result.validation.bindings_stable = false
         result.validation.detail.append("final file verification failed")
-        push_apply_diag(ref_of(result), path_rel, "rename/validation-failed", "written file did not revalidate")
-        match safe_write_mod.rewrite_file_safely_hooked(
-            path_abs, disk.as_str(), inspection.source.as_str(), proc() -> void: noop_rename_before_write()
+        if not ensure_target_still_candidate(
+            ref_of(result), path_abs, path_rel, candidate.as_str(),
+            "target changed concurrently after replacement; not reporting success",
         ):
-            Option.some as rollback_refusal:
-                var rollback_message = rollback_refusal.value
-                result.diagnostics.push(output_mod.create_diagnostic(
-                    path_rel, 1, 1, 0, "error", "rename/rollback-failed", rollback_message.as_str()
-                ))
-                rollback_message.release()
-            Option.none:
-                result.diagnostics.push(output_mod.create_diagnostic(
-                    path_rel, 1, 1, 0, "error", "rename/rolled-back", "the original bytes were restored"
-                ))
+            return result
+        push_apply_diag(ref_of(result), path_rel, "rename/validation-failed", "written file did not revalidate")
+        rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
+        return result
+    match dependency_snapshot_refusal(
+        ref_of(inspection.dependency_snapshot), path_abs, package_root, platform, mode, roots
+    ):
+        Option.some as dep_refusal:
+            var dep_message = dep_refusal.value
+            result.validation.bindings_stable = false
+            result.validation.detail.append("dependency drift detected after replacement")
+            if not ensure_target_still_candidate(
+                ref_of(result), path_abs, path_rel, candidate.as_str(),
+                "target changed concurrently after replacement; not reporting success",
+            ):
+                dep_message.release()
+                return result
+            push_apply_diag(ref_of(result), path_rel, "rename/stale-plan", dep_message.as_str())
+            dep_message.release()
+            rollback_or_report(ref_of(result), path_rel, path_abs, disk.as_str(), inspection.source.as_str())
+            return result
+        Option.none:
+            pass
+    ## Final exact candidate-byte readback immediately before success.
+    ## Filesystem observation limit: a mutation after this readback cannot be
+    ## observed by this process.
+    if not read_apply_disk_text(ref_of(result), path_abs, path_rel, ref_of(disk)):
+        return result
+    if refuse_if_candidate_mismatch(
+        ref_of(result), path_rel, disk.as_str(), candidate.as_str(),
+        "target changed concurrently before final acceptance; not reporting success",
+    ):
         return result
     result.validation.parse_clean = true
     result.validation.bindings_stable = true

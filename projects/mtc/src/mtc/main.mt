@@ -378,7 +378,7 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
     if cmd == "lsp":
         if validate_lsp_args(args) != 0:
             return 1
-        return lsp.run(args, rename_mod.lsp_rename_service_proc())
+        return lsp.run(args, rename_mod.lsp_rename_service_proc(), rename_mod.lsp_prepare_service_proc())
     if cmd == "dap":
         if validate_dap_args(args) != 0:
             return 1
@@ -2387,12 +2387,12 @@ function lint_file_scoped(
                         fix_refused = report.refused,
                         write_failed = false,
                     )
-                Option.some as error_opt:
-                    var wem = error_opt.value
+                Option.some as problem:
+                    var wem = problem.value
                     defer:
                         wem.release()
                     stdio.print_format(
-                        c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.len, wem.data
+                        c"error: cannot write %.*s: %.*s\n", int<-fp.len, fp.data, int<-wem.message.as_str().len, wem.message.as_str().data
                     )
                     return LintScan(
                         warnings = 0,

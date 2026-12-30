@@ -1,0 +1,6 @@
+refactor_guard: FAIL (5)
+  dead-export (unused): projects/mtc/src/mtc/lsp/rename.mt:278:function:handle_rename_test_hook
+  dead-export (unused): projects/mtc/src/mtc/lsp/rename.mt:296:function:handle_rename_test_inject_bad_plan
+  ratchet: files >= 2000 code lines 23 > baseline 22
+  ratchet: functions >= 200 lines 79 > baseline 78
+  ratchet: total code lines 216261 > baseline 215929 + 0

@@ -866,13 +866,13 @@ public function inspect_target(
             result.scope_key = snapshot_scope_key(snapshot)
 
             match safe_write_mod.check_safe_write_target(result.path_abs.as_str()):
-                Option.some as refusal:
-                    var refusal_message = refusal.value
+                Option.some as problem:
+                    var refusal = problem.value
                     push_diag(
                         ref_of(result.diagnostics), path_rel, 1, 1,
-                        "repair/target-error", refusal_message.as_str(),
+                        "repair/target-error", refusal.message.as_str(),
                     )
-                    refusal_message.release()
+                    refusal.release()
                     return result
                 Option.none:
                     pass
@@ -1264,15 +1264,15 @@ function apply_plan_internal(
                 candidate.as_str(),
                 before_rename,
             ):
-                Option.some as error_opt:
-                    var message = error_opt.value
-                    let is_concurrent = message.as_str().contains_substring("concurrently")
+                Option.some as problem:
+                    var refusal = problem.value
+                    let is_concurrent = refusal.code.as_str().equal("safe-write/concurrent-edit") or refusal.code.as_str().equal("safe-write/metadata-changed")
                     let code = if is_concurrent: "repair/concurrent-edit" else: "repair/write-failed"
                     push_diag(
                         ref_of(result.diagnostics), inspection.path_rel.as_str(), 1, 1,
-                        code, message.as_str(),
+                        code, refusal.message.as_str(),
                     )
-                    message.release()
+                    refusal.release()
                     return result
                 Option.none:
                     pass

@@ -82,7 +82,7 @@ function require_refusal(target: str, original_text: str, updated_text: str, nee
         Option.some as refusal:
             var reason = refusal.value
             defer: reason.release()
-            if not reason.as_str().contains_substring(needle):
+            if not reason.message.as_str().contains_substring(needle):
                 fatal(c"safe_write test: refusal reason missing expected detail")
         Option.none:
             fatal(c"safe_write test: expected refusal")
@@ -202,7 +202,7 @@ function test_safe_write_hook_revalidates_edits_and_metadata_with_cleanup() -> v
         Option.some as refusal:
             var reason = refusal.value
             defer: reason.release()
-            if not reason.as_str().contains_substring("changed concurrently"):
+            if not reason.message.as_str().contains_substring("changed concurrently"):
                 fatal(c"safe_write test: hook edit refusal reason mismatch")
         Option.none:
             fatal(c"safe_write test: hook edit was not refused")
@@ -227,7 +227,7 @@ function test_safe_write_hook_revalidates_edits_and_metadata_with_cleanup() -> v
         Option.some as refusal:
             var reason = refusal.value
             defer: reason.release()
-            if not reason.as_str().contains_substring("metadata changed concurrently"):
+            if not reason.message.as_str().contains_substring("metadata changed concurrently"):
                 fatal(c"safe_write test: metadata refusal reason mismatch")
         Option.none:
             fatal(c"safe_write test: metadata change was not refused")
@@ -254,7 +254,7 @@ function test_safe_write_parent_directory_failure_preserves_bytes_and_cleans_tem
     match safe_write_mod.rewrite_file_safely(target.as_str(), original, "updated\n"):
         Option.some as refusal:
             var reason = refusal.value
-            refused = reason.as_str().len > 0
+            refused = reason.message.as_str().len > 0
             reason.release()
         Option.none:
             pass
@@ -264,3 +264,52 @@ function test_safe_write_parent_directory_failure_preserves_bytes_and_cleans_tem
     require_file_text(target.as_str(), original)
     if count_entries(locked_dir.as_str()) != 1:
         fatal(c"safe_write test: temporary file left after parent write failure")
+
+
+@[test]
+function test_safe_write_precommit_refusal_preserves_original() -> void:
+    var root = make_temp("mt-safe-write-precommit-")
+    defer: remove_temp(ref_of(root))
+    var path = path_ops.join(root.as_str(), "score.mt")
+    defer: path.release()
+    fs.write_text(path.as_str(), "old\n").expect("seed")
+    let hook = proc() -> void:
+        pass
+    let precommit = proc() -> Option[safe_write_mod.SafeWriteRefusal]:
+        return Option[safe_write_mod.SafeWriteRefusal].some(value = safe_write_mod.SafeWriteRefusal(
+            code = string.String.from_str("test/drift"),
+            message = string.String.from_str("dependency drift"),
+        ))
+    let refused = safe_write_mod.rewrite_file_safely_hooked_precommit(
+        path.as_str(), "old\n", "candidate\n", hook, precommit,
+    )
+    match refused:
+        Option.some as problem:
+            var refusal = problem.value
+            if not refusal.message.as_str().equal("dependency drift"):
+                fatal(c"safe_write test: precommit refusal not surfaced")
+            refusal.release()
+        Option.none:
+            fatal(c"safe_write test: precommit refusal must stop replacement")
+    require_file_text(path.as_str(), "old\n")
+
+
+@[test]
+function test_safe_write_rollback_does_not_overwrite_newer_writer() -> void:
+    var root = make_temp("mt-safe-write-rollback-")
+    defer: remove_temp(ref_of(root))
+    var path = path_ops.join(root.as_str(), "score.mt")
+    defer: path.release()
+    fs.write_text(path.as_str(), "newer writer\n").expect("newer writer")
+    let hook = proc() -> void:
+        pass
+    let refused = safe_write_mod.rewrite_file_safely_hooked(path.as_str(), "candidate\n", "original\n", hook)
+    match refused:
+        Option.some as problem:
+            var refusal = problem.value
+            if not refusal.message.as_str().contains_substring("concurrently"):
+                fatal(c"safe_write test: rollback should refuse concurrent change")
+            refusal.release()
+        Option.none:
+            fatal(c"safe_write test: rollback must not overwrite newer writer")
+    require_file_text(path.as_str(), "newer writer\n")

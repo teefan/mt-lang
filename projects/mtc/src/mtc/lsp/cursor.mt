@@ -79,6 +79,185 @@ public function identifier_at_in(
 
     return Option[CursorToken].none
 
+## Rename-target lookup result.  `state`: 0 = no eligible token, 1 = ordinary
+## identifier (existing outer-token behavior, including trailing edge),
+## 2 = interpolation identifier (containment only, exact original range),
+## 3 = incomplete traversal (depth cap/conflicting match) — fail closed.
+public struct RenameCursorHit:
+    state: ptr_uint
+    token: CursorToken
+    start_offset: ptr_uint
+    end_offset: ptr_uint
+
+
+function rename_hit_none() -> RenameCursorHit:
+    return RenameCursorHit(
+        state = 0,
+        token = CursorToken(text = "", line = 0, column = 0, length = 0),
+        start_offset = 0,
+        end_offset = 0,
+    )
+
+
+function rename_hit_incomplete() -> RenameCursorHit:
+    return RenameCursorHit(
+        state = 3,
+        token = CursorToken(text = "", line = 0, column = 0, length = 0),
+        start_offset = 0,
+        end_offset = 0,
+    )
+
+
+function offset_of_line_col(source: str, line: ptr_uint, column: ptr_uint) -> ptr_uint:
+    var current_line: ptr_uint = 1
+    var i: ptr_uint = 0
+    while i < source.len:
+        if current_line == line:
+            let off = i + column - 1
+            if off > source.len:
+                return source.len
+            return off
+        if source.byte_at(i) == '\n':
+            current_line += 1
+        i += 1
+    if current_line == line:
+        let off = i + column - 1
+        if off > source.len:
+            return source.len
+        return off
+    return source.len
+
+
+## Rename-only cursor resolution.  Preserves ordinary outer identifier lookup
+## (including trailing-edge) and only then considers identifiers inside a
+## format-string interpolation expression.  Interpolation matches require
+## containment (start <= byte < end) and never snap to literal text, braces,
+## punctuation, format specs or whitespace.  Nested f-strings are descended
+## the same way as role/occurrence collection; depth-cap or conflicting
+## matches return incomplete.
+public function rename_identifier_at(source: str, line: ptr_uint, character: ptr_uint) -> RenameCursorHit:
+    var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+    defer:
+        lex_diags.release()
+    var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
+    defer:
+        tokens.release()
+    return rename_identifier_at_in(tokens.as_span(), source, line, character)
+
+
+public function rename_identifier_at_in(
+    tokens: span[token_mod.Token],
+    source: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> RenameCursorHit:
+    match identifier_at_in(tokens, source, line, character):
+        Option.some as tok:
+            let start = offset_of_line_col(source, tok.value.line, tok.value.column)
+            let end = start + tok.value.length
+            return RenameCursorHit(state = 1, token = tok.value, start_offset = start, end_offset = end)
+        Option.none:
+            pass
+    return interpolation_rename_identifier_at_in(tokens, source, line, character)
+
+
+function interpolation_rename_identifier_at_in(
+    tokens: span[token_mod.Token],
+    source: str,
+    line: ptr_uint,
+    character: ptr_uint,
+) -> RenameCursorHit:
+    let target_line = line + 1
+    let target_col = character + 1
+    var found = false
+    var found_tok = CursorToken(text = "", line = 0, column = 0, length = 0)
+    var found_start: ptr_uint = 0
+    var found_end: ptr_uint = 0
+    var ti: ptr_uint = 0
+    while ti < tokens.len:
+        let tok = unsafe: read(tokens.data + ti)
+        if tok.kind == tk.TokenKind.fstring:
+            if not token_contains_position(tok, source, target_line, target_col):
+                ti += 1
+                continue
+            let lexeme = token_mod.token_lexeme(tok, source)
+            var hit_limit = false
+            var inner = fstring.interpolation_tokens(tok.start_offset, lexeme, tok.line, tok.column, ref_of(hit_limit))
+            defer:
+                inner.release()
+            if hit_limit:
+                return rename_hit_incomplete()
+            var j: ptr_uint = 0
+            while j < inner.len():
+                let it_ptr = inner.get(j) else:
+                    break
+                let it = unsafe: read(it_ptr)
+                j += 1
+                if it.kind != tk.TokenKind.identifier:
+                    continue
+                let length = it.end_offset - it.start_offset
+                if it.line == target_line and target_col >= it.column and target_col < it.column + length:
+                    if found:
+                        if found_start == it.start_offset and found_end == it.end_offset:
+                            continue
+                        return rename_hit_incomplete()
+                    found = true
+                    found_start = it.start_offset
+                    found_end = it.end_offset
+                    found_tok = CursorToken(
+                        text = source.slice(it.start_offset, length),
+                        line = it.line,
+                        column = it.column,
+                        length = length,
+                    )
+            # A position inside this f-string but not on an identifier is not
+            # a rename target (literal text / braces / punctuation / format).
+            # Do not keep scanning other f-strings; f-string tokens do not nest
+            # as outer lexer tokens.
+            if token_contains_position(tok, source, target_line, target_col):
+                if found:
+                    return RenameCursorHit(
+                        state = 2, token = found_tok, start_offset = found_start, end_offset = found_end
+                    )
+                return rename_hit_none()
+        ti += 1
+    if found:
+        return RenameCursorHit(state = 2, token = found_tok, start_offset = found_start, end_offset = found_end)
+    return rename_hit_none()
+
+
+function token_contains_position(
+    tok: token_mod.Token,
+    source: str,
+    target_line: ptr_uint,
+    target_col: ptr_uint,
+) -> bool:
+    # Coarse containment by line/column span for the f-string token.
+    # Used only to decide "inside this f-string but not on an identifier".
+    if tok.line > target_line:
+        return false
+    # Compute end line/column by scanning lexeme.
+    var line = tok.line
+    var col = tok.column
+    var i = tok.start_offset
+    while i < tok.end_offset and i < source.len:
+        let b = source.byte_at(i)
+        if b == '\n':
+            line += 1
+            col = 1
+        else:
+            col += 1
+        i += 1
+    if target_line < tok.line:
+        return false
+    if target_line == tok.line and target_col < tok.column:
+        return false
+    if target_line > line:
+        return false
+    if target_line == line and target_col > col:
+        return false
+    return true
+
 
 ## `interpolation_identifier_at_in` over an existing token stream.
 public function interpolation_identifier_at_in(
