@@ -254,3 +254,43 @@ On `c5da3e4f` (rebuilt dev compiler, third_party restored by symlink to main wor
 - `mtc lint` reports 2 pre-existing dead-assignment warnings in `projects/mtc/src/mtc/query/rename.mt` (existing apply readback pattern); not introduced/changed by this follow-up.
 - Strict ratchet remains over baseline (pre-existing numeric budget); deferred, no baseline change.
 - No merge, no release, no seed rotation, no M5.3.
+
+## Follow-up (M5.2.4 dirty dependency freshness, 2026-12-30)
+
+- Baseline: `e9f8c4b0e58fc45c1bc0c1bf7a45e019f0008cc4` (`feat/m5.2-local-rename-origins`).
+- Red regression commit: `e4c8157` (`test(rename): add red LSP dirty-provider freshness regression`).
+- Fix commit (frozen for this follow-up): `b7fc1c81` (`fix(rename): use open-doc overlays for LSP rename dependency analysis`).
+- Scope: no merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
+
+### Problem / proof
+- Real LSP protocol regression first (red on baseline `build/stage2/mtc` from e9f8c4b0): `python3 tools/rename_m52_lsp_dirty_dep_check.py ./build/stage2/mtc` failed with `good_disk_bad_open rename: expected null/error refusal, got {"changes": ...2 edits...}` after didChange made `src/tools.mt` malformed in editor while disk stayed good and `textDocument/diagnostic` reported errors. This reproduced the reported P0 (rename followed disk; diagnostics followed editor).
+
+### Fix
+- `projects/mtc/src/mtc/lsp/rename.mt`: added narrow borrowed `RenameSourceOverride` + `RenameInspectionContext` (root, platform, mode, roots, frozen open-doc overrides). Handlers collect real workspace module roots and all open-doc buffers (request-scoped, borrowed) and pass them to the query service. prepareRename and rename use the same context.
+- `projects/mtc/src/mtc/lsp/server.mt` / `projects/mtc/src/mtc/query/rename.mt` / `projects/mtc/src/mtc/main.mt` wiring updated to the new context signature (no reverse import cycle; query -> lsp port types).
+- `projects/mtc/src/mtc/query/rename.mt`: `RenameSettings` carries `overrides`; `rename_workspace` opens frozen overrides into the temp workspace before analysis. `inspect_source`/`prepare_source`/LSP service pass overrides+roots. `validate_candidate` reuses the same settings so original and candidate analyses share identical dependency evidence; candidate opens only target bytes over the same overlay set. CLI `inspect_file` passes empty overrides (disk-based). No parallel loader, no regex import discovery, no global mutable state.
+
+### Permanent regression coverage (`tools/rename_m52_lsp_dirty_dep_check.py`)
+- Good disk + bad open provider: diagnostics show errors, rename refused (zero edits/actionable result), disk unchanged; repaired editor buffer clears diagnostics and rename returns exact 2 edits (decl line 3 char 8-13, use line 4 char 11-16, `sum`) with unchanged disk.
+- Bad disk + repaired open provider: diagnostics clear, rename succeeds with exact edits while disk remains bad/unchanged; broken again refuses.
+- didClose restores disk authority (good disk => succeeds after close; bad disk => refuses after close).
+- use-site cursor (line 4 char 11), dirty target + dirty dependency, unrelated malformed open file, transitive dirty dependency, two importers / both open orders, multiple sequential versions (bad/good/bad/good), UTF-16 source content with exact UTF-16 positions, no disk mutation, stress loop (40 bad/good overlay refresh cycles).
+
+### Qualification (evidence)
+- `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` => PASS (`built projects/mtc -> tmp/mtc-dev`).
+- `python3 tools/rename_m52_lsp_dirty_dep_check.py ./tmp/mtc-dev` => `RESULT PASS` (all cases above, including stress).
+- `python3 tools/rename_lsp_check.py ./tmp/mtc-dev` => `RESULT PASS` (mutation checks caught).
+- `python3 tools/rename_e2e_check.py ./tmp/mtc-dev` => all 7 PASS (ordinary/label/label_unicode/field/nested/nested_string/depth_limit).
+- `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0`.
+- `python3 -B tools/rename_m52_matrix_check.py ./tmp/mtc-dev` => `Failures: 0`.
+- `python3 tools/rename_m52_roots_check.py ./tmp/mtc-dev` => PASS.
+- `python3 tools/rename_m52_scope_check.py ./tmp/mtc-dev` => PASS.
+- `python3 -B tools/rename_m52_provider_redirect_check.py $(pwd)/tmp/mtc-dev` => `RESULT PASS`.
+- `python3 -B tools/rename_m52_zero_edit_refusal_check.py ./tmp/mtc-dev` => `RESULT PASS`.
+- `timeout 180 bash -c 'ulimit -v 20000000; ./tmp/mtc-dev test projects/mtc/test/rename_test.mt projects/mtc/test/safe_write_test.mt -I . --timeout 120'` => PASS (all ok, includes dependency/malformed-graph/transaction regressions).
+- `./tmp/mtc-dev format --write ...` (touched files) then `format --check` clean for touched files; `git diff --check` clean.
+
+### Not run / limitations
+- Did not run full `tools/bootstrap.sh` fixed-point, full `test/mt`, B5/B7 full suites, golden replays, compiler/stdlib full gates, or refactor_guard strict/ratchet in this turn (time/budget). Focused M5.2 rename/LSP/E2E/regression gates above passed.
+- The dirty-dep regression is a standalone LSP protocol script (follows existing `tools/rename_m52_lsp_freshness_check.py` pattern) and is not wired into B5; it is permanent and runnable directly.
+- No merge, no release, no seed rotation, no numeric baseline changes, no M5.3.
