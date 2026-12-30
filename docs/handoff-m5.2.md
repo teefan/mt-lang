@@ -50,6 +50,10 @@ Commands (sandboxed; `ulimit -v 20000000`, timeouts as noted):
 - `build/stage2/mtc test test/mt -I .` (flocked, timeout 1800) => EXIT 1, `265 test file(s), 5 failed`. Failures (all missing vendored stb/clay headers in this worktree, not rename-related): `clay_test.mt` (`stb_truetype.h`), `image_progress_test.mt`/`image_test.mt` (`deprecated/stb_image_resize2.h`), `stb_rect_pack_test.mt`, `stb_truetype_test.mt`.
 - Golden replays (differ=0): `golden_diag --expect tools/golden/diag.json -q` EXIT 0 (`files=513 changed=217 unrecorded=88 differ=0`); `golden_lint` EXIT 0 (`files=415 changed=111 unrecorded=292 differ=0`); `golden_format` EXIT 0 (`modes=3 files=720 changed=240 unrecorded=340 differ=0`).
 - `golden_cli --expect tools/golden/cli.json -q` => EXIT 1, `cases=301 golden=301 differ=3` (environment only): `test-sanitize` ASAN OOM allocation failure in sandbox, and `toolchain-doctor.stdout` diff caused by missing vendored third_party sources in this worktree (same env root cause as stb test/mt failures). No rename-related diff.
+- `tools/mtc-tools lsp_conformance --bin ./build/stage2/mtc` => EXIT 0, `40 passed, 0 failed`.
+- `python3 -B tools/rename_memory_check.py ./build/stage2/mtc` => PASS (max growth 12 KiB <= 2048 KiB; 1000-req success/early-refusal/after-candidate/definition-control/large-long-name all within bounds).
+- `python3 -B tools/rename_b6_memory_stress_check.py ./build/stage2/mtc` => PASS (large-extended growth 48 KiB, slope 4.4 KiB/100req; multi-open success/refusal growth 12/20 KiB).
+- `bash tools/rename_b5_run_all.sh ./build/stage2/mtc` => EXIT 1 due to pre-existing `tools/rename_review/cli.py` TypeError (same failure reproduced against base compiler `/home/teefan/Projects/MilkTea/MTLang/build/stage2/mtc`); the cli.py fixture/line target is mismatched on both. Within the aggregate the rename suites passed: B5 regressions 18+16 PASS, B6 sites 24+33 PASS, semantic identity 20/20, navigation 6/6 + scope 4/4, rename review 24/24 + diagnostic control PASS, B7 hover/cross-module/callable-fault/postval/origin/control-negative/provider-swap/string/unicode/dirty checks PASS (including fault injection 18/18 + 2/2 controls, counter 1001/1001), cache isolation PASS.
 
 Mutation evidence (disposable worktrees, restored):
 
@@ -62,8 +66,9 @@ Mutation evidence (disposable worktrees, restored):
 - Base (`1ea0a463`, main worktree) `refactor_guard --check --strict --ratchet` => **ok** (EXIT 0). Candidate (`e7304830` / code `dd76c2d8`) => **FAIL (5)**.
   - Dead-export location shifts only (same symbols, lines moved by inserted code): `lsp/rename.mt:278 handle_rename_test_hook` (baseline 269), `lsp/rename.mt:296 handle_rename_test_inject_bad_plan` (baseline 287). Baseline unchanged.
   - Ratchet growth from feature: `files >= 2000 code lines 23 > 22`, `functions >= 200 lines 79 > 78`, `total code lines 216261 > 215929`. Identified delta: `query/rename.inspect_source` grew 187 -> 225 lines (crossed 200-line limit); total +332 code lines across 5 touched files.
-- `test/mt` 5 failures are environment-only (missing vendored stb/clay headers in this worktree); same class as golden_cli toolchain-doctor diff. No rename-related failures observed.
-- Not run in this pass: full B5/B6/B7 aggregate, editor conformance suite, memory/stress harnesses, lsp_conformance/snapshot, 3 cold scale runs. No goldens re-recorded.
+- `test/mt` 5 failures are environment-only (missing vendored stb/clay headers in this worktree; worktree has 6 third_party dirs vs full set on main) — same class as golden_cli toolchain-doctor diff. No rename-related failures observed.
+- `rename_b5_run_all.sh` overall EXIT 1 is caused by pre-existing `tools/rename_review/cli.py` TypeError (None plan_id) reproduced on base compiler; not caused by M5.2.
+- Not run: lsp_snapshot record, 3 cold scale runs (no `tools/scale.py` in this tree), editor UI suite beyond LSP/rename checks. No goldens re-recorded.
 - No merge, release, seed rotation, or M5.2 work.
 
 ## Residual risk
