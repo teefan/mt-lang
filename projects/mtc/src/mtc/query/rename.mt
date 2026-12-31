@@ -1186,20 +1186,42 @@ function inspect_local(
     plan.source = string.String.from_str(source)
     plan.original_sha256.release()
     plan.original_sha256 = string.String.from_str(binding.source_hash.as_str())
-    plan.target_name.release()
-    plan.target_name = string.String.from_str(binding.spelling.as_str())
-    plan.module_name.release()
-    plan.module_name = string.String.from_str(binding.module_name.as_str())
-    plan.target_line = binding.declaration.line
-    plan.target_column = binding.declaration.column
-    if binding.declaration.end_byte >= binding.declaration.start_byte:
-        plan.target_length = binding.declaration.end_byte - binding.declaration.start_byte
+    # Stage-specific legacy metadata (main compat): clicked token first, then
+    # module after analysis, then declaration only when proven.
+    if binding.has_token:
+        plan.target_name.release()
+        plan.target_name = string.String.from_str(binding.spelling.as_str())
+        plan.target_length = binding.clicked_length
+    if binding.module_resolved:
+        plan.module_name.release()
+        plan.module_name = string.String.from_str(binding.module_name.as_str())
+    if binding.declaration_proven:
+        plan.target_line = binding.declaration.line
+        plan.target_column = binding.declaration.column
+        # length stays the clicked token length (main behavior)
     if not binding.ok:
         # Preserve legacy ordering: same-name is reported before role/target-kind
         # refusals when the cursor resolved an identifier name.
-        if binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
+        if binding.has_token and binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
+            # Same-name was checked before analysis in main: clicked pos, no module.
+            plan.module_name.release()
+            plan.module_name = string.String.create()
+            plan.target_line = line
+            plan.target_column = column
+            plan.target_length = binding.clicked_length
             refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
             return plan
+        # Keep only stage-appropriate metadata on refusal (no partial binding facts).
+        if not binding.module_resolved:
+            plan.module_name.release()
+            plan.module_name = string.String.create()
+        if not binding.declaration_proven:
+            plan.target_line = line
+            plan.target_column = column
+            if binding.has_token:
+                plan.target_length = binding.clicked_length
+            else:
+                plan.target_length = 0
         plan.identity_retry = binding.identity_retry
         if binding.diagnostics.len() > 0:
             let diag_ptr = binding.diagnostics.get(0) else:
@@ -1209,7 +1231,13 @@ function inspect_local(
         else:
             refuse(ref_of(plan), line, column, "rename/unsupported-target", "rename target could not be proven")
         return plan
-    if plan.target_name.as_str().equal(new_name):
+    if binding.has_token and plan.target_name.as_str().equal(new_name):
+        # Same-name was checked before analysis in main: clicked pos, no module.
+        plan.module_name.release()
+        plan.module_name = string.String.create()
+        plan.target_line = line
+        plan.target_column = column
+        plan.target_length = binding.clicked_length
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
 

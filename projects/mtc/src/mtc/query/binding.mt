@@ -41,6 +41,13 @@ public struct LocalBindingResult:
     module_name: string.String
     spelling: string.String
     source_hash: string.String
+    ## Clicked cursor/token metadata (legacy rename JSON target source).
+    clicked_line: ptr_uint
+    clicked_column: ptr_uint
+    clicked_length: ptr_uint
+    has_token: bool
+    module_resolved: bool
+    declaration_proven: bool
     declaration: BindingRange
     selected: BindingRange
     occurrences: vec.Vec[BindingRange]
@@ -75,7 +82,7 @@ function sha256_source(text: str) -> string.String:
     return crypto.sha256_to_str(text_ops.as_byte_span(text))
 
 
-function empty_result(path_rel: str, path_abs: str) -> LocalBindingResult:
+function empty_result(path_rel: str, path_abs: str, line: ptr_uint, column: ptr_uint) -> LocalBindingResult:
     return LocalBindingResult(
         ok = false,
         complete = false,
@@ -86,6 +93,12 @@ function empty_result(path_rel: str, path_abs: str) -> LocalBindingResult:
         module_name = string.String.create(),
         spelling = string.String.create(),
         source_hash = string.String.create(),
+        clicked_line = line,
+        clicked_column = column,
+        clicked_length = 0,
+        has_token = false,
+        module_resolved = false,
+        declaration_proven = false,
         declaration = empty_range(),
         selected = empty_range(),
         occurrences = vec.Vec[BindingRange].create(),
@@ -104,7 +117,8 @@ function refuse(result: ref[LocalBindingResult], line: ptr_uint, column: ptr_uin
     result.complete = false
     result.status = "refused"
     result.occurrences.clear()
-    result.declaration = empty_range()
+    if not result.declaration_proven:
+        result.declaration = empty_range()
     result.selected = empty_range()
     push_diag(result, line, column, code, message)
 
@@ -318,7 +332,7 @@ public function inspect_local_binding(
     roots: span[str],
     overrides: span[rename_mod.RenameSourceOverride],
 ) -> LocalBindingResult:
-    var result = empty_result(path_rel, path_abs)
+    var result = empty_result(path_rel, path_abs, line, column)
     if line == 0 or column == 0:
         refuse(
             ref_of(result), line, column, "rename/invalid-position", "line and column are 1-based positive positions"
@@ -364,6 +378,10 @@ public function inspect_local_binding(
     let target_token = hit.token
     let token_offset = hit.start_offset
     result.spelling = string.String.from_str(target_token.text)
+    result.clicked_line = target_token.line
+    result.clicked_column = target_token.column
+    result.clicked_length = target_token.length
+    result.has_token = true
     let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
     if refuse_unsupported_role(ref_of(result), line, column, clicked_role, hit.state == 2):
         return result
@@ -377,6 +395,7 @@ public function inspect_local_binding(
     var analysis = doc.analysis
     result.module_name.release()
     result.module_name = string.String.from_str(analysis.module_name)
+    result.module_resolved = true
     var map = rename_scope.build_block_map(source)
     defer:
         rename_scope.release_block_map(ref_of(map))
@@ -425,6 +444,10 @@ public function inspect_local_binding(
             "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
         )
         return result
+    # Legacy metadata: main exposed declaration line once the plain local decl
+    # was proven (before occurrence/decl-column proof). Keep clicked column/length.
+    result.declaration = BindingRange(start_byte = 0, end_byte = 0, line = target.line, column = result.clicked_column)
+    result.declaration_proven = true
     var occ_hit = false
     var occurrences = rename_scope.collect_occurrences(source, result.spelling.as_str(), ref_of(occ_hit))
     defer:
@@ -485,6 +508,7 @@ public function inspect_local_binding(
         if occ.line == target.line and occ.column == decl_column:
             declaration_seen = true
             result.declaration = r
+            result.declaration_proven = true
         if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
             selected_seen = true
             selected_range = r
