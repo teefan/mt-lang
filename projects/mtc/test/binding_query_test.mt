@@ -14,6 +14,7 @@ import mtc.loader.path_resolver as resolver
 import mtc.lsp.rename as rename_mod
 import mtc.query.binding as binding_query
 import mtc.query.rename as rename_query
+import mtc.query.rename_scope as rename_scope
 
 const TEST_OPTIONS_MODE: str = "auto"
 
@@ -780,3 +781,90 @@ function test_binding_and_rename_consumer_correspondence() -> void:
         expect(edit.line == occ.line, "correspondence line")
         expect(edit.column == occ.column, "correspondence column")
         index += 1
+
+
+function slow_depth_at(source: str, line: ptr_uint) -> ptr_uint:
+    # Old linear oracle: scan entries in order.
+    var map = rename_scope.build_block_map(source)
+    defer: rename_scope.release_block_map(ref_of(map))
+    var depth: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < map.entries.len():
+        let entry_ptr = map.entries.get(index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        index += 1
+        if entry.line > line:
+            break
+        depth = entry.depth
+    return depth
+
+
+function slow_block_end(source: str, line: ptr_uint, depth: ptr_uint) -> ptr_uint:
+    # Old linear oracle: probe each subsequent line via depth_at.
+    var map = rename_scope.build_block_map(source)
+    defer: rename_scope.release_block_map(ref_of(map))
+    var probe = line + 1
+    while probe <= map.last_line:
+        # old depth_at logic inlined (linear scan)
+        var d: ptr_uint = 0
+        var index: ptr_uint = 0
+        while index < map.entries.len():
+            let entry_ptr = map.entries.get(index) else:
+                break
+            let entry = unsafe: read(entry_ptr)
+            index += 1
+            if entry.line > probe:
+                break
+            d = entry.depth
+        if d < depth:
+            return probe - 1
+        probe += 1
+    return map.last_line
+
+
+function assert_block_map_matches_oracle(source: str) -> void:
+    var map = rename_scope.build_block_map(source)
+    defer: rename_scope.release_block_map(ref_of(map))
+    var line: ptr_uint = 1
+    while line <= map.last_line + 2:
+        let got = rename_scope.depth_at(ref_of(map), line)
+        let want = slow_depth_at(source, line)
+        expect(got == want, "depth_at mismatch")
+        line += 1
+    # Check block_end for every entry line at its own depth, plus some arbitrary depths.
+    var i: ptr_uint = 0
+    while i < map.entries.len():
+        let entry_ptr = map.entries.get(i) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        let got_end = rename_scope.block_end(ref_of(map), entry.line, entry.depth)
+        let want_end = slow_block_end(source, entry.line, entry.depth)
+        expect(got_end == want_end, "block_end mismatch at entry")
+        # arbitrary depth argument: depth+1 (deeper than effective) and 0
+        let got_deeper = rename_scope.block_end(ref_of(map), entry.line, entry.depth + 1)
+        let want_deeper = slow_block_end(source, entry.line, entry.depth + 1)
+        expect(got_deeper == want_deeper, "block_end mismatch arbitrary deeper")
+        let got_zero = rename_scope.block_end(ref_of(map), entry.line, 0)
+        let want_zero = slow_block_end(source, entry.line, 0)
+        expect(got_zero == want_zero, "block_end mismatch depth0")
+        # blank/continuation-like query: line after entry
+        let got_next = rename_scope.block_end(ref_of(map), entry.line + 1, entry.depth)
+        let want_next = slow_block_end(source, entry.line + 1, entry.depth)
+        expect(got_next == want_next, "block_end mismatch inherited line")
+        i += 1
+
+
+@[test]
+function test_block_map_indexed_matches_slow_oracle() -> void:
+    let nested = "function main() -> int:\n    let x = 1\n\n    if true:\n        let y = x\n        # comment\n        let z = y\n\n        if true:\n            let w = z\n        let after = w\n    let tail = x\n    return tail\n"
+    assert_block_map_matches_oracle(nested)
+
+    let continuation = "function main() -> int:\n    let x = foo(\n        1,\n        2)\n    let y = x\n    return y\n"
+    assert_block_map_matches_oracle(continuation)
+
+    let sibling = "function a() -> int:\n    let x = 1\n    return x\n\nfunction b() -> int:\n    let y = 2\n    return y\n"
+    assert_block_map_matches_oracle(sibling)
+
+    let deep = "function main() -> int:\n    if true:\n        if true:\n            if true:\n                let x = 1\n                return x\n    return 0\n"
+    assert_block_map_matches_oracle(deep)

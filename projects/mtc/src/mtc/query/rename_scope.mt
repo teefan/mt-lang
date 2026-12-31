@@ -35,6 +35,9 @@ public struct BindingSite:
 ## region end (statement nodes record only their first line).
 public struct BlockMap:
     entries: vec.Vec[DepthEntry]
+    ## For each entry i: index of the next entry j > i with depth strictly
+    ## shallower than entries[i].depth, or entries.len() when none exists.
+    next_shallower: vec.Vec[ptr_uint]
     last_line: ptr_uint
 
 public struct DepthEntry:
@@ -127,8 +130,8 @@ public function last_line_of(source: str) -> ptr_uint:
         count += 1
     return count
 
-## Depth of every statement-start line (the lexer's block structure).  Blank
 
+## Depth of every statement-start line (the lexer's block structure).  Blank
 ## lines and continuations inherit the previous statement's depth through
 ## `depth_at`, which is what the block-end scan wants.
 public function build_block_map(source: str) -> BlockMap:
@@ -161,36 +164,154 @@ public function build_block_map(source: str) -> BlockMap:
             if unsafe: read(previous).line == token.line:
                 continue
         entries.push(DepthEntry(line = token.line, depth = depth))
-    return BlockMap(entries = entries, last_line = last_line_of(source))
+    let next_shallower = build_next_shallower(ref_of(entries))
+    return BlockMap(entries = entries, next_shallower = next_shallower, last_line = last_line_of(source))
+
+
+## Precompute, for each entry, the index of the next entry with a strictly
+## shallower depth.  Reverse monotonic stack: equal/deeper entries are popped,
+## so the remaining top (if any) is the first later shallower statement.
+function build_next_shallower(entries: ref[vec.Vec[DepthEntry]]) -> vec.Vec[ptr_uint]:
+    var nexts = vec.Vec[ptr_uint].create()
+    let n = entries.len()
+    var i: ptr_uint = 0
+    while i < n:
+        nexts.push(n)
+        i += 1
+    var stack = vec.Vec[ptr_uint].create()
+    defer:
+        stack.release()
+    var k = n
+    while k > 0:
+        k -= 1
+        let entry_k = entries.get(k) else:
+            continue
+        let depth_k = unsafe: read(entry_k).depth
+        while stack.len() > 0:
+            let top_ptr = stack.get(stack.len() - 1) else:
+                break
+            let top = unsafe: read(top_ptr)
+            let top_entry = entries.get(top) else:
+                break
+            let top_depth = unsafe: read(top_entry).depth
+            if top_depth < depth_k:
+                break
+            let _popped = stack.pop()
+        if stack.len() > 0:
+            let top_ptr2 = stack.get(stack.len() - 1) else:
+                stack.push(k)
+                continue
+            let top = unsafe: read(top_ptr2)
+            let slot = nexts.get(k) else:
+                stack.push(k)
+                continue
+            unsafe:
+                read(slot) = top
+        stack.push(k)
+    return nexts
 
 
 public function release_block_map(map: ref[BlockMap]) -> void:
     map.entries.release()
+    map.next_shallower.release()
+
+
+## Index of the last entry with entry.line <= line, or entries.len() when none.
+function predecessor_index(map: ref[BlockMap], line: ptr_uint) -> ptr_uint:
+    let n = map.entries.len()
+    var lo: ptr_uint = 0
+    var hi: ptr_uint = n
+    var found: ptr_uint = n
+    while lo < hi:
+        let mid = lo + (hi - lo) / 2
+        let entry_ptr = map.entries.get(mid) else:
+            hi = mid
+            continue
+        let entry = unsafe: read(entry_ptr)
+        if entry.line <= line:
+            found = mid
+            lo = mid + 1
+        else:
+            hi = mid
+    return found
 
 
 ## The block depth in effect at `line` (the last statement at or before it).
 public function depth_at(map: ref[BlockMap], line: ptr_uint) -> ptr_uint:
-    var depth: ptr_uint = 0
-    var index: ptr_uint = 0
-    while index < map.entries.len():
-        let entry_ptr = map.entries.get(index) else:
-            break
-        let entry = unsafe: read(entry_ptr)
-        index += 1
-        if entry.line > line:
-            break
-        depth = entry.depth
-    return depth
+    let pred = predecessor_index(map, line)
+    if pred >= map.entries.len():
+        return 0
+    let entry_ptr = map.entries.get(pred) else:
+        return 0
+    return unsafe: read(entry_ptr).depth
 
 
 ## The last line of the block that contains `line` at `depth`: the line before
 ## the first later statement at a shallower depth.
 public function block_end(map: ref[BlockMap], line: ptr_uint, depth: ptr_uint) -> ptr_uint:
-    var probe = line + 1
-    while probe <= map.last_line:
-        if depth_at(map, probe) < depth:
-            return probe - 1
-        probe += 1
+    let pred = predecessor_index(map, line)
+    if pred >= map.entries.len():
+        # No statement at or before line; find the first statement after line
+        # whose depth is shallower than the requested depth.
+        return block_end_scan_forward(map, 0, line, depth)
+    let pentry_ptr = map.entries.get(pred) else:
+        return map.last_line
+    let pentry = unsafe: read(pentry_ptr)
+    if pentry.line == line and pentry.depth == depth:
+        let ns_ptr = map.next_shallower.get(pred) else:
+            return map.last_line
+        let ns = unsafe: read(ns_ptr)
+        if ns < map.entries.len():
+            let next_ptr = map.entries.get(ns) else:
+                return map.last_line
+            let next_entry = unsafe: read(next_ptr)
+            if next_entry.line > line:
+                return next_entry.line - 1
+            return block_end_scan_forward(map, pred + 1, line, depth)
+        return map.last_line
+    if depth <= pentry.depth:
+        # Effective depth at line is pentry.depth (inherited blank/continuation
+        # or a line after pred).  The next-shallower chain from pred skips only
+        # entries with depth >= pentry.depth, so it is safe for any target depth
+        # <= pentry.depth.
+        var j_ptr = map.next_shallower.get(pred) else:
+            return map.last_line
+        var j = unsafe: read(j_ptr)
+        while j < map.entries.len():
+            let e_ptr = map.entries.get(j) else:
+                return map.last_line
+            let e = unsafe: read(e_ptr)
+            if e.line > line and e.depth < depth:
+                return e.line - 1
+            if e.depth < depth:
+                let next_j_ptr = map.next_shallower.get(j) else:
+                    return map.last_line
+                j = unsafe: read(next_j_ptr)
+                continue
+            let next_j_ptr = map.next_shallower.get(j) else:
+                return map.last_line
+            j = unsafe: read(next_j_ptr)
+        return map.last_line
+    # Arbitrary depth deeper than the effective depth at line: rare.
+    # The block of `depth` may end at `line` itself if the next line is
+    # already shallower than `depth`; preserve old semantics.
+    if depth_at(map, line + 1) < depth:
+        return line
+    return block_end_scan_forward(map, pred + 1, line, depth)
+
+
+## Forward scan over entries (not lines) used only for unusual arbitrary-depth
+## queries.  Normal binding-site queries take the next_shallower path above.
+function block_end_scan_forward(map: ref[BlockMap], start: ptr_uint, line: ptr_uint, depth: ptr_uint) -> ptr_uint:
+    var i = start
+    while i < map.entries.len():
+        let e_ptr = map.entries.get(i) else:
+            i += 1
+            continue
+        let e = unsafe: read(e_ptr)
+        if e.line > line and e.depth < depth:
+            return e.line - 1
+        i += 1
     return map.last_line
 
 
