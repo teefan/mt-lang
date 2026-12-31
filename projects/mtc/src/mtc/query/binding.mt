@@ -12,6 +12,29 @@
 ## adapter's legacy JSON target metadata (requested/clicked position,
 ## module-resolution stage, provisional declaration position) live in the
 ## separate caller-owned `BindingDiscoveryMetadata`, never in the result.
+##
+## Request-scoped context (M5.3A.1c): `begin_local_discovery` runs ONE
+## original-program discovery and returns a `BindingDiscoveryContext` that
+## retains everything the proof built — normalized overrides, role map,
+## block map, binding sites, target index/scope bounds, clicked metadata,
+## namesake count and the exact verified occurrence ranges — so binding
+## inspection, prepareRename and full rename share a single authoritative
+## proof instead of rediscovering. Ownership rules:
+##   - The caller declares the context (`var ctx = begin_local_discovery(...)`),
+##     passes only `ref_of(ctx)` onward, and releases it exactly once on
+##     every path (`defer: ctx.release()`). The context is never copied
+##     after receipt, so no field ever aliases another field of a moved
+##     copy: every retained collection owns a heap buffer, and no span
+##     into the context's own storage is stored in it.
+##   - Borrowed views stored in the context (`root`, `mode`, `roots` spans
+##     and the override entries' strings) point into caller-owned request
+##     inputs that outlive the context by caller discipline.
+##   - Site names borrow AST strings owned by the retained workspace's
+##     analysis cache; the workspace is released last. Document analyses
+##     are never stored borrowed in the context: helpers that need one
+##     reacquire it from the retained workspace
+##     (`workspace.document_analysis_for`) at the point of use.
+##   - Dependency direction is rename -> binding only; no global caches.
 import std.crypto as crypto
 import std.str as text_ops
 import std.string as string
@@ -37,12 +60,12 @@ public struct BindingRange:
     column: ptr_uint
 
 ## Internal discovery staging for the rename adapter's legacy target
-## metadata. Caller-owned plain data written by `discover_local_binding`
-## through a `ref` output; it owns nothing and borrows nothing. The
-## provisional declaration position mirrors the historical rename staging:
-## set to the requested column once the plain declaration is proven, then
-## to the proven declaration column once the declaration occurrence column
-## is found. It is never a verified binding range.
+## metadata. Caller-owned plain data written during discovery; it owns
+## nothing and borrows nothing. The provisional declaration position mirrors
+## the historical rename staging: set to the requested column once the plain
+## declaration is proven, then to the proven declaration column once the
+## declaration occurrence column is found. It is never a verified binding
+## range.
 public struct BindingDiscoveryMetadata:
     requested_line: ptr_uint
     requested_column: ptr_uint
@@ -101,6 +124,49 @@ extending LocalBindingResult:
         this.occurrences.release()
         output_mod.release_diagnostics(ref_of(this.diagnostics))
 
+## One request's complete original-program discovery proof. The caller owns
+## its lifetime: receive it once from `begin_local_discovery`, pass
+## `ref_of(ctx)` to helpers, and release it exactly once. See the module
+## header for the ownership rules. `verified` holds the exact proven
+## occurrence ranges (sorted, unique) and is committed to `result` only
+## after every proof gate succeeds; on refusal it is never projected.
+public struct BindingDiscoveryContext:
+    result: LocalBindingResult
+    metadata: BindingDiscoveryMetadata
+    ## Retained original-program workspace (overrides already applied).
+    workspace: workspace.Workspace
+    normalized_overrides: vec.Vec[rename_mod.RenameSourceOverride]
+    roles: rename_scope.RoleMap
+    block_map: rename_scope.BlockMap
+    sites: vec.Vec[rename_scope.BindingSite]
+    target_index: ptr_uint
+    target_line: ptr_uint
+    target_end_line: ptr_uint
+    namesake_count: ptr_uint
+    interpolation_origin: bool
+    hit_start_byte: ptr_uint
+    hit_end_byte: ptr_uint
+    candidate_declaration: BindingRange
+    candidate_selected: BindingRange
+    verified: vec.Vec[BindingRange]
+    ## Borrowed request inputs (caller-owned; valid while the caller frame
+    ## that began discovery is alive).
+    root: str
+    platform: resolver.Platform
+    mode: str
+    roots: span[str]
+
+
+extending BindingDiscoveryContext:
+    public editable function release() -> void:
+        this.sites.release()
+        rename_scope.release_block_map(ref_of(this.block_map))
+        rename_scope.release_role_map(ref_of(this.roles))
+        this.verified.release()
+        this.normalized_overrides.release()
+        this.workspace.release()
+        this.result.release()
+
 
 function empty_range() -> BindingRange:
     return BindingRange(start_byte = 0, end_byte = 0, line = 0, column = 0)
@@ -113,6 +179,10 @@ function range_from_occurrence(occ: rename_scope.Occurrence) -> BindingRange:
         line = occ.line,
         column = occ.column,
     )
+
+
+function ranges_equal(a: BindingRange, b: BindingRange) -> bool:
+    return a.start_byte == b.start_byte and a.end_byte == b.end_byte and a.line == b.line and a.column == b.column
 
 
 function sha256_source(text: str) -> string.String:
@@ -134,6 +204,20 @@ function empty_result(path_rel: str, path_abs: str) -> LocalBindingResult:
         selected = empty_range(),
         occurrences = vec.Vec[BindingRange].create(),
         diagnostics = vec.Vec[output_mod.Diagnostic].create(),
+    )
+
+
+function empty_roles() -> rename_scope.RoleMap:
+    return rename_scope.RoleMap(
+        spans = vec.Vec[rename_scope.SpecialSpan].create(),
+        incomplete = false,
+    )
+
+
+function empty_block_map() -> rename_scope.BlockMap:
+    return rename_scope.BlockMap(
+        entries = vec.Vec[rename_scope.DepthEntry].create(),
+        last_line = 0,
     )
 
 
@@ -295,21 +379,9 @@ function local_scope_proven(
     return true
 
 
-function push_unique_range(ranges: ref[vec.Vec[BindingRange]], r: BindingRange) -> bool:
-    var i: ptr_uint = 0
-    while i < ranges.len():
-        let p = ranges.get(i) else:
-            break
-        let e = unsafe: read(p)
-        if e.start_byte == r.start_byte and e.end_byte == r.end_byte and e.line == r.line and e.column == r.column:
-            return false
-        i += 1
-    ranges.push(r)
-    return true
-
-
 function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
-    # simple insertion sort by (start_byte, end_byte, line, column)
+    # simple insertion sort by (start_byte, end_byte, line, column); the
+    # occurrence stream is already in source order, so this is linear here.
     var i: ptr_uint = 1
     while i < ranges.len():
         let cur_ptr = ranges.get(i) else:
@@ -348,13 +420,353 @@ function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
         i += 1
 
 
-## Resolve one ordinary function-local let/var binding at a source position.
-## The returned result owns all data and remains valid after workspace teardown.
-## Verified declaration/selected/occurrence ranges are committed to the
-## result only after every proof gate succeeds; until then candidates stay
-## local, so any refusal returns empty semantic ranges. Discovery staging
-## is written to the caller-owned `discovery` output.
-public function discover_local_binding(
+## The rename settings for the retained workspace: the request inputs plus
+## the normalized overrides built at discovery entry. Rebuilt transiently at
+## each use so no span into the context is ever stored.
+public function context_settings(ctx: ref[BindingDiscoveryContext]) -> rename_overlay.RenameSettings:
+    return rename_overlay.RenameSettings(
+        root = ctx.root,
+        platform = ctx.platform,
+        mode = ctx.mode,
+        roots = ctx.roots,
+        overrides = ctx.normalized_overrides.as_span(),
+    )
+
+
+## Input validation: 1-based position, source hash, and target-alias
+## conflict against the raw request overrides. Returns false on refusal.
+function validate_discovery_input(
+    ctx: ref[BindingDiscoveryContext],
+    source: str,
+    overrides: span[rename_mod.RenameSourceOverride],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    ctx.metadata.requested_line = line
+    ctx.metadata.requested_column = column
+    if line == 0 or column == 0:
+        refuse(
+            ref_of(ctx.result), line, column, "rename/invalid-position", "line and column are 1-based positive positions"
+        )
+        return false
+    ctx.result.source_hash = sha256_source(source)
+    var conflict_message = string.String.create()
+    if rename_overlay.target_override_conflict(
+        ctx.result.path_abs.as_str(), source, overrides, ref_of(conflict_message)
+    ):
+        var conflict = string.String.from_str(conflict_message.as_str())
+        conflict_message.release()
+        refuse(ref_of(ctx.result), line, column, "rename/target-alias-conflict", conflict.as_str())
+        conflict.release()
+        return false
+    conflict_message.release()
+    return true
+
+
+## Overlay/cursor resolution: role map, clicked identifier, interpolation
+## origin and unsupported-role refusal. Returns false on refusal.
+function resolve_cursor_target(
+    ctx: ref[BindingDiscoveryContext],
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    ctx.roles = rename_scope.collect_role_map(source)
+    let hit = cursor.rename_identifier_at(source, line - 1, column - 1)
+    if ctx.roles.incomplete or hit.state == 3:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/incomplete-traversal",
+            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
+        )
+        return false
+    if hit.state == 0:
+        refuse(ref_of(ctx.result), line, column, "rename/no-identifier", "no identifier at the requested position")
+        return false
+    let target_token = hit.token
+    ctx.result.spelling = string.String.from_str(target_token.text)
+    ctx.metadata.clicked_line = target_token.line
+    ctx.metadata.clicked_column = target_token.column
+    ctx.metadata.clicked_length = target_token.length
+    ctx.metadata.has_token = true
+    ctx.interpolation_origin = hit.state == 2
+    ctx.hit_start_byte = hit.start_offset
+    ctx.hit_end_byte = hit.end_offset
+    let clicked_role = rename_scope.role_at(
+        ctx.roles.spans.as_span(), hit.start_offset, hit.start_offset + target_token.length
+    )
+    if refuse_unsupported_role(ref_of(ctx.result), line, column, clicked_role, hit.state == 2):
+        return false
+    return true
+
+
+## Semantic target resolution: analysis for the target document (reacquired
+## from the retained workspace), binding sites, effective-binding lookup and
+## the plain function-local let/var gates. Returns false on refusal.
+function resolve_semantic_target(
+    ctx: ref[BindingDiscoveryContext],
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    let doc_opt = workspace.document_analysis_for(ref_of(ctx.workspace), ctx.result.path_abs.as_str())
+    if doc_opt.is_none():
+        refuse(
+            ref_of(ctx.result), line, column, "rename/analysis-unavailable", "no semantic analysis is available for this file"
+        )
+        return false
+    let doc = doc_opt.unwrap()
+    var analysis = doc.analysis
+    ctx.result.module_name.release()
+    ctx.result.module_name = string.String.from_str(analysis.module_name)
+    ctx.metadata.module_resolved = true
+    var map = rename_scope.build_block_map(source)
+    ctx.sites = rename_scope.build_binding_sites(source, doc.ast_file, ref_of(map))
+    ctx.block_map = map
+    let target_index_opt = rename_scope.effective_binding(
+        ctx.sites.as_span(), ctx.result.spelling.as_str(), ctx.metadata.clicked_line, ctx.metadata.clicked_column
+    )
+    if target_index_opt.is_none():
+        refuse_retryable_nonlocal(
+            ref_of(ctx.result), line, column, ctx.interpolation_origin, "the identifier is not a local binding in scope"
+        )
+        return false
+    let target_index = target_index_opt.unwrap()
+    let target_ptr = ctx.sites.get(target_index) else:
+        refuse_retryable_nonlocal(
+            ref_of(ctx.result), line, column, ctx.interpolation_origin, "the identifier is not a local binding in scope"
+        )
+        return false
+    let target = unsafe: read(target_ptr)
+    if target.is_toplevel:
+        refuse_retryable_nonlocal(
+            ref_of(ctx.result),
+            line,
+            column,
+            ctx.interpolation_origin,
+            "target is a module-level declaration; M5.1 renames function-local let/var bindings only",
+        )
+        return false
+    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/unsupported-target",
+            "target is a parameter or a non-local binding; M5.1 renames let/var locals only",
+        )
+        return false
+    if not rename_scope.plain_local_decl(source, target.line, ctx.result.spelling.as_str()):
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/unsupported-target",
+            "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
+        )
+        return false
+    # Discovery staging only (never published in the result): main exposed
+    # the declaration line once the plain local decl was proven, with the
+    # requested column until the declaration occurrence column is proven.
+    ctx.metadata.has_provisional_declaration = true
+    ctx.metadata.provisional_line = target.line
+    ctx.metadata.provisional_column = column
+    ctx.target_index = target_index
+    ctx.target_line = target.line
+    ctx.target_end_line = target.end_line
+    return true
+
+
+## Occurrence proof: classify every same-spelling occurrence once — in
+## scope, ordinary role, unambiguous, same effective binding — counting
+## namesakes left unchanged, and collect the exact verified ranges.
+## Candidates stay in the context until `commit_verified_occurrences`;
+## nothing is published to the result here. Returns false on refusal.
+function prove_occurrences(
+    ctx: ref[BindingDiscoveryContext],
+    source: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    let target_ptr = ctx.sites.get(ctx.target_index) else:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/partial-reference",
+            "the declaration occurrence was not found; refusing an unprovable reference set",
+        )
+        return false
+    let target = unsafe: read(target_ptr)
+    var occ_hit = false
+    var occurrences = rename_scope.collect_occurrences(source, ctx.result.spelling.as_str(), ref_of(occ_hit))
+    defer:
+        occurrences.release()
+    if occ_hit:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/incomplete-traversal",
+            "an interpolation traversal hit the depth bound while collecting references; the reference set may be incomplete, so no rename is planned",
+        )
+        return false
+    if not local_scope_proven(ref_of(ctx.result), source, ctx.sites.as_span(), target, line, column):
+        return false
+    let decl_column = rename_scope.first_occurrence_column(occurrences.as_span(), ctx.target_line) else:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/partial-reference",
+            "the declaration occurrence was not found; refusing an unprovable reference set",
+        )
+        return false
+    ctx.metadata.provisional_column = decl_column
+    var declaration_seen = false
+    var selected_seen = false
+    var index: ptr_uint = 0
+    while index < occurrences.len():
+        let occ_ptr = occurrences.get(index) else:
+            break
+        let occ = unsafe: read(occ_ptr)
+        index += 1
+        if occ.line < ctx.target_line or occ.line > ctx.target_end_line:
+            continue
+        if rename_scope.role_at(ctx.roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
+            continue
+        if rename_scope.is_ambiguous_colon_occurrence(source, occ):
+            refuse(
+                ref_of(ctx.result),
+                occ.line,
+                occ.column,
+                "rename/ambiguous-scope",
+                "an occurrence in this scope is a line-leading `name:` pattern the scope walk does not classify; refusing to guess",
+            )
+            return false
+        var same_binding = false
+        match rename_scope.effective_binding(ctx.sites.as_span(), ctx.result.spelling.as_str(), occ.line, occ.column):
+            Option.some as found:
+                same_binding = found.value == ctx.target_index
+            Option.none:
+                same_binding = false
+        if not same_binding:
+            ctx.namesake_count += 1
+            continue
+        let r = range_from_occurrence(occ)
+        ctx.verified.push(r)
+        if occ.line == ctx.target_line and occ.column == decl_column:
+            declaration_seen = true
+            ctx.candidate_declaration = r
+        if occ.start_byte == ctx.hit_start_byte and occ.end_byte == ctx.hit_end_byte:
+            selected_seen = true
+            ctx.candidate_selected = r
+    if ctx.verified.len() == 0 or not declaration_seen:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/partial-reference",
+            "the declaration occurrence was not found; refusing an unprovable reference set",
+        )
+        return false
+    if not selected_seen:
+        refuse(
+            ref_of(ctx.result),
+            line,
+            column,
+            "rename/partial-reference",
+            "selected occurrence is outside the proven edit set",
+        )
+        return false
+    return true
+
+
+## Commit gate: dependency proof over a freshly reacquired document
+## analysis, then publish the verified ranges (sorted, adjacent-unique —
+## the occurrence stream is in source order, so duplicates can only be
+## neighbours after sorting) to the result. Returns false on refusal.
+function commit_verified_occurrences(
+    ctx: ref[BindingDiscoveryContext],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    let doc_opt = workspace.document_analysis_for(ref_of(ctx.workspace), ctx.result.path_abs.as_str())
+    if doc_opt.is_none():
+        refuse(
+            ref_of(ctx.result), line, column, "rename/analysis-unavailable", "no semantic analysis is available for this file"
+        )
+        return false
+    let doc = doc_opt.unwrap()
+    if refuse_if_dependency_graph_unproven(ref_of(ctx.result), ref_of(doc), line, column):
+        return false
+    sort_ranges(ref_of(ctx.verified))
+    var index: ptr_uint = 0
+    while index < ctx.verified.len():
+        let proven_ptr = ctx.verified.get(index) else:
+            break
+        let r = unsafe: read(proven_ptr)
+        index += 1
+        if ctx.result.occurrences.len() > 0:
+            let last_ptr = ctx.result.occurrences.get(ctx.result.occurrences.len() - 1) else:
+                break
+            if ranges_equal(unsafe: read(last_ptr), r):
+                continue
+        ctx.result.occurrences.push(r)
+    ctx.result.declaration = ctx.candidate_declaration
+    ctx.result.selected = ctx.candidate_selected
+    ctx.result.ok = true
+    ctx.result.complete = true
+    ctx.result.status = "resolved"
+    return true
+
+
+## Owned-result projection: deep-copy the context's verified facts into an
+## independently owned `LocalBindingResult` that is safe to return after
+## `ctx.release()`. Refusals project empty semantic ranges by construction.
+public function projected_result(ctx: ref[BindingDiscoveryContext]) -> LocalBindingResult:
+    var projected = LocalBindingResult(
+        ok = ctx.result.ok,
+        complete = ctx.result.complete,
+        identity_retry = ctx.result.identity_retry,
+        status = ctx.result.status,
+        path_rel = string.String.from_str(ctx.result.path_rel.as_str()),
+        path_abs = string.String.from_str(ctx.result.path_abs.as_str()),
+        module_name = string.String.from_str(ctx.result.module_name.as_str()),
+        spelling = string.String.from_str(ctx.result.spelling.as_str()),
+        source_hash = string.String.from_str(ctx.result.source_hash.as_str()),
+        declaration = ctx.result.declaration,
+        selected = ctx.result.selected,
+        occurrences = vec.Vec[BindingRange].create(),
+        diagnostics = vec.Vec[output_mod.Diagnostic].create(),
+    )
+    var index: ptr_uint = 0
+    while index < ctx.result.occurrences.len():
+        let occ_ptr = ctx.result.occurrences.get(index) else:
+            break
+        projected.occurrences.push(unsafe: read(occ_ptr))
+        index += 1
+    index = 0
+    while index < ctx.result.diagnostics.len():
+        let diag_ptr = ctx.result.diagnostics.get(index) else:
+            break
+        let diag = unsafe: read(diag_ptr)
+        index += 1
+        projected.diagnostics.push(output_mod.create_diagnostic(
+            diag.path.as_str(), diag.line, diag.column, diag.length,
+            diag.severity.as_str(), diag.code.as_str(), diag.message.as_str(),
+        ))
+    return projected
+
+
+## Run the one authoritative original-program discovery for a request and
+## return its request-scoped context. Discovery metadata is reset on entry
+## (fresh `empty_discovery`); the normalized overrides and retained
+## workspace are built once here. The caller owns the returned context and
+## must release it exactly once; see the module header.
+public function begin_local_discovery(
     source: str,
     path_abs: str,
     path_rel: str,
@@ -365,236 +777,53 @@ public function discover_local_binding(
     mode: str,
     roots: span[str],
     overrides: span[rename_mod.RenameSourceOverride],
-    discovery: ref[BindingDiscoveryMetadata],
-) -> LocalBindingResult:
-    discovery.requested_line = line
-    discovery.requested_column = column
-    var result = empty_result(path_rel, path_abs)
-    if line == 0 or column == 0:
-        refuse(
-            ref_of(result), line, column, "rename/invalid-position", "line and column are 1-based positive positions"
-        )
-        return result
-    result.source_hash = sha256_source(source)
-    var conflict_message = string.String.create()
-    if rename_overlay.target_override_conflict(path_abs, source, overrides, ref_of(conflict_message)):
-        var conflict = string.String.from_str(conflict_message.as_str())
-        conflict_message.release()
-        refuse(ref_of(result), line, column, "rename/target-alias-conflict", conflict.as_str())
-        conflict.release()
-        return result
-    conflict_message.release()
+) -> BindingDiscoveryContext:
     var normalized_overrides = rename_overlay.normalized_target_overrides(path_abs, source, overrides)
-    defer:
-        normalized_overrides.release()
-    let local_settings = rename_overlay.RenameSettings(
+    let settings = rename_overlay.RenameSettings(
         root = package_root,
         platform = platform,
         mode = mode,
         roots = roots,
         overrides = normalized_overrides.as_span(),
     )
-    var roles = rename_scope.collect_role_map(source)
-    defer:
-        rename_scope.release_role_map(ref_of(roles))
-    let hit = cursor.rename_identifier_at(source, line - 1, column - 1)
-    if roles.incomplete or hit.state == 3:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
-        )
-        return result
-    var ws = rename_overlay.rename_workspace(local_settings)
-    defer: ws.release()
-    if hit.state == 0:
-        refuse(ref_of(result), line, column, "rename/no-identifier", "no identifier at the requested position")
-        return result
-    let target_token = hit.token
-    let token_offset = hit.start_offset
-    result.spelling = string.String.from_str(target_token.text)
-    discovery.clicked_line = target_token.line
-    discovery.clicked_column = target_token.column
-    discovery.clicked_length = target_token.length
-    discovery.has_token = true
-    let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
-    if refuse_unsupported_role(ref_of(result), line, column, clicked_role, hit.state == 2):
-        return result
-    let doc_opt = workspace.document_analysis_for(ws, path_abs)
-    if doc_opt.is_none():
-        refuse(
-            ref_of(result), line, column, "rename/analysis-unavailable", "no semantic analysis is available for this file"
-        )
-        return result
-    let doc = doc_opt.unwrap()
-    var analysis = doc.analysis
-    result.module_name.release()
-    result.module_name = string.String.from_str(analysis.module_name)
-    discovery.module_resolved = true
-    var map = rename_scope.build_block_map(source)
-    defer:
-        rename_scope.release_block_map(ref_of(map))
-    var sites = rename_scope.build_binding_sites(source, doc.ast_file, ref_of(map))
-    defer:
-        sites.release()
-    let target_index_opt = rename_scope.effective_binding(
-        sites.as_span(), result.spelling.as_str(), target_token.line, target_token.column
+    var ctx = BindingDiscoveryContext(
+        result = empty_result(path_rel, path_abs),
+        metadata = empty_discovery(line, column),
+        workspace = rename_overlay.rename_workspace(settings),
+        normalized_overrides = normalized_overrides,
+        roles = empty_roles(),
+        block_map = empty_block_map(),
+        sites = vec.Vec[rename_scope.BindingSite].create(),
+        target_index = 0,
+        target_line = 0,
+        target_end_line = 0,
+        namesake_count = 0,
+        interpolation_origin = false,
+        hit_start_byte = 0,
+        hit_end_byte = 0,
+        candidate_declaration = empty_range(),
+        candidate_selected = empty_range(),
+        verified = vec.Vec[BindingRange].create(),
+        root = package_root,
+        platform = platform,
+        mode = mode,
+        roots = roots,
     )
-    if target_index_opt.is_none():
-        refuse_retryable_nonlocal(
-            ref_of(result), line, column, hit.state == 2, "the identifier is not a local binding in scope"
-        )
-        return result
-    let target_index = target_index_opt.unwrap()
-    let target_ptr = sites.get(target_index) else:
-        refuse_retryable_nonlocal(
-            ref_of(result), line, column, hit.state == 2, "the identifier is not a local binding in scope"
-        )
-        return result
-    let target = unsafe: read(target_ptr)
-    if target.is_toplevel:
-        refuse_retryable_nonlocal(
-            ref_of(result),
-            line,
-            column,
-            hit.state == 2,
-            "target is a module-level declaration; M5.1 renames function-local let/var bindings only",
-        )
-        return result
-    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/unsupported-target",
-            "target is a parameter or a non-local binding; M5.1 renames let/var locals only",
-        )
-        return result
-    if not rename_scope.plain_local_decl(source, target.line, result.spelling.as_str()):
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/unsupported-target",
-            "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
-        )
-        return result
-    # Discovery staging only (never published in the result): main exposed
-    # the declaration line once the plain local decl was proven, with the
-    # requested column until the declaration occurrence column is proven.
-    discovery.has_provisional_declaration = true
-    discovery.provisional_line = target.line
-    discovery.provisional_column = column
-    var occ_hit = false
-    var occurrences = rename_scope.collect_occurrences(source, result.spelling.as_str(), ref_of(occ_hit))
-    defer:
-        occurrences.release()
-    if occ_hit:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "an interpolation traversal hit the depth bound while collecting references; the reference set may be incomplete, so no rename is planned",
-        )
-        return result
-    if not local_scope_proven(ref_of(result), source, sites.as_span(), target, line, column):
-        return result
-    let decl_column = rename_scope.first_occurrence_column(occurrences.as_span(), target.line) else:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return result
-    discovery.provisional_column = decl_column
-    # Collect candidate occurrences locally; they are committed to the
-    # result only after selected/declaration membership and the dependency
-    # proof below all succeed.
-    var proven = vec.Vec[BindingRange].create()
-    defer:
-        proven.release()
-    var selected_seen = false
-    var declaration_seen = false
-    var declaration_range = empty_range()
-    var selected_range = empty_range()
-    var index: ptr_uint = 0
-    while index < occurrences.len():
-        let occ_ptr = occurrences.get(index) else:
-            break
-        let occ = unsafe: read(occ_ptr)
-        index += 1
-        if occ.line < target.line or occ.line > target.end_line:
-            continue
-        if rename_scope.role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
-            continue
-        if rename_scope.is_ambiguous_colon_occurrence(source, occ):
-            refuse(
-                ref_of(result),
-                occ.line,
-                occ.column,
-                "rename/ambiguous-scope",
-                "an occurrence in this scope is a line-leading `name:` pattern the scope walk does not classify; refusing to guess",
-            )
-            return result
-        var same_binding = false
-        match rename_scope.effective_binding(sites.as_span(), result.spelling.as_str(), occ.line, occ.column):
-            Option.some as found:
-                same_binding = found.value == target_index
-            Option.none:
-                same_binding = false
-        if not same_binding:
-            continue
-        let r = range_from_occurrence(occ)
-        push_unique_range(ref_of(proven), r)
-        if occ.line == target.line and occ.column == decl_column:
-            declaration_seen = true
-            declaration_range = r
-        if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
-            selected_seen = true
-            selected_range = r
-    if proven.len() == 0 or not declaration_seen:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return result
-    if not selected_seen:
-        refuse(
-            ref_of(result),
-            line,
-            column,
-            "rename/partial-reference",
-            "selected occurrence is outside the proven edit set",
-        )
-        return result
-    if refuse_if_dependency_graph_unproven(ref_of(result), ref_of(doc), line, column):
-        return result
-    # All proof gates passed: commit the verified ranges to the result.
-    sort_ranges(ref_of(proven))
-    var commit_index: ptr_uint = 0
-    while commit_index < proven.len():
-        let proven_ptr = proven.get(commit_index) else:
-            break
-        result.occurrences.push(unsafe: read(proven_ptr))
-        commit_index += 1
-    result.declaration = declaration_range
-    result.selected = selected_range
-    result.ok = true
-    result.complete = true
-    result.status = "resolved"
-    return result
+    if not validate_discovery_input(ref_of(ctx), source, overrides, line, column):
+        return ctx
+    if not resolve_cursor_target(ref_of(ctx), source, line, column):
+        return ctx
+    if not resolve_semantic_target(ref_of(ctx), source, line, column):
+        return ctx
+    if not prove_occurrences(ref_of(ctx), source, line, column):
+        return ctx
+    commit_verified_occurrences(ref_of(ctx), line, column)
+    return ctx
 
 
-## Public name-independent query: owns temporary discovery metadata and
-## returns only the verified binding result.
+## Public name-independent query: runs one discovery in a temporary
+## request-scoped context and returns only the independently owned
+## verified facts. The context (and its workspace) is released here.
 public function inspect_local_binding(
     source: str,
     path_abs: str,
@@ -607,8 +836,9 @@ public function inspect_local_binding(
     roots: span[str],
     overrides: span[rename_mod.RenameSourceOverride],
 ) -> LocalBindingResult:
-    var discovery = empty_discovery(line, column)
-    return discover_local_binding(
-        source, path_abs, path_rel, package_root, line, column,
-        platform, mode, roots, overrides, ref_of(discovery),
+    var ctx = begin_local_discovery(
+        source, path_abs, path_rel, package_root, line, column, platform, mode, roots, overrides,
     )
+    defer:
+        ctx.release()
+    return projected_result(ref_of(ctx))
