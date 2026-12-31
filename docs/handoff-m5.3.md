@@ -247,3 +247,17 @@ Post comparison (same cases, fixed build, 3-run medians): B 1000 17.97ms (alread
 
 - Runtime operation counts (perf stat, user-space) on identical A@300 harness (2 in-process `inspect_local_binding` iterations, same fixture, expected 302 occurrences): pre-fix (6f609e3b source + pre compiler) `8,698,503,818 instructions, 4,099,623,474 cycles, 902.28 msec task-clock`; post-fix `916,039,657 instructions, 419,915,302 cycles, 99.01 msec task-clock` (~9.5x fewer instructions, ~9.1x faster). Commands: `perf stat -e instructions,cycles,task-clock -x, -- /tmp/m53a3_A300_pre` / `... /tmp/m53a3_A300_post` (harnesses built from same `/tmp/m53a3_harness.mt` against respective source trees).
 - Runtime operation counts B/C/D@300 (same method, 2-iteration harnesses, perf stat instructions/cycles/task-clock): B pre 144,642,016 instr / 69,204,717 cycles / 16.34ms, post 136,127,982 / 66,062,691 / 15.69ms (~1.06x, near-linear case unchanged as expected). C pre 8,657,898,665 / 4,099,141,018 / 887.13ms, post 875,432,518 / 419,601,398 / 98.35ms (~9.89x). D pre 8,753,674,958 / 4,102,473,894 / 880.35ms, post 971,203,555 / 450,294,227 / 106.47ms (~9.01x).
+- Runtime operation counts A-D@100,1000 (perf stat instructions/cycles/task-clock, 2-iteration harnesses; 300 reported above):
+
+| Case | Pre instructions | Post instructions | Pre cycles | Post cycles | Pre ms | Post ms |
+|---|---:|---:|---:|---:|---:|---:|
+| A@100 | 468,177,301 | 152,849,309 | 204,686,569 | 74,278,517 | 48.63 | 18.57 |
+| A@1000 | 342,111,246,719 | 9,504,602,416 | 142,719,092,445 | 4,431,677,957 | 30935.41 | 970.10 |
+| B@100 | 72,572,557 | 73,747,896 | 38,403,641 | 38,908,836 | 9.57 | 9.83 |
+| B@1000 | 482,798,123 | 353,500,435 | 212,930,289 | 160,706,232 | 48.28 | 39.40 |
+| C@100 | 461,056,364 | 145,718,195 | 201,471,187 | 71,392,331 | 47.37 | 16.65 |
+| C@1000 | 341,750,417,922 | 9,143,768,100 | 142,896,093,979 | 4,309,481,467 | 30858.11 | 923.05 |
+| D@100 | 479,380,718 | 164,046,584 | 209,618,887 | 80,128,441 | 46.59 | 18.65 |
+| D@1000 | 342,541,611,726 | 9,934,962,944 | 142,635,714,826 | 4,612,182,034 | 30795.62 | 988.21 |
+
+A/C/D@1000 drop from ~342B to ~9-10B instructions (~34-37x). B stays flat/near-linear as expected.
