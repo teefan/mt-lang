@@ -36,6 +36,7 @@ import mtc.query.rename_transaction as rename_tx
 import mtc.query.rename_overlay as rename_overlay
 import mtc.query.rename_diff as rename_diff
 import mtc.query.rename_scope as rename_scope
+import mtc.query.binding as binding_query
 import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 
@@ -1111,7 +1112,7 @@ public function inspect_source(
         roots = roots,
         overrides = overrides,
     )
-    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings, null)
+    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings)
 
 
 function refuse_retryable_nonlocal(
@@ -1158,7 +1159,7 @@ function refuse_unsupported_role(
 
 function inspect_local(
     source: str, path_abs: str, path_rel: str, line: ptr_uint, column: ptr_uint,
-    new_name: str, options_key: str, settings: rename_overlay.RenameSettings, prepare: ptr[rename_mod.RenamePrepareResult]?,
+    new_name: str, options_key: str, settings: rename_overlay.RenameSettings,
 ) -> RenamePlan:
     var plan = empty_plan(path_rel, line, column, new_name)
     plan.path_abs.release()
@@ -1166,7 +1167,7 @@ function inspect_local(
     if line == 0 or column == 0:
         refuse(ref_of(plan), line, column, "rename/invalid-position", "line and column are 1-based positive positions")
         return plan
-    if prepare == null and not valid_identifier(new_name):
+    if not valid_identifier(new_name):
         refuse(
             ref_of(plan),
             line,
@@ -1175,8 +1176,44 @@ function inspect_local(
             "new name must be one Milk Tea identifier, not a keyword, `_` or `this`",
         )
         return plan
+
+    # Name-independent proof (shared with prepare/binding query).
+    var binding = binding_query.inspect_local_binding(
+        source, path_abs, path_rel, settings.root, line, column, settings.platform, settings.mode, settings.roots, settings.overrides,
+    )
+    defer:
+        binding.release()
     plan.source = string.String.from_str(source)
-    plan.original_sha256 = sha256_source(plan.source.as_str())
+    plan.original_sha256.release()
+    plan.original_sha256 = string.String.from_str(binding.source_hash.as_str())
+    plan.target_name.release()
+    plan.target_name = string.String.from_str(binding.spelling.as_str())
+    plan.module_name.release()
+    plan.module_name = string.String.from_str(binding.module_name.as_str())
+    plan.target_line = binding.declaration.line
+    plan.target_column = binding.declaration.column
+    if binding.declaration.end_byte >= binding.declaration.start_byte:
+        plan.target_length = binding.declaration.end_byte - binding.declaration.start_byte
+    if not binding.ok:
+        # Preserve legacy ordering: same-name is reported before role/target-kind
+        # refusals when the cursor resolved an identifier name.
+        if binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
+            refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
+            return plan
+        plan.identity_retry = binding.identity_retry
+        if binding.diagnostics.len() > 0:
+            let diag_ptr = binding.diagnostics.get(0) else:
+                return plan
+            let diag = unsafe: read(diag_ptr)
+            refuse(ref_of(plan), diag.line, diag.column, diag.code.as_str(), diag.message.as_str())
+        else:
+            refuse(ref_of(plan), line, column, "rename/unsupported-target", "rename target could not be proven")
+        return plan
+    if plan.target_name.as_str().equal(new_name):
+        refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
+        return plan
+
+    # Rename-specific proof: capture/collision + candidate validation.
     var conflict_message = string.String.create()
     if rename_overlay.target_override_conflict(
         path_abs, plan.source.as_str(), settings.overrides, ref_of(conflict_message)
@@ -1203,30 +1240,8 @@ function inspect_local(
     defer:
         rename_scope.release_role_map(ref_of(roles))
     let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
-    if roles.incomplete or hit.state == 3:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
-        )
-        return plan
     var ws = rename_overlay.rename_workspace(local_settings)
     defer: ws.release()
-    if hit.state == 0:
-        refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
-        return plan
-    let target_token = hit.token
-    let token_offset = hit.start_offset
-    plan.target_name = string.String.from_str(target_token.text)
-    plan.target_length = target_token.length
-    if prepare == null and plan.target_name.as_str().equal(new_name):
-        refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
-        return plan
-    let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
-    if refuse_unsupported_role(ref_of(plan), line, column, clicked_role, hit.state == 2):
-        return plan
     let doc_opt = workspace.document_analysis_for(ws, path_abs)
     if doc_opt.is_none():
         refuse(
@@ -1235,8 +1250,6 @@ function inspect_local(
         return plan
     let doc = doc_opt.unwrap()
     var analysis = doc.analysis
-    plan.module_name.release()
-    plan.module_name = string.String.from_str(analysis.module_name)
     var map = rename_scope.build_block_map(plan.source.as_str())
     defer:
         rename_scope.release_block_map(ref_of(map))
@@ -1244,48 +1257,20 @@ function inspect_local(
     defer:
         sites.release()
     let target_index_opt = rename_scope.effective_binding(
-        sites.as_span(), plan.target_name.as_str(), target_token.line, target_token.column
+        sites.as_span(), plan.target_name.as_str(), binding.declaration.line, binding.declaration.column
     )
     if target_index_opt.is_none():
-        refuse_retryable_nonlocal(
-            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
+        refuse(
+            ref_of(plan), line, column, "rename/unsupported-target", "the identifier is not a local binding in scope"
         )
         return plan
     let target_index = target_index_opt.unwrap()
     let target_ptr = sites.get(target_index) else:
-        refuse_retryable_nonlocal(
-            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
+        refuse(
+            ref_of(plan), line, column, "rename/unsupported-target", "the identifier is not a local binding in scope"
         )
         return plan
     let target = unsafe: read(target_ptr)
-    if target.is_toplevel:
-        refuse_retryable_nonlocal(
-            ref_of(plan),
-            line,
-            column,
-            hit.state == 2,
-            "target is a module-level declaration; M5.1 renames function-local let/var bindings only",
-        )
-        return plan
-    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "target is a parameter or a non-local binding; M5.1 renames let/var locals only",
-        )
-        return plan
-    if not rename_scope.plain_local_decl(plan.source.as_str(), target.line, plan.target_name.as_str()):
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
-        )
-        return plan
-    plan.target_line = target.line
     var occ_hit = false
     var occurrences = rename_scope.collect_occurrences(plan.source.as_str(), plan.target_name.as_str(), ref_of(occ_hit))
     defer:
@@ -1299,18 +1284,6 @@ function inspect_local(
             "an interpolation traversal hit the depth bound while collecting references; the reference set may be incomplete, so no rename is planned",
         )
         return plan
-    if not local_scope_proven(ref_of(plan), sites.as_span(), target, line, column):
-        return plan
-    let decl_column = rename_scope.first_occurrence_column(occurrences.as_span(), target.line) else:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return plan
-    plan.target_column = decl_column
     collect_and_finalize_local_rename(
         ref_of(plan),
         ws,
@@ -1328,7 +1301,7 @@ function inspect_local(
         new_name,
         options_key,
         hit,
-        prepare,
+        null,
     )
     return plan
 
@@ -1346,17 +1319,28 @@ public function prepare_source(
     ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenamePrepareResult:
     var prep = rename_mod.RenamePrepareResult(ok = false, identity_retry = false, line = 0, column = 0, length = 0)
-    let settings = rename_overlay.RenameSettings(
-        root = ctx.root,
-        platform = ctx.platform,
-        mode = ctx.mode,
-        roots = ctx.roots,
-        overrides = ctx.overrides,
+    var binding = binding_query.inspect_local_binding(
+        source,
+        path_abs,
+        path_abs,
+        ctx.root,
+        line,
+        column,
+        ctx.platform,
+        ctx.mode,
+        ctx.roots,
+        ctx.overrides,
     )
-    var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
-    if not prep.ok and plan.identity_retry:
+    defer:
+        binding.release()
+    if binding.ok:
+        prep.ok = true
+        prep.line = binding.selected.line
+        prep.column = binding.selected.column
+        prep.length = binding.selected.end_byte - binding.selected.start_byte
+        return prep
+    if binding.identity_retry:
         prep.identity_retry = true
-    plan.release()
     return prep
 
 

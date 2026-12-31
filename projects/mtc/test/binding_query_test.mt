@@ -1,0 +1,389 @@
+## Native regression tests for M5.3A shared read-only local binding discovery.
+## The query resolves one ordinary function-local `let`/`var` binding and
+## returns owned declaration/occurrence facts without edits or write authority.
+## Run with: mtc test projects/mtc
+
+import std.fs as fs
+import std.path as path_ops
+import std.string as string
+import std.vec as vec
+
+import mtc.loader.path_resolver as resolver
+import mtc.lsp.rename as rename_mod
+import mtc.query.binding as binding_query
+import mtc.query.rename as rename_query
+
+const TEST_OPTIONS_MODE: str = "auto"
+
+
+function make_temp(prefix: str) -> string.String:
+    var created = fs.create_temporary_directory_in_system_temp(prefix).expect("temp directory")
+    let resolved = fs.canonicalize(created.as_str()) else:
+        return created
+    created.release()
+    return resolved
+
+
+function remove_temp(root: ref[string.String]) -> void:
+    match fs.remove_tree(root.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    root.release()
+
+
+function write_in(root: str, rel: str, content: str) -> void:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    fs.create_directories(path_ops.dirname(path.as_str())).expect("fixture dirs")
+    fs.write_text(path.as_str(), content).expect("fixture write")
+
+
+function make_package(prefix: str, source: str) -> string.String:
+    var root = make_temp(prefix)
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"scorelib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(root.as_str(), "src/score.mt", source)
+    return root
+
+
+function inspect_binding(
+    root: str,
+    rel: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> binding_query.LocalBindingResult:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    var source = fs.read_text(path.as_str()).expect("fixture read")
+    defer: source.release()
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    var empty = vec.Vec[rename_mod.RenameSourceOverride].create()
+    defer: empty.release()
+    return binding_query.inspect_local_binding(
+        source.as_str(), path.as_str(), rel, root, line, column,
+        resolver.Platform.linux, TEST_OPTIONS_MODE, roots.as_span(), empty.as_span(),
+    )
+
+
+function range_key(r: binding_query.BindingRange) -> string.String:
+    var s = string.String.create()
+    s.append_format(f"L#{r.line}:C#{r.column}@#{r.start_byte}..#{r.end_byte}")
+    return s
+
+
+function occs_text(result: ref[binding_query.LocalBindingResult]) -> string.String:
+    var buf = string.String.create()
+    var i: ptr_uint = 0
+    while i < result.occurrences.len():
+        let p = result.occurrences.get(i) else:
+            break
+        let r = unsafe: read(p)
+        if i > 0:
+            buf.append("|")
+        var k = range_key(r)
+        buf.append(k.as_str())
+        k.release()
+        i += 1
+    return buf
+
+
+@[test]
+function test_binding_query_decl_use_interpolation_share_occurrences() -> void:
+    let source = "function score() -> int:\n    let x = 1\n    let y = x + 1\n    io.print_format(f\"x=#{x}\\n\")\n    return x + y\n"
+    var root = make_package("mt-bindq-origins-", source)
+    defer: remove_temp(ref_of(root))
+
+    var decl = inspect_binding(root.as_str(), "src/score.mt", 2, 9)
+    defer: decl.release()
+    expect(decl.ok, "declaration binding query must succeed")
+    expect(decl.complete, "declaration binding query must be complete")
+    expect(decl.spelling.as_str().equal("x"), "spelling must be x")
+    expect(decl.declaration.line == 2, "decl line")
+    expect(decl.declaration.column == 9, "decl column")
+    expect(decl.selected.line == 2, "selected decl line")
+    expect(decl.selected.column == 9, "selected decl column")
+    expect(decl.occurrences.len() == 4, "x has 4 occurrences (decl/use/interp/use)")
+
+    var use_site = inspect_binding(root.as_str(), "src/score.mt", 3, 13)
+    defer: use_site.release()
+    expect(use_site.ok, "use-site binding query must succeed")
+    expect(use_site.complete, "use-site binding query must be complete")
+    expect(use_site.declaration.line == decl.declaration.line, "same decl line")
+    expect(use_site.declaration.column == decl.declaration.column, "same decl column")
+    expect(use_site.declaration.start_byte == decl.declaration.start_byte, "same decl start")
+    expect(use_site.declaration.end_byte == decl.declaration.end_byte, "same decl end")
+    expect(use_site.selected.line == 3, "selected use line")
+    expect(use_site.selected.column == 13, "selected use column")
+    var decl_keys = occs_text(ref_of(decl))
+    defer: decl_keys.release()
+    var use_keys = occs_text(ref_of(use_site))
+    defer: use_keys.release()
+    expect(use_keys.as_str().equal(decl_keys.as_str()), "use query must return same occurrence set")
+
+    var interp = inspect_binding(root.as_str(), "src/score.mt", 4, 27)
+    defer: interp.release()
+    expect(interp.ok, "interpolation binding query must succeed")
+    expect(interp.complete, "interpolation binding query must be complete")
+    expect(interp.declaration.start_byte == decl.declaration.start_byte, "interp same decl start")
+    expect(interp.selected.line == 4, "interp selected line")
+    expect(interp.selected.column == 27, "interp selected column")
+    var interp_keys = occs_text(ref_of(interp))
+    defer: interp_keys.release()
+    expect(interp_keys.as_str().equal(decl_keys.as_str()), "interpolation query must return same occurrence set")
+    expect(interp.source_hash.as_str().equal(decl.source_hash.as_str()), "same source hash")
+
+
+@[test]
+function test_binding_query_refuses_label_and_missing() -> void:
+    let source = "function g(x: int) -> int:\n    return x\n\nfunction main() -> void:\n    let x = 1\n    let _y = g(x = x)\n"
+    var root = make_package("mt-bindq-refuse-", source)
+    defer: remove_temp(ref_of(root))
+
+    var label = inspect_binding(root.as_str(), "src/score.mt", 6, 16)
+    defer: label.release()
+    expect(not label.ok, "label must be refused")
+    expect(not label.complete, "label refusal is incomplete/failed")
+    expect(label.occurrences.len() == 0, "refusal has no occurrences")
+
+    var missing = inspect_binding(root.as_str(), "src/score.mt", 6, 1)
+    defer: missing.release()
+    expect(not missing.ok, "no-identifier must be refused")
+    expect(missing.occurrences.len() == 0, "missing has no occurrences")
+
+
+function inspect_rename(
+    root: str,
+    rel: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    new_name: str,
+) -> rename_query.RenamePlan:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    return rename_query.inspect_file(
+        path.as_str(), rel, root, line, column, new_name,
+        "platform=linux-x86_64;mode=auto;roots=", resolver.Platform.linux, "auto", roots.as_span(),
+    )
+
+
+function rename_edits_text(plan: ref[rename_query.RenamePlan]) -> string.String:
+    var buf = string.String.create()
+    var i: ptr_uint = 0
+    while i < plan.edits.len():
+        let p = plan.edits.get(i) else:
+            break
+        let e = unsafe: read(p)
+        if i > 0:
+            buf.append("|")
+        buf.append_format(f"L#{e.line}:C#{e.column}@#{e.start_byte}..#{e.end_byte}")
+        i += 1
+    return buf
+
+
+function assert_binding_matches_rename(root: str, rel: str, line: ptr_uint, column: ptr_uint, new_name: str) -> void:
+    var path = path_ops.join(root, rel)
+    defer: path.release()
+    var before = fs.read_text(path.as_str()).expect("read before")
+    defer: before.release()
+    var b = inspect_binding(root, rel, line, column)
+    defer: b.release()
+    var r = inspect_rename(root, rel, line, column, new_name)
+    defer: r.release()
+    expect(b.ok, "binding query should succeed")
+    expect(r.ok, "rename preview should succeed")
+    var bkeys = occs_text(ref_of(b))
+    defer: bkeys.release()
+    var rkeys = rename_edits_text(ref_of(r))
+    defer: rkeys.release()
+    expect(bkeys.as_str().equal(rkeys.as_str()), "binding occurrences must match rename edits exactly")
+    var after = fs.read_text(path.as_str()).expect("read after")
+    defer: after.release()
+    expect(after.as_str().equal(before.as_str()), "query must not change source bytes")
+
+
+@[test]
+function test_binding_query_shadowing_and_writes() -> void:
+    let source = "function score() -> int:\n    let x = 1\n    var y = 0\n    y = y + x\n    if true:\n        let x = 2\n        y = y + x\n    return y + x\n"
+    var root = make_package("mt-bindq-shadow-", source)
+    defer: remove_temp(ref_of(root))
+
+    var outer = inspect_binding(root.as_str(), "src/score.mt", 2, 9)
+    defer: outer.release()
+    expect(outer.ok, "outer x ok")
+    var outer_keys = occs_text(ref_of(outer))
+    defer: outer_keys.release()
+    # outer x: decl line2, use line4, use line8 (inner x is different)
+    expect(outer.occurrences.len() == 3, "outer x has 3 occurrences")
+    expect(outer.declaration.line == 2, "outer decl line")
+    expect(outer.declaration.column == 9, "outer decl col")
+
+    var inner = inspect_binding(root.as_str(), "src/score.mt", 6, 13)
+    defer: inner.release()
+    expect(inner.ok, "inner x ok")
+    expect(inner.occurrences.len() == 2, "inner x has 2 occurrences")
+    expect(inner.declaration.line == 6, "inner decl line")
+
+    # write target (var y) should include decl + assignments + reads
+    var y_decl = inspect_binding(root.as_str(), "src/score.mt", 3, 9)
+    defer: y_decl.release()
+    expect(y_decl.ok, "y ok")
+    expect(y_decl.occurrences.len() == 6, "y decl+write+read+write+read+read")
+
+    # all origins for same binding produce same sets
+    var outer_use = inspect_binding(root.as_str(), "src/score.mt", 8, 16)
+    defer: outer_use.release()
+    expect(outer_use.ok, "outer use ok")
+    var outer_use_keys = occs_text(ref_of(outer_use))
+    defer: outer_use_keys.release()
+    expect(outer_use_keys.as_str().equal(outer_keys.as_str()), "outer use same set")
+
+    assert_binding_matches_rename(root.as_str(), "src/score.mt", 2, 9, "outer")
+    assert_binding_matches_rename(root.as_str(), "src/score.mt", 6, 13, "inner")
+    assert_binding_matches_rename(root.as_str(), "src/score.mt", 3, 9, "counter")
+
+
+@[test]
+function test_binding_query_multiline_crlf_utf8_and_interpolation() -> void:
+    let source = "function score() -> int:\r\n    let x = 1\r\n    let msg = f\"🍵 #{x}\"\r\n    let y = (\r\n        x +\r\n        1\r\n    )\r\n    return x + y\r\n"
+    var root = make_package("mt-bindq-crlf-", source)
+    defer: remove_temp(ref_of(root))
+
+    var decl = inspect_binding(root.as_str(), "src/score.mt", 2, 9)
+    defer: decl.release()
+    expect(decl.ok, "crlf decl ok")
+    expect(decl.complete, "crlf complete")
+    expect(decl.occurrences.len() == 4, "x decl + interp + multiline use + return")
+
+    var interp = inspect_binding(root.as_str(), "src/score.mt", 3, 24)
+    defer: interp.release()
+    expect(interp.ok, "interp on utf8 line ok")
+    expect(interp.selected.line == 3, "selected interp line")
+    expect(interp.selected.column == 24, "selected interp column (byte)")
+    var dk = occs_text(ref_of(decl))
+    defer: dk.release()
+    var ik = occs_text(ref_of(interp))
+    defer: ik.release()
+    expect(ik.as_str().equal(dk.as_str()), "crlf/utf8 interpolation same occurrence set")
+
+    # multiline use
+    var multi = inspect_binding(root.as_str(), "src/score.mt", 5, 9)
+    defer: multi.release()
+    expect(multi.ok, "multiline use ok")
+    var mk = occs_text(ref_of(multi))
+    defer: mk.release()
+    expect(mk.as_str().equal(dk.as_str()), "multiline use same occurrence set")
+
+    assert_binding_matches_rename(root.as_str(), "src/score.mt", 2, 9, "total")
+    assert_binding_matches_rename(root.as_str(), "src/score.mt", 3, 24, "total")
+
+
+@[test]
+function test_binding_query_label_value_member_literal() -> void:
+    let source = "function g(x: int) -> int:\n    return x\n\nfunction main() -> void:\n    let x = 1\n    let p = g(x = x)\n    io.print(p)\n"
+    var root = make_package("mt-bindq-label-", source)
+    defer: remove_temp(ref_of(root))
+
+    # value x (second x on line 6) should resolve to local x, not label
+    var value = inspect_binding(root.as_str(), "src/score.mt", 6, 19)
+    defer: value.release()
+    expect(value.ok, "value x ok")
+    expect(value.spelling.as_str().equal("x"), "value spelling")
+    expect(value.declaration.line == 5, "local x decl")
+    expect(value.occurrences.len() == 2, "decl + value use only; label not included")
+    var vk = occs_text(ref_of(value))
+    defer: vk.release()
+    expect(value.occurrences.len() == 2, "decl + value only")
+    expect(value.selected.line == 6, "selected is value use line")
+    expect(value.selected.column == 19, "selected is value use col")
+
+    # label x must be refused
+    var label = inspect_binding(root.as_str(), "src/score.mt", 6, 15)
+    defer: label.release()
+    expect(not label.ok, "label refused")
+    expect(label.occurrences.len() == 0, "no partial occurrences")
+
+    # member name / literal / missing
+    let source2 = "function main() -> void:\n    let obj = 1\n    let y = obj\n    io.print(\"obj\")\n"
+    var root2 = make_package("mt-bindq-member-", source2)
+    defer: remove_temp(ref_of(root2))
+    var lit = inspect_binding(root2.as_str(), "src/score.mt", 4, 15)
+    defer: lit.release()
+    expect(not lit.ok, "literal/string position refused or no identifier")
+    expect(lit.occurrences.len() == 0, "literal no occurrences")
+
+
+@[test]
+function test_binding_query_missing_and_malformed_dependency() -> void:
+    # Missing dependency: import refers to module that does not exist.
+    let missing = "import missing_dep\n\nfunction main() -> void:\n    let x = 1\n    io.print_line(x)\n"
+    var root = make_package("mt-bindq-missing-", missing)
+    defer: remove_temp(ref_of(root))
+    var res = inspect_binding(root.as_str(), "src/score.mt", 4, 9)
+    defer: res.release()
+    expect(not res.ok, "missing dependency must refuse")
+    expect(not res.complete, "missing dependency not complete")
+    expect(res.occurrences.len() == 0, "no occurrences on missing dep")
+    # diagnostic should be structured
+    expect(res.diagnostics.len() > 0, "has diagnostic")
+
+    # Malformed dependency: imported module exists but is broken.
+    var root2 = make_temp("mt-bindq-baddep-")
+    defer: remove_temp(ref_of(root2))
+    write_in(root2.as_str(), "package.toml",
+        "[package]\nname = \"scorelib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n")
+    write_in(root2.as_str(), "src/dep.mt", "function broken( -> int:\n    return 1\n")
+    write_in(
+        root2.as_str(), "src/score.mt", "import dep\n\nfunction main() -> void:\n    let x = 1\n    io.print_line(x)\n"
+    )
+    var res2 = inspect_binding(root2.as_str(), "src/score.mt", 4, 9)
+    defer: res2.release()
+    expect(not res2.ok, "malformed dependency must refuse")
+    expect(res2.occurrences.len() == 0, "no occurrences on malformed dep")
+    expect(res2.diagnostics.len() > 0, "has diagnostic")
+
+
+@[test]
+function test_binding_query_depth_boundary() -> void:
+    # At depth 17 the deepest interpolation reference is beyond the bounded
+    # traversal, so both rename and binding query must refuse with no partial set.
+    var expr = string.String.from_str("#{x}")
+    var i = 0
+    while i < 17:
+        var next = string.String.create()
+        next.append("#{f\"")
+        next.append(expr.as_str())
+        next.append("\"}")
+        expr.release()
+        expr = next
+        i += 1
+    var source = string.String.create()
+    source.append("import std.stdio as io\n\n")
+    source.append("function main() -> int:\n")
+    source.append("    let x = 777\n")
+    source.append("    if true:\n")
+    source.append("        let x = 3\n")
+    source.append("        io.print_format(f\"")
+    source.append(expr.as_str())
+    source.append(" / #{x}\")\n")
+    source.append("    return 0\n")
+    defer:
+        expr.release()
+        source.release()
+
+    var root = make_package("mt-bindq-depth-", source.as_str())
+    defer: remove_temp(ref_of(root))
+
+    var res = inspect_binding(root.as_str(), "src/score.mt", 6, 13)
+    defer: res.release()
+    expect(not res.ok, "depth overflow must refuse")
+    expect(not res.complete, "depth overflow is incomplete")
+    expect(res.occurrences.len() == 0, "no partial occurrences on depth overflow")
+    expect(res.diagnostics.len() > 0, "depth refusal has diagnostic")
