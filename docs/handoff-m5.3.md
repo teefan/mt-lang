@@ -224,3 +224,21 @@ Post peaks (VmHWM): A 21460KB up to 1000 / 70496KB at 5000; B 21460-21476KB; C 2
 - Semantic/flow tests: `./tmp/mtc-dev-fix test projects/mtc/test/semantic_test.mt -I . --timeout 120` PASS (includes nullable-refinement/guard narrowing/control-flow cases such as `test_guard_unnarrows_nullable_value_type`, `test_guard_unnarrows_pointer_nullable`, `test_nullable_source_narrowed_by_guards_is_clean`, `test_match_binding_is_in_scope`, `test_tuple_destructure_bindings_are_in_scope`). Binding tests cover shadowing/writes/multiline CRLF+UTF-8 interpolation/depth boundary (`test_binding_query_shadowing_and_writes`, `test_binding_query_multiline_crlf_utf8_and_interpolation`, `test_binding_query_depth_boundary`).
 - Operation counts (algorithmic): pre fix per snapshot did linear `flow_scratch_set/contains` over growing scope => O(scope * snapshots) = O(N^2) per function-body; block_end did per-probe `depth_at` linear scan => O(lines * entries * sites) = O(N^3) in N-declaration fixtures (matches A pre 100->300 x21.04 for x3, 300->500 x4.73 for x1.67, 500->1000 x7.66 for x2). Post fix: flow scratch lookup/set/contains O(1) avg + O(1) reset by generation; depth_at O(log N) predecessor binary search; block_end O(1) exact next-shallower. Observed post scaling: B (flow-stress, fixed locals) 1000->5000 x4.30 for x5 (near-linear); A/C/D 1000->5000 ~x26 for x5 indicates remaining quadratic hotspot outside the two removed cubic paths.
 - Before/after flow facts: no dedicated flow-dump API added; equivalence evidenced by identical pre/post harness pass criteria (ok/complete/decl/selected/exact occurrence count) on clean pre-fix build vs fixed build and by passing semantic/binding/M5.2/M5.3/rename/LSP/memory suites. Full `test/mt` not run.
+
+### M5.3A.3 pre-baseline addendum (clean B/C/D)
+
+- Clean pre-fix B/C/D command (run in detached worktree at 6f609e3b, pre-fix seed-built compiler): `python3 tools/benchmark_binding_query.py /home/teefan/Projects/MilkTea/MTLang/tmp/mtc-dev --cases B,C,D --sizes 1,100,300,500,1000 --runs 1 --timeout 45 --label pre-m5.3a.3-6f609e3b-bcd-clean --out /home/teefan/Projects/MilkTea/MTLang/tmp/bench-pre-m5.3a.3-bcd-clean.json`
+
+Pre (clean, median amortized ms/discovery, 1 run, 45s timeout):
+| N | B ms | C ms | D ms |
+|---:|---:|---:|---:|
+| 1 | 2.10 | 2.12 | 2.12 |
+| 100 | 3.17 | 20.09 | 22.21 |
+| 300 | 7.39 | 426.95 | 421.98 |
+| 500 | 11.63 | 1960.93 | 1954.08 |
+| 1000 | 22.21 | 15009.3 | 15070.5 |
+
+Post comparison (same cases, fixed build, 3-run medians): B 1000 17.97ms (already near-linear pre; unchanged in character), C 1000 462.15ms (from 15009.3ms, ~32.5x), D 1000 497.33ms (from 15070.5ms, ~30.3x). C/D pre show same cubic/superlinear growth as A; post removes that cubic.
+
+- Concrete before/after binding-fact artifact (shadowing/scope-exit): fixture with outer `x` (decl/use/return) and inner shadow `x` compiled+run using pre-fix compiler+6f609e3b source vs fixed compiler+fixed source; both exit 0 with identical `ok/complete`, decl (2,9), occurrences [(2,9),(3,13),(8,12)] (inner shadow excluded). Commands: `tmp/mtc-dev build /tmp/m53a3_compare.mt -I tmp/wt-pre/projects/mtc/src -I tmp/wt-pre --no-cache -o /tmp/m53a3-pre && /tmp/m53a3-pre`; `tmp/mtc-dev-fix build /tmp/m53a3_compare.mt -I projects/mtc/src -I . --no-cache -o /tmp/m53a3-post && /tmp/m53a3-post`.
+- Runtime operation counters: no source-instrumented counters added; evidence is algorithmic complexity + measured scaling/ratios above (pre/post same harness, same pass criteria). `test/mt` 265/0 PASS recorded above.
