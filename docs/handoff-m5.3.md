@@ -1,0 +1,81 @@
+# M5.3 handoff — A) shared read-only local binding discovery
+
+## Scope / base
+
+- Base: `2678c1154f9714c65c9977903e8f40dd14214d2c` (`origin/main`, reviewed M5.2 tip), verified ancestor.
+- Branch: `feat/m5.3-local-binding-query` (from `origin/main`).
+- Scope: M5.3A only. No CLI exposure, no grammar/public protocol/supported rename scope/write-policy/baseline/golden/release/seed changes, no merge.
+- Tested code SHA: `805ece5989a433c0bd54c42c46fe9f8586d2083a` (`git rev-parse HEAD` at code commit; this handoff is the subsequent docs commit).
+
+## Baseline
+
+- Pinned seed: `vendor/bootstrap/linux-x86_64/mtc` (sha256 `9cfa81ace6d032981c3214799e517641ed86aec9728f492585ce98b6b5076ed9`).
+- Fresh dev build from seed: `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev` (290 objects).
+- Existing M5.2 oracle (baseline): `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0` (28 PASS).
+
+## Red evidence (before implementation)
+
+- Added `projects/mtc/test/binding_query_test.mt` (permanent in-language tests for the new internal service).
+- Pre-implementation run: `./tmp/mtc-dev test projects/mtc/test/binding_query_test.mt -I . --timeout 120` => `module not found: mtc.query.binding`.
+
+## Implementation
+
+- New focused module `projects/mtc/src/mtc/query/binding.mt`:
+  - `BindingRange { start_byte, end_byte, line, column }` (0-based half-open UTF-8 byte offsets; 1-based line and UTF-8 byte column).
+  - `LocalBindingResult` (owned): `ok`, `complete`, `identity_retry`, `status`, `path_rel/abs`, `module_name`, `spelling`, `source_hash`, `declaration`, `selected`, `occurrences` (sorted unique, includes declaration once), structured `diagnostics`.
+  - `inspect_local_binding(source, path_abs, path_rel, package_root, line, column, platform, mode, roots, overrides)` performs name-independent proof and returns owned read-only facts. No edits/diff/replacement name/plan ID/write authority. Workspace is created and released inside the query (result survives teardown).
+- Factored name-independent proof:
+  - `projects/mtc/src/mtc/query/rename.mt` `prepare_source` now uses `binding.inspect_local_binding()` (no dummy new name, no prepare hook through inspect_local).
+  - `inspect_local` uses shared binding proof for the name-independent decision, then performs rename-specific capture/collision/candidate validation/finalization on the proven local binding.
+  - Reused `rename_scope`, `rename_overlay`, `rename_snapshot`, `cursor`, `workspace`. No reverse imports, regex, second resolver, dummy new name, CLI subprocess, JSON parsing, or rename plan as query API.
+- Proof/refusal behavior: requires exact selected membership, declaration identity, proven scope, complete traversal, and structurally valid dependency evidence. Preserves roots/platform/resolution mode/open-buffer authority via existing `RenameSettings`/workspace overlay normalization. Ambiguity/unsupported target/alias conflict/incomplete graph/traversal return diagnostic, no binding, and no partial occurrences. Preserves rename-specific capture/collision/candidate validation, refusal ordering, identity retry, and prepare clicked range.
+
+## Tests added (permanent)
+
+`projects/mtc/test/binding_query_test.mt` covers:
+- declaration/use/interpolation-value origins return identical declaration and occurrence sets (same hash/decl/selected span assertions);
+- shadowing and writes (outer/inner x, var y writes/reads) and origin parity vs rename preview edits;
+- multiline CRLF + UTF-8 emoji before interpolation (`#{x}` byte-column selection) and exact-set equality across decl/interpolation/multiline use;
+- `g(x = x)` label refused (no occurrences) vs value resolves to local binding;
+- literal/no-identifier refusal;
+- missing dependency and malformed dependency refusals (structured diagnostics, no occurrences);
+- depth-boundary refusal (no partial occurrences);
+- helper asserts source bytes unchanged after query and compares binding occurrence ranges exactly to successful rename preview edit ranges.
+
+## Verification (seed-built `tmp/mtc-dev`, sandboxed `ulimit -v 20000000`)
+
+- `./tmp/mtc-dev test projects/mtc/test/binding_query_test.mt -I . --timeout 120` => 7/7 `ok`.
+- `./tmp/mtc-dev test projects/mtc -I . --timeout 120` => `35 test file(s), 0 failed`.
+- M5.2 tracked scripts:
+  - `python3 -BO tools/rename_m52_origins_check.py ./tmp/mtc-dev` => `Failures: 0`
+  - `python3 -B tools/rename_m52_matrix_check.py ./tmp/mtc-dev` => `Failures: 0`
+  - `python3 tools/rename_m52_roots_check.py ./tmp/mtc-dev` => PASS
+  - `python3 tools/rename_m52_scope_check.py ./tmp/mtc-dev` => PASS
+  - `python3 -B tools/rename_m52_zero_edit_refusal_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 -B tools/rename_m52_provider_redirect_check.py $(pwd)/tmp/mtc-dev` => `IDENTICAL_CONTENT_RESULT PASS` / `RESULT PASS`
+  - `python3 tools/rename_m52_lsp_dirty_dep_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 tools/rename_m52_lsp_freshness_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 tools/rename_m52_lsp_symlink_identity_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 tools/rename_m52_prepare_consistency_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 tools/rename_m52_lsp_target_alias_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 -B tools/rename_lsp_check.py ./tmp/mtc-dev` => `RESULT PASS`
+  - `python3 -B tools/rename_e2e_check.py ./tmp/mtc-dev` => `All rename e2e runtime checks passed.`
+- `tools/mtc-tools lsp_conformance --bin ./tmp/mtc-dev` => `40 passed, 0 failed (40 cases)`.
+- `python3 -B tools/rename_memory_check.py ./tmp/mtc-dev` => PASS.
+- `python3 -B tools/rename_b6_memory_stress_check.py ./tmp/mtc-dev` => PASS.
+- `bash tools/rename_b5_run_all.sh ./tmp/mtc-dev` => PASS (includes `24 of 24`, fault injection `18/18 faults refused with zero edits, 2/2 controls exact, cache=stable`, counter `1001/1001 refusal frames validated, PASS early=0/0 late=1000/1000 cache=stable`, cache isolation `virtual valid plan accepted True bad plan refused True / disk valid plan accepted True bad plan refused True`).
+- Format/lint (touched files): `mtc format --write` then `format --check` clean; `mtc lint` clean (3 files).
+
+## Structural deltas / guard
+
+- `tools/mtc-tools refactor_guard --check` => `ok`.
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (3, no thresholds/baseline changed):
+  - `ratchet: duplicated lines 11841 > baseline 11813` (+28)
+  - `ratchet: functions >= 200 lines 79 > baseline 78` (+1, `binding.inspect_local_binding`)
+  - `ratchet: total code lines 217560 > baseline 217112 + 0` (+448, reported for review)
+- Note: a same-name refusal-ordering regression in factored `inspect_local` was caught by B5 fault-injection/counter probe during this session; fixed and B5 rerun green.
+
+## Not run / out of scope
+
+- No CLI `mtc query binding` exposure, no JSON schema/protocol doc update for a new command, no golden/baseline/seed updates, no bootstrap fixed-point / full test/mt replay in this A-only handoff.
+- No merge/release.
