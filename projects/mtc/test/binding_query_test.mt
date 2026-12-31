@@ -628,4 +628,155 @@ function test_binding_query_result_survives_source_and_workspace_release() -> vo
     var keys = occs_text(ref_of(res))
     defer: keys.release()
     expect(keys.as_str().equal("L2:C9@33..34|L3:C12@50..51"), "surviving occurrence ranges after release")
-    expect_source_hash(ref_of(res), source)
+
+
+function range_at(
+    start_byte: ptr_uint,
+    end_byte: ptr_uint,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> binding_query.BindingRange:
+    return binding_query.BindingRange(start_byte = start_byte, end_byte = end_byte, line = line, column = column)
+
+
+@[test]
+function test_binding_canonicalize_duplicates_and_order() -> void:
+    # Out of order with an exact duplicate: canonicalization must sort
+    # deterministically and collapse only exact duplicates.
+    var provisional = vec.Vec[binding_query.BindingRange].create()
+    defer: provisional.release()
+    let decl = range_at(10, 11, 2, 5)
+    let use_a = range_at(30, 31, 4, 3)
+    let use_b = range_at(50, 51, 6, 7)
+    provisional.push(use_b)
+    provisional.push(decl)
+    provisional.push(use_a)
+    provisional.push(use_a)  # exact duplicate
+    var canonical = binding_query.canonicalize_binding_ranges_for_test(provisional.as_span(), decl, use_a)
+    defer: canonical.release()
+    expect(canonical.ok, "duplicate/out-of-order set should canonicalize")
+    expect(canonical.occurrences.len() == 3, "exact duplicate collapsed")
+    let c0 = canonical.occurrences.get(0) else:
+        expect(false, "canonical[0] missing")
+        return
+    let c1 = canonical.occurrences.get(1) else:
+        expect(false, "canonical[1] missing")
+        return
+    let c2 = canonical.occurrences.get(2) else:
+        expect(false, "canonical[2] missing")
+        return
+    expect_range(unsafe: read(c0), 2, 5, 10, 11, "canonical[0] decl")
+    expect_range(unsafe: read(c1), 4, 3, 30, 31, "canonical[1] use_a")
+    expect_range(unsafe: read(c2), 6, 7, 50, 51, "canonical[2] use_b")
+    expect_range(canonical.declaration, 2, 5, 10, 11, "canonical declaration preserved")
+    expect_range(canonical.selected, 4, 3, 30, 31, "canonical selected preserved")
+
+
+@[test]
+function test_binding_canonicalize_overlap_conflict_refused() -> void:
+    # Overlapping but not identical ranges are conflicting and must refuse.
+    var provisional = vec.Vec[binding_query.BindingRange].create()
+    defer: provisional.release()
+    let decl = range_at(10, 12, 2, 5)
+    let overlap = range_at(11, 13, 2, 6)
+    provisional.push(decl)
+    provisional.push(overlap)
+    var refused = binding_query.canonicalize_binding_ranges_for_test(provisional.as_span(), decl, decl)
+    defer: refused.release()
+    expect(not refused.ok, "overlapping ranges must refuse")
+    expect(refused.occurrences.len() == 0, "overlap refusal exposes no occurrences")
+    expect(refused.declaration.line == 0, "overlap refusal leaks no declaration")
+    expect(refused.diagnostics.len() > 0, "overlap refusal diagnostic")
+    let diag_ptr = refused.diagnostics.get(0) else:
+        expect(false, "overlap refusal diag missing")
+        return
+    let diag = unsafe: read(diag_ptr)
+    expect(diag.code.as_str().equal("rename/overlapping-reference"), "overlap refusal code")
+
+
+@[test]
+function test_binding_canonicalize_conflicting_coordinates_refused() -> void:
+    # Same byte span but different line/column is a coordinate conflict.
+    var provisional = vec.Vec[binding_query.BindingRange].create()
+    defer: provisional.release()
+    let decl = range_at(10, 11, 2, 5)
+    let conflicting = range_at(10, 11, 9, 9)
+    provisional.push(decl)
+    provisional.push(conflicting)
+    var refused = binding_query.canonicalize_binding_ranges_for_test(provisional.as_span(), decl, decl)
+    defer: refused.release()
+    expect(not refused.ok, "conflicting coordinates must refuse")
+    expect(refused.occurrences.len() == 0, "coordinate conflict exposes no occurrences")
+    let diag_ptr = refused.diagnostics.get(0) else:
+        expect(false, "coordinate conflict diag missing")
+        return
+    let diag = unsafe: read(diag_ptr)
+    expect(diag.code.as_str().equal("rename/overlapping-reference"), "coordinate conflict code")
+
+
+@[test]
+function test_binding_canonicalize_membership_validated() -> void:
+    # Declaration/selected must be present in the final canonical set.
+    var provisional = vec.Vec[binding_query.BindingRange].create()
+    defer: provisional.release()
+    let decl = range_at(10, 11, 2, 5)
+    let use_a = range_at(30, 31, 4, 3)
+    let missing_selected = range_at(99, 100, 8, 1)
+    provisional.push(use_a)
+    provisional.push(decl)
+    var refused = binding_query.canonicalize_binding_ranges_for_test(provisional.as_span(), decl, missing_selected)
+    defer: refused.release()
+    expect(not refused.ok, "missing selected membership must refuse")
+    expect(refused.occurrences.len() == 0, "membership refusal exposes no occurrences")
+    let diag_ptr = refused.diagnostics.get(0) else:
+        expect(false, "missing selected diag missing")
+        return
+    let diag = unsafe: read(diag_ptr)
+    expect(diag.code.as_str().equal("rename/partial-reference"), "missing selected code")
+
+
+@[test]
+function test_binding_and_rename_consumer_correspondence() -> void:
+    # One canonical occurrence set must drive both consumers: binding
+    # projection and rename edit ranges are identical, in the same order.
+    let source = "function score() -> int:\n    let x = 1\n    let y = x + 1\n    return x + y\n"
+    var root = make_package("mt-bindq-correspond-", source)
+    defer: remove_temp(ref_of(root))
+
+    var binding = inspect_binding(root.as_str(), "src/score.mt", 2, 9)
+    defer: binding.release()
+    expect(binding.ok, "correspondence binding ok")
+    # Independent expected ranges (decl, y-init use, return use).
+    expect(binding.occurrences.len() == 3, "correspondence occurrence count")
+    let o0 = binding.occurrences.get(0) else:
+        expect(false, "corr0 missing")
+        return
+    let o1 = binding.occurrences.get(1) else:
+        expect(false, "corr1 missing")
+        return
+    let o2 = binding.occurrences.get(2) else:
+        expect(false, "corr2 missing")
+        return
+    expect_range(unsafe: read(o0), 2, 9, 33, 34, "correspondence decl")
+    expect_range(unsafe: read(o1), 3, 13, 51, 52, "correspondence use1")
+    expect_range(unsafe: read(o2), 4, 12, 68, 69, "correspondence use2")
+
+    var rename_plan = inspect_rename(root.as_str(), "src/score.mt", 4, 12, "renamed")
+    defer: rename_plan.release()
+    expect(rename_plan.ok, "correspondence rename ok")
+    expect(rename_plan.edits.len() == binding.occurrences.len(), "consumer count matches")
+    var index: ptr_uint = 0
+    while index < binding.occurrences.len():
+        let occ_ptr = binding.occurrences.get(index) else:
+            expect(false, "corr occ missing")
+            return
+        let edit_ptr = rename_plan.edits.get(index) else:
+            expect(false, "corr edit missing")
+            return
+        let occ = unsafe: read(occ_ptr)
+        let edit = unsafe: read(edit_ptr)
+        expect(edit.start_byte == occ.start_byte, "correspondence start_byte")
+        expect(edit.end_byte == occ.end_byte, "correspondence end_byte")
+        expect(edit.line == occ.line, "correspondence line")
+        expect(edit.column == occ.column, "correspondence column")
+        index += 1

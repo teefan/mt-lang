@@ -870,27 +870,25 @@ function refuse_if_dependency_graph_unproven(
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    if not dependency_graph_is_proven(ref_of(doc)):
-        refuse(
-            plan,
-            line,
-            column,
-            "rename/incomplete-graph",
-            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
-        )
-        return true
+    var proof = dep_snapshot.DependencyProofStatus(
+        proven = true,
+        code = string.String.create(),
+        message = string.String.create(),
+    )
     match doc.program:
         Option.some as program_opt:
             let program = program_opt.value
-            if dep_snapshot.has_malformed_dependency(ref_of(program), plan.path_abs.as_str()):
-                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), plan.path_abs.as_str())
-                defer:
-                    msg.release()
-                refuse(plan, line, column, "rename/malformed-dependency", msg.as_str())
-                return true
+            proof.release()
+            proof = dep_snapshot.prove_program_dependencies(ref_of(program), plan.path_abs.as_str())
         Option.none:
-            pass
-    return false
+            proof.release()
+            proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+    if proof.proven:
+        proof.release()
+        return false
+    refuse(plan, line, column, proof.code.as_str(), proof.message.as_str())
+    proof.release()
+    return true
 
 
 function ranges_match_edit(edit: RenameEdit, r: binding_query.BindingRange) -> bool:
@@ -1358,34 +1356,6 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
     ))
 
 
-function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
-    if ast_file.imports.len > 0:
-        return true
-    var index: ptr_uint = 0
-    while index < ast_file.directives.len:
-        var decl: ast.Decl
-        unsafe:
-            decl = read(ast_file.directives.data + index)
-        match decl:
-            ast.Decl.decl_include:
-                return true
-            _:
-                pass
-        index += 1
-    return false
-
-
-function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> bool:
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            if program.unresolved_import_paths.len() > 0 or dep_snapshot.has_override_conflict(ref_of(program)):
-                return false
-            return true
-        Option.none:
-            return not has_import_dependencies(doc.ast_file)
-
-
 function current_dependency_snapshot(
     path_abs: str,
     package_root: str,
@@ -1417,14 +1387,20 @@ function current_dependency_snapshot(
             match doc.program:
                 Option.some as program_opt:
                     let program = program_opt.value
-                    if not dep_snapshot.dependency_closure_is_proven(ref_of(program), path_abs):
+                    var proof = dep_snapshot.prove_program_dependencies(ref_of(program), path_abs)
+                    if not proof.proven:
+                        proof.release()
                         return Option[dep_snapshot.DependencySnapshot].none
+                    proof.release()
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.capture(ref_of(program), path_abs),
                     )
                 Option.none:
-                    if has_import_dependencies(doc.ast_file):
+                    var proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+                    if not proof.proven:
+                        proof.release()
                         return Option[dep_snapshot.DependencySnapshot].none
+                    proof.release()
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
                     )

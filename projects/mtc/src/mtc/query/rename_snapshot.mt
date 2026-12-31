@@ -9,6 +9,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.loader.module_loader as loader
+import mtc.parser.ast as ast
 
 public struct DependencySnapshotEntry:
     ## Canonical provider path on disk (or the resolved loader path when
@@ -152,15 +153,87 @@ public function has_override_conflict(program: ref[loader.Program]) -> bool:
         i += 1
     return false
 
+public struct DependencyProofStatus:
+    proven: bool
+    code: string.String
+    message: string.String
+
+
+extending DependencyProofStatus:
+    public editable function release() -> void:
+        this.code.release()
+        this.message.release()
+
+
+public function dependency_proof_ok() -> DependencyProofStatus:
+    return DependencyProofStatus(proven = true, code = string.String.create(), message = string.String.create())
+
+
+public function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
+    if ast_file.imports.len > 0:
+        return true
+    var index: ptr_uint = 0
+    while index < ast_file.directives.len:
+        var decl: ast.Decl
+        unsafe:
+            decl = read(ast_file.directives.data + index)
+        match decl:
+            ast.Decl.decl_include:
+                return true
+            _:
+                pass
+        index += 1
+    return false
+
+
+## Prove the original dependency closure for a loaded program.  Checks the
+## full program once: unresolved imports/override conflicts first, then
+## malformed dependency providers.  Returns a structured status so callers
+## (binding projection, rename) adapt diagnostics without duplicating the
+## decision logic.
+public function prove_program_dependencies(program: ref[loader.Program], target_path_abs: str) -> DependencyProofStatus:
+    if program.unresolved_import_paths.len() > 0 or has_override_conflict(program):
+        return DependencyProofStatus(
+            proven = false,
+            code = string.String.from_str("rename/incomplete-graph"),
+            message = string.String.from_str(
+                "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+            ),
+        )
+    var malformed = malformed_dependency_detail(program, target_path_abs)
+    match malformed:
+        Option.some as detail:
+            return DependencyProofStatus(
+                proven = false,
+                code = string.String.from_str("rename/malformed-dependency"),
+                message = detail.value,
+            )
+        Option.none:
+            pass
+    return dependency_proof_ok()
+
+
+## Proof for a document with no loaded program.  Provable only when it
+## declares no imports/includes.
+public function prove_no_program_dependencies(ast_file: ast.SourceFile) -> DependencyProofStatus:
+    if has_import_dependencies(ast_file):
+        return DependencyProofStatus(
+            proven = false,
+            code = string.String.from_str("rename/incomplete-graph"),
+            message = string.String.from_str(
+                "required dependency evidence is unavailable; resolve imports/modules and run preview again",
+            ),
+        )
+    return dependency_proof_ok()
+
 
 ## True when the resolved dependency closure is provable for rename: no
 ## unresolved imports and no malformed (lex/parse-diagnosed) dependency module.
 public function dependency_closure_is_proven(program: ref[loader.Program], target_path_abs: str) -> bool:
-    if program.unresolved_import_paths.len() > 0 or has_override_conflict(program):
-        return false
-    if has_malformed_dependency(program, target_path_abs):
-        return false
-    return true
+    var proof = prove_program_dependencies(program, target_path_abs)
+    let ok = proof.proven
+    proof.release()
+    return ok
 
 
 ## Capture an owned snapshot of every resolved module except the rename target.

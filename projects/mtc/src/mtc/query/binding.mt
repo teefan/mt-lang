@@ -237,61 +237,31 @@ function refuse(result: ref[LocalBindingResult], line: ptr_uint, column: ptr_uin
     push_diag(result, line, column, code, message)
 
 
-function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
-    if ast_file.imports.len > 0:
-        return true
-    var index: ptr_uint = 0
-    while index < ast_file.directives.len:
-        var decl: ast.Decl
-        unsafe:
-            decl = read(ast_file.directives.data + index)
-        match decl:
-            ast.Decl.decl_include:
-                return true
-            _:
-                pass
-        index += 1
-    return false
-
-
-function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> bool:
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            if program.unresolved_import_paths.len() > 0 or dep_snapshot.has_override_conflict(ref_of(program)):
-                return false
-            return true
-        Option.none:
-            return not has_import_dependencies(doc.ast_file)
-
-
 function refuse_if_dependency_graph_unproven(
     result: ref[LocalBindingResult],
     doc: ref[workspace.DocumentAnalysis],
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    if not dependency_graph_is_proven(ref_of(doc)):
-        refuse(
-            result,
-            line,
-            column,
-            "rename/incomplete-graph",
-            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
-        )
-        return true
+    var proof = dep_snapshot.DependencyProofStatus(
+        proven = true,
+        code = string.String.create(),
+        message = string.String.create(),
+    )
     match doc.program:
         Option.some as program_opt:
             let program = program_opt.value
-            if dep_snapshot.has_malformed_dependency(ref_of(program), result.path_abs.as_str()):
-                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), result.path_abs.as_str())
-                defer:
-                    msg.release()
-                refuse(result, line, column, "rename/malformed-dependency", msg.as_str())
-                return true
+            proof.release()
+            proof = dep_snapshot.prove_program_dependencies(ref_of(program), result.path_abs.as_str())
         Option.none:
-            pass
-    return false
+            proof.release()
+            proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+    if proof.proven:
+        proof.release()
+        return false
+    refuse(result, line, column, proof.code.as_str(), proof.message.as_str())
+    proof.release()
+    return true
 
 
 function refuse_retryable_nonlocal(
@@ -379,6 +349,16 @@ function local_scope_proven(
     return true
 
 
+function range_less(left: BindingRange, right: BindingRange) -> bool:
+    if left.start_byte != right.start_byte:
+        return left.start_byte < right.start_byte
+    if left.end_byte != right.end_byte:
+        return left.end_byte < right.end_byte
+    if left.line != right.line:
+        return left.line < right.line
+    return left.column < right.column
+
+
 function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
     # simple insertion sort by (start_byte, end_byte, line, column); the
     # occurrence stream is already in source order, so this is linear here.
@@ -392,21 +372,7 @@ function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
             let prev_ptr = ranges.get(j - 1) else:
                 break
             let prev = unsafe: read(prev_ptr)
-            var swap = false
-            if prev.start_byte > cur.start_byte:
-                swap = true
-            else if prev.start_byte == cur.start_byte and prev.end_byte > cur.end_byte:
-                swap = true
-            else if prev.start_byte == cur.start_byte and prev.end_byte == cur.end_byte and prev.line > cur.line:
-                swap = true
-            else if (
-                prev.start_byte == cur.start_byte
-                and prev.end_byte == cur.end_byte
-                and prev.line == cur.line
-                and prev.column > cur.column
-            ):
-                swap = true
-            if not swap:
+            if not range_less(cur, prev):
                 break
             let dst = ranges.get(j) else:
                 break
@@ -418,6 +384,141 @@ function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
         unsafe:
             read(dst2) = cur
         i += 1
+
+
+function canonical_occurrences_contains(ranges: span[BindingRange], target: BindingRange) -> bool:
+    var index: ptr_uint = 0
+    while index < ranges.len:
+        if ranges_equal(ranges[index], target):
+            return true
+        index += 1
+    return false
+
+
+## Canonicalize provisional verified ranges in place: deterministic sort,
+## collapse exact duplicates, reject overlapping/conflicting ranges, and
+## require declaration + selected membership in the final canonical set.
+function canonicalize_range_set(
+    verified: ref[vec.Vec[BindingRange]],
+    declaration: BindingRange,
+    selected: BindingRange,
+    result: ref[LocalBindingResult],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    sort_ranges(verified)
+    var canonical = vec.Vec[BindingRange].create()
+    var index: ptr_uint = 0
+    while index < verified.len():
+        let range_ptr = verified.get(index) else:
+            break
+        let r = unsafe: read(range_ptr)
+        index += 1
+        if canonical.len() > 0:
+            let last_ptr = canonical.get(canonical.len() - 1) else:
+                break
+            let last = unsafe: read(last_ptr)
+            if ranges_equal(last, r):
+                continue
+            # Overlap/conflict: sorted by start_byte, so any non-duplicate
+            # overlap means the next range starts before the previous ends.
+            # Same byte span with different coordinates is also conflicting.
+            if r.start_byte < last.end_byte:
+                canonical.release()
+                refuse(
+                    result,
+                    r.line,
+                    r.column,
+                    "rename/overlapping-reference",
+                    "reference ranges overlap or conflict; refusing an unprovable reference set",
+                )
+                return false
+        canonical.push(r)
+    verified.clear()
+    var write_index: ptr_uint = 0
+    while write_index < canonical.len():
+        let canonical_ptr = canonical.get(write_index) else:
+            break
+        verified.push(unsafe: read(canonical_ptr))
+        write_index += 1
+    canonical.release()
+    if verified.len() == 0:
+        refuse(
+            result,
+            line,
+            column,
+            "rename/partial-reference",
+            "the declaration occurrence was not found; refusing an unprovable reference set",
+        )
+        return false
+    if not canonical_occurrences_contains(verified.as_span(), declaration):
+        refuse(
+            result,
+            line,
+            column,
+            "rename/partial-reference",
+            "the declaration occurrence was not found; refusing an unprovable reference set",
+        )
+        return false
+    if not canonical_occurrences_contains(verified.as_span(), selected):
+        refuse(
+            result,
+            line,
+            column,
+            "rename/partial-reference",
+            "selected occurrence is outside the proven edit set",
+        )
+        return false
+    return true
+
+
+## This is the single authoritative occurrence collection consumed by both
+## result projection and rename finalization.
+function canonicalize_verified_occurrences(
+    ctx: ref[BindingDiscoveryContext],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    return canonicalize_range_set(
+        ref_of(ctx.verified),
+        ctx.candidate_declaration,
+        ctx.candidate_selected,
+        ref_of(ctx.result),
+        line,
+        column,
+    )
+
+
+## Test-only helper: canonicalize provisional ranges with the same rules as
+## discovery (sort, exact-duplicate collapse, overlap/conflict rejection,
+## declaration+selected membership). Returns an owned result carrying the
+## canonical ranges or a refusal diagnostic.
+public function canonicalize_binding_ranges_for_test(
+    provisional: span[BindingRange],
+    declaration: BindingRange,
+    selected: BindingRange,
+) -> LocalBindingResult:
+    var result = empty_result("test.mt", "test.mt")
+    var verified = vec.Vec[BindingRange].create()
+    var index: ptr_uint = 0
+    while index < provisional.len:
+        verified.push(provisional[index])
+        index += 1
+    let ok = canonicalize_range_set(ref_of(verified), declaration, selected, ref_of(result), 1, 1)
+    if ok:
+        result.ok = true
+        result.complete = true
+        result.status = "resolved"
+        result.declaration = declaration
+        result.selected = selected
+        index = 0
+        while index < verified.len():
+            let range_ptr = verified.get(index) else:
+                break
+            result.occurrences.push(unsafe: read(range_ptr))
+            index += 1
+    verified.release()
+    return result
 
 
 ## The rename settings for the retained workspace: the request inputs plus
@@ -685,9 +786,10 @@ function prove_occurrences(
 
 
 ## Commit gate: dependency proof over a freshly reacquired document
-## analysis, then publish the verified ranges (sorted, adjacent-unique —
-## the occurrence stream is in source order, so duplicates can only be
-## neighbours after sorting) to the result. Returns false on refusal.
+## analysis, then canonicalize the provisional ranges into the single
+## authoritative verified set (sorted, exact-duplicate-collapsed,
+## overlap/conflict-rejected, declaration+selected-validated), then
+## project that same set to the result.  Returns false on refusal.
 function commit_verified_occurrences(
     ctx: ref[BindingDiscoveryContext],
     line: ptr_uint,
@@ -702,19 +804,14 @@ function commit_verified_occurrences(
     let doc = doc_opt.unwrap()
     if refuse_if_dependency_graph_unproven(ref_of(ctx.result), ref_of(doc), line, column):
         return false
-    sort_ranges(ref_of(ctx.verified))
+    if not canonicalize_verified_occurrences(ctx, line, column):
+        return false
     var index: ptr_uint = 0
     while index < ctx.verified.len():
         let proven_ptr = ctx.verified.get(index) else:
             break
-        let r = unsafe: read(proven_ptr)
+        ctx.result.occurrences.push(unsafe: read(proven_ptr))
         index += 1
-        if ctx.result.occurrences.len() > 0:
-            let last_ptr = ctx.result.occurrences.get(ctx.result.occurrences.len() - 1) else:
-                break
-            if ranges_equal(unsafe: read(last_ptr), r):
-                continue
-        ctx.result.occurrences.push(r)
     ctx.result.declaration = ctx.candidate_declaration
     ctx.result.selected = ctx.candidate_selected
     ctx.result.ok = true
