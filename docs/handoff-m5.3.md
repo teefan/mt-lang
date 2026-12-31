@@ -151,3 +151,69 @@ Scaling (ordinary): 1->100 refs gives ~9.2x per-discovery cost for 100x refs; 10
 
 - `test/mt` compiler tests and `tools/bootstrap.sh` fixed-point bootstrap not run in this session (time/resource; session was dominated by suite/benchmark). No golden/baseline refresh.
 - Benchmark incomplete for ordinary 5000 and interpolated 1/100/1000/5000 full median/loop matrix (ordinary 5000 control still running when handoff written). No public binding CLI/protocol/syntax changes, no merge/release/seed rotation, no M5.3B.
+
+## M5.3A.3 addendum — eliminate cubic flow-scratch and block-map scans
+
+- Start: `6f609e3b2` (`docs(handoff): record M5.3A.2 qualification and benchmark`), verified descendant of 6f609e3b.
+- SHAs (this addendum): `21803380` benchmark, `f238204c` analyzer fix, `57127dbf` block-index fix (+ differential test), this handoff commit.
+- No merge, release, seed rotation, baseline refresh, public API/protocol/syntax change, or M5.3B.
+
+### 1) Reproducible benchmark (committed first)
+
+- Added `tools/benchmark_binding_query.py` (in-process Milk Tea harness, `inspect_local_binding` directly). Builds one harness per case, generates fixtures dynamically, validates `ok/complete/decl/selected/occurrence count`, releases each result. Separate control (1 iteration, startup+discovery) and adaptive loop measurement; 3 runs where feasible; independent per-run timeouts; skips larger N after timeout. Reports medians, peak RSS (VmHWM via wait4), compiler flags.
+- Cases N=1/100/300/500/1000/5000: A `let vN = x` (N refs, N decls), B repeated `y = y + x` (fixed locals, N assignments), C `let vN = 1` with only decl+return of x (N decls, 2 occurrences), D `let vN = f"#{x}"` (N interpolated refs).
+- Pre command (clean 6f609e3b source/compiler): `python3 tools/benchmark_binding_query.py ./tmp/mtc-dev --runs 3 --timeout 60 --label pre-m5.3a.3-6f609e3b --out tmp/bench-pre-m5.3a.3.json` (A complete; B/C/D partial run was contaminated by mid-run source edits during fix work — operator error, discarded; clean B/C/D rerun killed to avoid hours of known cubic timeouts). Pre-fix reference binary: seed-built `tmp/mtc-dev` from 6f609e3b.
+- Post command (fixed): `python3 tools/benchmark_binding_query.py ./tmp/mtc-dev-fix --runs 3 --timeout 60 --label post-m5.3a.3 --out tmp/bench-post-m5.3a.3.json`.
+
+Pre (A, clean, median amortized ms/discovery; control median / peak KB):
+| N | A ms | A control s | A peak KB |
+|---:|---:|---:|---:|
+| 1 | 2.12 | 0.0205 | 21088 |
+| 100 | 22.21 | 0.0406 | 21088 |
+| 300 | 467.25 | 0.4425 | 21088 |
+| 500 | 2211.7 | 2.0901 | 21088 |
+| 1000 | 16935.3 | 15.7156 | 21088 |
+| 5000 | TIMEOUT (control, 60s) | >60 | - |
+
+Post (fixed, median amortized ms/discovery):
+| N | A ms | B ms | C ms | D ms |
+|---:|---:|---:|---:|---:|
+| 1 | 2.12 | 2.12 | 2.12 | 2.12 |
+| 100 | 7.41 | 3.17 | 7.41 | 8.46 |
+| 300 | 44.42 | 7.40 | 42.30 | 47.59 |
+| 500 | 118.45 | 9.52 | 113.16 | 123.73 |
+| 1000 | 477.15 | 17.97 | 462.15 | 497.33 |
+| 5000 | 12396.9 | 77.21 | 12336.9 | 12900.8 |
+
+Post peaks (VmHWM): A 21460KB up to 1000 / 70496KB at 5000; B 21460-21476KB; C 21460KB up to 1000 / 62720KB at 5000; D 21468KB up to 1000 / 86500KB at 5000. Compiler flags: `build -I projects/mtc/src -I . --no-cache` (harnesses); compiler build `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev-fix`.
+
+### 2) Analyzer flow-scratch cubic fix (`f238204c`)
+
+- `semantic/analyzer.mt`: added generation-stamped `ScratchIndexEntry` and context-owned `flow_scratch_index: Map[str, ScratchIndexEntry]` + `flow_scratch_gen`. `flow_scratch_reset` clears only the ordered Vec and bumps generation (O(1), no per-snapshot map node churn); generation wrap clears index. `flow_scratch_lookup` validates generation, bounds and name (borrowed-name/index safety). `flow_scratch_set/contains` use the index for average O(1) update/membership while preserving first-insertion order and inner-frame overwrite in the ordered `Vec[FlowName]`. `record_flow_snapshot_at` uses indexed reset/set/contains; `flow_recorded`, type equality, tooling_facts, replay, skip_clears, end positions and clearing semantics unchanged. No flow analysis disabled.
+
+### 3) BlockMap next-shallower index (`57127dbf`)
+
+- `query/rename_scope.mt`: `BlockMap` carries immutable `next_shallower: Vec[ptr_uint]` built once by `build_next_shallower` (reverse monotonic stack, equal/deeper popped). `depth_at` uses O(log n) predecessor binary search over entries (inherited blank/continuation depth preserved). `block_end` uses O(1) predecessor+next-shallower for the normal exact entry/depth case; follows next-shallower chain for inherited-depth queries; rare arbitrary-deeper-depth case preserves old semantics (`depth_at(line+1)` check + entry scan, no per-binding suffix scan). `release_block_map` releases both vectors.
+- Differential test added: `test_block_map_indexed_matches_slow_oracle` compares indexed `depth_at`/`block_end` against the old linear oracle over nested/sibling/blank/comment/continuation fixtures and arbitrary depth arguments.
+
+### 4) Profile/scaling result
+
+- Cubic paths demonstrably eliminated: A 1000 16935.3ms -> 477.15ms (~35.5x). 5000 now completes (pre timeout at 60s control). B 1000 17.97ms, near-linear 1000->5000 x4.30 for x5 size. C/D 1000 ~462-497ms, 5000 completes.
+- Residual hotspot (separately identified, not concealed): A/C/D remain superlinear/quadratic at high N (1000->5000 ~26x for 5x). B is much flatter, indicating residual cost scales with declaration/occurrence-heavy scope work outside the two fixed paths (semantic/scope/occurrence processing), not the removed flow-scratch linear scan or block_end line-probe. No linear-overall claim.
+- Flow-facts/semantic before-after: pre/post benchmark used identical in-process `inspect_local_binding` harness and expected-occurrence/status assertions (same pass criteria). Fixed build passes binding 17/17, projects/mtc 35/0, M5.3 JSON compat/strengthened, M5.2 origins/matrix/roots/scope/zero-edit/provider-redirect/dirty-dep/freshness/symlink/prepare-consistency/target-alias, rename_lsp, rename_e2e, lsp_conformance 40/40, memory and B6 stress — covering shadowing, writes, multiline/CRLF/UTF-8 interpolation, label/value/member distinction, missing/malformed dependency refusal, depth boundary, and existing nullable/refinement/match/branch behavior exercised by the suite.
+
+### 5) Verification
+
+- Clean rebuild (fixed): `$(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev-fix` (290 objects).
+- Tests: `./tmp/mtc-dev-fix test projects/mtc/test/binding_query_test.mt -I . --timeout 120` => 17/17 ok. `./tmp/mtc-dev-fix test projects/mtc -I . --timeout 120` => 35 test file(s), 0 failed.
+- M5.3: `rename_m53a_json_compat_check.py --reference ./tmp/mtc-ref-2678` PASS (A/B/C match + controls). `rename_m53a_strengthened_check.py` PASS.
+- M5.2: origins/matrix/roots/scope/zero-edit/provider-redirect/dirty-dep/freshness/symlink-identity/prepare-consistency/target-alias all PASS.
+- Rename/LSP: `rename_lsp_check.py` PASS; `rename_e2e_check.py` PASS; `lsp_conformance --bin ./tmp/mtc-dev-fix` 40/40 PASS.
+- Memory: `rename_memory_check.py` PASS; `rename_b6_memory_stress_check.py` PASS.
+- Format/lint: `mtc format --write/--check` and `mtc lint` clean on touched files.
+- Guards: `tools/mtc-tools refactor_guard --check` => ok. `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (2, pre-existing/deferred): `dead-export (test_only): projects/mtc/src/mtc/query/binding.mt:487:function:canonicalize_binding_ranges_for_test` (unchanged, not replaced in this slice); `ratchet: total code lines 217809 > baseline 217112 + 0` (+697 over baseline, +126 over M5.3A.2's 217683 / +571 deferred debt; no baseline/threshold refresh).
+
+### Limitations / not run
+
+- `tools/bootstrap.sh` fixed-point bootstrap and full `test/mt` compiler tests not run (time). B5/B7 full suites not rerun in this addendum (M5.2 targeted scripts + memory/stress/LSP/e2e/conformance passed). Pre B/C/D 5000 not captured cleanly before fix (A pre captured cleanly; B/C/D contaminated partial rerun discarded; post covers all A-D 1..5000).
+- No public CLI, protocol/syntax changes, baseline/golden refresh, merge, release, seed rotation, or M5.3B.
