@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""M5.3A strengthened regression checks (CLI/rename JSON surface).
+"""M5.3A strengthened regression checks (CLI/rename JSON surface only).
 
-Covers: exact target spans/decl/clicked/length/spelling/hash on success and
-refusal, member-cursor refusal, labels-vs-values, literal, CRLF/UTF8,
-interpolation, shadowing, writes, exact malformed/missing diagnostic codes,
-depth16 success/17 refusal, conflicting physical aliases, and no partial
-binding facts on failure.
+Covers on the rename JSON surface: exact target spans/decl/clicked/length/
+spelling and exact-fixture SHA256 on success and refusal, member-cursor
+refusal, labels-vs-values, literal, CRLF/UTF8, interpolation, shadowing,
+writes, exact malformed/missing diagnostic codes, depth-17 refusal, and
+zero edits/plan-id on refusal. Internal LocalBindingResult integrity
+(no declaration/selected/occurrence ranges on any refusal, depth-16
+success, alias-conflict repair, owned-result survival) cannot be proven
+from JSON alone and is pinned by the native tests in
+projects/mtc/test/binding_query_test.mt.
 
 Usage: python3 -BO tools/rename_m53a_strengthened_check.py ./tmp/mtc-dev
 """
 from __future__ import annotations
-import json, os, subprocess, sys, tempfile
+import hashlib, json, os, subprocess, sys, tempfile
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 def run(exe, cwd, path, line, col, new_name):
     p = subprocess.run([exe, "rename", path, str(line), str(col), new_name, "--format", "json"],
@@ -36,7 +43,8 @@ def main():
             return p
 
         # 1) Exact success spans/hash/decl/clicked/spelling (decl click)
-        w("s1.mt", "function main() -> int:\n    let total = 3\n    return total\n")
+        s1_content = "function main() -> int:\n    let total = 3\n    return total\n"
+        w("s1.mt", s1_content)
         j, _ = run(exe, td, "s1.mt", 2, 9, "sum")
         expect(j and j["ok"] is True, "s1 ok")
         t = j["target"]
@@ -45,7 +53,7 @@ def main():
         e0, e1 = j["edits"][0], j["edits"][1]
         expect((e0["line"], e0["column"], e0["end_byte"] - e0["start_byte"]) == (2, 9, 5), f"s1 decl edit {e0}")
         expect((e1["line"], e1["column"], e1["end_byte"] - e1["start_byte"]) == (3, 12, 5), f"s1 use edit {e1}")
-        expect(j["original_sha256"] and len(j["original_sha256"]) == 64, "s1 sha")
+        expect(j["original_sha256"] == sha256_hex(s1_content.encode()), f"s1 sha {j['original_sha256']}")
         expect(j["plan_id"] and len(j["plan_id"]) == 64, "s1 plan_id")
         ok("exact_success_decl_click")
 
@@ -65,7 +73,8 @@ def main():
         d = j["diagnostics"][0]
         expect(d["code"] == "rename/unsupported-target", f"member code {d}")
         expect("member name" in d["message"], f"member msg {d}")
-        # no partial facts
+        # no edits/plan on the rename JSON surface (internal result ranges
+        # are pinned natively, not observable here)
         expect(j["edits"] == [] and j["plan_id"] is None, "member no edits/plan")
         ok("member_cursor_refused")
 
@@ -96,6 +105,8 @@ def main():
         w("s5.mt", "function main() -> int:\r\n    let x = 1\r\n    let msg = f\"🍵 #{x}\"\r\n    return x\r\n")
         j, _ = run(exe, td, "s5.mt", 2, 9, "y")
         expect(j and j["ok"] is True, f"crlf ok {j and j.get('diagnostics')}")
+        with open(os.path.join(td, "s5.mt"), "rb") as fh:
+            expect(j["original_sha256"] == sha256_hex(fh.read()), f"crlf sha {j['original_sha256']}")
         expect(len(j["edits"]) == 3, f"crlf edits {j['edits']}")
         # interpolation occurrence should be on line 3
         lines = [(e["line"], e["column"]) for e in j["edits"]]
@@ -141,7 +152,8 @@ def main():
         expect(j["edits"] == [] and j["plan_id"] is None, "missing no partial")
         ok("missing_dependency_code")
 
-        # 11) depth boundary refusal (no partial facts) - detailed boundary covered by in-language test
+        # 11) depth-17 refusal on the JSON surface (depth-16 success and
+        # internal no-partial-ranges are pinned by the native tests)
         inner = "#{x}"
         for _ in range(17):
             inner = '#{f"' + inner + '"}'
@@ -151,7 +163,8 @@ def main():
         expect(j17["edits"] == [] and j17["plan_id"] is None, "depth17 no partial")
         ok("depth17_refusal_no_partial")
 
-        # 12) no partial ranges on failed discovery (A/B/C shapes via CLI)
+        # 12) refusal keeps legacy clicked target metadata, zero edits/plan
+        # (internal discovery ranges are pinned natively, not via CLI)
         w("np.mt", "function f(x: int) -> int:\n    return x\n")
         j, _ = run(exe, td, "np.mt", 2, 12, "y")
         expect(j["edits"] == [] and j["plan_id"] is None, "no partial")

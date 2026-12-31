@@ -79,3 +79,12 @@
 
 - No CLI `mtc query binding` exposure, no JSON schema/protocol doc update for a new command, no golden/baseline/seed updates, no bootstrap fixed-point / full test/mt replay in this A-only handoff.
 - No merge/release.
+
+## M5.3A.1b addendum — binding result integrity
+
+- Base `2beaf6a1239af7e5f6cd0ed6c81d46f0e06d8fb0`; main compatibility reference `2678c1154`. Previous rename JSON compatibility fixes preserved.
+- Red tests commit `1002d632`: on `2beaf6a12`, `test_binding_query_missing_and_malformed_dependency` FAIL "refused missing dep leaked declaration" (reviewer assertion); other 10 native tests ok.
+- Implementation commit `0da58b5b`: `LocalBindingResult` = verified facts only (refusals publish empty declaration/selected, zero occurrences); local candidate collection committed after all proof gates; unconditional clearing in `refuse`; synthetic zero-byte fallback removed. Legacy staging lives in caller-owned `BindingDiscoveryMetadata` via internal `discover_local_binding(..., ref[metadata])`; public `inspect_local_binding` owns temporary metadata; rename adapter builds JSON target fields from its own metadata, preserving main stage ordering.
+- Verification (seed-built `tmp/mtc-dev`): binding tests 11/11 ok; `projects/mtc` suite 35 files / 0 failed; `rename_m53a_json_compat_check.py --reference <2678c1154 build>` A/B/C match reference + controls PASS; `rename_m53a_strengthened_check.py` 12/12 ok (exact-fixture `hashlib.sha256`); all 12 `rename_m52_*_check.py` (absolute compiler path) PASS; `rename_e2e_check.py` PASS; format/lint clean.
+- Guard: `refactor_guard --check` ok; `--check --strict --ratchet` FAIL (3) unchanged in kind — duplicated 11841>11813, functions>=200 79>78, total 217645>217112 (+533 incl. tests). No baseline refresh.
+- Deferred: single-workspace consolidation (M5.3A.1c). No public CLI, syntax changes, merge, release, seed rotation, or M5.3B.
