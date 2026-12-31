@@ -870,19 +870,7 @@ function refuse_if_dependency_graph_unproven(
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    var proof = dep_snapshot.DependencyProofStatus(
-        proven = true,
-        code = string.String.create(),
-        message = string.String.create(),
-    )
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            proof.release()
-            proof = dep_snapshot.prove_program_dependencies(ref_of(program), plan.path_abs.as_str())
-        Option.none:
-            proof.release()
-            proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+    var proof = binding_query.dependency_proof_for_document(doc, plan.path_abs.as_str())
     if proof.proven:
         proof.release()
         return false

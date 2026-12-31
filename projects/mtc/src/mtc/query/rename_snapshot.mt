@@ -84,20 +84,6 @@ function sort_entries(entries: ref[vec.Vec[DependencySnapshotEntry]]) -> void:
         i += 1
 
 
-## True when any resolved dependency module (excluding the rename target) has
-## lex or parse diagnostics.  A malformed provider means the dependency graph is
-## not structurally provable for rename authorization.
-public function has_malformed_dependency(program: ref[loader.Program], target_path_abs: str) -> bool:
-    var detail = malformed_dependency_detail(program, target_path_abs)
-    match detail:
-        Option.some as d:
-            var msg = d.value
-            msg.release()
-            return true
-        Option.none:
-            return false
-
-
 function malformed_dependency_detail(program: ref[loader.Program], target_path_abs: str) -> Option[string.String]:
     var target = canonical_path_or_same(target_path_abs)
     defer:
@@ -131,15 +117,6 @@ function malformed_dependency_detail(program: ref[loader.Program], target_path_a
         module_path.release()
         index += 1
     return Option[string.String].none
-
-
-## Stable refusal message when the dependency closure is not provable.
-public function malformed_dependency_message(program: ref[loader.Program], target_path_abs: str) -> string.String:
-    match malformed_dependency_detail(program, target_path_abs):
-        Option.some as detail:
-            return detail.value
-        Option.none:
-            return string.String.from_str("required dependency is structurally malformed")
 
 
 public function has_override_conflict(program: ref[loader.Program]) -> bool:
@@ -225,15 +202,6 @@ public function prove_no_program_dependencies(ast_file: ast.SourceFile) -> Depen
             ),
         )
     return dependency_proof_ok()
-
-
-## True when the resolved dependency closure is provable for rename: no
-## unresolved imports and no malformed (lex/parse-diagnosed) dependency module.
-public function dependency_closure_is_proven(program: ref[loader.Program], target_path_abs: str) -> bool:
-    var proof = prove_program_dependencies(program, target_path_abs)
-    let ok = proof.proven
-    proof.release()
-    return ok
 
 
 ## Capture an owned snapshot of every resolved module except the rename target.

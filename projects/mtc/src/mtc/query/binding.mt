@@ -237,25 +237,25 @@ function refuse(result: ref[LocalBindingResult], line: ptr_uint, column: ptr_uin
     push_diag(result, line, column, code, message)
 
 
+public function dependency_proof_for_document(
+    doc: ref[workspace.DocumentAnalysis],
+    target_path_abs: str,
+) -> dep_snapshot.DependencyProofStatus:
+    match doc.program:
+        Option.some as program_opt:
+            let program = program_opt.value
+            return dep_snapshot.prove_program_dependencies(ref_of(program), target_path_abs)
+        Option.none:
+            return dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+
+
 function refuse_if_dependency_graph_unproven(
     result: ref[LocalBindingResult],
     doc: ref[workspace.DocumentAnalysis],
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    var proof = dep_snapshot.DependencyProofStatus(
-        proven = true,
-        code = string.String.create(),
-        message = string.String.create(),
-    )
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            proof.release()
-            proof = dep_snapshot.prove_program_dependencies(ref_of(program), result.path_abs.as_str())
-        Option.none:
-            proof.release()
-            proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+    var proof = dependency_proof_for_document(doc, result.path_abs.as_str())
     if proof.proven:
         proof.release()
         return false
@@ -442,16 +442,7 @@ function canonicalize_range_set(
         verified.push(unsafe: read(canonical_ptr))
         write_index += 1
     canonical.release()
-    if verified.len() == 0:
-        refuse(
-            result,
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return false
-    if not canonical_occurrences_contains(verified.as_span(), declaration):
+    if verified.len() == 0 or not canonical_occurrences_contains(verified.as_span(), declaration):
         refuse(
             result,
             line,
