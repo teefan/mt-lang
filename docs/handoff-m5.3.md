@@ -242,3 +242,7 @@ Post comparison (same cases, fixed build, 3-run medians): B 1000 17.97ms (alread
 
 - Concrete before/after binding-fact artifact (shadowing/scope-exit): fixture with outer `x` (decl/use/return) and inner shadow `x` compiled+run using pre-fix compiler+6f609e3b source vs fixed compiler+fixed source; both exit 0 with identical `ok/complete`, decl (2,9), occurrences [(2,9),(3,13),(8,12)] (inner shadow excluded). Commands: `tmp/mtc-dev build /tmp/m53a3_compare.mt -I tmp/wt-pre/projects/mtc/src -I tmp/wt-pre --no-cache -o /tmp/m53a3-pre && /tmp/m53a3-pre`; `tmp/mtc-dev-fix build /tmp/m53a3_compare.mt -I projects/mtc/src -I . --no-cache -o /tmp/m53a3-post && /tmp/m53a3-post`.
 - Runtime operation counters: no source-instrumented counters added; evidence is algorithmic complexity + measured scaling/ratios above (pre/post same harness, same pass criteria). `test/mt` 265/0 PASS recorded above.
+
+### M5.3A.3 runtime operation-count addendum
+
+- Runtime operation counts (perf stat, user-space) on identical A@300 harness (2 in-process `inspect_local_binding` iterations, same fixture, expected 302 occurrences): pre-fix (6f609e3b source + pre compiler) `8,698,503,818 instructions, 4,099,623,474 cycles, 902.28 msec task-clock`; post-fix `916,039,657 instructions, 419,915,302 cycles, 99.01 msec task-clock` (~9.5x fewer instructions, ~9.1x faster). Commands: `perf stat -e instructions,cycles,task-clock -x, -- /tmp/m53a3_A300_pre` / `... /tmp/m53a3_A300_post` (harnesses built from same `/tmp/m53a3_harness.mt` against respective source trees).
