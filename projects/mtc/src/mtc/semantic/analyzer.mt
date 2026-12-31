@@ -353,6 +353,14 @@ struct FlowName:
     name: str
     ty: types.Type
 
+
+## Reusable generation-stamped index into `flow_scratch` for O(1) membership
+## and update.  The index is valid only when `gen` matches the current
+## `flow_scratch_gen` and the pointed name/bounds still match.
+struct ScratchIndexEntry:
+    gen: ptr_uint
+    index: ptr_uint
+
 ## One call-site instantiation of a generic function or method, recorded while
 ## the module is checked and re-checked program-wide once every module's
 ## declarations are known.  `type_args` is in the callee declaration's type
@@ -554,6 +562,10 @@ public struct Context:
     flow_types: vec.Vec[FlowTypeEntry]
     flow_recorded: map_mod.Map[str, types.Type]
     flow_scratch: vec.Vec[FlowName]
+    ## Reusable name->index for flow_scratch; generation-stamped so snapshots
+    ## can reset in O(1) without per-snapshot map node churn.
+    flow_scratch_index: map_mod.Map[str, ScratchIndexEntry]
+    flow_scratch_gen: ptr_uint
     ## Constants *declared* by this module (own names only).  `const_values`
     ## also carries the qualified imported aliases used for compile-time
     ## folding; exporting those would make every importer re-prefix them, so the
@@ -1795,6 +1807,8 @@ function create_context(
         flow_types = vec.Vec[FlowTypeEntry].create(),
         flow_recorded = map_mod.Map[str, types.Type].create(),
         flow_scratch = vec.Vec[FlowName].create(),
+        flow_scratch_index = map_mod.Map[str, ScratchIndexEntry].create(),
+        flow_scratch_gen = 1,
         declared_const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
         const_names = map_mod.Map[str, bool].create(),
         const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
@@ -6145,7 +6159,7 @@ function check_method_body(
     flow_graph.solve_nullability(ref_of(ctx.flow_graph), ref_of(ctx.flow))
     ctx.flow_active = true
     ctx.flow_recorded.clear()
-    ctx.flow_scratch.clear()
+    flow_scratch_reset(ctx)
     record_flow_barrier(ctx, m.line)
     check_stmt(ctx, ref_of(scope), check_flags(ret, false, false, false), m.body, null)
     ctx.flow_active = false
@@ -6247,7 +6261,7 @@ function check_function_body(
     flow_graph.solve_nullability(ref_of(ctx.flow_graph), ref_of(ctx.flow))
     ctx.flow_active = true
     ctx.flow_recorded.clear()
-    ctx.flow_scratch.clear()
+    flow_scratch_reset(ctx)
     record_flow_barrier(ctx, line)
     ctx.inside_async = is_async
     check_stmt(ctx, ref_of(scope), check_flags(ret, false, false, false), b, null)
@@ -7240,7 +7254,7 @@ function record_flow_snapshot_at(
         return
     if position == 0:
         return
-    ctx.flow_scratch.clear()
+    flow_scratch_reset(ctx)
     var fi: ptr_uint = 0
     while fi < scope.frames.len():
         let frame_ptr = scope.frames.get(fi) else:
@@ -7249,7 +7263,7 @@ function record_flow_snapshot_at(
         while entries.next():
             let entry = entries.current()
             unsafe:
-                flow_scratch_set(ref_of(ctx.flow_scratch), read(entry.key), read(entry.value))
+                flow_scratch_set(ctx, read(entry.key), read(entry.value))
         fi += 1
     var si: ptr_uint = 0
     while si < ctx.flow_scratch.len():
@@ -7275,7 +7289,7 @@ function record_flow_snapshot_at(
         let entry = recorded.current()
         unsafe:
             let name = read(entry.key)
-            if not flow_scratch_contains(ref_of(ctx.flow_scratch), name):
+            if not flow_scratch_contains(ctx, name):
                 if not skip_clears:
                     to_clear.push(name)
                     if ctx.tooling_facts:
@@ -7615,28 +7629,57 @@ function body_always_terminates(ctx: ref[Context], body: ptr[ast.Stmt]?) -> bool
     return flow_graph.graph_body_terminates(ref_of(ctx.flow_graph), body)
 
 
-function flow_scratch_set(scratch: ref[vec.Vec[FlowName]], name: str, ty: types.Type) -> void:
-    var i: ptr_uint = 0
-    while i < scratch.len():
-        let item = scratch.get(i) else:
-            break
-        unsafe:
-            if read(item).name.equal(name):
-                read(item).ty = ty
+## Reset the per-snapshot scratch without churning the reusable index map.
+## Generation bump makes stale index entries invalid in O(1).
+function flow_scratch_reset(ctx: ref[Context]) -> void:
+    ctx.flow_scratch.clear()
+    ctx.flow_scratch_gen += 1
+    if ctx.flow_scratch_gen == 0:
+        ctx.flow_scratch_index.clear()
+        ctx.flow_scratch_gen = 1
+
+
+## Lookup a current-generation scratch slot by name.  Validates generation,
+## bounds and name to avoid stale borrowed-name/index reuse.
+function flow_scratch_lookup(ctx: ref[Context], name: str) -> Option[ptr_uint]:
+    let entry_ptr = ctx.flow_scratch_index.get(name) else:
+        return Option[ptr_uint].none
+    let entry = unsafe: read(entry_ptr)
+    if entry.gen != ctx.flow_scratch_gen:
+        return Option[ptr_uint].none
+    if entry.index >= ctx.flow_scratch.len():
+        return Option[ptr_uint].none
+    let item_ptr = ctx.flow_scratch.get(entry.index) else:
+        return Option[ptr_uint].none
+    let item = unsafe: read(item_ptr)
+    if not item.name.equal(name):
+        return Option[ptr_uint].none
+    return Option[ptr_uint].some(value = entry.index)
+
+
+function flow_scratch_set(ctx: ref[Context], name: str, ty: types.Type) -> void:
+    match flow_scratch_lookup(ctx, name):
+        Option.some as found:
+            let item_ptr = ctx.flow_scratch.get(found.value) else:
+                let idx = ctx.flow_scratch.len()
+                ctx.flow_scratch.push(FlowName(name = name, ty = ty))
+                ctx.flow_scratch_index.set(name, ScratchIndexEntry(gen = ctx.flow_scratch_gen, index = idx))
                 return
-        i += 1
-    scratch.push(FlowName(name = name, ty = ty))
+            unsafe:
+                read(item_ptr).ty = ty
+            return
+        Option.none:
+            let idx = ctx.flow_scratch.len()
+            ctx.flow_scratch.push(FlowName(name = name, ty = ty))
+            ctx.flow_scratch_index.set(name, ScratchIndexEntry(gen = ctx.flow_scratch_gen, index = idx))
 
 
-function flow_scratch_contains(scratch: ref[vec.Vec[FlowName]], name: str) -> bool:
-    var i: ptr_uint = 0
-    while i < scratch.len():
-        let item = scratch.get(i) else:
-            break
-        if unsafe: read(item).name.equal(name):
+function flow_scratch_contains(ctx: ref[Context], name: str) -> bool:
+    match flow_scratch_lookup(ctx, name):
+        Option.some:
             return true
-        i += 1
-    return false
+        Option.none:
+            return false
 
 
 ## Copy all entries from `incoming` into `existing`.  When a key is already
