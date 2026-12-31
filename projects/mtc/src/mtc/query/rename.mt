@@ -1177,9 +1177,13 @@ function inspect_local(
         )
         return plan
 
-    # Name-independent proof (shared with prepare/binding query).
-    var binding = binding_query.inspect_local_binding(
-        source, path_abs, path_rel, settings.root, line, column, settings.platform, settings.mode, settings.roots, settings.overrides,
+    # Name-independent proof (shared with prepare/binding query). The
+    # discovery metadata is caller-owned here: legacy stage-specific target
+    # fields below are built from it, never from the binding result's
+    # verified ranges (which a refusal leaves empty).
+    var discovery = binding_query.empty_discovery(line, column)
+    var binding = binding_query.discover_local_binding(
+        source, path_abs, path_rel, settings.root, line, column, settings.platform, settings.mode, settings.roots, settings.overrides, ref_of(discovery),
     )
     defer:
         binding.release()
@@ -1187,39 +1191,39 @@ function inspect_local(
     plan.original_sha256.release()
     plan.original_sha256 = string.String.from_str(binding.source_hash.as_str())
     # Stage-specific legacy metadata (main compat): clicked token first, then
-    # module after analysis, then declaration only when proven.
-    if binding.has_token:
+    # module after analysis, then provisional declaration once staged.
+    if discovery.has_token:
         plan.target_name.release()
         plan.target_name = string.String.from_str(binding.spelling.as_str())
-        plan.target_length = binding.clicked_length
-    if binding.module_resolved:
+        plan.target_length = discovery.clicked_length
+    if discovery.module_resolved:
         plan.module_name.release()
         plan.module_name = string.String.from_str(binding.module_name.as_str())
-    if binding.declaration_proven:
-        plan.target_line = binding.declaration.line
-        plan.target_column = binding.declaration.column
+    if discovery.has_provisional_declaration:
+        plan.target_line = discovery.provisional_line
+        plan.target_column = discovery.provisional_column
         # length stays the clicked token length (main behavior)
     if not binding.ok:
         # Preserve legacy ordering: same-name is reported before role/target-kind
         # refusals when the cursor resolved an identifier name.
-        if binding.has_token and binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
+        if discovery.has_token and binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
             # Same-name was checked before analysis in main: clicked pos, no module.
             plan.module_name.release()
             plan.module_name = string.String.create()
             plan.target_line = line
             plan.target_column = column
-            plan.target_length = binding.clicked_length
+            plan.target_length = discovery.clicked_length
             refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
             return plan
         # Keep only stage-appropriate metadata on refusal (no partial binding facts).
-        if not binding.module_resolved:
+        if not discovery.module_resolved:
             plan.module_name.release()
             plan.module_name = string.String.create()
-        if not binding.declaration_proven:
+        if not discovery.has_provisional_declaration:
             plan.target_line = line
             plan.target_column = column
-            if binding.has_token:
-                plan.target_length = binding.clicked_length
+            if discovery.has_token:
+                plan.target_length = discovery.clicked_length
             else:
                 plan.target_length = 0
         plan.identity_retry = binding.identity_retry
@@ -1231,13 +1235,13 @@ function inspect_local(
         else:
             refuse(ref_of(plan), line, column, "rename/unsupported-target", "rename target could not be proven")
         return plan
-    if binding.has_token and plan.target_name.as_str().equal(new_name):
+    if discovery.has_token and plan.target_name.as_str().equal(new_name):
         # Same-name was checked before analysis in main: clicked pos, no module.
         plan.module_name.release()
         plan.module_name = string.String.create()
         plan.target_line = line
         plan.target_column = column
-        plan.target_length = binding.clicked_length
+        plan.target_length = discovery.clicked_length
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
 

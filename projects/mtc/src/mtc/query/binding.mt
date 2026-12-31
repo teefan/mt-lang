@@ -5,6 +5,13 @@
 ## occurrence collection, selected-occurrence membership, dependency-graph and
 ## malformed-dependency proof.  Returns owned facts only; no edits, diff,
 ## replacement name, plan id or write authority.
+##
+## Result integrity: `LocalBindingResult` carries verified binding facts
+## only. A refused result publishes no declaration, selected range or
+## occurrence at all. Stage-specific discovery facts needed by the rename
+## adapter's legacy JSON target metadata (requested/clicked position,
+## module-resolution stage, provisional declaration position) live in the
+## separate caller-owned `BindingDiscoveryMetadata`, never in the result.
 import std.crypto as crypto
 import std.str as text_ops
 import std.string as string
@@ -29,6 +36,43 @@ public struct BindingRange:
     line: ptr_uint
     column: ptr_uint
 
+## Internal discovery staging for the rename adapter's legacy target
+## metadata. Caller-owned plain data written by `discover_local_binding`
+## through a `ref` output; it owns nothing and borrows nothing. The
+## provisional declaration position mirrors the historical rename staging:
+## set to the requested column once the plain declaration is proven, then
+## to the proven declaration column once the declaration occurrence column
+## is found. It is never a verified binding range.
+public struct BindingDiscoveryMetadata:
+    requested_line: ptr_uint
+    requested_column: ptr_uint
+    clicked_line: ptr_uint
+    clicked_column: ptr_uint
+    clicked_length: ptr_uint
+    has_token: bool
+    module_resolved: bool
+    has_provisional_declaration: bool
+    provisional_line: ptr_uint
+    provisional_column: ptr_uint
+
+
+public function empty_discovery(line: ptr_uint, column: ptr_uint) -> BindingDiscoveryMetadata:
+    return BindingDiscoveryMetadata(
+        requested_line = line,
+        requested_column = column,
+        clicked_line = 0,
+        clicked_column = 0,
+        clicked_length = 0,
+        has_token = false,
+        module_resolved = false,
+        has_provisional_declaration = false,
+        provisional_line = 0,
+        provisional_column = 0,
+    )
+
+## Verified binding facts only. On refusal `declaration`/`selected` are the
+## empty range and `occurrences` is empty; `spelling`, `module_name`,
+## paths and `source_hash` are source identity and may survive a refusal.
 public struct LocalBindingResult:
     ok: bool
     complete: bool
@@ -41,13 +85,6 @@ public struct LocalBindingResult:
     module_name: string.String
     spelling: string.String
     source_hash: string.String
-    ## Clicked cursor/token metadata (legacy rename JSON target source).
-    clicked_line: ptr_uint
-    clicked_column: ptr_uint
-    clicked_length: ptr_uint
-    has_token: bool
-    module_resolved: bool
-    declaration_proven: bool
     declaration: BindingRange
     selected: BindingRange
     occurrences: vec.Vec[BindingRange]
@@ -82,7 +119,7 @@ function sha256_source(text: str) -> string.String:
     return crypto.sha256_to_str(text_ops.as_byte_span(text))
 
 
-function empty_result(path_rel: str, path_abs: str, line: ptr_uint, column: ptr_uint) -> LocalBindingResult:
+function empty_result(path_rel: str, path_abs: str) -> LocalBindingResult:
     return LocalBindingResult(
         ok = false,
         complete = false,
@@ -93,12 +130,6 @@ function empty_result(path_rel: str, path_abs: str, line: ptr_uint, column: ptr_
         module_name = string.String.create(),
         spelling = string.String.create(),
         source_hash = string.String.create(),
-        clicked_line = line,
-        clicked_column = column,
-        clicked_length = 0,
-        has_token = false,
-        module_resolved = false,
-        declaration_proven = false,
         declaration = empty_range(),
         selected = empty_range(),
         occurrences = vec.Vec[BindingRange].create(),
@@ -117,8 +148,7 @@ function refuse(result: ref[LocalBindingResult], line: ptr_uint, column: ptr_uin
     result.complete = false
     result.status = "refused"
     result.occurrences.clear()
-    if not result.declaration_proven:
-        result.declaration = empty_range()
+    result.declaration = empty_range()
     result.selected = empty_range()
     push_diag(result, line, column, code, message)
 
@@ -320,7 +350,11 @@ function sort_ranges(ranges: ref[vec.Vec[BindingRange]]) -> void:
 
 ## Resolve one ordinary function-local let/var binding at a source position.
 ## The returned result owns all data and remains valid after workspace teardown.
-public function inspect_local_binding(
+## Verified declaration/selected/occurrence ranges are committed to the
+## result only after every proof gate succeeds; until then candidates stay
+## local, so any refusal returns empty semantic ranges. Discovery staging
+## is written to the caller-owned `discovery` output.
+public function discover_local_binding(
     source: str,
     path_abs: str,
     path_rel: str,
@@ -331,8 +365,11 @@ public function inspect_local_binding(
     mode: str,
     roots: span[str],
     overrides: span[rename_mod.RenameSourceOverride],
+    discovery: ref[BindingDiscoveryMetadata],
 ) -> LocalBindingResult:
-    var result = empty_result(path_rel, path_abs, line, column)
+    discovery.requested_line = line
+    discovery.requested_column = column
+    var result = empty_result(path_rel, path_abs)
     if line == 0 or column == 0:
         refuse(
             ref_of(result), line, column, "rename/invalid-position", "line and column are 1-based positive positions"
@@ -378,10 +415,10 @@ public function inspect_local_binding(
     let target_token = hit.token
     let token_offset = hit.start_offset
     result.spelling = string.String.from_str(target_token.text)
-    result.clicked_line = target_token.line
-    result.clicked_column = target_token.column
-    result.clicked_length = target_token.length
-    result.has_token = true
+    discovery.clicked_line = target_token.line
+    discovery.clicked_column = target_token.column
+    discovery.clicked_length = target_token.length
+    discovery.has_token = true
     let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
     if refuse_unsupported_role(ref_of(result), line, column, clicked_role, hit.state == 2):
         return result
@@ -395,7 +432,7 @@ public function inspect_local_binding(
     var analysis = doc.analysis
     result.module_name.release()
     result.module_name = string.String.from_str(analysis.module_name)
-    result.module_resolved = true
+    discovery.module_resolved = true
     var map = rename_scope.build_block_map(source)
     defer:
         rename_scope.release_block_map(ref_of(map))
@@ -444,10 +481,12 @@ public function inspect_local_binding(
             "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
         )
         return result
-    # Legacy metadata: main exposed declaration line once the plain local decl
-    # was proven (before occurrence/decl-column proof). Keep clicked column/length.
-    result.declaration = BindingRange(start_byte = 0, end_byte = 0, line = target.line, column = result.clicked_column)
-    result.declaration_proven = true
+    # Discovery staging only (never published in the result): main exposed
+    # the declaration line once the plain local decl was proven, with the
+    # requested column until the declaration occurrence column is proven.
+    discovery.has_provisional_declaration = true
+    discovery.provisional_line = target.line
+    discovery.provisional_column = column
     var occ_hit = false
     var occurrences = rename_scope.collect_occurrences(source, result.spelling.as_str(), ref_of(occ_hit))
     defer:
@@ -472,9 +511,16 @@ public function inspect_local_binding(
             "the declaration occurrence was not found; refusing an unprovable reference set",
         )
         return result
-    # Collect proven occurrences for this binding.
+    discovery.provisional_column = decl_column
+    # Collect candidate occurrences locally; they are committed to the
+    # result only after selected/declaration membership and the dependency
+    # proof below all succeed.
+    var proven = vec.Vec[BindingRange].create()
+    defer:
+        proven.release()
     var selected_seen = false
     var declaration_seen = false
+    var declaration_range = empty_range()
     var selected_range = empty_range()
     var index: ptr_uint = 0
     while index < occurrences.len():
@@ -504,16 +550,14 @@ public function inspect_local_binding(
         if not same_binding:
             continue
         let r = range_from_occurrence(occ)
-        push_unique_range(ref_of(result.occurrences), r)
+        push_unique_range(ref_of(proven), r)
         if occ.line == target.line and occ.column == decl_column:
             declaration_seen = true
-            result.declaration = r
-            result.declaration_proven = true
+            declaration_range = r
         if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
             selected_seen = true
             selected_range = r
-    if result.occurrences.len() == 0 or not declaration_seen:
-        result.occurrences.clear()
+    if proven.len() == 0 or not declaration_seen:
         refuse(
             ref_of(result),
             line,
@@ -523,7 +567,6 @@ public function inspect_local_binding(
         )
         return result
     if not selected_seen:
-        result.occurrences.clear()
         refuse(
             ref_of(result),
             line,
@@ -533,14 +576,39 @@ public function inspect_local_binding(
         )
         return result
     if refuse_if_dependency_graph_unproven(ref_of(result), ref_of(doc), line, column):
-        result.occurrences.clear()
         return result
-    sort_ranges(ref_of(result.occurrences))
+    # All proof gates passed: commit the verified ranges to the result.
+    sort_ranges(ref_of(proven))
+    var commit_index: ptr_uint = 0
+    while commit_index < proven.len():
+        let proven_ptr = proven.get(commit_index) else:
+            break
+        result.occurrences.push(unsafe: read(proven_ptr))
+        commit_index += 1
+    result.declaration = declaration_range
     result.selected = selected_range
-    # Ensure declaration range is the declaration occurrence (may already be set).
-    if result.declaration.line == 0:
-        result.declaration = BindingRange(start_byte = 0, end_byte = 0, line = target.line, column = decl_column)
     result.ok = true
     result.complete = true
     result.status = "resolved"
     return result
+
+
+## Public name-independent query: owns temporary discovery metadata and
+## returns only the verified binding result.
+public function inspect_local_binding(
+    source: str,
+    path_abs: str,
+    path_rel: str,
+    package_root: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    platform: resolver.Platform,
+    mode: str,
+    roots: span[str],
+    overrides: span[rename_mod.RenameSourceOverride],
+) -> LocalBindingResult:
+    var discovery = empty_discovery(line, column)
+    return discover_local_binding(
+        source, path_abs, path_rel, package_root, line, column,
+        platform, mode, roots, overrides, ref_of(discovery),
+    )

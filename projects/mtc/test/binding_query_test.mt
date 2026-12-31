@@ -110,7 +110,6 @@ function occs_text(result: ref[binding_query.LocalBindingResult]) -> string.Stri
 function expect_refused_clean(result: ref[binding_query.LocalBindingResult]) -> void:
     expect(not result.ok, "refused result ok must be false")
     expect(not result.complete, "refused result complete must be false")
-    expect(not result.declaration_proven, "refused result must not claim a proven declaration")
     expect(result.declaration.line == 0, "refused declaration line must be zero")
     expect(result.declaration.column == 0, "refused declaration column must be zero")
     expect(result.declaration.start_byte == 0, "refused declaration start_byte must be zero")
@@ -460,7 +459,7 @@ function test_binding_query_missing_and_malformed_dependency() -> void:
     expect(not res.ok, "missing dependency must refuse")
     expect(not res.complete, "missing dependency not complete")
     expect(res.occurrences.len() == 0, "no occurrences on missing dep")
-    expect(not res.declaration_proven and res.declaration.line == 0, "refused missing dep leaked declaration")
+    expect(res.declaration.line == 0, "refused missing dep leaked declaration")
     expect_refused_clean(ref_of(res))
     expect_diag_code(ref_of(res), "rename/incomplete-graph", "missing dep diagnostic code must be incomplete-graph")
     expect(res.spelling.as_str().equal("x"), "missing dep refusal preserves clicked spelling")
@@ -481,7 +480,7 @@ function test_binding_query_missing_and_malformed_dependency() -> void:
     defer: res2.release()
     expect(not res2.ok, "malformed dependency must refuse")
     expect(res2.occurrences.len() == 0, "no occurrences on malformed dep")
-    expect(not res2.declaration_proven and res2.declaration.line == 0, "refused malformed dep leaked declaration")
+    expect(res2.declaration.line == 0, "refused malformed dep leaked declaration")
     expect_refused_clean(ref_of(res2))
     expect_diag_code(ref_of(res2), "rename/malformed-dependency", "malformed dep diagnostic code")
     expect(res2.diagnostics.len() > 0, "has diagnostic")
@@ -523,7 +522,7 @@ function test_binding_query_depth_boundary() -> void:
     expect(not res.ok, "depth overflow must refuse")
     expect(not res.complete, "depth overflow is incomplete")
     expect(res.occurrences.len() == 0, "no partial occurrences on depth overflow")
-    expect(not res.declaration_proven and res.declaration.line == 0, "refused depth overflow leaked declaration")
+    expect(res.declaration.line == 0, "refused depth overflow leaked declaration")
     expect_refused_clean(ref_of(res))
     expect(res.diagnostics.len() > 0, "depth refusal has diagnostic")
 
@@ -591,7 +590,7 @@ function test_binding_query_conflicting_alias_override_then_repair() -> void:
     defer: refused.release()
     expect(not refused.ok, "conflicting physical alias override must refuse")
     expect(
-        not refused.declaration_proven and refused.declaration.line == 0, "refused alias conflict leaked declaration"
+        refused.declaration.line == 0, "refused alias conflict leaked declaration"
     )
     expect_refused_clean(ref_of(refused))
     expect_diag_code(ref_of(refused), "rename/target-alias-conflict", "alias conflict diagnostic code")
