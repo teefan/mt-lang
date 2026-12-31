@@ -99,3 +99,55 @@
 - Guard: `refactor_guard --check` ok; `--check --strict --ratchet` FAIL (2), improved from 1b's 3 — functions>=200 item resolved (79>78 back to baseline); remaining pre-existing kinds unchanged in kind: duplicated 11841>11813 (+28), total 217613>217112 (+501; was 217645 at 1b tip, net -32). No baseline refresh.
 - Note: seed codegen loses the element type for `.as_span()` on a Vec field reached through a ref to a foreign-module struct (`mt_span_error`); `finalize_local_rename_from_context` takes sites spans from an explicitly typed local header copy (comment in code). Same-module context helpers are unaffected. Environment note: `/tmp` tmpfs was full during qualification; builds/tests ran with `TMPDIR` on disk outside the repo (an in-repo TMPDIR breaks `pack_test` fixture ancestors, unrelated to this change).
 - No public binding CLI, protocol/syntax changes, baseline/golden changes, merge, release, seed rotation or M5.3B.
+
+## M5.3A.2 addendum — canonical occurrence set, shared dep proof, benchmark
+
+- Base / start: `c73f2e8d` (`feat/m5.3-local-binding-query`). Main compatibility reference: `2678c1154`.
+- Frozen implementation SHAs: `f589ad9c7038070ab79b9f479c1a8b7f261a0dc4` (`refactor(query): canonicalize binding occurrences and share dependency proof`) + `7744fddb675059846ee1b9dcc0e61a8bfde1644d` (`refactor(query): dedupe dependency proof adapters and remove dead helpers`).
+- Clean rebuild (frozen): `TMPDIR=/home/teefan/tmp-mtc-test $(tools/bootstrap.sh --print-stage0) build projects/mtc -I . --no-cache -o tmp/mtc-dev2` (290 compiled). Reference build: `git worktree add --detach tmp/wt-ref 2678c1154` + symlinked `third_party`, seed build `tmp/mtc-ref-2678` (289 compiled).
+
+### Implementation
+
+- `projects/mtc/src/mtc/query/binding.mt`: provisional verified ranges are canonicalized once (`canonicalize_range_set`) — deterministic sort, exact-duplicate collapse, overlapping/conflicting-range rejection (`rename/overlapping-reference`), and declaration+selected membership validation against the final canonical set. `commit_verified_occurrences` dependency-proves, canonicalizes, then projects the same canonical `ctx.verified` into `result.occurrences` (independent owned projection). `finalize_local_rename_from_context` in `query/rename.mt` consumes `ctx.verified` directly (same canonical set); rename overlap protection remains (`push_edit` still rejects overlap/out-of-order).
+- `projects/mtc/src/mtc/query/rename_snapshot.mt`: shared structured dependency proof (`DependencyProofStatus {proven,code,message}`) with `prove_program_dependencies` / `prove_no_program_dependencies` / `has_import_dependencies` (single program check: unresolved/override conflict then malformed-provider detail). `binding.mt` exposes `dependency_proof_for_document` adapter; binding and rename keep thin refusal adapters preserving stable codes/messages/precedence and avoiding duplicated original-graph checks.
+- Native tests added (`projects/mtc/test/binding_query_test.mt`): `test_binding_canonicalize_duplicates_and_order`, `test_binding_canonicalize_overlap_conflict_refused`, `test_binding_canonicalize_conflicting_coordinates_refused`, `test_binding_canonicalize_membership_validated`, `test_binding_and_rename_consumer_correspondence` (independent expected ranges; exact consumer correspondence).
+
+### Qualification (frozen SHA 7744fddb, seed-built `tmp/mtc-dev2`, TMPDIR outside repo)
+
+- `./tmp/mtc-dev2 test projects/mtc/test/binding_query_test.mt -I . --timeout 120` => 16/16 `ok`.
+- `./tmp/mtc-dev2 test projects/mtc -I . --timeout 120` => `35 test file(s), 0 failed` (log: `tmp/mtc-projects-test2.log`). Prior in-repo-TMPDIR run showed 1 unrelated `pack_test` `test_guard_keeps_files_out_and_include_overrides_it` failure; that test passes alone with external TMPDIR (confirmed).
+- M5.3A: `python3 -BO tools/rename_m53a_json_compat_check.py ./tmp/mtc-dev2 --reference ./tmp/mtc-ref-2678` => 3/3 match reference + 2 controls PASS. `python3 -B tools/rename_m53a_strengthened_check.py ./tmp/mtc-dev2` => 12/12 PASS.
+- M5.2 (all 11): `rename_m52_origins_check.py` FAILURES=0; `rename_m52_matrix_check.py` FAILURES=0; `rename_m52_roots_check.py` PASS; `rename_m52_scope_check.py` PASS; `rename_m52_zero_edit_refusal_check.py` RESULT PASS; `rename_m52_provider_redirect_check.py` IDENTICAL_CONTENT_RESULT PASS / RESULT PASS; `rename_m52_lsp_dirty_dep_check.py` RESULT PASS; `rename_m52_lsp_freshness_check.py` RESULT PASS; `rename_m52_lsp_symlink_identity_check.py` RESULT PASS; `rename_m52_prepare_consistency_check.py` RESULT PASS; `rename_m52_lsp_target_alias_check.py` RESULT PASS.
+- LSP/E2E: `python3 -B tools/rename_lsp_check.py $(pwd)/tmp/mtc-dev2` => RESULT PASS. `python3 -B tools/rename_e2e_check.py $(pwd)/tmp/mtc-dev2` => All rename e2e runtime checks passed.
+- B5/B7: `bash tools/rename_b5_run_all.sh $(pwd)/tmp/mtc-dev2` => 24/24, fault-injection 18/18+2/2 controls, counter 1001/1001, cache isolation PASS. `tools/rename_b7_*_check.py` batch => all PASS/0-failed (batch_negative 0 corrupted accepted; callable_fault 20/20+2/2; callers/capture/control_negative/deltas/edges/foreign_provider/hover/mapper/origin_fault/postval_fault/postval_permute_method/providers/provider_swap/provider_swap_late/provider_swap_method/string_fault/unicode/unicode_dirty PASS).
+- Memory/stress: `python3 -B tools/rename_memory_check.py $(pwd)/tmp/mtc-dev2` => PASS (growth 108KiB/0/0/0). `python3 -B tools/rename_b6_memory_stress_check.py $(pwd)/tmp/mtc-dev2` => PASS.
+- LSP conformance: `tools/mtc-tools lsp_conformance --bin $(pwd)/tmp/mtc-dev2` => 40 passed, 0 failed (40 cases).
+- Format/lint: `mtc format --write/--check` clean and `mtc lint` clean for touched files (binding.mt, rename.mt, rename_snapshot.mt, binding_query_test.mt).
+
+### Benchmark (internal, inspect_local_binding only)
+
+Method: temp fixture with `let x = 1` + N references (`let v{i} = x` ordinary; `let v{i} = f"#{x}"` interpolated) + `return x` (expected occurrences = N+2). Harness built once per case (`mtc build main.mt -I projects/mtc/src -I . --no-cache`), run with `tools/peak_rss.py -- <bin>` (wait4/VmHWM). Control = 1 in-process discovery (startup+1). Loop = 50 in-process discoveries (amortizes startup). 3 runs per measured point; medians reported.
+
+| case | refs | control median wall | control median HWM | loop(50) median wall | loop(50) median HWM | amortized ms/discovery |
+|---|---:|---:|---:|---:|---:|---:|
+| ordinary | 1 | 0.00s | 14220 KiB | 0.13s | 39864 KiB | 2.65 |
+| ordinary | 100 | 0.02s | 14324 KiB | 1.21s | 60904 KiB | 24.29 |
+| ordinary | 1000 | 16.16s | 15076 KiB | 826.29s | 288648 KiB | 16533 |
+| ordinary | 5000 | (control running at handoff; not completed) | - | not run | - | - |
+| interpolated | 1/100/1000/5000 | not completed (queued after 5000 control) | - | not run | - | - |
+
+Scaling (ordinary): 1->100 refs gives ~9.2x per-discovery cost for 100x refs; 100->1000 gives ~681x for 10x refs (superlinear/quadratic). The 5000 control was started but not completed within this session window; 1000 already demonstrates material scaling risk.
+
+### Ownership/retained-growth
+
+- Binding/rename memory/stress checks passed (`rename_memory_check.py`, `rename_b6_memory_stress_check.py`: repeated success/refusal, no retained growth in measured cases). Binding-specific retained-growth harness for inspect_local_binding was not completed as a separate benchmark artifact beyond existing memory checks + 50-iteration loop runs above (which release result per iteration).
+
+### Structural guard
+
+- `tools/mtc-tools refactor_guard --check` => ok.
+- `tools/mtc-tools refactor_guard --check --strict --ratchet` => FAIL (2): `dead-export (test_only): projects/mtc/src/mtc/query/binding.mt:canonicalize_binding_ranges_for_test` (intentional test seam used by native tests), `ratchet: total code lines 217683 > baseline 217112 + 0` (+571; total growth deferred per task). **Duplication budget restored** (no duplication ratchet failure).
+
+### Limitations / not completed
+
+- `test/mt` compiler tests and `tools/bootstrap.sh` fixed-point bootstrap not run in this session (time/resource; session was dominated by suite/benchmark). No golden/baseline refresh.
+- Benchmark incomplete for ordinary 5000 and interpolated 1/100/1000/5000 full median/loop matrix (ordinary 5000 control still running when handoff written). No public binding CLI/protocol/syntax changes, no merge/release/seed rotation, no M5.3B.
