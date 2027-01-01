@@ -1,10 +1,8 @@
 # Planning Status
 
-Current project line: **0.48.1, released** (`main`).  The newest tag is
-`v0.48.1`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.49.0, released** (`main`).  The newest tag is
+`v0.49.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
-
-- **M5.3/M5.4/M5.5 multi-file refactoring (working tree, unreleased)** — added `mtc refactor move SYMBOL --to MODULE` (M5.3 public top-level function relocation between same-package modules with declaration/doc move, deterministic reference/module-alias rewriting, destination-capture self-import fallback and old-import cleanup) and `mtc refactor change-signature SYMBOL` (M5.4 parameter rename with scope-aware body/default-expression rewrites and named-argument call-label updates, trailing defaulted parameter add and default edit, including extending methods), both on the shared M5.5 multi-file `refactor_transaction` layer (original/candidate SHA-256 plan ids, read-only workspace-overlay validation, exact-byte prewrite checks, safe-writer path-ordered apply, post-write readback verification and rollback on failure). Contract in `docs/compiler-services.md` §9; JSON schema `mtc.refactor.v1`; native tests in `projects/mtc/test/refactor_test.mt`; golden CLI cases added (315 cases). No release or tag yet.
 
 ## Authoritative documents
 
@@ -13,8 +11,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
   historical; the 0.46.0 ledger section records the AI-first services cut,
-  Sessions 389–392 record M5.2, M5.3A and M6 explanations, and `HANDOFF.md`
-  carries the 0.48.1 release notes (including the 0.48.0 M5.1 release record).
+  Sessions 389–394 record M5.2, M5.3A, M6 explanations and M5.3–M5.5
+  refactoring, and `HANDOFF.md` carries the 0.49.0 release notes (including
+  the 0.48.1 and 0.48.0 release records).
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -22,7 +21,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
-- **M6 compiler explanations (working tree, unreleased)** — added `mtc explain allocations|ownership|dispatch|lowering` over the shared snapshot/query facts/lowering driver/IR formatter (`mtc.explain.v1`, canonical ranges, deterministic human/JSON output, explicit coverage gaps and fixed output bounds). Allocations walk lowered IR allocation primitives and query call-site paths; ownership projects analyzer bindings/moves/transfers/borrows/returned views with escape checks; dispatch classifies call edges; lowering renders matched IR instances. Contract in `docs/compiler-services.md` §8; golden CLI and native explain tests added; persistent service remains intentionally deferred (no benchmark-proven need). Dogfooded on the live Boba Engine runtime and Workshop game (`World.update_behavior_report`, `workshop.rules.apply_action`): fixed missed async-`__resume` allocation facts and primitive/`str` extension-method IR linkage matching (`str_equal`), with regression tests; Workshop ownership/dispatch/lowering complete, allocation paths identify concrete `String.from_str`/`mt_heap_realloc` and Vec paths. No release or tag yet.
+- **0.49.0 (released) — M6 explanations and M5.3–M5.5 multi-file refactoring**: ships `mtc explain allocations|ownership|dispatch|lowering` (schema `mtc.explain.v1`, contract `docs/compiler-services.md` §8) and `mtc refactor move` / `mtc refactor change-signature` on the shared multi-file `refactor_transaction` layer (original/candidate SHA-256 plan ids, read-only workspace-overlay validation, exact-byte prewrite checks, safe-writer path-ordered apply, post-write readback verification and rollback; schema `mtc.refactor.v1`, contract §9). Includes native tests (`explain_test.mt`, `refactor_test.mt`), Boba/Workshop explanation dogfood fixes (async-`__resume` and primitive/`str` extension-method linkage), 315 golden CLI cases, and a reviewed ratchet baseline refresh (`total_code` 226379). Release artifact `dist/mtc-0.49.0-linux-x86_64.tar.gz` (14,749,631 bytes, sha256 `df861d063194af2c698d097cae2dc30ccea947ae25ff1cabcaa2068549921160`), refreshed seed `vendor/bootstrap/linux-x86_64/mtc` (10,903,616 bytes, sha256 `0a2b739aa361e779db7d61cf3251b1d70e126133b0225b8021a53f5d0be1d6d4`), tag `v0.49.0`; clean-path release smoke, deterministic repackage and Ubuntu 24.04/Arch container smokes passed, installed locally as `mtc 0.49.0`.
 
 - **0.48.1 (released) — M5.2/M5.3A semantic-service completion**: tag `v0.48.1` at `8c545b74`; release artifact `dist/mtc-0.48.1-linux-x86_64.tar.gz` (14,602,627 bytes, sha256 `e4f2581da0c9ad6d2b5a658676b04ad4931541f9143c29fdb701cbb5ef7d1b39`); seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (sha256 `e1d870413766e5e40a16bdb2d40e901f9ef8965b01784d2209d35bb13358ca49`). Sits on the merged M5.2 local rename origins (`2678c115`) and M5.3A shared read-only local binding discovery (`d7d5f104`, cubic binding-query/flow fixes in `8c545b74`); binding query remains an internal service without a public CLI. See `HANDOFF.md` and `docs/self-host-plan.md` sessions 389+.
 

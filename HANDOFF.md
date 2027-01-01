@@ -1,12 +1,20 @@
 # Milk Tea implementation handoff
 
+## 0.49.0 release
+
+- **Release:** version `0.49.0` (M6 compiler explanations and M5.3–M5.5 multi-file semantic refactoring). Tag `v0.49.0` / GitHub release published after this commit is pushed.
+- **Artifact:** `dist/mtc-0.49.0-linux-x86_64.tar.gz` (14,749,631 bytes, SHA-256 `df861d063194af2c698d097cae2dc30ccea947ae25ff1cabcaa2068549921160`, `mtc 0.49.0`, linux x86_64); clean-path release smoke, deterministic repackage (identical SHA-256), Ubuntu 24.04 and Arch container smokes, and local install to `~/.local/opt/mtc/0.49.0` passed.
+- **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (10,903,616 bytes, SHA-256 `0a2b739aa361e779db7d61cf3251b1d70e126133b0225b8021a53f5d0be1d6d4`).
+- **Contents:** ships M6 `mtc explain allocations|ownership|dispatch|lowering` (`mtc.explain.v1`, contract `docs/compiler-services.md` §8) and M5.3–M5.5 `mtc refactor move` / `mtc refactor change-signature` on the shared multi-file transaction layer (`mtc.refactor.v1`, contract §9), with native tests (`explain_test.mt`, `refactor_test.mt`), 315 golden CLI cases, service docs, and a reviewed ratchet baseline refresh. Includes Boba/Workshop explanation dogfood fixes for async-`__resume` and primitive/`str` extension-method linkage. M6 persistent service remains intentionally deferred; M7 behavioral contracts was not started pending a separate language design review and approval.
+- **Version hygiene:** bumped authored `cli_help.VERSION` and help banner, README/docs/Docker/skill/inspect version references, and re-recorded the version-bearing golden CLI rows to `0.49.0`.
+
 ## 0.48.1 release
 
 - **Release:** version `0.48.1` (M5.3A.3 binding-query/flow cubic fixes on top of merged M5.2 local rename origins and M5.3A shared read-only local binding discovery). Tag `v0.48.1` at `8c545b74`.
 - **Artifact:** `dist/mtc-0.48.1-linux-x86_64.tar.gz` (14,602,627 bytes, SHA-256 `e4f2581da0c9ad6d2b5a658676b04ad4931541f9143c29fdb701cbb5ef7d1b39`, linux x86_64).
 - **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (10,520,104 bytes, SHA-256 `e1d870413766e5e40a16bdb2d40e901f9ef8965b01784d2209d35bb13358ca49`).
 - **Contents:** ships the M5.3A shared local-binding discovery proof and M5.3A.3 cubic-path/flow fixes (`d7d5f104`, `8c545b74`) together with the M5.2 local rename origins work (`2678c115`) merged after `0.48.0`; `mtc query` remains unchanged as the public surface and binding query remains internal. Session evidence and qualification records are in `docs/self-host-plan.md` sessions 389+.
-- **Post-release working tree:** M6 compiler explanations (`mtc explain allocations|ownership|dispatch|lowering`, schema `mtc.explain.v1`, contract in `docs/compiler-services.md` §8) are added on `main` after the `v0.48.1` tag and are not part of that release artifact. Dogfooded against Boba Engine runtime and the Workshop game; fixed missed async-`__resume` and primitive/`str` extension-method IR matching with native regressions. M5.3/M5.4/M5.5 multi-file refactoring (`mtc refactor move` and `mtc refactor change-signature`, schema `mtc.refactor.v1`, contract in `docs/compiler-services.md` §9) is also in the post-release working tree with native tests and golden CLI cases.
+- **Post-release follow-up (shipped in 0.49.0):** M6 compiler explanations (`mtc explain allocations|ownership|dispatch|lowering`, schema `mtc.explain.v1`, contract in `docs/compiler-services.md` §8) were added on `main` after the `v0.48.1` tag and are not part of that release artifact. Dogfooded against Boba Engine runtime and the Workshop game; fixed missed async-`__resume` and primitive/`str` extension-method IR matching with native regressions. M5.3/M5.4/M5.5 multi-file refactoring (`mtc refactor move` and `mtc refactor change-signature`, schema `mtc.refactor.v1`, contract in `docs/compiler-services.md` §9) was also added after the tag; both shipped in `0.49.0`.
 
 ## 0.48.0 release
 
