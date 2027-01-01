@@ -22,7 +22,7 @@ public struct UsageEntry:
 
 ## The self-host's command set in help order.
 public function command_summary_count() -> ptr_uint:
-    return 35
+    return 37
 
 
 public function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -94,11 +94,15 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
         return CommandSummary(name = "repair", summary = "Preview and apply one compiler-verified prefer-let repair")
     if index == 33:
         return CommandSummary(name = "rename", summary = "Preview and apply a same-file local semantic rename")
+    if index == 34:
+        return CommandSummary(name = "explain", summary = "Explain allocations, ownership, dispatch or lowering")
+    if index == 35:
+        return CommandSummary(name = "refactor", summary = "Preview and apply multi-file semantic refactorings")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 public function usage_count() -> ptr_uint:
-    return 48
+    return 50
 
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
@@ -266,6 +270,16 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
         return UsageEntry(
             command = "rename",
             text = "       mtc rename PATH LINE COLUMN NEW_NAME [--format human|json] [--apply PLAN_ID] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 47:
+        return UsageEntry(
+            command = "explain",
+            text = "       mtc explain allocations|ownership|dispatch|lowering NAME [PATH_OR_PACKAGE] [--format human|json] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 48:
+        return UsageEntry(
+            command = "refactor",
+            text = "       mtc refactor move SYMBOL --to MODULE [PATH_OR_PACKAGE] [--format human|json] [--apply PLAN_ID] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
 
@@ -1140,9 +1154,81 @@ function print_rename_command_help(command: str, to_err: bool) -> bool:
     return true
 
 
+function print_explain_command_help(command: str, to_err: bool) -> bool:
+    if not command.equal("explain"):
+        return false
+    emit_line(
+        to_err,
+        "Usage: mtc explain allocations|ownership|dispatch|lowering NAME [PATH_OR_PACKAGE] [options]",
+    )
+    emit_line(to_err, "")
+    emit_line(to_err, "  Explain compiler decisions for one project function or method.")
+    emit_line(to_err, "  `allocations` reports direct allocation sites from lowered IR and")
+    emit_line(to_err, "  call paths through project functions to standard-library allocation")
+    emit_line(to_err, "  boundaries. `ownership` reports parameter roles, locals, moves,")
+    emit_line(to_err, "  raw-pointer transfers, implicit borrows and returned views from")
+    emit_line(to_err, "  checked analyzer facts. `dispatch` classifies every call edge as")
+    emit_line(to_err, "  static, dynamic or unknown with its mechanism and origin range.")
+    emit_line(to_err, "  `lowering` prints the lowered IR instances matched to the symbol.")
+    emit_line(to_err, "  Output is deterministic, bounded and read-only; JSON uses schema")
+    emit_line(to_err, "  `mtc.explain.v1` with canonical ranges, coverage gaps and completeness.")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Options:")
+    emit_line(to_err, "    --format human|json             Output format (default human).")
+    emit_line(to_err, "    --select N                      Choose the Nth candidate (1-based).")
+    emit_line(to_err, "    --path PATH                     Project file or package directory.")
+    emit_line(to_err, "    --platform PLATFORM             linux|windows|wasm|android.")
+    emit_line(to_err, "    --locked, --frozen              Package lock resolution modes.")
+    emit_line(to_err, "    -I PATH                         Additional module root (repeatable).")
+    if to_err:
+        let _ = terminal.flush_stderr()
+    return true
+
+
+function print_refactor_command_help(command: str, to_err: bool) -> bool:
+    if not command.equal("refactor"):
+        return false
+    emit_line(
+        to_err,
+        "Usage: mtc refactor move SYMBOL --to MODULE [PATH_OR_PACKAGE] [options]",
+    )
+    emit_line(to_err, "       mtc refactor change-signature SYMBOL [PATH_OR_PACKAGE] [options]")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Preview (default, read-only) or apply a multi-file semantic refactoring.")
+    emit_line(to_err, "  `move` relocates one public top-level function between modules in the")
+    emit_line(to_err, "  same package, updates every proven reference and manages imports.")
+    emit_line(to_err, "  `change-signature` renames parameters, appends defaulted parameters or")
+    emit_line(to_err, "  changes parameter defaults and updates named-argument call sites.")
+    emit_line(to_err, "  Plans use schema `mtc.refactor.v1`, carry deterministic file SHA-256")
+    emit_line(to_err, "  digests, bounded diffs and explicit refusal diagnostics.  Apply requires")
+    emit_line(to_err, "  `--apply PLAN_ID`, revalidates exact original bytes and rolls back all")
+    emit_line(to_err, "  written files when any write, readback or validation fails.")
+    emit_line(to_err, "")
+    emit_line(to_err, "  Options:")
+    emit_line(to_err, "    --to MODULE                     Destination module for `move`.")
+    emit_line(to_err, "    --rename-param OLD=NEW          Rename a parameter and named-argument labels (repeatable).")
+    emit_line(to_err, "    --add-param \"NAME: TYPE = EXPR\" Append a defaulted parameter (repeatable).")
+    emit_line(to_err, "    --set-default NAME=EXPR         Set or replace a parameter default (repeatable).")
+    emit_line(to_err, "    --preview                       Explicit preview mode (the default).")
+    emit_line(to_err, "    --apply PLAN_ID                 Apply exactly the previewed plan.")
+    emit_line(to_err, "    --select N                      Choose the Nth candidate (1-based, preview only).")
+    emit_line(to_err, "    --format human|json             Output format (default human).")
+    emit_line(to_err, "    --path PATH                     Project file or package directory.")
+    emit_line(to_err, "    --platform PLATFORM             linux|windows|wasm|android.")
+    emit_line(to_err, "    --locked, --frozen              Package lock resolution modes.")
+    emit_line(to_err, "    -I PATH                         Additional module root (repeatable).")
+    if to_err:
+        let _ = terminal.flush_stderr()
+    return true
+
+
 ## The per-command help (`mtc help <command>`, `mtc <command> --help`).
 ## Returns false when the command has no help block.
 public function print_command_help(command: str, to_err: bool) -> bool:
+    if print_refactor_command_help(command, to_err):
+        return true
+    if print_explain_command_help(command, to_err):
+        return true
     if print_rename_command_help(command, to_err):
         return true
     if print_repair_command_help(command, to_err):

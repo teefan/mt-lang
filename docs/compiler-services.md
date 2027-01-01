@@ -1,13 +1,14 @@
-# Compiler services — `query`, `context`, `impact`, `verify`, `repair` and `rename`
+# Compiler services — `query`, `context`, `impact`, `verify`, `repair`, `rename`, `explain` and `refactor`
 
 `mtc` exposes compiler services over the same package resolution, platform
 selection, include roots, dependency graph, parser, analyzer and symbol facts
 used by `mtc check`, `mtc build`, `mtc test` and `mtc inspect`.  `query`,
-`context` and `impact` are read-only; `verify` runs read-only checks and then
-child build/tests; `repair` previews a compiler-verified edit read-only and can
-apply exactly one explicitly selected plan through a safe atomic replacement.
-They are available on every build without an editor, daemon or network
-connection.
+`context`, `impact` and `explain` are read-only; `verify` runs read-only checks
+and then child build/tests; `repair` previews a compiler-verified edit
+read-only and can apply exactly one explicitly selected plan through a safe
+atomic replacement; `refactor` previews multi-file semantic changes read-only
+and applies exactly one transaction plan through the shared safe writer.  They
+are available on every build without an editor, daemon or network connection.
 
 ```sh
 mtc query symbol inventory.can_add --format json
@@ -25,15 +26,24 @@ mtc verify --changed --since HEAD --format json
 mtc verify --full --format json
 mtc repair src/score.mt --format json
 mtc repair src/score.mt --format json --apply PLAN_ID
+mtc explain allocations inventory.refresh --format json
+mtc explain ownership inventory.add_item --format json
+mtc explain dispatch entity.draw --format json
+mtc explain lowering physics.integrate
+mtc refactor move inventory.can_add --to inventory.rules --format json
+mtc refactor change-signature inventory.add_item --rename-param item=entry --format json
 ```
 
 Every command accepts a positional path/package or `--path PATH` and `-I PATH`
 (repeatable), `--platform linux|windows|wasm|android`, `--locked` and
 `--frozen`.  From a package root the path operand may be omitted.  `query`,
-`context`, `impact` and `repair` preview never execute project code or write
-project files.  `verify` runs read-only format/check/lint stages first and only
-then builds/tests in child processes.  `repair --apply PLAN_ID` writes one file
-only after compiler validation and safe-write preconditions pass.
+`context`, `impact`, `explain`, `repair` and `refactor` previews never execute
+project code or write project files.  `verify` runs read-only format/check/lint
+stages first and only then builds/tests in child processes.  `repair --apply
+PLAN_ID` writes one file only after compiler validation and safe-write
+preconditions pass; `refactor --apply PLAN_ID` writes only the exact previewed
+multi-file transaction and restores already-written files when any later write,
+readback or validation fails.
 
 ## 1. Process contract
 
@@ -112,7 +122,7 @@ only after compiler validation and safe-write preconditions pass.
   "schema": "mtc.query.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.48.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.48.1", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {
     "package": "inventory",
     "package_kind": "library",
@@ -815,7 +825,7 @@ A proposed preview document is deterministic and versioned:
   "schema": "mtc.repair.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.48.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.48.1", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {"package": "scorelib", "package_kind": "library", "entry": "src/score.mt",
     "root_module": "score", "source_root": "src", "platform": "linux",
     "target": "linux-x86_64", "dependencies": []},
@@ -1135,7 +1145,244 @@ refused diagnostics on stderr.
 
 ---
 
-## 8. Reuse and deliberate boundaries
+## 8. `mtc explain` (`mtc.explain.v1`)
+
+`mtc explain` answers compiler-level questions about one project callable
+(`function` or `method` with a body):
+
+```sh
+mtc explain allocations NAME [PATH_OR_PACKAGE] [options]
+mtc explain ownership NAME [PATH_OR_PACKAGE] [options]
+mtc explain dispatch NAME [PATH_OR_PACKAGE] [options]
+mtc explain lowering NAME [PATH_OR_PACKAGE] [options]
+```
+
+Options match the other services: `--format human|json`, `--select N`,
+`--path PATH`, `--platform linux|windows|wasm|android`, `--locked`, `--frozen`
+and repeatable `-I PATH`.  The default topic output is human-readable; JSON
+emits one deterministic `mtc.explain.v1` object with the common envelope
+fields (`schema`, `ok`, `complete`, `compiler`, `scope`), then `topic`, `query`,
+`resolved`, `symbol`, `explanation`, `coverage_gaps` and `diagnostics`.
+Externally declared symbols (standard library or raw bindings), non-callable
+symbols and bodies without lowering are refused with
+`explain/unsupported-target` or `explain/no-lowered-instance`; target
+resolution failures reuse the query candidate/retry envelope with
+`explain/target-not-found`, `explain/ambiguous-target` or
+`explain/invalid-selection`.  Staleness, snapshot diagnostics and target setup
+failures follow the shared process contract.  Nothing writes project files,
+executes project code, starts a daemon or accesses the network.
+
+The four topics are projections over one request snapshot and existing
+compiler facts — there is no second analyzer:
+
+- **`allocations`** lowers the platform-selected program through the real
+  lowering driver and matches the symbol's declarations, generic instances,
+  primitive/`str` extension methods (bare `<type>_<method>` linkage) and async
+  `__resume` functions to IR.  Synthetic resume functions without a module
+  stamp infer their source module from the linkage prefix.  Direct allocation sites come from lowered
+  IR calls to the compiler/runtime allocation primitives (`mt_format_str_make`,
+  `mt_format_str_make_scratch`, `mt_format_str_make_compiler_temp`,
+  `mt_str_concat`, `mt_async_alloc`, `mt_detach_run`,
+  `mt_entry_argv_to_span_str`, `mt_foreign_str_to_cstr_temp`,
+  `mt_scratch_alloc`, `mt_compiler_temp_alloc`, the `mt_heap_*` gateway and
+  C allocator externs).  Each allocation has a kind (`heap`, `scratch` or
+  `compiler-temp`), operation, detail, path and source line; lowering retains
+  line granularity for synthesized sites.  `paths` list semantic call chains
+  whose steps carry symbol identity plus the exact canonical query call-edge
+  `call_site` (path and range) where one exists, ending at either a project
+  direct allocation or a standard-library/external boundary summarized by
+  walking its lowered IR call graph.  The explanation carries `instances`
+  (matched linkage names), `direct_allocations`, `paths`, and a `summary`
+  (`direct_allocation`, `may_allocate`, `allocation_kinds`).  `complete` is
+  false when a reachable call is unresolved, a callee cannot be classified, or
+  an IR summary reaches an indirect or non-runtime external call; gaps carry
+  `explain/unresolved-call`, `explain/allocation-unclassified` or
+  `explain/allocation-unknown`.  Paths, direct sites, depth, unknown entries
+  and gaps are bounded (`64` paths, `64` direct sites, depth `8`, `24` gaps,
+  `24` unknown entries) and truncation sets `complete:false` with
+  `explain/allocation-path-limit`, `explain/allocation-direct-limit`,
+  `explain/allocation-depth-limit` or the corresponding limit gap.  A function
+  with no reachable allocation reports an empty direct list and no paths with
+  `complete:true` when coverage is closed.
+- **`ownership`** reports parameter and receiver roles (`owned`,
+  `borrowed-reference`, `borrowed-span`, `borrowed-text-view`,
+  `borrowed-c-string`, `borrowed-interface`, `owned-text`, `value`), local and
+  loop bindings with canonical identifier ranges, mutable state, analyzer moves
+  (`own_move_exprs`), raw-pointer/manual ownership transfers
+  (`own_transfer_names`), implicit mutable borrows (`borrow_argument_sites`),
+  and returned identifier views/values.  Binding state is `in-scope`, `moved` or
+  `transferred-to-raw`; escaped returned views are classified separately from
+  returned owners/values.  `escapes.can_reference_outlive_owner` is always
+  `false` for a clean snapshot with the basis `checked ownership rules; the
+  snapshot has no ownership diagnostics`.  Destructured locals are not
+  enumerated and report `explain/ownership-destructuring` with
+  `complete:false`.  Ranges use the identifier token start and the identifier's
+  UTF-8 byte length, with 1-based line/column and 0-based offsets.  Each
+  ownership collection is capped at 128 rows with an `explain/ownership-limit`
+  gap and `complete:false` when truncated.
+- **`dispatch`** classifies every `call`/`method_call` query edge whose source
+  is the requested symbol: `mode` is `static`, `dynamic` or `unknown`;
+  `mechanism` is `direct-function`, `imported-function`, `instance-method`,
+  `static-method`, `interface-dispatch`, `indirect-callable`, `callable-field`
+  or `unresolved`; `specialized` records specialized calls; `reason`,
+  `certainty`, `callee` (null when unresolved), `edge_kind`, `path` and the
+  canonical edge `range` are preserved.  `summary` counts calls by mode.
+  Unresolved static calls are documented gaps `explain/dispatch-unknown` and
+  set `complete:false`; dynamic interface/indirect dispatch is reported as a
+  dynamic mode without guessing a runtime target.  Call rows are capped at 256
+  with an `explain/dispatch-limit` gap and `complete:false` when truncated.
+- **`lowering`** renders the matched lowered IR instances with the shared IR
+  formatter (`linkage_name`, `name`, `module`, `truncated`, `lowered_ir`, plus
+  `omitted_instances`).  Output is bounded to 8 instances and 24,576 UTF-8 bytes
+  per instance using UTF-8-safe truncation; truncation or omission adds
+  `explain/lowering-truncated` / `explain/lowering-instance-limit` gaps and
+  sets `complete:false`.  Human mode prints the same IR blocks with a header
+  per instance when there is more than one.
+
+The optional persistent compiler service discussed for M6 is not introduced:
+all services remain one-shot snapshot processes that can share the existing
+analysis and lowering machinery without a daemon lifetime, invalidation
+protocol, memory residency or client-isolation surface.  That decision can be
+revisited only when measurements demonstrate a concrete latency win over the
+stateless CLI.
+
+## 9. `mtc refactor` (`mtc.refactor.v1`)
+
+`mtc refactor` implements the M5.3/M5.4 multi-file refactoring milestone on
+the M5.5 shared transaction layer.  It previews (default, read-only) or applies
+one compiler-authorized refactoring:
+
+```sh
+mtc refactor move SYMBOL --to MODULE [PATH_OR_PACKAGE] [options]
+mtc refactor change-signature SYMBOL [PATH_OR_PACKAGE] [options]
+mtc refactor change-signature SYMBOL --rename-param OLD=NEW --add-param "NAME: TYPE = DEFAULT" --set-default NAME=EXPR [options]
+```
+
+Both operations accept `--format human|json`, `--select N`, `--path PATH`,
+`--platform linux|windows|wasm|android`, `--locked`, `--frozen`, repeatable
+`-I PATH`, `--preview` (explicit default) and `--apply PLAN_ID`.  JSON mode
+emits exactly one `mtc.refactor.v1` object with the shared compiler/scope
+envelope plus:
+
+- `mode` (`preview` or `apply`), `status` (`preview`, `applied`, `refused` or
+  `failed`), `operation` (`move` or `change-signature`), `plan_id` (64 lowercase
+  hex characters, or null when refused before a plan exists).
+- `target`: `move` reports `name`, `qualified_name`, `new_qualified_name`,
+  `from_module`, `to_module`, `source_path` and `destination_path`;
+  `change-signature` reports `name`, `qualified_name`, `module`, `path` and
+  `signature_before`.
+- `summary` (`files_changed`, `references_updated` for move;
+  `files_changed`, `call_sites_updated`, `changes` for change-signature).
+- `changes` (change-signature): ordered `{kind, name, detail}` entries for
+  `rename-parameter`, `add-parameter` and `set-default`.
+- `files`: deterministic path-sorted entries `{path, old_sha256, new_sha256,
+  edits, diff}` where hashes are SHA-256 of the exact original/candidate bytes
+  and each `diff` is a bounded unified hunk (4,096 UTF-8 bytes, truncated with
+  `... diff truncated ...`).
+- `validation` (apply): `{performed, parse, bindings, detail}`.
+- `diagnostics`: the shared diagnostic array; refused previews and failures
+  exit nonzero, successful preview/apply exit zero.
+
+### 9.1 `move`
+
+`move` relocates one **public top-level function with a body** to another
+module in the same package (`--to MODULE` is required and the destination must
+be a loaded non-external module).  The preview:
+
+- removes the declaration, its attached contiguous `##` documentation and the
+  separating blank lines from the source module, inserting the same block at
+  the end of the destination with canonical two-blank-line separation;
+- rewrites every proven `call`, `method_call` or `value_reference` edge that
+  targets the declaration to a qualified reference through the destination
+  module's import alias, adding `import <destination> as <alias>` wherever the
+  caller does not already import it and choosing a deterministic collision-free
+  alias when the default last path segment is occupied;
+- removes an old source-module import once no identifier outside import lines
+  uses it (and trims orphaned blank lines when no replacement import shares the
+  offset);
+- strips the qualifier for destination-module call sites unless the
+  destination source contains a same-named identifier outside the rewritten
+  reference ranges (a possible capture), in which case it adds a self import
+  and keeps destination calls qualified to preserve binding identity.
+
+Refusals are explicit and edit-free: universal target resolution codes
+(`refactor/target-not-found`, `refactor/ambiguous-target`,
+`refactor/invalid-selection`), `refactor/unsupported-declaration` (non-function,
+nested/method/type/value, external or test, no body),
+`refactor/visibility` (private move), `refactor/same-module`,
+`refactor/unknown-module`, `refactor/collision` (destination already declares
+the name in any namespace), `refactor/unsupported-reference` (unsupported edge
+kind or uncertain reference), `refactor/edit-conflict`,
+`refactor/validation-failed` and `refactor/invalid-plan`/`stale-plan`.
+Preview is read-only and validated through the workspace overlay.
+
+### 9.2 `change-signature`
+
+`change-signature` changes one ordinary project function or extending
+function/method signature with repeatable options:
+
+- `--rename-param OLD=NEW` renames a declared parameter, rewrites references
+  bound to that parameter inside the function body and parameter default
+  expressions (using the existing scope-binding table so shadowed locals are
+  left unchanged), and rewrites named-argument labels (`OLD = value`) at every
+  proven call site that resolves to this declaration.
+- `--add-param "NAME: TYPE = DEFAULT"` appends a trailing parameter with a
+  required default expression; existing call sites stay valid because omitted
+  arguments inline the default.  Declaration layout is handled for single-line
+  lists and multiline lists (including trailing-comma style).
+- `--set-default NAME=EXPR` sets or replaces an existing parameter's default
+  expression in the declaration.
+
+Parameter names are validated as single Milk Tea identifiers, duplicate final
+names and duplicate rename/default targets are refused, and
+`--rename-param` requires a different new name.  A preview with no change
+options is a valid no-op plan (zero files/changes) so callers can inspect the
+current signature target.  Refusals include `refactor/invalid-change`,
+`refactor/unsupported-declaration`, `refactor/unsupported-reference` (an
+uncertain or unproven call/reference edge), `refactor/edit-conflict`,
+`refactor/validation-failed`, target-resolution and plan-id codes.  No
+non-defaulted parameter removal, return-type change, external/interface
+declaration rewrite, automatic formatting or call-argument synthesis is
+performed; candidate validation through the analyzer refuses whole-package
+errors such as broken interface implementations.
+
+### 9.3 Shared transaction (M5.5)
+
+Both commands produce per-file replacement edits in original-file byte offsets
+and derive candidates in memory through the shared `refactor_transaction`
+layer.  The deterministic `plan_id` is SHA-256 over schema, operation, target,
+canonical detail/options key and path-sorted `{path, old_sha256, new_sha256}`
+entries, so it binds the exact original and candidate bytes of every file.
+Preview runs `validate_candidates` by opening all candidate buffers in the
+existing LSP workspace overlay and analyzing each changed file without touching
+disk; any error-severity candidate diagnostic refuses the plan.
+
+Apply requires the exact 64-hex `plan_id`, re-derives the current preview (a
+missing/moved target or changed bytes reports `refactor/stale-plan`), checks
+that every file still equals its original SHA-bound text before any write, and
+writes in deterministic path order through the shared safe atomic writer.  If
+a write fails after earlier files changed, or any post-replacement exact
+readback differs from the candidate, every already-written file is restored
+through the safe writer (only when it still equals the candidate this
+transaction wrote) and `refactor/rolled-back`/`refactor/rollback-failed` is
+reported.  The transaction never overwrites a newer external writer, refuses
+symlinks/multiply-linked/read-only targets via the shared safe-writer policy,
+and reports `refactor/concurrent-edit`, `refactor/write-failed`,
+`refactor/read-failed`/`readback-failed` and `refactor/rolled-back`.
+
+### 9.4 Boundaries
+
+`move` is limited to public top-level functions in one package; moving types,
+values, struct methods, external/test declarations, or across packages is not
+implemented.  `change-signature` covers ordinary project functions and
+extending methods; it does not remove parameters, change return types, rewrite
+external/foreign declarations, infer new call arguments, or update callers
+outside the analyzed package snapshot.  Neither command reformats unrelated
+code, resolves merge conflicts, or runs project tests/builds (use `mtc verify`
+after apply).  The implementation introduces no persistent daemon, separate
+semantic analyzer, network access or language-grammar change.
+
+## 10. Reuse and deliberate boundaries
 
 The services reuse the loader's package/platform/include/dependency resolution,
 the parser AST, analyzer types/resolutions, `mtc inspect`'s source-coordinate
@@ -1144,11 +1391,18 @@ the `mtc test` TAP runner.  `mtc repair` additionally reuses the fix engine's
 `prefer-let` producer (a token-level `var`→`let` edit on top of the same
 engine) and compiler analysis; it records implicit `ref[T]`/mutable `span[T]`
 borrow sites as an analysis fact without changing existing linter diagnostics
-or `mtc lint --fix`.  They do not introduce a second semantic analyzer, a
-persistent daemon, a language model or a network call.  The only intentional
-read-only adaptation is package resolution without source materialization for
-remote dependencies.  `mtc inspect`, `mtc.check.v1`, `mtc test` and existing
-lint fix contracts are preserved unchanged.
+or `mtc lint --fix`.  `mtc explain` reuses the same snapshot, query facts and
+call edges, the analyzer's ownership maps and AST, the lowering driver for the
+target platform, and the shared IR formatter; it adds projections over those
+facts rather than a new semantic analysis pass.  `mtc refactor` reuses the same
+snapshot, query facts/call edges, parser AST and `mtc.lsp.scope` binding table,
+the existing workspace candidate overlay, the safe atomic writer and the
+rename transaction's exact-byte readback/restore helpers; it derives edits and
+plan hashes rather than introducing another analyzer or editor service.  The services do not introduce
+a second semantic analyzer, a persistent daemon, a language model or a network
+call.  The only intentional read-only adaptation is package resolution without
+source materialization for remote dependencies.  `mtc inspect`, `mtc.check.v1`,
+`mtc test` and existing lint fix contracts are preserved unchanged.
 
 Known boundaries: static interface/dynamic dispatch and indirect calls are
 reported as unresolved rather than guessed; attribute or manifest/native/asset
@@ -1179,7 +1433,7 @@ modules rather than a resolved manifest version graph, and the project file
 target is a single active source module outside a package (not a recursive
 subtree).
 
-## 9. Troubleshooting
+## 11. Troubleshooting
 
 - **Ambiguous symbol**: run `mtc query symbol NAME --format json`, then pass a
   qualified `module.name` or `--select N`.  `references` and `context` require
@@ -1215,3 +1469,22 @@ subtree).
   means the file or target changed, the candidate disappeared, or the plan was
   already applied; never reuse an old plan id.  `no-changes` with exit 0 means
   there is no eligible compiler-authorized repair right now.
+- **Explain gaps**: `explain allocations` reports `explain/unresolved-call`,
+  `explain/allocation-unclassified`, `explain/allocation-unknown` or limit gaps
+  when allocation reachability cannot be closed; `explain ownership` reports
+  `explain/ownership-destructuring` for destructured locals; `explain dispatch`
+  reports `explain/dispatch-unknown` for unresolved calls and keeps dynamic
+  interface/indirect calls as dynamic modes; `explain lowering` truncates IR
+  at the documented byte/instance limits.  External symbols are not explained
+  directly; start from a project callable that calls them.
+- **Refactor refusals**: `refactor/stale-plan` means bytes, target or options
+  changed after preview (or the plan was already applied); rerun preview and
+  use the new `plan_id`.  `refactor/concurrent-edit` means a file changed
+  between validation/writes and nothing was overwritten.  `refactor/collision`,
+  `refactor/visibility`, `refactor/same-module`, `refactor/unknown-module`,
+  `refactor/unsupported-declaration` and `refactor/unsupported-reference` are
+  deterministic scope refusals; `refactor/validation-failed` reports the
+  analyzer error that blocked the candidate overlay.  For `change-signature`,
+  an uncertain/unproven call edge is refused rather than partially rewritten;
+  run `mtc query symbol NAME` to qualify the target or `--select N` to pick one
+  of multiple candidates.

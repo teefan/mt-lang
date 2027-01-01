@@ -1,5 +1,13 @@
 # Milk Tea implementation handoff
 
+## 0.48.1 release
+
+- **Release:** version `0.48.1` (M5.3A.3 binding-query/flow cubic fixes on top of merged M5.2 local rename origins and M5.3A shared read-only local binding discovery). Tag `v0.48.1` at `8c545b74`.
+- **Artifact:** `dist/mtc-0.48.1-linux-x86_64.tar.gz` (14,602,627 bytes, SHA-256 `e4f2581da0c9ad6d2b5a658676b04ad4931541f9143c29fdb701cbb5ef7d1b39`, linux x86_64).
+- **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (10,520,104 bytes, SHA-256 `e1d870413766e5e40a16bdb2d40e901f9ef8965b01784d2209d35bb13358ca49`).
+- **Contents:** ships the M5.3A shared local-binding discovery proof and M5.3A.3 cubic-path/flow fixes (`d7d5f104`, `8c545b74`) together with the M5.2 local rename origins work (`2678c115`) merged after `0.48.0`; `mtc query` remains unchanged as the public surface and binding query remains internal. Session evidence and qualification records are in `docs/self-host-plan.md` sessions 389+.
+- **Post-release working tree:** M6 compiler explanations (`mtc explain allocations|ownership|dispatch|lowering`, schema `mtc.explain.v1`, contract in `docs/compiler-services.md` §8) are added on `main` after the `v0.48.1` tag and are not part of that release artifact. Dogfooded against Boba Engine runtime and the Workshop game; fixed missed async-`__resume` and primitive/`str` extension-method IR matching with native regressions. M5.3/M5.4/M5.5 multi-file refactoring (`mtc refactor move` and `mtc refactor change-signature`, schema `mtc.refactor.v1`, contract in `docs/compiler-services.md` §9) is also in the post-release working tree with native tests and golden CLI cases.
+
 ## 0.48.0 release
 
 - **Release:** version `0.48.0` (M5.1 semantic rename). Tag `v0.48.0` / GitHub release to be published after this commit is pushed.

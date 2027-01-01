@@ -74,7 +74,7 @@
     },
     {
       "path": "standalone/unicode.mt",
-      "content": "## Café — a documented helper.\nfunction main() -> int:\n    return 0\n"
+      "content": "## Caf\u00e9 \u2014 a documented helper.\nfunction main() -> int:\n    return 0\n"
     },
     {
       "path": "standalone/sema_error.mt",
@@ -231,6 +231,30 @@
     {
       "path": "packtree/.git/HEAD",
       "content": "ref: refs/heads/main\n"
+    },
+    {
+      "path": "explainpkg/package.toml",
+      "content": "[package]\nname = \"explainpkg\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n"
+    },
+    {
+      "path": "explainpkg/src/explain.mt",
+      "content": "import std.mem.heap as heap\nimport std.vec as vec\n\n\npublic function bump(target: ref[int]) -> void:\n    read(target) = read(target) + 1\n\n\npublic function allocate_vec(n: int) -> int:\n    var values = vec.Vec[int].create()\n    defer: values.release()\n    values.push(n)\n    return n\n\n\npublic function borrow_local(value: int) -> int:\n    let local = value\n    bump(local)\n    return local\n\n\npublic function make_owned(value: int) -> own[int]:\n    let owned = heap.must_alloc[int](1)\n    read(owned) = value\n    return owned\n\n\npublic function return_view(text: str) -> str:\n    return text\n"
+    },
+    {
+      "path": "refactorpkg/package.toml",
+      "content": "[package]\nname = \"refactorpkg\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n"
+    },
+    {
+      "path": "refactorpkg/src/inventory.mt",
+      "content": "## Whether incoming fits.\npublic function can_add(current: int, incoming: int, limit: int) -> bool:\n    return current + incoming <= limit\n\n\npublic function local_use() -> bool:\n    return can_add(1, 2, 3)\n"
+    },
+    {
+      "path": "refactorpkg/src/inventory/rules.mt",
+      "content": "import inventory as inv\n\n\npublic function rules_check() -> bool:\n    return inv.can_add(1, 2, 3)\n"
+    },
+    {
+      "path": "refactorpkg/src/pickup.mt",
+      "content": "import inventory as inv\n\n\npublic function pickup() -> bool:\n    return inv.can_add(current = 1, incoming = 2, limit = 3)\n"
     }
   ],
   "cases": [
@@ -3539,6 +3563,189 @@
         "json"
       ],
       "cwd": "libpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-explain",
+      "argv": [
+        "help",
+        "explain"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-allocations-explainpkg-json",
+      "argv": [
+        "explain",
+        "allocations",
+        "explain.allocate_vec",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-allocations-explainpkg",
+      "argv": [
+        "explain",
+        "allocations",
+        "explain.allocate_vec"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-ownership-explainpkg-json",
+      "argv": [
+        "explain",
+        "ownership",
+        "explain.make_owned",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-ownership-borrow-json",
+      "argv": [
+        "explain",
+        "ownership",
+        "explain.borrow_local",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-ownership-view-json",
+      "argv": [
+        "explain",
+        "ownership",
+        "explain.return_view",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-dispatch-explainpkg-json",
+      "argv": [
+        "explain",
+        "dispatch",
+        "explain.allocate_vec",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-lowering-explainpkg-json",
+      "argv": [
+        "explain",
+        "lowering",
+        "explain.allocate_vec",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-unknown-topic-explainpkg",
+      "argv": [
+        "explain",
+        "bogus",
+        "explain.allocate_vec",
+        "--format",
+        "json"
+      ],
+      "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "help-topic-refactor",
+      "argv": [
+        "help",
+        "refactor"
+      ],
+      "cwd": "",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "refactor-move-refactorpkg-json",
+      "argv": [
+        "refactor",
+        "move",
+        "inventory.can_add",
+        "--to",
+        "inventory.rules",
+        "--format",
+        "json"
+      ],
+      "cwd": "refactorpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "refactor-move-refactorpkg",
+      "argv": [
+        "refactor",
+        "move",
+        "inventory.can_add",
+        "--to",
+        "inventory.rules"
+      ],
+      "cwd": "refactorpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "refactor-signature-refactorpkg-json",
+      "argv": [
+        "refactor",
+        "change-signature",
+        "inventory.can_add",
+        "--rename-param",
+        "current=have",
+        "--add-param",
+        "note: str = \"\"",
+        "--set-default",
+        "limit=10",
+        "--format",
+        "json"
+      ],
+      "cwd": "refactorpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "refactor-signature-noop-refactorpkg-json",
+      "argv": [
+        "refactor",
+        "change-signature",
+        "inventory.can_add",
+        "--preview",
+        "--format",
+        "json"
+      ],
+      "cwd": "refactorpkg",
       "isolate": false,
       "ignore_rc": false
     }

@@ -51,6 +51,19 @@ public function format_program(program: ir.Program) -> string.String:
     return f.buffer
 
 
+## Render one lowered function in the same syntax `mtc lower` prints.
+public function format_function(func: ir.Function) -> string.String:
+    var f = Formatter(
+        buffer = string.String.create(),
+        indent = 0,
+        any_output = false,
+        last_blank = false,
+        streaming = false,
+    )
+    emit_function(ref_of(f), func)
+    return f.buffer
+
+
 ## Render `program` to stdout without holding the whole dump in memory.  The
 ## buffer is flushed whenever it reaches `STREAM_CHUNK_BYTES`, so the live cost
 ## is one bounded chunk.
