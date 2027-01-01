@@ -480,11 +480,11 @@ function canonicalize_verified_occurrences(
     )
 
 
-## Test-only helper: canonicalize provisional ranges with the same rules as
-## discovery (sort, exact-duplicate collapse, overlap/conflict rejection,
-## declaration+selected membership). Returns an owned result carrying the
-## canonical ranges or a refusal diagnostic.
-public function canonicalize_binding_ranges_for_test(
+## Canonicalize provisional ranges with the same rules as discovery (sort,
+## exact-duplicate collapse, overlap/conflict rejection, declaration+selected
+## membership). Returns an owned result carrying the canonical ranges or a
+## refusal diagnostic.
+public function canonicalize_binding_ranges(
     provisional: span[BindingRange],
     declaration: BindingRange,
     selected: BindingRange,
