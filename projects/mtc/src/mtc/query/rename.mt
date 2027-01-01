@@ -36,6 +36,7 @@ import mtc.query.rename_transaction as rename_tx
 import mtc.query.rename_overlay as rename_overlay
 import mtc.query.rename_diff as rename_diff
 import mtc.query.rename_scope as rename_scope
+import mtc.query.binding as binding_query
 import mtc.safe_write as safe_write_mod
 import mtc.semantic.analyzer as analyzer
 
@@ -869,82 +870,54 @@ function refuse_if_dependency_graph_unproven(
     line: ptr_uint,
     column: ptr_uint,
 ) -> bool:
-    if not dependency_graph_is_proven(ref_of(doc)):
-        refuse(
-            plan,
-            line,
-            column,
-            "rename/incomplete-graph",
-            "required dependency evidence is unavailable; resolve imports/modules and run preview again",
-        )
-        return true
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            if dep_snapshot.has_malformed_dependency(ref_of(program), plan.path_abs.as_str()):
-                var msg = dep_snapshot.malformed_dependency_message(ref_of(program), plan.path_abs.as_str())
-                defer:
-                    msg.release()
-                refuse(plan, line, column, "rename/malformed-dependency", msg.as_str())
-                return true
-        Option.none:
-            pass
+    var proof = binding_query.dependency_proof_for_document(doc, plan.path_abs.as_str())
+    if proof.proven:
+        proof.release()
+        return false
+    refuse(plan, line, column, proof.code.as_str(), proof.message.as_str())
+    proof.release()
+    return true
+
+
+function ranges_match_edit(edit: RenameEdit, r: binding_query.BindingRange) -> bool:
+    return edit.start_byte == r.start_byte and edit.end_byte == r.end_byte and edit.line == r.line and edit.column == r.column
+
+
+function edits_contain(edits: span[RenameEdit], r: binding_query.BindingRange) -> bool:
+    var index: ptr_uint = 0
+    while index < edits.len:
+        if ranges_match_edit(edits[index], r):
+            return true
+        index += 1
     return false
 
 
-function collect_and_finalize_local_rename(
+## Rename-specific finalization over the shared discovery context. Builds
+## the edits and hover sites directly from the EXACT verified occurrence
+## spans in the context (no rediscovery or re-filtering), then applies the
+## rename-only collision/capture checks and the independent candidate
+## validation against the retained original workspace.
+function finalize_local_rename_from_context(
     plan: ref[RenamePlan],
-    ws: ref[workspace.Workspace],
-    doc: ref[workspace.DocumentAnalysis],
-    analysis: ref[analyzer.Analysis],
-    roles: ref[rename_scope.RoleMap],
-    sites: span[rename_scope.BindingSite],
-    occurrences: ref[vec.Vec[rename_scope.Occurrence]],
-    target: rename_scope.BindingSite,
-    target_index: ptr_uint,
-    path_abs: str,
-    settings: rename_overlay.RenameSettings,
+    ctx: ref[binding_query.BindingDiscoveryContext],
     line: ptr_uint,
     column: ptr_uint,
     new_name: str,
     options_key: str,
-    hit: cursor.RenameCursorHit,
-    prepare: ptr[rename_mod.RenamePrepareResult]?,
 ) -> void:
     var rename_sites = vec.Vec[RenameSite].create()
     defer:
         release_sites(ref_of(rename_sites))
-    var namesakes: ptr_uint = 0
-    var selected = false
-    var declaration_seen = false
+    let path_abs = plan.path_abs.as_str()
     var index: ptr_uint = 0
-    while index < occurrences.len():
-        let occ_ptr = occurrences.get(index) else:
+    while index < ctx.verified.len():
+        let range_ptr = ctx.verified.get(index) else:
             break
-        let occ = unsafe: read(occ_ptr)
+        let r = unsafe: read(range_ptr)
         index += 1
-        if occ.line < target.line or occ.line > target.end_line:
-            continue
-        if rename_scope.role_at(roles.spans.as_span(), occ.start_byte, occ.end_byte) != 0:
-            continue
-        if rename_scope.is_ambiguous_colon_occurrence(plan.source.as_str(), occ):
-            refuse(
-                plan,
-                occ.line,
-                occ.column,
-                "rename/ambiguous-scope",
-                "an occurrence in this scope is a line-leading `name:` pattern the scope walk does not classify; refusing to guess",
-            )
-            return
-        var same_binding = false
-        match rename_scope.effective_binding(sites, plan.target_name.as_str(), occ.line, occ.column):
-            Option.some as found:
-                same_binding = found.value == target_index
-            Option.none:
-                same_binding = false
-        if not same_binding:
-            namesakes += 1
-            continue
+        let occ = rename_scope.Occurrence(
+            start_byte = r.start_byte, end_byte = r.end_byte, line = r.line, column = r.column,
+        )
         if not push_edit(ref_of(plan.edits), occ):
             refuse(
                 plan,
@@ -954,21 +927,17 @@ function collect_and_finalize_local_rename(
                 "reference ranges overlap or are out of order",
             )
             return
-        if occ.line == target.line and occ.column == plan.target_column:
-            declaration_seen = true
-        if occ.start_byte == hit.start_offset and occ.end_byte == hit.end_offset:
-            selected = true
-        if prepare != null:
-            continue
         var hover = string.String.create()
-        match navigation.binding_hover_at(ws, path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1):
+        match navigation.binding_hover_at(
+            ref_of(ctx.workspace), path_abs, plan.source.as_str(), occ.line - 1, occ.column - 1
+        ):
             Option.some as hover_text:
                 hover.release()
                 hover = hover_text.value
             Option.none:
                 pass
         rename_sites.push(RenameSite(occurrence = occ, hover = hover))
-    if plan.edits.len() == 0 or not declaration_seen:
+    if plan.edits.len() == 0 or not edits_contain(plan.edits.as_span(), ctx.result.declaration):
         refuse(
             plan,
             line,
@@ -977,23 +946,15 @@ function collect_and_finalize_local_rename(
             "the declaration occurrence was not found; refusing an unprovable reference set",
         )
         return
-    if not selected:
-        plan.edits.clear()
+    if not edits_contain(plan.edits.as_span(), ctx.result.selected):
         refuse(plan, line, column, "rename/partial-reference", "selected occurrence is outside the proven edit set")
         return
-    # Shared name-independent eligibility proof: dependency closure and
-    # structural validity must hold before prepare success and before rename.
-    # Capture/collision remain rename-only below.
-    if refuse_if_dependency_graph_unproven(plan, ref_of(doc), line, column):
-        return
-    if prepare != null:
-        unsafe:
-            read(prepare).ok = true
-            read(prepare).line = hit.token.line
-            read(prepare).column = hit.token.column
-            read(prepare).length = hit.token.length
-        return
-    if rename_scope.binding_collision(sites, target.line, target.end_line, new_name):
+    # Explicitly typed local: the seed codegen loses the element type when
+    # `.as_span()` is called on a Vec field reached through a ref to a
+    # foreign-module struct, so the span is taken from an annotated copy
+    # (header copy only; the buffer stays owned by the context).
+    var sites: vec.Vec[rename_scope.BindingSite] = ctx.sites
+    if rename_scope.binding_collision(sites.as_span(), ctx.target_line, ctx.target_end_line, new_name):
         refuse(
             plan,
             line,
@@ -1002,7 +963,9 @@ function collect_and_finalize_local_rename(
             "new name already declares a binding on this line, in this scope, or later in this block",
         )
         return
-    if rename_scope.capture_inward(plan.source.as_str(), roles, sites, target.line, target.end_line, new_name):
+    if rename_scope.capture_inward(
+        plan.source.as_str(), ref_of(ctx.roles), sites.as_span(), ctx.target_line, ctx.target_end_line, new_name
+    ):
         refuse(
             plan,
             line,
@@ -1021,7 +984,7 @@ function collect_and_finalize_local_rename(
         let site = unsafe: read(site_ptr)
         renamed_lines.push(site.occurrence.line)
         index += 1
-    if rename_scope.capture_outward(sites, target.line, new_name, renamed_lines.as_span()):
+    if rename_scope.capture_outward(sites.as_span(), ctx.target_line, new_name, renamed_lines.as_span()):
         refuse(
             plan,
             line,
@@ -1030,64 +993,29 @@ function collect_and_finalize_local_rename(
             "a renamed occurrence would be captured by an inner binding of the new name",
         )
         return
+    let doc_opt = workspace.document_analysis_for(ref_of(ctx.workspace), path_abs)
+    if doc_opt.is_none():
+        refuse(
+            plan, line, column, "rename/analysis-unavailable", "no semantic analysis is available for this file"
+        )
+        return
+    let doc = doc_opt.unwrap()
+    var analysis = doc.analysis
     verify_and_finalize_local_rename(
         plan,
-        ws,
-        doc,
-        analysis,
+        ref_of(ctx.workspace),
+        ref_of(doc),
+        ref_of(analysis),
         ref_of(rename_sites),
         path_abs,
-        settings,
+        binding_query.context_settings(ctx),
         line,
         column,
         new_name,
         options_key,
-        target.line,
-        namesakes,
+        ctx.target_line,
+        ctx.namesake_count,
     )
-
-
-## Check the selected declaration before nested namesakes, in source order.
-function local_scope_proven(
-    plan: ref[RenamePlan],
-    sites: span[rename_scope.BindingSite],
-    target: rename_scope.BindingSite,
-    line: ptr_uint,
-    column: ptr_uint,
-) -> bool:
-    match rename_scope.statement_name_check(plan.source.as_str(), target.line, plan.target_name.as_str()):
-        Option.some as problem:
-            refuse(plan, line, column, "rename/ambiguous-scope", problem.value)
-            return false
-        Option.none:
-            pass
-    var guard_index: ptr_uint = 0
-    while guard_index < sites.len:
-        let guard = sites[guard_index]
-        guard_index += 1
-        if (
-            guard.is_toplevel
-            or not guard.name.equal(plan.target_name.as_str())
-            or guard.line <= target.line
-            or guard.line > target.end_line
-        ):
-            continue
-        if not rename_scope.plain_local_decl(plan.source.as_str(), guard.line, plan.target_name.as_str()):
-            refuse(
-                plan,
-                guard.line,
-                1,
-                "rename/ambiguous-scope",
-                "a same-named binding in this scope is not a plain let/var declaration; capture cannot be proven",
-            )
-            return false
-        match rename_scope.statement_name_check(plan.source.as_str(), guard.line, plan.target_name.as_str()):
-            Option.some as problem:
-                refuse(plan, guard.line, 1, "rename/ambiguous-scope", problem.value)
-                return false
-            Option.none:
-                pass
-    return true
 
 
 public function inspect_source(
@@ -1111,54 +1039,12 @@ public function inspect_source(
         roots = roots,
         overrides = overrides,
     )
-    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings, null)
-
-
-function refuse_retryable_nonlocal(
-    plan: ref[RenamePlan],
-    line: ptr_uint,
-    column: ptr_uint,
-    interpolation_origin: bool,
-    message: str,
-) -> void:
-    if not interpolation_origin:
-        plan.identity_retry = true
-    refuse(plan, line, column, "rename/unsupported-target", message)
-
-
-function refuse_unsupported_role(
-    plan: ref[RenamePlan],
-    line: ptr_uint,
-    column: ptr_uint,
-    role: ptr_uint,
-    interpolation_origin: bool,
-) -> bool:
-    if role == rename_scope.ROLE_MEMBER:
-        if not interpolation_origin:
-            plan.identity_retry = true
-        refuse(
-            plan,
-            line,
-            column,
-            "rename/unsupported-target",
-            "the identifier is a member name after `.`; M5.1 renames local bindings only",
-        )
-        return true
-    if role == rename_scope.ROLE_LABEL:
-        refuse(
-            plan,
-            line,
-            column,
-            "rename/unsupported-target",
-            "the identifier is a named-argument label; M5.1 renames local bindings only",
-        )
-        return true
-    return false
+    return inspect_local(source, path_abs, path_rel, line, column, new_name, options_key, settings)
 
 
 function inspect_local(
     source: str, path_abs: str, path_rel: str, line: ptr_uint, column: ptr_uint,
-    new_name: str, options_key: str, settings: rename_overlay.RenameSettings, prepare: ptr[rename_mod.RenamePrepareResult]?,
+    new_name: str, options_key: str, settings: rename_overlay.RenameSettings,
 ) -> RenamePlan:
     var plan = empty_plan(path_rel, line, column, new_name)
     plan.path_abs.release()
@@ -1166,7 +1052,7 @@ function inspect_local(
     if line == 0 or column == 0:
         refuse(ref_of(plan), line, column, "rename/invalid-position", "line and column are 1-based positive positions")
         return plan
-    if prepare == null and not valid_identifier(new_name):
+    if not valid_identifier(new_name):
         refuse(
             ref_of(plan),
             line,
@@ -1175,161 +1061,81 @@ function inspect_local(
             "new name must be one Milk Tea identifier, not a keyword, `_` or `this`",
         )
         return plan
+
+    # One shared discovery (M5.3A.1c): the context owns the original-program
+    # workspace, normalized overrides, roles, sites and verified ranges for
+    # this request. Legacy stage-specific target fields are staged from the
+    # discovery metadata copy, never from verified result ranges.
+    var ctx = binding_query.begin_local_discovery(
+        source, path_abs, path_rel, settings.root, line, column,
+        settings.platform, settings.mode, settings.roots, settings.overrides,
+    )
+    defer:
+        ctx.release()
+    let discovery = ctx.metadata
+    let binding = ref_of(ctx.result)
     plan.source = string.String.from_str(source)
-    plan.original_sha256 = sha256_source(plan.source.as_str())
-    var conflict_message = string.String.create()
-    if rename_overlay.target_override_conflict(
-        path_abs, plan.source.as_str(), settings.overrides, ref_of(conflict_message)
-    ):
-        var conflict = string.String.from_str(conflict_message.as_str())
-        conflict_message.release()
-        refuse(ref_of(plan), line, column, "rename/target-alias-conflict", conflict.as_str())
-        conflict.release()
+    plan.original_sha256.release()
+    plan.original_sha256 = string.String.from_str(binding.source_hash.as_str())
+    # Stage-specific legacy metadata (main compat): clicked token first, then
+    # module after analysis, then provisional declaration once staged.
+    if discovery.has_token:
+        plan.target_name.release()
+        plan.target_name = string.String.from_str(binding.spelling.as_str())
+        plan.target_length = discovery.clicked_length
+    if discovery.module_resolved:
+        plan.module_name.release()
+        plan.module_name = string.String.from_str(binding.module_name.as_str())
+    if discovery.has_provisional_declaration:
+        plan.target_line = discovery.provisional_line
+        plan.target_column = discovery.provisional_column
+        # length stays the clicked token length (main behavior)
+    if not binding.ok:
+        # Preserve legacy ordering: same-name is reported before role/target-kind
+        # refusals when the cursor resolved an identifier name.
+        if discovery.has_token and binding.spelling.as_str().len > 0 and binding.spelling.as_str().equal(new_name):
+            # Same-name was checked before analysis in main: clicked pos, no module.
+            plan.module_name.release()
+            plan.module_name = string.String.create()
+            plan.target_line = line
+            plan.target_column = column
+            plan.target_length = discovery.clicked_length
+            refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
+            return plan
+        # Keep only stage-appropriate metadata on refusal (no partial binding facts).
+        if not discovery.module_resolved:
+            plan.module_name.release()
+            plan.module_name = string.String.create()
+        if not discovery.has_provisional_declaration:
+            plan.target_line = line
+            plan.target_column = column
+            if discovery.has_token:
+                plan.target_length = discovery.clicked_length
+            else:
+                plan.target_length = 0
+        plan.identity_retry = binding.identity_retry
+        if binding.diagnostics.len() > 0:
+            let diag_ptr = binding.diagnostics.get(0) else:
+                return plan
+            let diag = unsafe: read(diag_ptr)
+            refuse(ref_of(plan), diag.line, diag.column, diag.code.as_str(), diag.message.as_str())
+        else:
+            refuse(ref_of(plan), line, column, "rename/unsupported-target", "rename target could not be proven")
         return plan
-    conflict_message.release()
-    var normalized_overrides = rename_overlay.normalized_target_overrides(
-        path_abs, plan.source.as_str(), settings.overrides
-    )
-    defer:
-        normalized_overrides.release()
-    let local_settings = rename_overlay.RenameSettings(
-        root = settings.root,
-        platform = settings.platform,
-        mode = settings.mode,
-        roots = settings.roots,
-        overrides = normalized_overrides.as_span(),
-    )
-    var roles = rename_scope.collect_role_map(plan.source.as_str())
-    defer:
-        rename_scope.release_role_map(ref_of(roles))
-    let hit = cursor.rename_identifier_at(plan.source.as_str(), line - 1, column - 1)
-    if roles.incomplete or hit.state == 3:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "a format-string interpolation is nested beyond the bounded traversal depth; the complete reference and role set cannot be proven, so no rename is planned",
-        )
-        return plan
-    var ws = rename_overlay.rename_workspace(local_settings)
-    defer: ws.release()
-    if hit.state == 0:
-        refuse(ref_of(plan), line, column, "rename/no-identifier", "no identifier at the requested position")
-        return plan
-    let target_token = hit.token
-    let token_offset = hit.start_offset
-    plan.target_name = string.String.from_str(target_token.text)
-    plan.target_length = target_token.length
-    if prepare == null and plan.target_name.as_str().equal(new_name):
+    if discovery.has_token and plan.target_name.as_str().equal(new_name):
+        # Same-name was checked before analysis in main: clicked pos, no module.
+        plan.module_name.release()
+        plan.module_name = string.String.create()
+        plan.target_line = line
+        plan.target_column = column
+        plan.target_length = discovery.clicked_length
         refuse(ref_of(plan), line, column, "rename/same-name", "new name is identical to the current name")
         return plan
-    let clicked_role = rename_scope.role_at(roles.spans.as_span(), token_offset, token_offset + target_token.length)
-    if refuse_unsupported_role(ref_of(plan), line, column, clicked_role, hit.state == 2):
-        return plan
-    let doc_opt = workspace.document_analysis_for(ws, path_abs)
-    if doc_opt.is_none():
-        refuse(
-            ref_of(plan), line, column, "rename/analysis-unavailable", "no semantic analysis is available for this file"
-        )
-        return plan
-    let doc = doc_opt.unwrap()
-    var analysis = doc.analysis
-    plan.module_name.release()
-    plan.module_name = string.String.from_str(analysis.module_name)
-    var map = rename_scope.build_block_map(plan.source.as_str())
-    defer:
-        rename_scope.release_block_map(ref_of(map))
-    var sites = rename_scope.build_binding_sites(plan.source.as_str(), doc.ast_file, ref_of(map))
-    defer:
-        sites.release()
-    let target_index_opt = rename_scope.effective_binding(
-        sites.as_span(), plan.target_name.as_str(), target_token.line, target_token.column
-    )
-    if target_index_opt.is_none():
-        refuse_retryable_nonlocal(
-            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
-        )
-        return plan
-    let target_index = target_index_opt.unwrap()
-    let target_ptr = sites.get(target_index) else:
-        refuse_retryable_nonlocal(
-            ref_of(plan), line, column, hit.state == 2, "the identifier is not a local binding in scope"
-        )
-        return plan
-    let target = unsafe: read(target_ptr)
-    if target.is_toplevel:
-        refuse_retryable_nonlocal(
-            ref_of(plan),
-            line,
-            column,
-            hit.state == 2,
-            "target is a module-level declaration; M5.1 renames function-local let/var bindings only",
-        )
-        return plan
-    if target.kind != scope_mod.BINDING_IMMUTABLE and target.kind != scope_mod.BINDING_MUTABLE:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "target is a parameter or a non-local binding; M5.1 renames let/var locals only",
-        )
-        return plan
-    if not rename_scope.plain_local_decl(plan.source.as_str(), target.line, plan.target_name.as_str()):
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/unsupported-target",
-            "declaration is not a plain top-of-line `let NAME`/`var NAME`; destructuring, parameters, loop and match bindings are unsupported",
-        )
-        return plan
-    plan.target_line = target.line
-    var occ_hit = false
-    var occurrences = rename_scope.collect_occurrences(plan.source.as_str(), plan.target_name.as_str(), ref_of(occ_hit))
-    defer:
-        occurrences.release()
-    if occ_hit:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/incomplete-traversal",
-            "an interpolation traversal hit the depth bound while collecting references; the reference set may be incomplete, so no rename is planned",
-        )
-        return plan
-    if not local_scope_proven(ref_of(plan), sites.as_span(), target, line, column):
-        return plan
-    let decl_column = rename_scope.first_occurrence_column(occurrences.as_span(), target.line) else:
-        refuse(
-            ref_of(plan),
-            line,
-            column,
-            "rename/partial-reference",
-            "the declaration occurrence was not found; refusing an unprovable reference set",
-        )
-        return plan
-    plan.target_column = decl_column
-    collect_and_finalize_local_rename(
-        ref_of(plan),
-        ws,
-        ref_of(doc),
-        ref_of(analysis),
-        ref_of(roles),
-        sites.as_span(),
-        ref_of(occurrences),
-        target,
-        target_index,
-        path_abs,
-        local_settings,
-        line,
-        column,
-        new_name,
-        options_key,
-        hit,
-        prepare,
-    )
+
+    # Rename-specific proof from the shared context: edits are built from
+    # the exact verified spans; capture/collision and candidate validation
+    # stay rename-only and run against the retained workspace.
+    finalize_local_rename_from_context(ref_of(plan), ref_of(ctx), line, column, new_name, options_key)
     return plan
 
 
@@ -1346,17 +1152,31 @@ public function prepare_source(
     ctx: rename_mod.RenameInspectionContext,
 ) -> rename_mod.RenamePrepareResult:
     var prep = rename_mod.RenamePrepareResult(ok = false, identity_retry = false, line = 0, column = 0, length = 0)
-    let settings = rename_overlay.RenameSettings(
-        root = ctx.root,
-        platform = ctx.platform,
-        mode = ctx.mode,
-        roots = ctx.roots,
-        overrides = ctx.overrides,
+    # inspect_local_binding runs the same single shared discovery in its
+    # own temporary context and projects the verified facts; the clicked
+    # range below comes from that proof's selected range.
+    var binding = binding_query.inspect_local_binding(
+        source,
+        path_abs,
+        path_abs,
+        ctx.root,
+        line,
+        column,
+        ctx.platform,
+        ctx.mode,
+        ctx.roots,
+        ctx.overrides,
     )
-    var plan = inspect_local(source, path_abs, path_abs, line, column, "", "", settings, ptr_of(prep))
-    if not prep.ok and plan.identity_retry:
+    defer:
+        binding.release()
+    if binding.ok:
+        prep.ok = true
+        prep.line = binding.selected.line
+        prep.column = binding.selected.column
+        prep.length = binding.selected.end_byte - binding.selected.start_byte
+        return prep
+    if binding.identity_retry:
         prep.identity_retry = true
-    plan.release()
     return prep
 
 
@@ -1524,34 +1344,6 @@ function copy_first_diagnostic(result: ref[RenameApplyResult], inspection: ref[R
     ))
 
 
-function has_import_dependencies(ast_file: ast.SourceFile) -> bool:
-    if ast_file.imports.len > 0:
-        return true
-    var index: ptr_uint = 0
-    while index < ast_file.directives.len:
-        var decl: ast.Decl
-        unsafe:
-            decl = read(ast_file.directives.data + index)
-        match decl:
-            ast.Decl.decl_include:
-                return true
-            _:
-                pass
-        index += 1
-    return false
-
-
-function dependency_graph_is_proven(doc: ref[workspace.DocumentAnalysis]) -> bool:
-    match doc.program:
-        Option.some as program_opt:
-            let program = program_opt.value
-            if program.unresolved_import_paths.len() > 0 or dep_snapshot.has_override_conflict(ref_of(program)):
-                return false
-            return true
-        Option.none:
-            return not has_import_dependencies(doc.ast_file)
-
-
 function current_dependency_snapshot(
     path_abs: str,
     package_root: str,
@@ -1583,14 +1375,20 @@ function current_dependency_snapshot(
             match doc.program:
                 Option.some as program_opt:
                     let program = program_opt.value
-                    if not dep_snapshot.dependency_closure_is_proven(ref_of(program), path_abs):
+                    var proof = dep_snapshot.prove_program_dependencies(ref_of(program), path_abs)
+                    if not proof.proven:
+                        proof.release()
                         return Option[dep_snapshot.DependencySnapshot].none
+                    proof.release()
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.capture(ref_of(program), path_abs),
                     )
                 Option.none:
-                    if has_import_dependencies(doc.ast_file):
+                    var proof = dep_snapshot.prove_no_program_dependencies(doc.ast_file)
+                    if not proof.proven:
+                        proof.release()
                         return Option[dep_snapshot.DependencySnapshot].none
+                    proof.release()
                     return Option[dep_snapshot.DependencySnapshot].some(
                         value = dep_snapshot.DependencySnapshot(entries = vec.Vec[dep_snapshot.DependencySnapshotEntry].create()),
                     )
