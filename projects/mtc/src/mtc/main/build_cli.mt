@@ -1544,7 +1544,7 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
     else:
         lowering_outcome = driver_mod.lower_checked_for_platform(program, run.options.platform)
     if lowering_outcome.failed:
-        lowering.print_lowering_error(lowering_outcome.error)
+        lowering.print_lowering_outcome_failure(lowering_outcome)
         return 1
     let ir_program = lowering_outcome.program
     if run.options.verify_ir:
@@ -3510,7 +3510,7 @@ public function run_command(args: span[str]) -> int:
     else:
         lowering_outcome = driver_mod.lower_checked_for_platform(program, options.platform)
     if lowering_outcome.failed:
-        lowering.print_lowering_error(lowering_outcome.error)
+        lowering.print_lowering_outcome_failure(lowering_outcome)
         return 1
     let ir_program = lowering_outcome.program
     if options.verify_ir:

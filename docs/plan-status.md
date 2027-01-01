@@ -11,15 +11,17 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
   historical; the 0.46.0 ledger section records the AI-first services cut,
-  Sessions 389–394 record M5.2, M5.3A, M6 explanations and M5.3–M5.5
-  refactoring, and `HANDOFF.md` carries the 0.49.0 release notes (including
-  the 0.48.1 and 0.48.0 release records).
+  Sessions 389–396 record M5.2, M5.3A, M6 explanations, M5.3–M5.5
+  refactoring and M7 behavioral contracts, and `HANDOFF.md` carries the
+  0.49.0 release notes (including the 0.48.1 and 0.48.0 release records).
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/plan-status.md` — this file; plan and roadmap status.
 
 ## Active work
+
+- **M7 behavioral contracts (working tree, Session 396) — `@[no_heap]` proof and `mtc explain contracts`**: implements the approved design in `docs/behavioral-contracts-design.md` (Option A: slices 1–2 + optional explain contracts) with built-in attribute validation/reflection/inspect metadata, a shared allocation-effect classifier backed by an audited runtime/support helper table, fail-closed lowered-IR proof with bounded deterministic diagnostics and enforcement across `mtc check|build|run|test|lower|emit-c`, and read-only `mtc explain contracts` JSON/human evidence. Adds `contract_test.mt` (11 tests), 16 conformance cases (103/103), 8 golden CLI cases (323/323), expanded `services_smoke`, and docs updates; full bootstrap fixed point, `test/mt` 265/0, golden diag/lint/format, examples 325/0, reflection review, split_build, strict_types, format_lint, services_smoke, docs_smoke, strict_c and the strict/ratchet refactor guard pass. Not yet committed or released.
 
 - **0.49.0 (released) — M6 explanations and M5.3–M5.5 multi-file refactoring**: ships `mtc explain allocations|ownership|dispatch|lowering` (schema `mtc.explain.v1`, contract `docs/compiler-services.md` §8) and `mtc refactor move` / `mtc refactor change-signature` on the shared multi-file `refactor_transaction` layer (original/candidate SHA-256 plan ids, read-only workspace-overlay validation, exact-byte prewrite checks, safe-writer path-ordered apply, post-write readback verification and rollback; schema `mtc.refactor.v1`, contract §9). Includes native tests (`explain_test.mt`, `refactor_test.mt`), Boba/Workshop explanation dogfood fixes (async-`__resume` and primitive/`str` extension-method linkage), 315 golden CLI cases, and a reviewed ratchet baseline refresh (`total_code` 226379). Release artifact `dist/mtc-0.49.0-linux-x86_64.tar.gz` (14,749,631 bytes, sha256 `df861d063194af2c698d097cae2dc30ccea947ae25ff1cabcaa2068549921160`), refreshed seed `vendor/bootstrap/linux-x86_64/mtc` (10,903,616 bytes, sha256 `0a2b739aa361e779db7d61cf3251b1d70e126133b0225b8021a53f5d0be1d6d4`), tag `v0.49.0`; clean-path release smoke, deterministic repackage and Ubuntu 24.04/Arch container smokes passed, installed locally as `mtc 0.49.0`.
 

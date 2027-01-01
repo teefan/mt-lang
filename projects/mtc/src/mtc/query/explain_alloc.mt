@@ -7,6 +7,7 @@ import std.vec as vec
 import mtc.c_naming as naming
 import mtc.inspect.json as inspect_json
 import mtc.ir as ir
+import mtc.lowering.allocation_effect as effect_mod
 import mtc.query.output as output_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.query.symbols as symbols
@@ -21,12 +22,6 @@ const MAX_DEPTH: ptr_uint = 8
 const MAX_UNKNOWN: ptr_uint = 24
 const MAX_GAPS: ptr_uint = 24
 const MAX_DIRECT_SITES: ptr_uint = 64
-
-
-struct AllocKindInfo:
-    kind: str
-    mask: ubyte
-    detail: str
 
 
 struct AllocSite:
@@ -115,85 +110,6 @@ function empty_step() -> PathStep:
     )
 
 
-function classify_alloc_helper(callee: str) -> Option[AllocKindInfo]:
-    if callee == "mt_format_str_make":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "formatted string heap buffer (released by compiler cleanup)",
-        ))
-    if callee == "mt_format_str_make_scratch":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "scratch", mask = KIND_SCRATCH,
-            detail = "formatted temporary in the thread scratch arena",
-        ))
-    if callee == "mt_format_str_make_compiler_temp":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "compiler-temp", mask = KIND_TEMP,
-            detail = "statement-scoped compiler-temporary formatted buffer",
-        ))
-    if callee == "mt_str_concat":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "scratch", mask = KIND_SCRATCH,
-            detail = "concatenated str in the thread scratch arena",
-        ))
-    if callee == "mt_async_alloc":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "async frame or proc capture environment allocated with calloc",
-        ))
-    if callee == "mt_detach_run":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "detached-thread handle allocated with malloc",
-        ))
-    if callee == "mt_entry_argv_to_span_str":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "process argv span backing array allocated with malloc",
-        ))
-    if callee == "mt_foreign_str_to_cstr_temp":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "foreign str-to-cstr temporary allocated with malloc for one call",
-        ))
-    if callee == "mt_scratch_alloc":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "scratch", mask = KIND_SCRATCH,
-            detail = "thread-local scratch arena allocation",
-        ))
-    if callee == "mt_compiler_temp_alloc":
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "compiler-temp", mask = KIND_TEMP,
-            detail = "statement-scoped compiler-temporary arena allocation",
-        ))
-    if (
-        callee == "mt_heap_alloc"
-        or callee == "mt_heap_calloc"
-        or callee == "mt_heap_realloc"
-        or callee == "mt_heap_alloc_aligned"
-    ):
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "heap allocator request through the compiler heap gateway",
-        ))
-    if (
-        callee == "malloc"
-        or callee == "calloc"
-        or callee == "realloc"
-        or callee == "reallocarray"
-        or callee == "valloc"
-        or callee == "aligned_alloc"
-        or callee == "posix_memalign"
-        or callee == "strdup"
-        or callee == "strndup"
-    ):
-        return Option[AllocKindInfo].some(value = AllocKindInfo(
-            kind = "heap", mask = KIND_HEAP,
-            detail = "C heap allocator request from the standard library",
-        ))
-    return Option[AllocKindInfo].none
-
-
 function push_gap(ctx: ref[AllocAnalysis], code: str, message: str) -> void:
     var i: ptr_uint = 0
     while i < ctx.gaps.len():
@@ -276,243 +192,6 @@ function module_path_for_ir(
             return inferred
 
 
-function walk_expr_calls(
-    ctx: ref[AllocAnalysis],
-    ep: ptr[ir.Expr],
-    line: ptr_uint,
-    path_rel: str,
-    direct: ref[vec.Vec[AllocSite]],
-    callees: ref[vec.Vec[ptr_uint]],
-    unknowns: ref[vec.Vec[UnknownCall]],
-) -> void:
-    let expr = unsafe: read(ep)
-    match expr:
-        ir.Expr.expr_call as call:
-            let callee = call.callee
-            match classify_alloc_helper(callee):
-                Option.some as info:
-                    direct.push(AllocSite(
-                        kind = info.value.kind, mask = info.value.mask,
-                        operation = callee, detail = info.value.detail,
-                        path_rel = path_rel, line = line,
-                    ))
-                Option.none:
-                    let found = ctx.by_linkage.get(callee)
-                    if found != null:
-                        callees.push(unsafe: read(found) - 1)
-                    else if callee.starts_with("mt_"):
-                        pass
-                    else:
-                        unknowns.push(UnknownCall(
-                            reason = "external-call", name = callee,
-                            path_rel = path_rel, line = line,
-                        ))
-            var ai: ptr_uint = 0
-            while ai < call.arguments.len:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, call.arguments.data + ai, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                ai += 1
-        ir.Expr.expr_call_indirect as call:
-            unknowns.push(UnknownCall(
-                reason = "indirect-call", name = "",
-                path_rel = path_rel, line = line,
-            ))
-            walk_expr_calls(ctx, call.callee, line, path_rel, direct, callees, unknowns)
-            var ai: ptr_uint = 0
-            while ai < call.arguments.len:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, call.arguments.data + ai, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                ai += 1
-        ir.Expr.expr_member as member:
-            walk_expr_calls(ctx, member.receiver, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_index as item:
-            walk_expr_calls(ctx, item.receiver, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_checked_index as item:
-            walk_expr_calls(ctx, item.receiver, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_checked_span_index as item:
-            walk_expr_calls(ctx, item.receiver, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_nullable_index as item:
-            walk_expr_calls(ctx, item.receiver, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_nullable_span_index as item:
-            walk_expr_calls(ctx, item.receiver, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_unary as item:
-            walk_expr_calls(ctx, item.operand, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_binary as item:
-            walk_expr_calls(ctx, item.left, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.right, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_conditional as item:
-            walk_expr_calls(ctx, item.condition, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.then_expression, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.else_expression, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_reinterpret as item:
-            let payload = unsafe: read(item.payload)
-            walk_expr_calls(ctx, payload.expression, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_address_of as item:
-            walk_expr_calls(ctx, item.expression, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_cast as item:
-            walk_expr_calls(ctx, item.expression, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_aggregate_literal as item:
-            var fi: ptr_uint = 0
-            while fi < item.fields.len:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, read(item.fields.data + fi).value, line, path_rel,
-                        direct, callees, unknowns,
-                    )
-                fi += 1
-        ir.Expr.expr_variant_literal as item:
-            var fi: ptr_uint = 0
-            while fi < item.fields.len:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, read(item.fields.data + fi).value, line, path_rel,
-                        direct, callees, unknowns,
-                    )
-                fi += 1
-        ir.Expr.expr_array_literal as item:
-            var ei: ptr_uint = 0
-            while ei < item.elements.len:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, item.elements.data + ei, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                ei += 1
-        ir.Expr.expr_stmt_expr as item:
-            var si: ptr_uint = 0
-            while si < item.setup.len:
-                unsafe:
-                    walk_stmt_calls(
-                        ctx, item.setup.data + si, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                si += 1
-            walk_expr_calls(ctx, item.result, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_assignment as item:
-            walk_expr_calls(ctx, item.target, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.value, line, path_rel, direct, callees, unknowns)
-        ir.Expr.expr_simd_lane_with as item:
-            walk_expr_calls(ctx, item.src, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.index, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.value, line, path_rel, direct, callees, unknowns)
-        _:
-            pass
-
-
-function walk_stmt_calls(
-    ctx: ref[AllocAnalysis],
-    sp: ptr[ir.Stmt],
-    line: ptr_uint,
-    path_rel: str,
-    direct: ref[vec.Vec[AllocSite]],
-    callees: ref[vec.Vec[ptr_uint]],
-    unknowns: ref[vec.Vec[UnknownCall]],
-) -> void:
-    let stmt = unsafe: read(sp)
-    match stmt:
-        ir.Stmt.stmt_local as item:
-            walk_expr_calls(
-                ctx, item.value, item.line, path_rel, direct, callees, unknowns,
-            )
-        ir.Stmt.stmt_assignment as item:
-            walk_expr_calls(ctx, item.target, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.value, line, path_rel, direct, callees, unknowns)
-        ir.Stmt.stmt_block as item:
-            var i: ptr_uint = 0
-            while i < item.body.len:
-                unsafe:
-                    walk_stmt_calls(
-                        ctx, item.body.data + i, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                i += 1
-        ir.Stmt.stmt_if as item:
-            walk_expr_calls(ctx, item.condition, line, path_rel, direct, callees, unknowns)
-            var i: ptr_uint = 0
-            while i < item.then_body.len:
-                unsafe:
-                    walk_stmt_calls(
-                        ctx, item.then_body.data + i, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                i += 1
-            match item.else_body:
-                Option.some as else_body:
-                    var ei: ptr_uint = 0
-                    while ei < else_body.value.len:
-                        unsafe:
-                            walk_stmt_calls(
-                                ctx, else_body.value.data + ei, line,
-                                path_rel, direct, callees, unknowns,
-                            )
-                        ei += 1
-                Option.none:
-                    pass
-        ir.Stmt.stmt_switch as item:
-            walk_expr_calls(ctx, item.expression, line, path_rel, direct, callees, unknowns)
-            var ci: ptr_uint = 0
-            while ci < item.cases.len:
-                unsafe:
-                    let sc = read(item.cases.data + ci)
-                    var bi: ptr_uint = 0
-                    while bi < sc.body.len:
-                        walk_stmt_calls(
-                            ctx, sc.body.data + bi, line,
-                            path_rel, direct, callees, unknowns,
-                        )
-                        bi += 1
-                ci += 1
-        ir.Stmt.stmt_while as item:
-            walk_expr_calls(ctx, item.condition, line, path_rel, direct, callees, unknowns)
-            var i: ptr_uint = 0
-            while i < item.body.len:
-                unsafe:
-                    walk_stmt_calls(
-                        ctx, item.body.data + i, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                i += 1
-        ir.Stmt.stmt_for as item:
-            walk_stmt_calls(ctx, item.init, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.condition, line, path_rel, direct, callees, unknowns)
-            walk_stmt_calls(ctx, item.post, line, path_rel, direct, callees, unknowns)
-            var i: ptr_uint = 0
-            while i < item.body.len:
-                unsafe:
-                    walk_stmt_calls(
-                        ctx, item.body.data + i, line,
-                        path_rel, direct, callees, unknowns,
-                    )
-                i += 1
-        ir.Stmt.stmt_static_assert as item:
-            walk_expr_calls(ctx, item.condition, line, path_rel, direct, callees, unknowns)
-            walk_expr_calls(ctx, item.message, line, path_rel, direct, callees, unknowns)
-        ir.Stmt.stmt_return as item:
-            if item.value != null:
-                unsafe:
-                    walk_expr_calls(
-                        ctx, ptr[ir.Expr]<-item.value, item.line, path_rel,
-                        direct, callees, unknowns,
-                    )
-        ir.Stmt.stmt_expression as item:
-            walk_expr_calls(
-                ctx, item.expression, item.line, path_rel, direct, callees, unknowns,
-            )
-        _:
-            pass
-
-
 function ensure_fn_facts(ctx: ref[AllocAnalysis], fn_index: ptr_uint) -> void:
     let fptr = ctx.fn_facts.get(fn_index) else:
         return
@@ -529,14 +208,41 @@ function ensure_fn_facts(ctx: ref[AllocAnalysis], fn_index: ptr_uint) -> void:
     let fn_ptr = unsafe: ctx.prog.functions.data + fn_index
     let func = unsafe: read(fn_ptr)
     let path_rel = module_path_for_ir(ref_of(ctx), func.source_module, func.linkage_name)
+    let facts = effect_mod.collect_effect_facts(func, ref_of(ctx.by_linkage))
     var i: ptr_uint = 0
-    while i < func.body.len:
-        unsafe:
-            walk_stmt_calls(
-                ref_of(ctx), func.body.data + i, 0,
-                path_rel, ref_of(direct), ref_of(callees), ref_of(unknowns),
-            )
+    while i < facts.direct.len():
+        let site_ptr = facts.direct.get(i) else:
+            break
+        let site = unsafe: read(site_ptr)
         i += 1
+        direct.push(AllocSite(
+            kind = site.kind,
+            mask = site.mask,
+            operation = site.operation,
+            detail = site.detail,
+            path_rel = path_rel,
+            line = site.line,
+        ))
+    i = 0
+    while i < facts.callees.len():
+        let edge_ptr = facts.callees.get(i) else:
+            break
+        let edge = unsafe: read(edge_ptr)
+        i += 1
+        callees.push(edge.callee_index)
+    i = 0
+    while i < facts.unknowns.len():
+        let unknown_ptr = facts.unknowns.get(i) else:
+            break
+        let unknown = unsafe: read(unknown_ptr)
+        i += 1
+        unknowns.push(UnknownCall(
+            reason = unknown.reason,
+            name = unknown.name,
+            path_rel = path_rel,
+            line = unknown.line,
+        ))
+    effect_mod.release_effect_facts(ref_of(facts))
     var existing = unsafe: read(fptr)
     existing.direct.release()
     existing.callees.release()
@@ -824,28 +530,28 @@ function visit_callee(
                 let _ = ctx.stack.pop()
                 let _ = ctx.path_stack.pop()
         return
-    match classify_alloc_helper(callee.name.as_str()):
-        Option.some as info:
-            var step = empty_step()
-            step.symbol_idx = callee_idx
-            step.has_edge = true
-            step.edge_idx = edge_idx
-            step.external = true
-            step.is_leaf = true
-            step.leaf_kind = info.value.kind
-            step.leaf_mask = info.value.mask
-            step.leaf_operation = callee.name.as_str()
-            step.leaf_detail = info.value.detail
-            step.leaf_path = module_relative_path(
-                ref_of(ctx), callee.module_name.as_str(), callee.path_rel.as_str(),
-            )
-            step.leaf_line = callee.line
-            ctx.path_stack.push(step)
-            append_current_path(ref_of(ctx))
-            let _ = ctx.path_stack.pop()
-            return
-        Option.none:
-            pass
+    let effect = effect_mod.classify_callee(callee.name.as_str())
+    if effect.status == effect_mod.CLASS_ALLOC:
+        var step = empty_step()
+        step.symbol_idx = callee_idx
+        step.has_edge = true
+        step.edge_idx = edge_idx
+        step.external = true
+        step.is_leaf = true
+        step.leaf_kind = effect.kind
+        step.leaf_mask = effect.mask
+        step.leaf_operation = callee.name.as_str()
+        step.leaf_detail = effect.detail
+        step.leaf_path = module_relative_path(
+            ref_of(ctx), callee.module_name.as_str(), callee.path_rel.as_str(),
+        )
+        step.leaf_line = callee.line
+        ctx.path_stack.push(step)
+        append_current_path(ref_of(ctx))
+        let _ = ctx.path_stack.pop()
+        return
+    if effect.status == effect_mod.CLASS_NONE:
+        return
     var message = string.String.create()
     defer: message.release()
     message.append("cannot determine allocation behavior of ")

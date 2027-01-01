@@ -15,6 +15,7 @@ import mtc.cli_help as cli_help
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
 import mtc.parser.ast as ast
+import mtc.semantic.analyzer as analyzer
 import mtc.inspect.context as inspect_ctx
 import mtc.inspect.declarations as inspect_declarations
 import mtc.inspect.json as inspect_json
@@ -515,7 +516,9 @@ public function inspect_path_with_abi(
     var compiler_roots = resolver.compiler_root_candidates()
     var ctx = inspect_ctx.create_context(path_root, compiler_roots)
     defer: inspect_ctx.release_context(ref_of(ctx))
+    analyzer.set_strict_attribute_validation(false)
     var program = loader.check_program(entry_path, roots, platform)
+    analyzer.set_strict_attribute_validation(true)
     defer: program.release()
     build_module_entries(ref_of(ctx), ref_of(program))
     if program.diagnostic_error_count() > 0:

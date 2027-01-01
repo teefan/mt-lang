@@ -1,5 +1,13 @@
 # Milk Tea implementation handoff
 
+## M7 behavioral contracts (working tree)
+
+- **Scope:** implemented `docs/behavioral-contracts-design.md` Option A (slices 1–2 + `mtc explain contracts`): `@[no_heap]` semantic validation/reflection/inspect metadata, fail-closed allocation-effect proof over lowered IR with deterministic bounded diagnostics and enforcement in `mtc check|build|run|test|lower|emit-c`, and read-only `mtc explain contracts` JSON/human evidence. No grammar, C/runtime, codegen, release, seed, tag or commit change.
+- **Effect audit:** one shared classifier now backs both the proof and `mtc explain allocations`; audited runtime/support helpers cover sync, thread, fs, process, TLS, crypto, zlib, durable-fs, terminal, parallel/spawn and Clay (error-path allocation and conservative OpenSSL crypto paths included); unclassified runtime/external/foreign/indirect/interface-only calls remain unknown. Contract discovery covers module-level `when` selected branches, async `__resume`, primitive/string extension methods, concrete generic specializations, detach workers and interface-cache/split provenance refusal.
+- **Tests/docs:** `projects/mtc/test/contract_test.mt` (11 tests), 16 conformance cases (`conformance/contracts/`, 103/103), 8 new golden CLI cases (323/323), expanded `services_smoke`, and updated `docs/language-manual.md`, `docs/language-design.md`, `docs/compiler-services.md`, `docs/compiler-inspect.md`, `docs/index.html`.
+- **Verification (frozen tree):** full `tools/bootstrap.sh` fixed point (`stage2.c == stage3.c`, 38 test file(s), 0 failed); `test/mt` 265/0; conformance 103/103; golden CLI 323/323 differ=0; golden diag/lint/format differ=0; examples 325/0; reflection review 0/26 failures; split_build full; strict-types 0; format_lint clean; services_smoke OK; docs_smoke self=ok; strict_c ok; tools_check/guard_tests/refactor_guard (strict ratchet; reviewed baseline 226379→228837 code, 12846→13004 duplicated lines, 2023→2029 windows, projects tests 37→38) ok; `git diff --check` clean.
+- **Status:** working tree only; see `docs/self-host-plan.md` Session 396.
+
 ## 0.49.0 release
 
 - **Release:** version `0.49.0` (M6 compiler explanations and M5.3–M5.5 multi-file semantic refactoring). Tag `v0.49.0` / GitHub release published after this commit is pushed.

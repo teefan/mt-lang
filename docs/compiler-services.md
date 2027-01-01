@@ -30,6 +30,7 @@ mtc explain allocations inventory.refresh --format json
 mtc explain ownership inventory.add_item --format json
 mtc explain dispatch entity.draw --format json
 mtc explain lowering physics.integrate
+mtc explain contracts inventory.refresh --format json
 mtc refactor move inventory.can_add --to inventory.rules --format json
 mtc refactor change-signature inventory.add_item --rename-param item=entry --format json
 ```
@@ -1155,6 +1156,7 @@ mtc explain allocations NAME [PATH_OR_PACKAGE] [options]
 mtc explain ownership NAME [PATH_OR_PACKAGE] [options]
 mtc explain dispatch NAME [PATH_OR_PACKAGE] [options]
 mtc explain lowering NAME [PATH_OR_PACKAGE] [options]
+mtc explain contracts NAME [PATH_OR_PACKAGE] [options]
 ```
 
 Options match the other services: `--format human|json`, `--select N`,
@@ -1172,8 +1174,20 @@ resolution failures reuse the query candidate/retry envelope with
 failures follow the shared process contract.  Nothing writes project files,
 executes project code, starts a daemon or accesses the network.
 
-The four topics are projections over one request snapshot and existing
-compiler facts — there is no second analyzer:
+The five topics are projections over one request snapshot and existing
+compiler facts — there is no second analyzer.  Contract enforcement shares the
+same one-shot lowering pass: `mtc check` lowers and proves automatically only
+when the checked program contains contract declarations (contract-free checks
+keep their quick path), while `mtc build`, `mtc run`, `mtc test`, `mtc lower`
+and `mtc emit-c` refuse contract failures before C emission or execution.
+Contract keys use the stable `contract/*` codes: `contract/target`,
+`contract/arguments`, `contract/duplicate`, `contract/reserved-name`,
+`contract/unsupported-generic`, `contract/no-heap`, `contract/unknown-effect`,
+`contract/coverage` and `contract/proof-limit`.  `mtc inspect` validates and
+serializes contract attributes as built-in metadata but does not lower or
+certify proof; interface-only/serialized `mti` bodies are never accepted as
+proof.  `mtc check --format json` carries the contract diagnostics through the
+existing `mtc.check.v1` diagnostics array.
 
 - **`allocations`** lowers the platform-selected program through the real
   lowering driver and matches the symbol's declarations, generic instances,
@@ -1185,7 +1199,12 @@ compiler facts — there is no second analyzer:
   `mt_str_concat`, `mt_async_alloc`, `mt_detach_run`,
   `mt_entry_argv_to_span_str`, `mt_foreign_str_to_cstr_temp`,
   `mt_scratch_alloc`, `mt_compiler_temp_alloc`, the `mt_heap_*` gateway and
-  C allocator externs).  Each allocation has a kind (`heap`, `scratch` or
+  C allocator externs, plus the audited runtime-handle helpers such as
+  `mt_atomic_uint_create` and worker-thread startup helpers).  The classifier
+  is closed-world and shared with contract proof: an unclassified `mt_*` call
+  is an unknown effect (never silently treated as allocation-free), while an
+  explicit audited allocation-free compiler/runtime primitive contributes no
+  allocation.  Each allocation has a kind (`heap`, `scratch` or
   `compiler-temp`), operation, detail, path and source line; lowering retains
   line granularity for synthesized sites.  `paths` list semantic call chains
   whose steps carry symbol identity plus the exact canonical query call-edge
@@ -1195,15 +1214,16 @@ compiler facts — there is no second analyzer:
   (matched linkage names), `direct_allocations`, `paths`, and a `summary`
   (`direct_allocation`, `may_allocate`, `allocation_kinds`).  `complete` is
   false when a reachable call is unresolved, a callee cannot be classified, or
-  an IR summary reaches an indirect or non-runtime external call; gaps carry
-  `explain/unresolved-call`, `explain/allocation-unclassified` or
-  `explain/allocation-unknown`.  Paths, direct sites, depth, unknown entries
-  and gaps are bounded (`64` paths, `64` direct sites, depth `8`, `24` gaps,
-  `24` unknown entries) and truncation sets `complete:false` with
-  `explain/allocation-path-limit`, `explain/allocation-direct-limit`,
-  `explain/allocation-depth-limit` or the corresponding limit gap.  A function
-  with no reachable allocation reports an empty direct list and no paths with
-  `complete:true` when coverage is closed.
+  an IR summary reaches an indirect, unclassified runtime or non-runtime
+  external call; gaps carry `explain/unresolved-call`,
+  `explain/allocation-unclassified` or `explain/allocation-unknown`.  Paths,
+  direct sites, depth, unknown entries and gaps are bounded (`64` paths, `64`
+  direct sites, depth `8`, `24` gaps, `24` unknown entries) and truncation sets
+  `complete:false` with `explain/allocation-path-limit`,
+  `explain/allocation-direct-limit`, `explain/allocation-depth-limit` or the
+  corresponding limit gap.  A function with no reachable allocation reports an
+  empty direct list and no paths with `complete:true` when coverage is closed.
+  This topic is an explanation, not a contract proof; see `contracts` below.
 - **`ownership`** reports parameter and receiver roles (`owned`,
   `borrowed-reference`, `borrowed-span`, `borrowed-text-view`,
   `borrowed-c-string`, `borrowed-interface`, `owned-text`, `value`), local and
@@ -1238,6 +1258,21 @@ compiler facts — there is no second analyzer:
   `explain/lowering-truncated` / `explain/lowering-instance-limit` gaps and
   sets `complete:false`.  Human mode prints the same IR blocks with a header
   per instance when there is more than one.
+- **`contracts`** reports declared behavioral contracts on the resolved
+  callable.  It reuses the same one-shot snapshot and lowering driver proof
+  result and adds `contracts` entries with `name`, `status` (`proven`,
+  `violated` or `unknown`), `allocation_kinds`, deterministic bounded
+  `witness_paths` (`kind`, `operation`, `detail`, path chain, module and line),
+  `unknown_reasons`, `coverage` and a `proof` object (`code`, `message`,
+  `evidence_truncated`, `total_allocations`, `total_unknowns`).  A violated
+  target still returns `ok:true` (the explanation was produced); an unknown
+  proof status sets `complete:false` with an `explain/contract-unknown` gap.
+  Witness evidence is bounded (`8` witnessed sites and `8` unknown/coverage
+  reasons); truncation sets `evidence_truncated:true`, adds
+  `explain/contract-limit`, and sets `complete:false` without changing the
+  unbounded proof verdict.  Targets without a contract return an empty
+  `contracts` array.  Unsupported/no-body/external targets and file writes
+  follow the common refusal and read-only process rules.
 
 The optional persistent compiler service discussed for M6 is not introduced:
 all services remain one-shot snapshot processes that can share the existing
@@ -1393,8 +1428,10 @@ engine) and compiler analysis; it records implicit `ref[T]`/mutable `span[T]`
 borrow sites as an analysis fact without changing existing linter diagnostics
 or `mtc lint --fix`.  `mtc explain` reuses the same snapshot, query facts and
 call edges, the analyzer's ownership maps and AST, the lowering driver for the
-target platform, and the shared IR formatter; it adds projections over those
-facts rather than a new semantic analysis pass.  `mtc refactor` reuses the same
+target platform, the shared allocation-effect classifier and exhaustive IR
+scanner, and the shared IR formatter; the contract proof lives in the lowering
+layer beside that classifier and `mtc explain contracts` projects its result.
+It adds projections over those facts rather than a new semantic analysis pass.  `mtc refactor` reuses the same
 snapshot, query facts/call edges, parser AST and `mtc.lsp.scope` binding table,
 the existing workspace candidate overlay, the safe atomic writer and the
 rename transaction's exact-byte readback/restore helpers; it derives edits and
@@ -1471,12 +1508,16 @@ subtree).
   there is no eligible compiler-authorized repair right now.
 - **Explain gaps**: `explain allocations` reports `explain/unresolved-call`,
   `explain/allocation-unclassified`, `explain/allocation-unknown` or limit gaps
-  when allocation reachability cannot be closed; `explain ownership` reports
+  when allocation reachability cannot be closed (including unclassified `mt_*`
+  runtime calls); `explain ownership` reports
   `explain/ownership-destructuring` for destructured locals; `explain dispatch`
   reports `explain/dispatch-unknown` for unresolved calls and keeps dynamic
   interface/indirect calls as dynamic modes; `explain lowering` truncates IR
-  at the documented byte/instance limits.  External symbols are not explained
-  directly; start from a project callable that calls them.
+  at the documented byte/instance limits; `explain contracts` reports
+  `explain/contract-unknown` for unproven effects and
+  `explain/contract-limit` when witness evidence is truncated.  External
+  symbols are not explained directly; start from a project callable that calls
+  them.
 - **Refactor refusals**: `refactor/stale-plan` means bytes, target or options
   changed after preview (or the plan was already applied); rerun preview and
   use the new `plan_id`.  `refactor/concurrent-edit` means a file changed

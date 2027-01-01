@@ -255,6 +255,18 @@
     {
       "path": "refactorpkg/src/pickup.mt",
       "content": "import inventory as inv\n\n\npublic function pickup() -> bool:\n    return inv.can_add(current = 1, incoming = 2, limit = 3)\n"
+    },
+    {
+      "path": "contractpkg/package.toml",
+      "content": "[package]\nname = \"contractpkg\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/contracts.mt\"\n"
+    },
+    {
+      "path": "contractpkg/src/contracts.mt",
+      "content": "external function malloc(size: ptr_uint) -> ptr[void]?\n\n@[no_heap]\npublic function clean(a: int, b: int) -> int:\n    return a + b\n\n@[no_heap]\npublic function bad() -> ptr[void]?:\n    return malloc(1)\n\nfunction main() -> int:\n    return 0\n"
+    },
+    {
+      "path": "contracttest/contract_test.mt",
+      "content": "external function malloc(size: ptr_uint) -> ptr[void]?\n\n@[no_heap]\nfunction bad() -> ptr[void]?:\n    return malloc(1)\n\n@[test]\nfunction test_bad_exists() -> void:\n    expect(true)\n"
     }
   ],
   "cases": [
@@ -3675,6 +3687,103 @@
         "json"
       ],
       "cwd": "explainpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "check-contract-json",
+      "argv": [
+        "check",
+        "--format",
+        "json"
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-contracts-clean-json",
+      "argv": [
+        "explain",
+        "contracts",
+        "contracts.clean",
+        "--format",
+        "json"
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "explain-contracts-violation-json",
+      "argv": [
+        "explain",
+        "contracts",
+        "contracts.bad",
+        "--format",
+        "json"
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "build-contract-refusal",
+      "argv": [
+        "build",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "run-contract-refusal",
+      "argv": [
+        "run",
+        "-I",
+        "$FIXROOT",
+        "--no-cache"
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "lower-contract-refusal",
+      "argv": [
+        "lower",
+        "src/contracts.mt",
+        "-I",
+        "."
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "emit-c-contract-refusal",
+      "argv": [
+        "emit-c",
+        "src/contracts.mt",
+        "-I",
+        "."
+      ],
+      "cwd": "contractpkg",
+      "isolate": false,
+      "ignore_rc": false
+    },
+    {
+      "name": "test-contract-refusal",
+      "argv": [
+        "test",
+        "contracttest/contract_test.mt",
+        "-I",
+        "$FIXROOT"
+      ],
+      "cwd": "",
       "isolate": false,
       "ignore_rc": false
     },

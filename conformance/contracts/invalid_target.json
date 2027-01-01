@@ -1,0 +1,9 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "contract/target",
+      "message_contains": "not valid on struct"
+    }
+  ]
+}

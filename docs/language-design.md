@@ -733,7 +733,7 @@ type FileHandle = ptr[libc.FILE]
 
 ### Generics
 
-Compile-time comparisons use resolved type identity, including the defining module and generic arguments. This lets a specialization distinguish `vec.Vec[int]` from `vec.Vec[float]` without a runtime type test. Declaration attributes follow the same principle of checking early. A literal must fit the declared parameter type before reflection or `mtc inspect` exposes it.
+Compile-time comparisons use resolved type identity, including the defining module and generic arguments. This lets a specialization distinguish `vec.Vec[int]` from `vec.Vec[float]` without a runtime type test. Declaration attributes follow the same principle of checking early: unknown attributes, invalid targets/arguments, and reserved contract names are rejected before reflection or `mtc inspect` exposes them. A literal must fit the declared parameter type before reflection or `mtc inspect` exposes it. A generic declaration itself cannot carry a checked `@[no_heap]` contract in the first slice; only its concrete lowered instances reached from contracted non-generic callables are proved.
 
 Generics are useful, but they must stay boring. The compile-time surface is documented in the [language manual](language-manual.md); generic bodies participate in that surface by using `when`, `inline for`, `type`-returning functions, `const function`, and block-bodied `const` initializers (`const X -> T: ...`) at the lexical positions where the compile-time rules allow them.
 
@@ -1029,6 +1029,36 @@ The model:
 - `unsafe` for manual aliasing and lifetime tricks
 
 This is enough to write fast engine and game code without dragging the user through ownership proofs.
+
+## Behavioral contracts
+
+Milk Tea's default promise is that hidden allocation is not introduced by the
+compiler. `@[no_heap]` lets a callable make a machine-checkable promise that no
+allocation request in any engine allocation class (`heap`, `scratch`, or
+`compiler-temp`) occurs along its lowered execution paths.
+
+Design rules for the first contract:
+
+- **Opt-in proof annotation, not codegen.** `@[no_heap]` does not change ABI,
+  layout, linkage, dispatch, inlining or generated C. It exists so a machine or
+  reviewer can trust a performance-critical boundary without reading every
+  transitive callee.
+- **One proof on the real lowered program.** The proof consumes the same checked
+  snapshot, lowered IR and shared allocation classifier as `mtc explain
+  allocations`; there is no second semantic analyzer, daemon or network service.
+- **Fail closed.** Unclassified runtime helpers, dynamic dispatch, callbacks,
+  foreign/raw calls, unknown IR nodes, missing instances and interface-only
+  stubs are refusals. The proof fixed point is unbounded; report rendering may
+  be bounded and mark itself incomplete.
+- **Start narrow.** The first contract is `@[no_heap]` on non-generic,
+  body-bearing functions and extension methods. `pure` and `no_escape` remain
+  reserved names for separate designs: a general effect model and a sound
+  borrow/lifetime escape model are prerequisites, not variants of the allocation
+  proof.
+- **Visible diagnostics.** Contract failures use the stable `contract/*` codes
+  and one deterministic primary witness per failing declaration; check/build/
+  run/test/lower/emit-c enforce before codegen or execution, while
+  `mtc explain contracts` projects the same result read-only.
 
 ## Events
 
@@ -1477,6 +1507,7 @@ Required controls:
 - `@[packed]`
 - `@[align(n)]` (structs; top-level functions for code alignment; module `var`/`const` for data alignment)
 - `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[used]`, `@[section("name")]`, `@[export]`, `@[link_name("name")]` (low-level top-level function/data attributes targeting the C backend)
+- `@[no_heap]` (checked allocation contract on non-generic body-bearing functions and extension methods; proof-only, no generated-code change)
 - `external var name: T [= c"symbol"]` (external C globals and linker symbols)
 - `attribute[target, ...]`
 - `size_of(T)`

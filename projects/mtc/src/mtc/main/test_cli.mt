@@ -440,7 +440,14 @@ function check_compile_fail_expectations(
     if error_msgs.len() == 0:
         let lowering_outcome = driver_mod.lower_checked(program)
         if lowering_outcome.failed:
-            error_msgs.push(lowering_outcome.error.message)
+            let diag_count = lowering.outcome_diagnostic_count(lowering_outcome)
+            if diag_count > 0:
+                var ldi: ptr_uint = 0
+                while ldi < diag_count:
+                    error_msgs.push(lowering.outcome_diagnostic_message(lowering_outcome, ldi))
+                    ldi += 1
+            else:
+                error_msgs.push(lowering_outcome.error.message)
 
     if error_msgs.len() == 0:
         return CompileFailVerdict(outcome = CompileFailOutcome.compiled_cleanly, unmatched_index = 0)
@@ -1915,7 +1922,17 @@ function build_runner_file(
     let lowering_outcome = driver_mod.lower_checked_for_platform(program, options.platform)
     if lowering_outcome.failed:
         heap_mod.end_region(previous_region)
-        let message = string.String.from_str(lowering.lowering_error_text(lowering_outcome.error))
+        var failure_text = lowering.lowering_error_text(lowering_outcome.error)
+        let diag_count = lowering.outcome_diagnostic_count(lowering_outcome)
+        if diag_count > 0:
+            failure_text = lowering.contract_diagnostic_line(
+                lowering.outcome_diagnostic_code(lowering_outcome, 0),
+                lowering.outcome_diagnostic_message(lowering_outcome, 0),
+                lowering.outcome_diagnostic_path(lowering_outcome, 0),
+                lowering.outcome_diagnostic_line(lowering_outcome, 0),
+                lowering.outcome_diagnostic_column(lowering_outcome, 0),
+            )
+        let message = string.String.from_str(failure_text)
         build_region.release_all()
         return Result[bool, string.String].failure(error = message)
     let ir_program = lowering_outcome.program

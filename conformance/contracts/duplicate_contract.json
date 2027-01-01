@@ -1,0 +1,9 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "contract/duplicate",
+      "message_contains": "more than once"
+    }
+  ]
+}

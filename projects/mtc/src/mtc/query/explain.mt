@@ -4,6 +4,7 @@ import std.string as string
 
 import mtc.inspect.json as inspect_json
 import mtc.ir as ir
+import mtc.lowering.contracts as contracts_mod
 import mtc.query.output as output_mod
 import mtc.query.snapshot as snapshot_mod
 import mtc.query.symbols as symbols
@@ -12,6 +13,7 @@ import mtc.query.explain_alloc as explain_alloc
 import mtc.query.explain_own as explain_own
 import mtc.query.explain_dispatch as explain_dispatch
 import mtc.query.explain_lowering as explain_lowering
+import mtc.query.explain_contracts as explain_contracts
 
 
 public function render_explain(
@@ -60,3 +62,22 @@ public function render_explain(
         message.release()
         return explain_types.ExplainRender(ok = false, complete = false, text = output)
     return explain_types.ExplainRender(ok = false, complete = false, text = message)
+
+
+public function render_explain_with_proof(
+    topic: str,
+    query: str,
+    symbol_index: ptr_uint,
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+    ir_program: Option[ir.Program],
+    proof_opt: Option[contracts_mod.ProgramProof],
+    json_mode: bool,
+) -> explain_types.ExplainRender:
+    if topic == "contracts":
+        return explain_contracts.render_contracts(
+            query, symbol_index, facts, snapshot, proof_opt, json_mode,
+        )
+    return render_explain(
+        topic, query, symbol_index, facts, snapshot, ir_program, json_mode,
+    )

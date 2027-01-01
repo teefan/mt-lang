@@ -7,7 +7,9 @@ import std.vec as vec
 import mtc.inspect.json as inspect_json
 import mtc.ir as ir
 import mtc.loader.path_resolver as resolver
+import mtc.lowering.contracts as contracts_mod
 import mtc.lowering.driver as driver_mod
+import mtc.lowering.lowering as lowering
 import mtc.main as main
 import mtc.main.query_cli as query_cli
 import mtc.query.explain as explain_mod
@@ -229,7 +231,7 @@ public function explain_command(args: span[str]) -> int:
     if positionals.len() < 2:
         return explain_argument_error(
             "explain: ",
-            "expected `allocations|ownership|dispatch|lowering NAME [PATH_OR_PACKAGE]`",
+            "expected `allocations|ownership|dispatch|lowering|contracts NAME [PATH_OR_PACKAGE]`",
         )
     let topic_ptr = positionals.get(0) else:
         return 1
@@ -334,26 +336,38 @@ function run_explain_target(
                 return exit_code
             Option.some as selected:
                 var ir_program: Option[ir.Program] = Option[ir.Program].none
-                if topic == "allocations" or topic == "lowering":
+                var proof_opt: Option[contracts_mod.ProgramProof] = Option[contracts_mod.ProgramProof].none
+                if topic == "allocations" or topic == "lowering" or topic == "contracts":
                     let outcome = driver_mod.lower_checked_for_platform(
                         snapshot.program, snapshot.platform,
                     )
+                    let diag_count = lowering.outcome_diagnostic_count(outcome)
+                    proof_opt = lowering.outcome_contract_proof(outcome)
                     if outcome.failed:
-                        let exit_code = emit_explain_failure(
-                            json_mode, ref_of(snapshot), topic, query,
-                            "explain/lowering-failed", outcome.error.message,
-                        )
-                        facts.release()
-                        snapshot.release()
-                        return exit_code
+                        var blocking_failure = true
+                        if topic == "contracts" and proof_opt.is_some():
+                            blocking_failure = false
+                        if (
+                            (topic == "allocations" or topic == "lowering")
+                            and diag_count > 0 and proof_opt.is_some()
+                        ):
+                            blocking_failure = false
+                        if blocking_failure:
+                            let exit_code = emit_explain_failure(
+                                json_mode, ref_of(snapshot), topic, query,
+                                "explain/lowering-failed", outcome.error.message,
+                            )
+                            facts.release()
+                            snapshot.release()
+                            return exit_code
                     ir_program = Option[ir.Program].some(value = outcome.program)
                     if not snapshot.is_fresh():
                         facts.release()
                         snapshot.release()
                         continue
-                var rendered = explain_mod.render_explain(
+                var rendered = explain_mod.render_explain_with_proof(
                     topic, query, selected.value, ref_of(facts), ref_of(snapshot),
-                    ir_program, json_mode,
+                    ir_program, proof_opt, json_mode,
                 )
                 let ok = rendered.ok
                 if json_mode:

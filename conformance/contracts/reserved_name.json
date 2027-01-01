@@ -1,0 +1,9 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "contract/reserved-name",
+      "message_contains": "reserved for a compiler contract"
+    }
+  ]
+}

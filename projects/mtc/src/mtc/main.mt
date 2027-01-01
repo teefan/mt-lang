@@ -37,6 +37,7 @@ import mtc.loader.package_manifest as package_manifest
 import mtc.loader.module_loader as loader
 import mtc.semantic.analyzer as analyzer
 import mtc.lowering.lowering as lowering
+import mtc.lowering.contracts as contracts_mod
 import mtc.lowering.driver as driver_mod
 import mtc.c_backend.c_backend as c_backend
 import mtc.ir as ir
@@ -1279,26 +1280,55 @@ function check_one_file(
             Result.failure as read_err:
                 var em = read_err.error
                 em.release()
-    # `check --lower`: run the middle-end after a clean semantic pass and report
-    # user-reachable lowering errors with the same exit-code contract.
-    if file_errors == 0 and lower_after_check:
+    # Contract-bearing programs always lower and prove.  `--lower` additionally
+    # runs the middle-end for contract-free programs after a clean semantic pass.
+    if file_errors == 0 and (lower_after_check or contracts_mod.program_has_contracts(program)):
         let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
         if lowering_outcome.failed:
-            if json_report == null:
-                lowering.print_lowering_error(lowering_outcome.error)
-                printed_errors += 1
-                file_diagnostic_count += 1
+            let contract_diag_count = lowering.outcome_diagnostic_count(lowering_outcome)
+            if contract_diag_count > 0:
+                var cdi: ptr_uint = 0
+                while cdi < contract_diag_count:
+                    let diag_code = lowering.outcome_diagnostic_code(lowering_outcome, cdi)
+                    let diag_message = lowering.outcome_diagnostic_message(lowering_outcome, cdi)
+                    let diag_path = lowering.outcome_diagnostic_path(lowering_outcome, cdi)
+                    let diag_line = lowering.outcome_diagnostic_line(lowering_outcome, cdi)
+                    let diag_column = lowering.outcome_diagnostic_column(lowering_outcome, cdi)
+                    let diag_length = lowering.outcome_diagnostic_length(lowering_outcome, cdi)
+                    cdi += 1
+                    if json_report == null:
+                        eprint_line(lowering.contract_diagnostic_line(
+                            diag_code, diag_message, diag_path, diag_line, diag_column,
+                        ))
+                        printed_errors += 1
+                        file_diagnostic_count += 1
+                    else:
+                        unsafe: check_report.append(
+                            read(json_report),
+                            diag_path,
+                            diag_line,
+                            diag_column,
+                            diag_length,
+                            "error",
+                            diag_code,
+                            diag_message,
+                        )
             else:
-                unsafe: check_report.append(
-                    read(json_report),
-                    lowering_outcome.error.path,
-                    lowering_outcome.error.line,
-                    lowering_outcome.error.column,
-                    0,
-                    "error",
-                    "lowering/error",
-                    lowering_outcome.error.message,
-                )
+                if json_report == null:
+                    lowering.print_lowering_error(lowering_outcome.error)
+                    printed_errors += 1
+                    file_diagnostic_count += 1
+                else:
+                    unsafe: check_report.append(
+                        read(json_report),
+                        lowering_outcome.error.path,
+                        lowering_outcome.error.line,
+                        lowering_outcome.error.column,
+                        0,
+                        "error",
+                        "lowering/error",
+                        lowering_outcome.error.message,
+                    )
     if json_report == null and file_diagnostic_count == 0 and file_errors == 0:
         # The host's `elsif module_name` arm: a file with no diagnostics at
         # all reports its resolved module name.  Prints unless `--quiet`.
@@ -3056,7 +3086,7 @@ function lower_one_path(
         return 1
     let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
     if lowering_outcome.failed:
-        lowering.print_lowering_error(lowering_outcome.error)
+        lowering.print_lowering_outcome_failure(lowering_outcome)
         entry_path_owner.release()
         source_root_owner.release()
         return 1
@@ -3213,7 +3243,7 @@ function emit_c_one_path(
         return 1
     let lowering_outcome = driver_mod.lower_checked_for_platform(program, platform)
     if lowering_outcome.failed:
-        lowering.print_lowering_error(lowering_outcome.error)
+        lowering.print_lowering_outcome_failure(lowering_outcome)
         entry_path_owner.release()
         source_root_owner.release()
         return 1

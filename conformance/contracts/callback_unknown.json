@@ -1,0 +1,9 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "contract/unknown-effect",
+      "message_contains": "indirect or callback call"
+    }
+  ]
+}

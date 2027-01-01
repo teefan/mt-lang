@@ -95,7 +95,9 @@ public function command_summary_at(index: ptr_uint) -> CommandSummary:
     if index == 33:
         return CommandSummary(name = "rename", summary = "Preview and apply a same-file local semantic rename")
     if index == 34:
-        return CommandSummary(name = "explain", summary = "Explain allocations, ownership, dispatch or lowering")
+        return CommandSummary(
+            name = "explain", summary = "Explain allocations, ownership, dispatch, lowering or contracts"
+        )
     if index == 35:
         return CommandSummary(name = "refactor", summary = "Preview and apply multi-file semantic refactorings")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
@@ -274,7 +276,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 47:
         return UsageEntry(
             command = "explain",
-            text = "       mtc explain allocations|ownership|dispatch|lowering NAME [PATH_OR_PACKAGE] [--format human|json] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
+            text = "       mtc explain allocations|ownership|dispatch|lowering|contracts NAME [PATH_OR_PACKAGE] [--format human|json] [--select N] [--path PATH] [--platform linux|windows|wasm|android] [--locked] [--frozen] [-I PATH]",
         )
     if index == 48:
         return UsageEntry(
@@ -1159,7 +1161,7 @@ function print_explain_command_help(command: str, to_err: bool) -> bool:
         return false
     emit_line(
         to_err,
-        "Usage: mtc explain allocations|ownership|dispatch|lowering NAME [PATH_OR_PACKAGE] [options]",
+        "Usage: mtc explain allocations|ownership|dispatch|lowering|contracts NAME [PATH_OR_PACKAGE] [options]",
     )
     emit_line(to_err, "")
     emit_line(to_err, "  Explain compiler decisions for one project function or method.")
@@ -1170,6 +1172,7 @@ function print_explain_command_help(command: str, to_err: bool) -> bool:
     emit_line(to_err, "  checked analyzer facts. `dispatch` classifies every call edge as")
     emit_line(to_err, "  static, dynamic or unknown with its mechanism and origin range.")
     emit_line(to_err, "  `lowering` prints the lowered IR instances matched to the symbol.")
+    emit_line(to_err, "  `contracts` reports declared behavioral contracts and proof status.")
     emit_line(to_err, "  Output is deterministic, bounded and read-only; JSON uses schema")
     emit_line(to_err, "  `mtc.explain.v1` with canonical ranges, coverage gaps and completeness.")
     emit_line(to_err, "")

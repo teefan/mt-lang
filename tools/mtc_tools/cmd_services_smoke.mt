@@ -6603,6 +6603,137 @@ function exercise_format_safe_write_and_width_contract(root: str, self_bin: str)
         common_mod.die(1, "format default width: comment lost")
 
 
+function count_tree_files(root: str) -> ptr_uint:
+    match fs.list_files_recursive(root):
+        Result.success as payload:
+            var entries = payload.value
+            defer: entries.release()
+            return entries.len()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return 0
+
+
+function exercise_explain_contracts(base: str, self_bin: str) -> void:
+    var pkg = path_ops.join(base, "explain_contracts")
+    defer: pkg.release()
+    write_repo_file(
+        pkg.as_str(), "package.toml",
+        "[package]\nname = \"explain_contracts\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    var source = string.String.create()
+    defer: source.release()
+    source.append("external function malloc(size: ptr_uint) -> ptr[void]?\n")
+    source.append("\n@[no_heap]\npublic function clean(a: int, b: int) -> int:\n    return a + b\n")
+    source.append("\n@[no_heap]\npublic function bad() -> ptr[void]?:\n    return malloc(1)\n")
+    source.append("\n@[no_heap]\npublic function calls_callback(cb: proc(x: int) -> int) -> int:\n    return cb(1)\n")
+    source.append("\n@[no_heap]\npublic function many() -> ptr[void]?:\n")
+    source.append("    let p0 = malloc(1)\n    let p1 = malloc(1)\n    let p2 = malloc(1)\n")
+    source.append("    let p3 = malloc(1)\n    let p4 = malloc(1)\n    let p5 = malloc(1)\n")
+    source.append("    let p6 = malloc(1)\n    let p7 = malloc(1)\n    let p8 = malloc(1)\n")
+    source.append("    return p8\n")
+    write_repo_file(pkg.as_str(), "src/contracts.mt", source.as_str())
+    var before_sha = common_mod.sha256_text(source.as_str())
+    defer: before_sha.release()
+    let before_files = count_tree_files(pkg.as_str())
+
+    let clean = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("explain", "contracts", "contracts.clean", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(clean))
+    let clean_value = parse_json_capture(ref_of(clean), "explain contracts clean", 0)
+    defer: json.release_value(clean_value)
+    let clean_object = require_object(clean_value, "explain contracts clean")
+    if (
+        not object_bool(clean_object, "ok", "explain contracts clean")
+        or not object_bool(clean_object, "complete", "explain contracts clean")
+        or not clean.stdout.as_str().contains_substring("\"topic\":\"contracts\"")
+        or not clean.stdout.as_str().contains_substring("\"status\":\"proven\"")
+    ):
+        common_mod.die(1, "explain contracts: clean target was not proven")
+
+    let bad = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("explain", "contracts", "contracts.bad", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(bad))
+    let bad_value = parse_json_capture(ref_of(bad), "explain contracts bad", 0)
+    defer: json.release_value(bad_value)
+    let bad_object = require_object(bad_value, "explain contracts bad")
+    if (
+        not object_bool(bad_object, "ok", "explain contracts bad")
+        or not object_bool(bad_object, "complete", "explain contracts bad")
+        or not bad.stdout.as_str().contains_substring("\"status\":\"violated\"")
+        or not bad.stdout.as_str().contains_substring("\"allocation_kinds\":[\"heap\"]")
+        or not bad.stdout.as_str().contains_substring("\"code\":\"contract/no-heap\"")
+    ):
+        common_mod.die(1, "explain contracts: violated target verdict mismatch")
+
+    let unknown = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("explain", "contracts", "contracts.calls_callback", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(unknown))
+    let unknown_value = parse_json_capture(ref_of(unknown), "explain contracts callback", 0)
+    defer: json.release_value(unknown_value)
+    let unknown_object = require_object(unknown_value, "explain contracts callback")
+    if (
+        object_bool(unknown_object, "complete", "explain contracts callback")
+        or not unknown.stdout.as_str().contains_substring("\"status\":\"unknown\"")
+        or not unknown.stdout.as_str().contains_substring("\"code\":\"explain/contract-unknown\"")
+        or not unknown.stdout.as_str().contains_substring("indirect or callback call")
+    ):
+        common_mod.die(1, "explain contracts: callback target was not refused as unknown")
+
+    let many = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("explain", "contracts", "contracts.many", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(many))
+    let many_value = parse_json_capture(ref_of(many), "explain contracts many", 0)
+    defer: json.release_value(many_value)
+    let many_object = require_object(many_value, "explain contracts many")
+    if (
+        object_bool(many_object, "complete", "explain contracts many")
+        or not many.stdout.as_str().contains_substring("\"evidence_truncated\":true")
+        or not many.stdout.as_str().contains_substring("\"code\":\"explain/contract-limit\"")
+    ):
+        common_mod.die(1, "explain contracts: report bound was not reported incomplete")
+
+    let human = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 3]("explain", "contracts", "contracts.bad").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(human))
+    require_rc(ref_of(human), "explain contracts human", 0)
+    if (
+        not human.stdout.as_str().contains_substring("no_heap — violated")
+        or not human.stdout.as_str().contains_substring("Witness:")
+    ):
+        common_mod.die(1, "explain contracts human: missing verdict or witness")
+
+    let missing = run_cli(
+        pkg.as_str(), self_bin,
+        array[str, 5]("explain", "contracts", "contracts.missing", "--format", "json").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(missing))
+    require_rc(ref_of(missing), "explain contracts missing target", 1)
+    if (
+        missing.stdout.as_str().len == 0
+        or not missing.stdout.as_str().contains_substring("explain/target-not-found")
+    ):
+        common_mod.die(1, "explain contracts missing: expected target failure envelope")
+
+    var after_sha = common_mod.sha256_text(source.as_str())
+    defer: after_sha.release()
+    if not before_sha.as_str().equal(after_sha.as_str()):
+        common_mod.die(1, "explain contracts: read-only query changed source")
+    if count_tree_files(pkg.as_str()) != before_files:
+        common_mod.die(1, "explain contracts: read-only query changed project files")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -6639,6 +6770,7 @@ public function run(args: span[str]) -> int:
     defer: fixture.repo.release()
     git_commit(fixture.repo.as_str())
     exercise_help(root.as_str(), self_path.as_str())
+    exercise_explain_contracts(temp.as_str(), self_path.as_str())
     exercise_query_and_context(root.as_str(), self_path.as_str(), fixture.repo.as_str())
     exercise_impact_verify(root.as_str(), self_path.as_str(), fixture.repo.as_str())
     exercise_asset_inputs(temp.as_str(), self_path.as_str())

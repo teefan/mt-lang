@@ -17,6 +17,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.parser.ast as ast
+import mtc.semantic.attributes as attr_meta
 import mtc.semantic.types as types
 import mtc.semantic.preassign as preassign
 import mtc.semantic.call_arguments as call_arguments
@@ -60,6 +61,16 @@ var strict_inference_enabled: bool = false
 
 public function set_strict_inference(enabled: bool) -> void:
     strict_inference_enabled = enabled
+
+## Strict declaration-attribute validation (unknown names, user target/argument
+## shapes, and contract rules) runs in normal semantic checks.  `mtc inspect`
+## temporarily disables it while loading, then applies the same registry-backed
+## rules in its own inspect/* diagnostics writer.
+var strict_attribute_validation_enabled: bool = true
+
+
+public function set_strict_attribute_validation(enabled: bool) -> void:
+    strict_attribute_validation_enabled = enabled
 
 public struct SemanticDiagnostic:
     line: ptr_uint
@@ -283,6 +294,7 @@ public struct ModuleBinding:
     static_member_types: map_mod.Map[str, bool]
     member_keys: map_mod.Map[str, bool]
     declared_attributes: map_mod.Map[str, span[str]]
+    declared_attribute_params: map_mod.Map[str, span[str]]
     method_sigs: map_mod.Map[str, FnSig]
     ## The `method_sigs` keys in registration order (`<Type>.<method>`), because
     ## a map iterates in bucket order and the LSP's completion merge needs the
@@ -2360,6 +2372,24 @@ function report_at(ctx: ref[Context], line: ptr_uint, column: ptr_uint, length: 
     ))
 
 
+function report_code(
+    ctx: ref[Context],
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    code: str,
+    message: str,
+) -> void:
+    ctx.diagnostics.push(SemanticDiagnostic(
+        line = line,
+        column = column,
+        length = length,
+        message = message,
+        severity = "error",
+        code = code,
+    ))
+
+
 ## The type arguments carried by an instantiated receiver type.  `ty_named`
 ## denotes a non-generic local declaration, so it carries none.
 public function type_instance_arguments(t: types.Type) -> span[types.Type]:
@@ -3605,6 +3635,467 @@ function check_function_attribute_shapes(
             )
 
 
+struct ResolvedAttribute:
+    kind: str
+    simple_name: str
+    targets: span[str]
+    param_names: span[str]
+
+
+function attribute_name_text(app: ast.AttributeApplication) -> str:
+    var buf = string.String.create()
+    var index: ptr_uint = 0
+    while index < app.name.parts.len:
+        if index > 0:
+            buf.push_byte(46)
+        unsafe:
+            buf.append(read(app.name.parts.data + index))
+        index += 1
+    return buf.as_str()
+
+
+function resolved_imported_attribute(
+    binding: ModuleBinding, simple_name: str,
+) -> ResolvedAttribute:
+    if not binding.declared_attributes.contains(simple_name):
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = simple_name,
+            targets = span[str](), param_names = span[str](),
+        )
+    let targets_ptr = binding.declared_attributes.get(simple_name)
+    let params_ptr = binding.declared_attribute_params.get(simple_name)
+    var targets = span[str]()
+    var params = span[str]()
+    if targets_ptr != null:
+        targets = unsafe: read(targets_ptr)
+    if params_ptr != null:
+        params = unsafe: read(params_ptr)
+    return ResolvedAttribute(
+        kind = "user", simple_name = simple_name,
+        targets = targets, param_names = params,
+    )
+
+
+function resolve_attribute_identity(
+    ctx: ref[Context], app: ast.AttributeApplication,
+) -> ResolvedAttribute:
+    let parts = app.name.parts
+    if parts.len == 0:
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = "",
+            targets = span[str](), param_names = span[str](),
+        )
+    let simple = unsafe: read(parts.data + (parts.len - 1))
+    if parts.len == 1:
+        if ctx.declared_attributes.contains(simple):
+            let targets_ptr = ctx.declared_attributes.get(simple)
+            let params_ptr = ctx.declared_attribute_params.get(simple)
+            var targets = span[str]()
+            var params = span[str]()
+            if targets_ptr != null:
+                targets = unsafe: read(targets_ptr)
+            if params_ptr != null:
+                params = unsafe: read(params_ptr)
+            return ResolvedAttribute(
+                kind = "user", simple_name = simple,
+                targets = targets, param_names = params,
+            )
+        if attr_meta.is_builtin_attribute_name(simple):
+            return ResolvedAttribute(
+                kind = "builtin", simple_name = simple,
+                targets = span[str](), param_names = span[str](),
+            )
+        let imported = ctx.imported_modules else:
+            return ResolvedAttribute(
+                kind = "unknown", simple_name = simple,
+                targets = span[str](), param_names = span[str](),
+            )
+        unsafe:
+            var entries = read(imported).entries()
+            while true:
+                if not entries.next():
+                    break
+                let binding = read(entries.current().value)
+                if binding.declared_attributes.contains(simple):
+                    return resolved_imported_attribute(binding, simple)
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = simple,
+            targets = span[str](), param_names = span[str](),
+        )
+    if parts.len != 2:
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = simple,
+            targets = span[str](), param_names = span[str](),
+        )
+    let alias = unsafe: read(parts.data + 0)
+    let module_ptr = ctx.import_aliases.get(alias)
+    if module_ptr == null:
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = simple,
+            targets = span[str](), param_names = span[str](),
+        )
+    let module_name = unsafe: read(module_ptr)
+    let binding_ptr = find_binding(ctx, module_name)
+    if binding_ptr == null:
+        return ResolvedAttribute(
+            kind = "unknown", simple_name = simple,
+            targets = span[str](), param_names = span[str](),
+        )
+    return resolved_imported_attribute(unsafe: read(binding_ptr), simple)
+
+
+function previous_contract_application(
+    attrs: span[ast.AttributeApplication], upto: ptr_uint, simple_name: str,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < upto:
+        let previous = unsafe: read(attrs.data + index)
+        if previous.name.parts.len == 1:
+            if unsafe: read(previous.name.parts.data + 0) == simple_name:
+                return true
+        index += 1
+    return false
+
+
+function validate_user_attribute_arguments(
+    ctx: ref[Context],
+    app: ast.AttributeApplication,
+    simple_name: str,
+    param_names: span[str],
+) -> void:
+    var assigned = vec.Vec[bool].with_capacity_exact(param_names.len)
+    defer: assigned.release()
+    var pi: ptr_uint = 0
+    while pi < param_names.len:
+        assigned.push(false)
+        pi += 1
+    var ai: ptr_uint = 0
+    while ai < app.arguments.len:
+        let argument = unsafe: read(app.arguments.data + ai)
+        var chosen: Option[ptr_uint] = Option[ptr_uint].none
+        match argument.arg_name:
+            Option.some as named:
+                var found: ptr_uint = 0
+                var matched = false
+                while found < param_names.len:
+                    if unsafe: read(param_names.data + found) == named.value:
+                        matched = true
+                        break
+                    found += 1
+                if not matched:
+                    var message = string.String.create()
+                    message.append("attribute '")
+                    message.append(simple_name)
+                    message.append("' has no argument '")
+                    message.append(named.value)
+                    message.append("'")
+                    report(ctx, app.line, app.column, message.as_str())
+                    ai += 1
+                    continue
+                chosen = Option[ptr_uint].some(value = found)
+            Option.none:
+                var next: ptr_uint = 0
+                while next < param_names.len:
+                    let slot = assigned.get(next) else:
+                        break
+                    if not unsafe: read(slot):
+                        chosen = Option[ptr_uint].some(value = next)
+                        break
+                    next += 1
+                if chosen.is_none():
+                    var message = string.String.create()
+                    message.append("attribute '")
+                    message.append(simple_name)
+                    message.append("' has too many positional arguments")
+                    report(ctx, app.line, app.column, message.as_str())
+                    ai += 1
+                    continue
+        match chosen:
+            Option.some as chosen_value:
+                let slot = assigned.get(chosen_value.value) else:
+                    ai += 1
+                    continue
+                if unsafe: read(slot):
+                    var message = string.String.create()
+                    message.append("attribute '")
+                    message.append(simple_name)
+                    message.append("' assigns argument '")
+                    message.append(unsafe: read(param_names.data + chosen_value.value))
+                    message.append("' more than once")
+                    report(ctx, app.line, app.column, message.as_str())
+                else:
+                    unsafe: read(slot) = true
+            Option.none:
+                pass
+        ai += 1
+
+
+function validate_legacy_builtin_target(
+    ctx: ref[Context],
+    simple_name: str,
+    target: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    if target == "method":
+        if not attr_meta.legacy_builtin_is_top_level_only(simple_name):
+            return
+        var method_msg = string.String.create()
+        method_msg.append("attribute @[")
+        method_msg.append(simple_name)
+        method_msg.append("] is only supported on top-level functions")
+        report(ctx, line, column, method_msg.as_str())
+        return
+    if not attr_meta.builtin_target_allowed(simple_name, target):
+        report(ctx, line, column, attr_target_message(simple_name, target))
+
+
+function validate_attribute_application(
+    ctx: ref[Context],
+    attrs: span[ast.AttributeApplication],
+    index: ptr_uint,
+    target: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    generic: bool,
+    has_body: bool,
+    legacy_targets: bool,
+) -> void:
+    let app = unsafe: read(attrs.data + index)
+    if not strict_attribute_validation_enabled:
+        if not legacy_targets or app.name.parts.len != 1:
+            return
+        let legacy_name = unsafe: read(app.name.parts.data + 0)
+        if attr_meta.is_legacy_builtin_attribute_name(legacy_name):
+            validate_legacy_builtin_target(ctx, legacy_name, target, line, column)
+        return
+    let attr_line = if app.line > 0: app.line else: line
+    let attr_column = if app.column > 0: app.column else: column
+    let resolved = resolve_attribute_identity(ctx, app)
+    if resolved.kind == "unknown":
+        var unknown_msg = string.String.create()
+        unknown_msg.append("unknown attribute '")
+        unknown_msg.append(attribute_name_text(app))
+        unknown_msg.append("'")
+        report(ctx, attr_line, attr_column, unknown_msg.as_str())
+        return
+    if resolved.kind == "builtin":
+        let simple = resolved.simple_name
+        if attr_meta.is_contract_attribute_name(simple):
+            if previous_contract_application(attrs, index, simple):
+                var duplicate_msg = string.String.create()
+                duplicate_msg.append("contract @[")
+                duplicate_msg.append(simple)
+                duplicate_msg.append("] is applied more than once to this declaration")
+                report_code(ctx, attr_line, attr_column, 0, "contract/duplicate", duplicate_msg.as_str())
+                return
+            if not attr_meta.is_implemented_contract_attribute_name(simple):
+                var pending_msg = string.String.create()
+                pending_msg.append("contract @[")
+                pending_msg.append(simple)
+                pending_msg.append("] is not implemented or approved")
+                report_code(ctx, attr_line, attr_column, 0, "contract/target", pending_msg.as_str())
+                return
+            if not attr_meta.builtin_target_allowed(simple, target):
+                var target_msg = string.String.create()
+                target_msg.append("contract @[")
+                target_msg.append(simple)
+                target_msg.append("] is not valid on ")
+                target_msg.append(target)
+                target_msg.append(" declarations")
+                report_code(ctx, attr_line, attr_column, 0, "contract/target", target_msg.as_str())
+                return
+            if not has_body:
+                var body_msg = string.String.create()
+                body_msg.append("contract @[")
+                body_msg.append(simple)
+                body_msg.append("] requires a body-bearing function or method")
+                report_code(ctx, attr_line, attr_column, 0, "contract/target", body_msg.as_str())
+                return
+            if generic:
+                var generic_msg = string.String.create()
+                generic_msg.append("contract @[")
+                generic_msg.append(simple)
+                generic_msg.append("] is not supported on generic declarations yet")
+                report_code(
+                    ctx, attr_line, attr_column, 0, "contract/unsupported-generic", generic_msg.as_str()
+                )
+                return
+            if app.arguments.len != 0:
+                var args_msg = string.String.create()
+                args_msg.append("contract @[")
+                args_msg.append(simple)
+                args_msg.append("] takes no arguments")
+                report_code(ctx, attr_line, attr_column, 0, "contract/arguments", args_msg.as_str())
+                return
+            return
+        validate_legacy_builtin_target(ctx, simple, target, line, column)
+        return
+    if not attr_meta.user_target_allowed(resolved.targets, target):
+        var user_target_msg = string.String.create()
+        user_target_msg.append("attribute '")
+        user_target_msg.append(resolved.simple_name)
+        user_target_msg.append("' does not target ")
+        user_target_msg.append(target)
+        user_target_msg.append(" declarations")
+        report(ctx, attr_line, attr_column, user_target_msg.as_str())
+    validate_user_attribute_arguments(ctx, app, resolved.simple_name, resolved.param_names)
+
+
+function validate_attribute_span(
+    ctx: ref[Context],
+    attrs: span[ast.AttributeApplication],
+    target: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    generic: bool,
+    has_body: bool,
+    legacy_targets: bool,
+) -> void:
+    var index: ptr_uint = 0
+    while index < attrs.len:
+        validate_attribute_application(
+            ctx, attrs, index, target, line, column, generic, has_body, legacy_targets,
+        )
+        index += 1
+
+
+function receiver_type_is_generic(ctx: ref[Context], type_name: ptr[ast.TypeRef]) -> bool:
+    let tref = unsafe: read(type_name)
+    if tref.arguments.len > 0 or tref.name.type_arguments.len > 0:
+        return true
+    if tref.name.parts.len == 1:
+        let name = unsafe: read(tref.name.parts.data + 0)
+        if ctx.type_param_names.contains(name):
+            let params_ptr = ctx.type_param_names.get(name)
+            if params_ptr != null and unsafe: read(params_ptr).len > 0:
+                return true
+        return false
+    if tref.name.parts.len >= 2:
+        let alias = unsafe: read(tref.name.parts.data + 0)
+        let module_ptr = ctx.import_aliases.get(alias)
+        if module_ptr == null:
+            return false
+        let binding_ptr = find_binding(ctx, unsafe: read(module_ptr))
+        if binding_ptr == null:
+            return false
+        let member = unsafe: read(tref.name.parts.data + (tref.name.parts.len - 1))
+        let binding = unsafe: read(binding_ptr)
+        if binding.type_param_names.contains(member):
+            let params_ptr = binding.type_param_names.get(member)
+            if params_ptr != null and unsafe: read(params_ptr).len > 0:
+                return true
+    return false
+
+
+function check_embedded_when_attributes(
+    ctx: ref[Context], file: ast.SourceFile, decl: ast.Decl,
+) -> void:
+    match decl:
+        ast.Decl.decl_when as w:
+            var bi: ptr_uint = 0
+            while bi < w.branches.len:
+                let branch = unsafe: read(w.branches.data + bi)
+                check_embedded_attributes(ctx, file, branch.body)
+                bi += 1
+            check_embedded_attributes(ctx, file, w.else_body)
+        _:
+            pass
+
+
+function check_embedded_attributes(
+    ctx: ref[Context], file: ast.SourceFile, decls: span[ast.Decl],
+) -> void:
+    var i: ptr_uint = 0
+    while i < decls.len:
+        let d = unsafe: read(decls.data + i)
+        match d:
+            ast.Decl.decl_struct as s:
+                validate_attribute_span(
+                    ctx, s.struct_attrs, "struct", s.line, s.column, false, true, false,
+                )
+                check_struct_field_attribute_args(ctx, file, s.struct_fields)
+                check_nested_struct_attribute_args(ctx, file, s.nested_types)
+            ast.Decl.decl_function as f:
+                validate_attribute_span(
+                    ctx, f.attributes, "function", f.line, f.column,
+                    f.type_params.len > 0, f.body != null, false,
+                )
+            ast.Decl.decl_interface as iface:
+                var imi: ptr_uint = 0
+                while imi < iface.interface_methods.len:
+                    let im = unsafe: read(iface.interface_methods.data + imi)
+                    validate_attribute_span(
+                        ctx, im.attributes, "interface method", im.line, im.column,
+                        false, false, false,
+                    )
+                    imi += 1
+            ast.Decl.decl_extending_block as ex:
+                let receiver_generic = receiver_type_is_generic(ctx, ex.type_name)
+                var mi: ptr_uint = 0
+                while mi < ex.methods.len:
+                    let m = unsafe: read(ex.methods.data + mi)
+                    validate_attribute_span(
+                        ctx, m.attributes, "method", m.line, m.column,
+                        receiver_generic or m.type_params.len > 0, true, false,
+                    )
+                    mi += 1
+            ast.Decl.decl_extern_function as ef:
+                validate_attribute_span(
+                    ctx, ef.attrs, "external function", ef.line, 1,
+                    ef.type_params.len > 0, false, false,
+                )
+            ast.Decl.decl_foreign_function as ff:
+                validate_attribute_span(
+                    ctx, ff.attrs, "external function", ff.line, 1,
+                    ff.type_params.len > 0, false, false,
+                )
+            ast.Decl.decl_const as c:
+                validate_attribute_span(
+                    ctx, c.attributes, "const", c.line, c.column, false, true, false,
+                )
+            ast.Decl.decl_var as v:
+                if v.is_external:
+                    validate_attribute_span(
+                        ctx, v.attributes, "external var", v.line, v.column, false, true, false,
+                    )
+                else:
+                    validate_attribute_span(
+                        ctx, v.attributes, "var", v.line, v.column, false, true, false,
+                    )
+            ast.Decl.decl_enum as e:
+                validate_attribute_span(
+                    ctx, e.enum_attrs, "enum", e.line, e.column, false, true, false,
+                )
+            ast.Decl.decl_flags as fl:
+                validate_attribute_span(
+                    ctx, fl.flags_attrs, "flags", fl.line, fl.column, false, true, false,
+                )
+            ast.Decl.decl_union as u:
+                validate_attribute_span(
+                    ctx, u.union_attrs, "union", u.line, u.column, false, true, false,
+                )
+                check_struct_field_attribute_args(ctx, file, u.union_fields)
+            ast.Decl.decl_variant as vr:
+                validate_attribute_span(
+                    ctx, vr.variant_attrs, "variant", vr.line, vr.column, false, true, false,
+                )
+                var armi: ptr_uint = 0
+                while armi < vr.variant_arms.len:
+                    let arm = unsafe: read(vr.variant_arms.data + armi)
+                    check_struct_field_attribute_args(ctx, file, arm.arm_fields)
+                    armi += 1
+            ast.Decl.decl_event as ev:
+                validate_attribute_span(
+                    ctx, ev.attrs, "event", ev.line, ev.column, false, true, false,
+                )
+            ast.Decl.decl_when as inner:
+                check_embedded_when_attributes(ctx, file, d)
+            _:
+                pass
+        i += 1
+
+
 function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -> void:
     var panic_handler_count: ptr_uint = 0
     var i: ptr_uint = 0
@@ -3614,14 +4105,19 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
             d = read(file.declarations.data + i)
         match d:
             ast.Decl.decl_struct as s:
-                check_attr_span(ctx, s.struct_attrs, "struct", s.line, s.column)
+                validate_attribute_span(
+                    ctx, s.struct_attrs, "struct", s.line, s.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, s.struct_attrs)
                 record_attr_apps(ctx, s.name, s.struct_attrs)
                 record_field_attr_apps(ctx, s.name, s.struct_fields)
                 check_struct_field_attribute_args(ctx, file, s.struct_fields)
                 check_nested_struct_attribute_args(ctx, file, s.nested_types)
             ast.Decl.decl_function as f:
-                check_attr_span(ctx, f.attributes, "function", f.line, f.column)
+                validate_attribute_span(
+                    ctx, f.attributes, "function", f.line, f.column,
+                    f.type_params.len > 0, f.body != null, true,
+                )
                 check_typed_attribute_args(ctx, file, f.attributes)
                 check_function_attribute_shapes(
                     ctx,
@@ -3636,56 +4132,83 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                     ref_of(panic_handler_count),
                 )
                 record_attr_apps(ctx, f.name, f.attributes)
+            ast.Decl.decl_interface as iface:
+                var imi: ptr_uint = 0
+                while imi < iface.interface_methods.len:
+                    let im = unsafe: read(iface.interface_methods.data + imi)
+                    check_typed_attribute_args(ctx, file, im.attributes)
+                    validate_attribute_span(
+                        ctx, im.attributes, "interface method", im.line, im.column,
+                        false, false, false,
+                    )
+                    imi += 1
             ast.Decl.decl_extending_block as ex:
+                let receiver_generic = receiver_type_is_generic(ctx, ex.type_name)
                 var mi: ptr_uint = 0
                 while mi < ex.methods.len:
                     let m = unsafe: read(ex.methods.data + mi)
                     check_typed_attribute_args(ctx, file, m.attributes)
-                    var mai: ptr_uint = 0
-                    while mai < m.attributes.len:
-                        let ma = unsafe: read(m.attributes.data + mai)
-                        let man = attr_app_simple_name(ma)
-                        if (
-                            man == "naked" or man == "interrupt" or man == "section"
-                            or man == "align" or man == "panic_handler"
-                            or man == "export" or man == "link_name" or man == "used"
-                        ):
-                            var method_msg = string.String.from_str("attribute @[")
-                            method_msg.append(man)
-                            method_msg.append("] is only supported on top-level functions")
-                            report(ctx, m.line, m.column, method_msg.as_str())
-                        mai += 1
+                    validate_attribute_span(
+                        ctx, m.attributes, "method", m.line, m.column,
+                        receiver_generic or m.type_params.len > 0, true, true,
+                    )
                     mi += 1
+            ast.Decl.decl_extern_function as ef:
+                check_typed_attribute_args(ctx, file, ef.attrs)
+                validate_attribute_span(
+                    ctx, ef.attrs, "external function", ef.line, 1,
+                    ef.type_params.len > 0, false, false,
+                )
+            ast.Decl.decl_foreign_function as ff:
+                check_typed_attribute_args(ctx, file, ff.attrs)
+                validate_attribute_span(
+                    ctx, ff.attrs, "external function", ff.line, 1,
+                    ff.type_params.len > 0, false, false,
+                )
             ast.Decl.decl_const as c:
-                check_attr_span(ctx, c.attributes, "const", c.line, c.column)
+                validate_attribute_span(
+                    ctx, c.attributes, "const", c.line, c.column, false, true, true,
+                )
                 check_data_attribute_args(ctx, c.attributes, c.line, c.column)
                 check_typed_attribute_args(ctx, file, c.attributes)
                 record_attr_apps(ctx, c.name, c.attributes)
             ast.Decl.decl_var as v:
                 if v.is_external:
-                    check_attr_span(ctx, v.attributes, "external var", v.line, v.column)
+                    validate_attribute_span(
+                        ctx, v.attributes, "external var", v.line, v.column, false, true, true,
+                    )
                     check_typed_attribute_args(ctx, file, v.attributes)
                     record_attr_apps(ctx, v.name, v.attributes)
                 else:
-                    check_attr_span(ctx, v.attributes, "var", v.line, v.column)
+                    validate_attribute_span(
+                        ctx, v.attributes, "var", v.line, v.column, false, true, true,
+                    )
                     check_data_attribute_args(ctx, v.attributes, v.line, v.column)
                     check_typed_attribute_args(ctx, file, v.attributes)
                     record_attr_apps(ctx, v.name, v.attributes)
             ast.Decl.decl_enum as e:
-                check_attr_span(ctx, e.enum_attrs, "enum", e.line, e.column)
+                validate_attribute_span(
+                    ctx, e.enum_attrs, "enum", e.line, e.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, e.enum_attrs)
                 record_attr_apps(ctx, e.name, e.enum_attrs)
             ast.Decl.decl_flags as fl:
-                check_attr_span(ctx, fl.flags_attrs, "flags", fl.line, fl.column)
+                validate_attribute_span(
+                    ctx, fl.flags_attrs, "flags", fl.line, fl.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, fl.flags_attrs)
                 record_attr_apps(ctx, fl.name, fl.flags_attrs)
             ast.Decl.decl_union as u:
-                check_attr_span(ctx, u.union_attrs, "union", u.line, u.column)
+                validate_attribute_span(
+                    ctx, u.union_attrs, "union", u.line, u.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, u.union_attrs)
                 check_struct_field_attribute_args(ctx, file, u.union_fields)
                 record_attr_apps(ctx, u.name, u.union_attrs)
             ast.Decl.decl_variant as vr:
-                check_attr_span(ctx, vr.variant_attrs, "variant", vr.line, vr.column)
+                validate_attribute_span(
+                    ctx, vr.variant_attrs, "variant", vr.line, vr.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, vr.variant_attrs)
                 var armi: ptr_uint = 0
                 while armi < vr.variant_arms.len:
@@ -3696,9 +4219,14 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                     armi += 1
                 record_attr_apps(ctx, vr.name, vr.variant_attrs)
             ast.Decl.decl_event as ev:
-                check_attr_span(ctx, ev.attrs, "event", ev.line, ev.column)
+                validate_attribute_span(
+                    ctx, ev.attrs, "event", ev.line, ev.column, false, true, true,
+                )
                 check_typed_attribute_args(ctx, file, ev.attrs)
                 record_attr_apps(ctx, ev.name, ev.attrs)
+            ast.Decl.decl_when as _when_decl:
+                if strict_attribute_validation_enabled:
+                    check_embedded_when_attributes(ctx, file, d)
             _:
                 pass
         i += 1
@@ -3743,6 +4271,9 @@ function check_struct_field_attribute_args(
         unsafe:
             f = read(fields.data + i)
         check_typed_attribute_args(ctx, file, f.attributes)
+        validate_attribute_span(
+            ctx, f.attributes, "field", f.line, f.column, false, true, false,
+        )
         i += 1
 
 
@@ -3759,8 +4290,35 @@ function check_nested_struct_attribute_args(
         match d:
             ast.Decl.decl_struct as s:
                 check_typed_attribute_args(ctx, file, s.struct_attrs)
+                validate_attribute_span(
+                    ctx, s.struct_attrs, "struct", s.line, s.column, false, true, false,
+                )
                 check_struct_field_attribute_args(ctx, file, s.struct_fields)
                 check_nested_struct_attribute_args(ctx, file, s.nested_types)
+            ast.Decl.decl_union as u:
+                check_typed_attribute_args(ctx, file, u.union_attrs)
+                validate_attribute_span(
+                    ctx, u.union_attrs, "union", u.line, u.column, false, true, false,
+                )
+                check_struct_field_attribute_args(ctx, file, u.union_fields)
+            ast.Decl.decl_variant as vr:
+                check_typed_attribute_args(ctx, file, vr.variant_attrs)
+                validate_attribute_span(
+                    ctx, vr.variant_attrs, "variant", vr.line, vr.column, false, true, false,
+                )
+                var armi: ptr_uint = 0
+                while armi < vr.variant_arms.len:
+                    let arm = unsafe: read(vr.variant_arms.data + armi)
+                    check_struct_field_attribute_args(ctx, file, arm.arm_fields)
+                    armi += 1
+            ast.Decl.decl_event as ev:
+                check_typed_attribute_args(ctx, file, ev.attrs)
+                validate_attribute_span(
+                    ctx, ev.attrs, "event", ev.line, ev.column, false, true, false,
+                )
+            ast.Decl.decl_when as _when_decl:
+                if strict_attribute_validation_enabled:
+                    check_embedded_when_attributes(ctx, file, d)
             _:
                 pass
         i += 1
@@ -3887,25 +4445,6 @@ function check_data_attribute_args(
         ai += 1
 
 
-function check_attr_span(
-    ctx: ref[Context],
-    attrs: span[ast.AttributeApplication],
-    target: str,
-    line: ptr_uint,
-    column: ptr_uint,
-) -> void:
-    var i: ptr_uint = 0
-    while i < attrs.len:
-        var a: ast.AttributeApplication
-        unsafe:
-            a = read(attrs.data + i)
-        if a.name.parts.len == 1:
-            let attr_name = unsafe: read(a.name.parts.data + 0)
-            if not is_valid_attr_target(attr_name, target):
-                report(ctx, line, column, attr_target_message(attr_name, target))
-        i += 1
-
-
 ## Record each field's attribute applications under the `Type.field` key, so
 ## `attributes_of(field_of(Type, field))` reflects the declaring field's
 ## attributes (mirrors the host's `resolved_attribute_applications_for_target`).
@@ -3982,34 +4521,9 @@ function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.Attribut
 
 
 ## Attributes the compiler itself defines, valid wherever a declared attribute
-## name is (e.g. as a `has_attribute(...)` reflection argument).  Mirrors the
-## host's `BUILTIN_ATTRIBUTE_NAMES`.
+## name is (e.g. as a `has_attribute(...)` reflection argument).
 function is_builtin_attribute_name(name: str) -> bool:
-    return (
-        name == "packed" or name == "align" or name == "deprecated"
-        or name == "test" or name == "expect_fatal"
-        or name == "panic_handler" or name == "naked" or name == "interrupt" or name == "section"
-        or name == "export" or name == "link_name" or name == "used"
-    )
-
-
-function is_valid_attr_target(attr_name: str, target: str) -> bool:
-    if attr_name == "packed":
-        return target == "struct"
-    if attr_name == "align":
-        return target == "struct" or target == "function" or target == "const" or target == "var"
-    if attr_name == "deprecated":
-        return target == "function" or target == "struct" or target == "const" or target == "var" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"
-    if attr_name == "test" or attr_name == "expect_fatal":
-        return target == "function"
-    if (
-        attr_name == "section" or attr_name == "export" or attr_name == "link_name"
-        or attr_name == "used"
-    ):
-        return target == "function" or target == "const" or target == "var"
-    if attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt":
-        return target == "function"
-    return true
+    return attr_meta.is_builtin_attribute_name(name)
 
 
 function attr_target_message(attr_name: str, target: str) -> str:
@@ -4056,16 +4570,28 @@ function declare_attributes(ctx: ref[Context], file: ast.SourceFile) -> void:
             d = read(file.declarations.data + i)
         match d:
             ast.Decl.decl_attribute as a:
-                ctx.declared_attributes.set(a.name, a.targets)
-                var names = vec.Vec[str].create()
-                var pi: ptr_uint = 0
-                while pi < a.attr_params.len:
-                    var p: ast.Param
-                    unsafe:
-                        p = read(a.attr_params.data + pi)
-                    names.push(p.name)
-                    pi += 1
-                ctx.declared_attribute_params.set(a.name, names.as_span())
+                if (
+                    strict_attribute_validation_enabled
+                    and attr_meta.is_reserved_contract_name(a.name)
+                ):
+                    var reserved_msg = string.String.create()
+                    reserved_msg.append("attribute '")
+                    reserved_msg.append(a.name)
+                    reserved_msg.append("' is reserved for a compiler contract and cannot be declared")
+                    report_code(
+                        ctx, a.line, a.column, 0, "contract/reserved-name", reserved_msg.as_str()
+                    )
+                else:
+                    ctx.declared_attributes.set(a.name, a.targets)
+                    var names = vec.Vec[str].create()
+                    var pi: ptr_uint = 0
+                    while pi < a.attr_params.len:
+                        var p: ast.Param
+                        unsafe:
+                            p = read(a.attr_params.data + pi)
+                        names.push(p.name)
+                        pi += 1
+                    ctx.declared_attribute_params.set(a.name, names.as_span())
             _:
                 pass
         i += 1

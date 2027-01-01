@@ -19,6 +19,7 @@ import mtc.loader.interface_store as interface_store
 import mtc.loader.path_resolver as resolver
 
 import mtc.lowering.format_retention as format_retention
+import mtc.lowering.contracts as contracts_mod
 import mtc.lowering.include_scan as include_scan
 import mtc.lowering.lowering as lowering
 import mtc.lowering.monomorphized as monomorphized
@@ -511,12 +512,16 @@ function lower_checked_impl(
             program = ir.empty_program("(anonymous)", ""),
             failed = false,
             error = zero[lowering.LoweringError],
+            diagnostics = span[contracts_mod.ContractDiagnostic](),
+            contract_proof = Option[contracts_mod.ProgramProof].none,
         )
     let root_ptr = program.analyses.get(program.root_index) else:
         return lowering.LoweringOutcome(
             program = ir.empty_program("(anonymous)", ""),
             failed = false,
             error = zero[lowering.LoweringError],
+            diagnostics = span[contracts_mod.ContractDiagnostic](),
+            contract_proof = Option[contracts_mod.ProgramProof].none,
         )
     let root = unsafe: read(root_ptr)
     let root_name = root.module_name
@@ -755,6 +760,8 @@ function lower_checked_impl(
                 program = ir.empty_program("(lowering failed)", ""),
                 failed = true,
                 error = lowering_error,
+                diagnostics = span[contracts_mod.ContractDiagnostic](),
+                contract_proof = Option[contracts_mod.ProgramProof].none,
             )
         module_fragments.push(fragment)
         module_analyses.push(effective_analysis)
@@ -885,6 +892,8 @@ function lower_checked_impl(
                 column = 0,
                 path = "",
             ),
+            diagnostics = span[contracts_mod.ContractDiagnostic](),
+            contract_proof = Option[contracts_mod.ProgramProof].none,
         )
 
     # Collect type aliases from all non-raw modules; raw modules define C-level
@@ -919,10 +928,45 @@ function lower_checked_impl(
         str_buffer_structs = str_buffer_synthetic.as_span(),
         arena = null,
     )
+    let renumbered = proc_renumber.renumber_program_procs(assembled, module_fn_count)
+    var proof_diagnostics = span[contracts_mod.ContractDiagnostic]()
+    var contract_proof: Option[contracts_mod.ProgramProof] = Option[contracts_mod.ProgramProof].none
+    var contract_failed = false
+    var contract_error = zero[lowering.LoweringError]
+    if contracts_mod.program_has_contracts(program):
+        var interface_only = map_mod.Map[str, bool].create()
+        var mi: ptr_uint = 0
+        while mi < program.modules.len():
+            let mp = program.modules.get(mi) else:
+                break
+            let loaded = unsafe: read(mp)
+            if loaded.interface_only:
+                interface_only.set(loaded.module_name.as_str(), true)
+            mi += 1
+        var si: ptr_uint = 0
+        while si < interface_only_modules.len:
+            interface_only.set(interface_only_modules[si].as_str(), true)
+            si += 1
+        let proof = contracts_mod.prove_program(program, renumbered, ref_of(interface_only))
+        interface_only.release()
+        proof_diagnostics = proof.diagnostics.as_span()
+        if proof.diagnostics.len() > 0:
+            contract_failed = true
+            let first_ptr = proof.diagnostics.get(0)
+            if first_ptr != null:
+                contract_error = lowering.LoweringError(
+                    message = unsafe: read(first_ptr).message,
+                    line = unsafe: read(first_ptr).line,
+                    column = unsafe: read(first_ptr).column,
+                    path = unsafe: read(first_ptr).path,
+                )
+        contract_proof = Option[contracts_mod.ProgramProof].some(value = proof)
     return lowering.LoweringOutcome(
-        program = proc_renumber.renumber_program_procs(assembled, module_fn_count),
-        failed = false,
-        error = zero[lowering.LoweringError],
+        program = renumbered,
+        failed = contract_failed,
+        error = contract_error,
+        diagnostics = proof_diagnostics,
+        contract_proof = contract_proof,
     )
 
 

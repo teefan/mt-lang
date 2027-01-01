@@ -29,6 +29,7 @@ import mtc.semantic.types as types
 import mtc.parser.ast as ast
 import mtc.parser.literal_parsing as lparse
 import mtc.c_naming as naming
+import mtc.lowering.contracts as contracts_mod
 import mtc.lowering.async as async_mod
 import mtc.lowering.async_cps as async_cps
 import mtc.lowering.type_helpers as type_helpers
@@ -79,6 +80,8 @@ public struct LoweringOutcome:
     program: ir.Program
     failed: bool
     error: LoweringError
+    diagnostics: span[contracts_mod.ContractDiagnostic]
+    contract_proof: Option[contracts_mod.ProgramProof]
 
 
 ## Record the first lowering error for this module.  Later lower_expr/lower_stmt
@@ -122,6 +125,80 @@ public function lowering_error_text(error: LoweringError) -> str:
 public function print_lowering_error(error: LoweringError) -> void:
     let text = lowering_error_text(error)
     stdio.print_err_line(text)
+
+
+public function contract_diagnostic_line(
+    code: str,
+    message: str,
+    path: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> str:
+    var text = string.String.create()
+    text.append("error[")
+    text.append(code)
+    text.append("]: ")
+    text.append(message)
+    if path.len > 0:
+        text.append(" -- ")
+        text.append(path)
+        text.append_format(f":#{line}:#{column}")
+    return text.as_str()
+
+
+public function outcome_diagnostic_count(outcome: LoweringOutcome) -> ptr_uint:
+    return outcome.diagnostics.len
+
+
+public function outcome_contract_proof(outcome: LoweringOutcome) -> Option[contracts_mod.ProgramProof]:
+    return outcome.contract_proof
+
+
+public function outcome_diagnostic_code(outcome: LoweringOutcome, index: ptr_uint) -> str:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).code
+
+
+public function outcome_diagnostic_message(outcome: LoweringOutcome, index: ptr_uint) -> str:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).message
+
+
+public function outcome_diagnostic_path(outcome: LoweringOutcome, index: ptr_uint) -> str:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).path
+
+
+public function outcome_diagnostic_line(outcome: LoweringOutcome, index: ptr_uint) -> ptr_uint:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).line
+
+
+public function outcome_diagnostic_column(outcome: LoweringOutcome, index: ptr_uint) -> ptr_uint:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).column
+
+
+public function outcome_diagnostic_length(outcome: LoweringOutcome, index: ptr_uint) -> ptr_uint:
+    let diag_ptr = unsafe: outcome.diagnostics.data + index
+    return unsafe: read(diag_ptr).length
+
+
+public function print_lowering_outcome_failure(outcome: LoweringOutcome) -> void:
+    if outcome.diagnostics.len > 0:
+        var index: ptr_uint = 0
+        while index < outcome.diagnostics.len:
+            let diag_ptr = unsafe: outcome.diagnostics.data + index
+            stdio.print_err_line(contract_diagnostic_line(
+                unsafe: read(diag_ptr).code,
+                unsafe: read(diag_ptr).message,
+                unsafe: read(diag_ptr).path,
+                unsafe: read(diag_ptr).line,
+                unsafe: read(diag_ptr).column,
+            ))
+            index += 1
+        return
+    print_lowering_error(outcome.error)
 
 ## How a guard-style binding's visible value is read out of its storage local.
 ## An ordinary binding is `plain`; a `let x = v else:` / `let x = v?` binding
@@ -699,6 +776,15 @@ public function ensure_str_buffer_struct(ctx: ref[LoweringContext], sb_ty: types
 public function lower(program: loader.Program) -> ir.Program:
     let outcome = driver_mod.lower_checked(program)
     if outcome.failed:
+        if outcome.diagnostics.len > 0:
+            let diag_ptr = outcome.diagnostics.data
+            fatal(contract_diagnostic_line(
+                unsafe: read(diag_ptr).code,
+                unsafe: read(diag_ptr).message,
+                unsafe: read(diag_ptr).path,
+                unsafe: read(diag_ptr).line,
+                unsafe: read(diag_ptr).column,
+            ))
         fatal(lowering_error_text(outcome.error))
     return outcome.program
 

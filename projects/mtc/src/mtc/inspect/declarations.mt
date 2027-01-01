@@ -9,6 +9,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.parser.ast as ast
+import mtc.semantic.attributes as attr_meta
 import mtc.inspect.attributes as inspect_attributes
 import mtc.inspect.context as inspect_ctx
 import mtc.inspect.json as inspect_json
@@ -687,6 +688,8 @@ function write_function_decl(
                 inspect_source.block_end_line(view, item.line), item.attributes,
             )
             inspect_json.key(output, ref_of(first), "attributes")
+            if item.type_params.len > 0:
+                inspect_attributes.check_generic_contracts(ctx, path, item.attributes)
             inspect_attributes.write_attribute_list(
                 output, ctx, module_name, file, view, "function", item.line, item.column,
                 item.attributes, path,
@@ -754,7 +757,7 @@ function write_external_function(
     write_doc_and_range_at(output, ref_of(first), view, line, 1, line, attrs)
     inspect_json.key(output, ref_of(first), "attributes")
     inspect_attributes.write_attribute_list(
-        output, ctx, module_name, file, view, "function", line, 1, attrs, path
+        output, ctx, module_name, file, view, "external function", line, 1, attrs, path
     )
     output.push_byte(125)
 
@@ -833,8 +836,9 @@ function write_var_decl(
                 output, ref_of(first), view, item.line, item.column, item.line, item.attributes
             )
             inspect_json.key(output, ref_of(first), "attributes")
+            let var_target_kind = if item.is_external: "external var" else: "var"
             inspect_attributes.write_attribute_list(
-                output, ctx, module_name, file, view, "var", item.line, item.column,
+                output, ctx, module_name, file, view, var_target_kind, item.line, item.column,
                 item.attributes, path,
             )
             output.push_byte(125)
@@ -1001,7 +1005,7 @@ function write_interface_method(
     )
     inspect_json.key(output, ref_of(first), "attributes")
     inspect_attributes.write_attribute_list(
-        output, ctx, module_name, file, view, "function", method.line, method.column,
+        output, ctx, module_name, file, view, "interface method", method.line, method.column,
         method.attributes, path,
     )
     output.push_byte(125)
@@ -1099,6 +1103,7 @@ function write_extending_method(
     view: ref[inspect_source.SourceView],
     owner_qualified: str,
     method: ast.Method,
+    receiver_generic: bool,
     path: str,
 ) -> void:
     output.push_byte(123)
@@ -1135,8 +1140,10 @@ function write_extending_method(
         inspect_source.block_end_line(view, method.line), method.attributes,
     )
     inspect_json.key(output, ref_of(first), "attributes")
+    if receiver_generic or method.type_params.len > 0:
+        inspect_attributes.check_generic_contracts(ctx, path, method.attributes)
     inspect_attributes.write_attribute_list(
-        output, ctx, module_name, file, view, "function", method.line, method.column,
+        output, ctx, module_name, file, view, "method", method.line, method.column,
         method.attributes, path,
     )
     output.push_byte(125)
@@ -1181,13 +1188,16 @@ function write_extending_decl(
             output.append("[]")
             inspect_json.key(output, ref_of(first), "methods")
             output.push_byte(91)
+            let type_tref = unsafe: read(item.type_name)
+            let receiver_generic = type_tref.arguments.len > 0 or type_tref.name.type_arguments.len > 0
             var index: ptr_uint = 0
             while index < item.methods.len:
                 if index > 0:
                     output.push_byte(44)
                 let method = unsafe: read(item.methods.data + index)
                 write_extending_method(
-                    output, ctx, module_name, file, view, qualified.as_str(), method, path
+                    output, ctx, module_name, file, view, qualified.as_str(), method,
+                    receiver_generic, path,
                 )
                 index += 1
             output.push_byte(93)
@@ -1217,8 +1227,18 @@ function write_attribute_decl(
     let loaded = unsafe: read(entry)
     let module_name = loaded.name
     let file = unsafe: read(loaded.loaded).source_file
+    let path = loaded.path_rel.as_str()
     match decl:
         ast.Decl.decl_attribute as item:
+            if attr_meta.is_reserved_contract_name(item.name):
+                var reserved = string.String.create()
+                defer: reserved.release()
+                reserved.append("attribute '")
+                reserved.append(item.name)
+                reserved.append("' is reserved for a compiler contract and cannot be declared")
+                inspect_ctx.fail(
+                    ctx, path, item.line, item.column, "inspect/attribute", reserved.as_str()
+                )
             var qualified = qualified_with_prefix(module_name, qualified_prefix, item.name)
             defer: qualified.release()
             output.push_byte(123)

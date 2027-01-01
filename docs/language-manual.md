@@ -377,7 +377,7 @@ Arm constructors:
 - Payload arm: `Token.ident(text = "hello")` — field names with `=`.
 - No-payload arm: `Token.eof` — accessed as a bare member expression.
 
-Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Literal arguments are validated against the declared parameter types, including fixed-width integer ranges; an out-of-range argument reports a compile error naming the attribute and parameter (`spawn`, `count`, `ubyte`). Built-in `packed` and `align(bytes)` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
+Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Literal arguments are validated against the declared parameter types, including fixed-width integer ranges; an out-of-range argument reports a compile error naming the attribute and parameter (`spawn`, `count`, `ubyte`). Attribute names and applications are validated during semantic checking as well as inspection: unknown attributes, wrong target kinds, malformed argument names or counts, and duplicate contract applications are compile errors. User attribute declarations cannot claim the compiler-reserved contract names `no_heap`, `pure`, or `no_escape`. Built-in `packed` and `align(bytes)` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
 
 ```mt
 @[packed]
@@ -539,6 +539,96 @@ function same_point(a: Vec2, b: Vec2) -> bool:
 function same_shape(a: Shape, b: Shape) -> bool:
     return a == b
 ```
+
+### 3.4c Behavioral contracts
+
+`@[no_heap]` is a built-in, argument-free declaration attribute on body-bearing,
+non-generic top-level functions and extension methods (including `editable`,
+`static`, and primitive/`str` extension methods). It is a proof annotation, not
+a runtime mechanism: it does not change C ABI, layout, linkage, dispatch,
+inlining, cleanup or generated code.
+
+```mt
+@[no_heap]
+public function update_game(dt: float) -> void:
+    update_physics(dt)
+    update_entities(dt)
+
+extending World:
+    @[no_heap]
+    public editable function update(dt: float) -> void:
+        ...
+```
+
+Rules:
+
+- `@[no_heap]` takes no arguments and must be unique on a declaration.
+- Interface methods, external/foreign declarations, structs, fields, constants,
+  variables and other declarations are invalid targets. `@[pure]` and
+  `@[no_escape]` are reserved names for future approvals and are rejected with
+  an explicit "not implemented or approved" diagnostic. User attribute
+  declarations cannot shadow any of the three reserved names.
+- A generic function or a method whose receiver is generic is rejected with
+  `contract/unsupported-generic`. A non-generic contracted callable may call a
+  generic helper: every concrete specialization reached by the lowered call
+  graph is checked as an instance; a specialization that is missing or cannot
+  be closed fails closed.
+- `async` declarations are syntactically valid targets but fail proof because
+  their lowered task frame allocates with `mt_async_alloc`; creating or awaiting
+  such a task from a contracted call path also fails.
+
+**Semantics.** `@[no_heap]` promises that execution of the annotated callable
+and all callables transitively reached through its lowered body performs no
+allocation request in any of the three engine allocation classes:
+
+- `heap` — owned/general heap allocation, heap-backed format-only locals, async
+  frames, proc capture environments, detach handles, foreign `str as cstr`
+  temporary copies, `mt_heap_*`, libc allocator calls, and recognized runtime
+  allocator requests;
+- `scratch` — public scratch arena allocation (`mt_scratch_alloc`), `str`
+  concatenation (`mt_str_concat`), and scratch-backed format temporaries;
+- `compiler-temp` — statement compiler-temporary arena allocation
+  (`mt_compiler_temp_alloc`) and statement-scoped formatted temporaries.
+
+Scratch and compiler-temporary blocks are backed by `malloc`/`realloc`, so they
+count as violations too. Consequently `let s = f"..."` is a heap violation,
+direct inline formatting still violates via `compiler-temp`, `left + right` is
+a scratch violation, and literal concatenation folded at compile time has no
+runtime allocation. `heap.release` and manual frees are not allocations by
+themselves, but `no_heap` is not "pure": it says nothing about mutation, I/O,
+locking, or termination, and an unknown effect elsewhere still fails closed.
+
+**Fail-closed proof.** The proof runs over the real lowered IR for the selected
+platform and compiler version. Branches surviving lowering are conservatively
+treated as possible execution paths. The following are refusals, never implicit
+passes: unresolved or indirect calls, proc/fn values, callable fields, `dyn`
+interface dispatch, callbacks, external/foreign/raw calls (unless the compiler's
+audited runtime effect table explicitly classifies the C helper), unclassified
+`mt_*` runtime helpers, externally allocating concurrency/startup helpers,
+unrecognized IR nodes, missing lowered instances, and interface-only (`mti`)
+stub bodies without verified defining-module provenance. Recursion is handled
+as a finite fixed point; a reachable allocation propagates through recursive
+cycles and clean cycles terminate clean. The proof traversal itself has no
+report truncation; rendered explanation evidence is bounded separately.
+
+**Diagnostics and enforcement.** Contract failures are compile errors with
+stable codes: `contract/target`, `contract/arguments`, `contract/duplicate`,
+`contract/reserved-name`, `contract/unsupported-generic`, `contract/no-heap`,
+`contract/unknown-effect`, `contract/coverage`, and `contract/proof-limit`.
+Each failing contract declaration reports one deterministic primary error
+(shortest/source-ordered definite allocation witness, otherwise coverage or
+unknown effect) with the allocation kind and call path chain; synthesized
+runtime sites map to the nearest source call or contract declaration span and
+never point at line 0.
+
+`mtc check` runs the proof automatically only when the checked program contains
+contract declarations (contract-free checks do not lower). `mtc build`,
+`mtc run`, `mtc test`, `mtc lower` and `mtc emit-c` refuse on proof errors before
+C emission or execution. `mtc explain contracts` renders the read-only proof
+result (`proven`, `violated`, or `unknown`) with bounded witnesses and coverage
+gaps. `mtc inspect` validates and serializes `no_heap` as built-in attribute
+metadata but does not lower or certify the proof. Contract attributes are
+visible to compile-time reflection (`has_attribute`, `attributes_of`).
 
 ### 3.5 Interfaces
 
@@ -2037,9 +2127,12 @@ The compiler intentionally rejects the following patterns. These are design cons
 ### 13.11 Attribute restrictions
 
 - user-defined `attribute` declarations target `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, or `variant`
-- `@[...]` attribute applications are only accepted on the above declaration kinds
+- `@[...]` attribute applications are only accepted on the above declaration kinds; the built-in contract attributes target body-bearing, non-generic functions and extension methods as described in §3.4c
+- unknown attribute names, invalid user-attribute targets/arguments, duplicate contract applications and wrong built-in targets are compile errors in semantic checking as well as `mtc inspect`
+- user attribute declarations cannot use the reserved contract names `no_heap`, `pure`, or `no_escape`
 - attribute declarations are not allowed in external files
 - only built-in `packed`, `align(...)`, and `deprecated(...)` attributes are allowed in external files, subject to each attribute's target kinds
+- `@[no_heap]` cannot be applied to interface methods, external/foreign declarations, generic declarations, or non-callable declarations; `@[pure]` and `@[no_escape]` are reserved and not implemented
 
 ## 14. Example
 

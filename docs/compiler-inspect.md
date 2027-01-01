@@ -200,7 +200,13 @@ Every attribute application on inspected declarations and fields is resolved to
 either a declared `attribute` in the defining module (or an imported module
 through its import alias) or a compiler builtin (`packed`, `align`,
 `deprecated`, `test`, `expect_fatal`, `panic_handler`, `naked`, `interrupt`,
-`section`, `export`, `link_name`, `used`).
+`section`, `export`, `link_name`, `used`, `no_heap`).  The reserved contract
+names `pure` and `no_escape` are recognized for validation but rejected as not
+implemented/approved; a user attribute declaration may not claim any reserved
+contract name.  `@[no_heap]` is serialized with `builtin: true`, no module or
+qualified name, and an empty `arguments` array on valid function/method
+targets; inspect validates its metadata and target but does not lower or
+certify the contract proof.
 
 Validation rejects unknown attribute names, wrong target kinds, unknown or
 duplicate arguments, missing required names, unsupported attribute parameter

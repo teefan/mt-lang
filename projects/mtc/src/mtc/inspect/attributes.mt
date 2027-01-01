@@ -11,6 +11,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.parser.ast as ast
+import mtc.semantic.attributes as attr_meta
 import mtc.semantic.diagnostics as diag
 import mtc.semantic.types as types
 import mtc.inspect.context as inspect_ctx
@@ -43,12 +44,7 @@ struct AttrResolution:
 
 
 function is_builtin_attribute(name: str) -> bool:
-    return (
-        name == "packed" or name == "align" or name == "deprecated"
-        or name == "test" or name == "expect_fatal" or name == "panic_handler"
-        or name == "naked" or name == "interrupt" or name == "section"
-        or name == "export" or name == "link_name" or name == "used"
-    )
+    return attr_meta.is_builtin_attribute_name(name)
 
 
 function find_attribute_decl(file: ast.SourceFile, name: str) -> ptr[ast.Decl]?:
@@ -131,48 +127,26 @@ function resolve_attribute(
 
 
 function target_allowed_for_builtin(name: str, target: str) -> bool:
-    if name == "packed":
-        return target == "struct"
-    if name == "align":
-        return target == "struct" or target == "function" or target == "const" or target == "var"
-    if name == "deprecated":
-        return (
-            target == "function" or target == "struct" or target == "const"
-            or target == "var" or target == "enum" or target == "flags"
-            or target == "union" or target == "variant" or target == "event"
-        )
-    if name == "test" or name == "expect_fatal" or name == "panic_handler" or name == "naked" or name == "interrupt":
-        return target == "function"
-    if name == "section" or name == "export" or name == "link_name" or name == "used":
-        return target == "function" or target == "const" or target == "var"
-    return false
+    return attr_meta.builtin_target_allowed(name, target)
 
 
 function target_allowed_for_user(attr_decl: ast.Decl, target: str) -> bool:
     match attr_decl:
         ast.Decl.decl_attribute as decl:
-            var index: ptr_uint = 0
-            while index < decl.targets.len:
-                let declared = unsafe: read(decl.targets.data + index)
-                if declared.equal(target):
-                    return true
-                if target.equal("function") and declared.equal("callable"):
-                    return true
-                index += 1
-            return false
+            return attr_meta.user_target_allowed(decl.targets, target)
         _:
             return false
 
 
 function push_builtin_params(name: str, params: ref[vec.Vec[ParamSpec]]) -> void:
-    if name == "align":
-        params.push(ParamSpec(name = "bytes", type_name = "int"))
-    else if name == "deprecated":
-        params.push(ParamSpec(name = "message", type_name = "str"))
-    else if name == "section":
-        params.push(ParamSpec(name = "name", type_name = "str"))
-    else if name == "link_name":
-        params.push(ParamSpec(name = "name", type_name = "str"))
+    let count = attr_meta.builtin_param_count(name)
+    var index: ptr_uint = 0
+    while index < count:
+        params.push(ParamSpec(
+            name = attr_meta.builtin_param_name(name, index),
+            type_name = attr_meta.builtin_param_type(name, index),
+        ))
+        index += 1
 
 
 function push_user_params(
@@ -596,6 +570,30 @@ function write_one_attribute(
         output.append("{}")
         return
     if resolved.builtin:
+        if attr_meta.is_contract_attribute_name(attr_name):
+            if not attr_meta.is_implemented_contract_attribute_name(attr_name):
+                var pending_message = string.String.create()
+                defer: pending_message.release()
+                pending_message.append("contract @[")
+                pending_message.append(attr_name)
+                pending_message.append("] is not implemented or approved")
+                inspect_ctx.fail(
+                    ctx, path, app.line, app.column, "inspect/attribute-target",
+                    pending_message.as_str(),
+                )
+                output.append("{}")
+                return
+            if attr_meta.is_reserved_contract_name(attr_name) and app.arguments.len != 0:
+                var args_message = string.String.create()
+                defer: args_message.release()
+                args_message.append("contract @[")
+                args_message.append(attr_name)
+                args_message.append("] takes no arguments")
+                inspect_ctx.fail(
+                    ctx, path, app.line, app.column, "inspect/attribute", args_message.as_str(),
+                )
+                output.append("{}")
+                return
         if not target_allowed_for_builtin(attr_name, target_kind):
             var message = string.String.create()
             defer: message.release()
@@ -662,6 +660,42 @@ function write_one_attribute(
     output.push_byte(125)
 
 
+public function check_generic_contracts(
+    ctx: ref[inspect_ctx.Context],
+    path: str,
+    attrs: span[ast.AttributeApplication],
+) -> void:
+    var index: ptr_uint = 0
+    while index < attrs.len:
+        let app = unsafe: read(attrs.data + index)
+        if app.name.parts.len == 1:
+            let name = unsafe: read(app.name.parts.data + 0)
+            if attr_meta.is_implemented_contract_attribute_name(name):
+                var message = string.String.create()
+                defer: message.release()
+                message.append("contract @[")
+                message.append(name)
+                message.append("] is not supported on generic declarations yet")
+                inspect_ctx.fail(
+                    ctx, path, app.line, app.column, "inspect/attribute-target",
+                    message.as_str(),
+                )
+        index += 1
+
+
+function previous_contract_in_span(
+    attrs: span[ast.AttributeApplication], upto: ptr_uint, name: str,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < upto:
+        let app = unsafe: read(attrs.data + index)
+        if app.name.parts.len == 1:
+            if unsafe: read(app.name.parts.data + 0) == name:
+                return true
+        index += 1
+    return false
+
+
 ## Emit a JSON array of validated attribute applications.
 public function write_attribute_list(
     output: ref[string.String],
@@ -681,6 +715,21 @@ public function write_attribute_list(
         if index > 0:
             output.push_byte(44)
         let app = unsafe: read(attrs.data + index)
+        if app.name.parts.len == 1:
+            let attr_name = unsafe: read(app.name.parts.data + 0)
+            if (
+                attr_meta.is_contract_attribute_name(attr_name)
+                and previous_contract_in_span(attrs, index, attr_name)
+            ):
+                var duplicate_message = string.String.create()
+                defer: duplicate_message.release()
+                duplicate_message.append("contract @[")
+                duplicate_message.append(attr_name)
+                duplicate_message.append("] is applied more than once to this declaration")
+                inspect_ctx.fail(
+                    ctx, path, app.line, app.column, "inspect/attribute",
+                    duplicate_message.as_str(),
+                )
         write_one_attribute(
             output, ctx, module_name, file, view, target_kind,
             target_line, target_column, app, path,

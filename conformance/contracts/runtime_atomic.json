@@ -1,0 +1,9 @@
+{
+  "mode": "check",
+  "errors": [
+    {
+      "code": "contract/no-heap",
+      "message_contains": "mt_atomic_uint_create"
+    }
+  ]
+}
