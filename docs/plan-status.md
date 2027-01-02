@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.50.0, released** (`main`).  The newest tag is
-`v0.50.0`; the release archive and checksum are in `dist/`.  The affine,
+Current project line: **0.51.0, released** (`main`).  The newest tag is
+`v0.51.0`; the release archive and checksum are in `dist/`.  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -11,16 +11,22 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
   historical; the 0.46.0 ledger section records the AI-first services cut,
-  Sessions 389–397 record M5.2, M5.3A, M6 explanations, M5.3–M5.5
-  refactoring, M7 behavioral contracts and the 0.50.0 release cut, and
-  `HANDOFF.md` carries the 0.50.0 release notes (including the 0.49.0,
-  0.48.1 and 0.48.0 release records).
+  Sessions 389–399 record M5.2, M5.3A, M6 explanations, M5.3–M5.5
+  refactoring, M7 behavioral contracts and the 0.50.0 release cut, Sessions 398–399
+  record the post-0.50.0 AI-first compiler-services dogfooding and gap closure,
+  Session 400 records the 0.51.0 release cut, and `HANDOFF.md` carries the
+  0.51.0 release notes (including the 0.50.0, 0.49.0, 0.48.1 and 0.48.0
+  release records).
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/plan-status.md` — this file; plan and roadmap status.
 
 ## Active work
+
+- **0.51.0 (released, Session 399) — AI-first compiler-services gap closure and fail-closed contract docs:** closed all remaining Session 398 dogfood gaps: audited shared allocation classifier/external-C policy (libc, raylib/raygui, cJSON, zstd, sqlite3, curl, pcre2), foreign mapping unwrapping, standard-library callback resolution for allocation explanations, leaf-deduped/memoized deterministic path reporting, project callback/field/event/dyn query resolution (references/callers 22→7 gaps; impact 39→14), structured `impact/base-error`/stale-snapshot results for uncompilable base revisions, full active module set for library-package `inspect` (TeaEngine/engine 1→37 modules), and documented regressions/contracts for context budget/traversal, repair ambiguity, indirect update-loop `@[no_heap]`, and refactor uncertain callback refusals; final 33-package/61-symbol battery re-run and all tier-1/tier-2 gates verified (dev tests 38/0, bootstrap fixed point, test/mt 265/0, golden CLI 323/323, diag/lint/format differ=0, format_lint 1101 clean, strict_c, services/inspect/docs smokes, refactor guard strict/ratchet with reviewed baseline refresh `duplicated_lines` 13354 / `total_code` 232875). Release artifact `dist/mtc-0.51.0-linux-x86_64.tar.gz` (14,901,656 bytes, sha256 `c2ab1f92c7de19d5ed93016d17042b56e65bedfc3ee55973bc8cb6fc5655038a`), refreshed seed `vendor/bootstrap/linux-x86_64/mtc` (11,215,312 bytes, sha256 `620870276646c8ba78c6adb2d1c064821931322f792ce8dacdee554626149b2c`), tag `v0.51.0`; clean-path release smoke, deterministic repackage, Ubuntu 24.04/Arch container smokes and local install `mtc 0.51.0` passed. See Session 399 in `docs/self-host-plan.md`.
+
+- **0.51.0 (included, Session 398) — AI-first compiler-services dogfooding across Milk Tea projects:** ran the full service surface across 33 packages in 20 sibling checkouts (`inspect`; `query`; `context`; `impact`; `verify`; `repair`; `rename`; `explain allocations|ownership|dispatch|lowering|contracts`; `refactor move`/`change-signature`; tidy formatter; `@[no_heap]` proof), fixed the remaining dogfood findings with regressions (`inspect` library packages/bare attributes/multiline ranges; external system headers; allocation line attribution; reference receiver walking; `refactor move` private member refusal, UTF-8 import scanning and alias shadowing; foreign `c.<target>` allocation classification; UTF-8 tidy byte/character width including two examples and LSP files; baseline refresh `duplicated_lines` 13041 / `total_code` 229530), and recorded honest gaps (external C/indirect-call allocation unknowns; `impact --since HEAD` failing on stale sibling HEADs; library-package inspect covering only the primary module graph). Verified: dev tests 38/0, bootstrap fixed point, `test/mt` 265/0, golden CLI 323/323, golden diag/lint/format differ=0, format_lint 1101 clean, strict_c, services/inspect/docs smokes, strict/ratchet refactor guard. See Session 398 in `docs/self-host-plan.md`.
 
 - **0.50.0 (released) — M7 behavioral contracts: `@[no_heap]` proof and `mtc explain contracts`**: implements the approved design in `docs/behavioral-contracts-design.md` (Option A: slices 1–2 + optional explain contracts) with built-in attribute validation/reflection/inspect metadata, a shared allocation-effect classifier backed by an audited runtime/support helper table, fail-closed lowered-IR proof with bounded deterministic diagnostics and enforcement across `mtc check|build|run|test|lower|emit-c`, and read-only `mtc explain contracts` JSON/human evidence. Adds `contract_test.mt` (11 tests), 16 conformance cases (103/103), 8 new golden CLI cases (323/323), expanded `services_smoke`, and docs updates. Release artifact `dist/mtc-0.50.0-linux-x86_64.tar.gz` (14,822,909 bytes, sha256 `b75ca8cd0e13d479b253e676eb18cee1d67bec4786dcc97439816b7fef6a1633`), refreshed seed `vendor/bootstrap/linux-x86_64/mtc` (11,031,896 bytes, sha256 `dfcd3f05334f162e9a90b8815cada29bbc2ec4de85fc685d948f14c6ccb822ac`), tag `v0.50.0`; clean-path release smoke, deterministic repackage and Ubuntu 24.04/Arch container smokes passed, installed locally as `mtc 0.50.0`. Verified with full bootstrap fixed point (`stage2.c == stage3.c`, 38 test files / 0 failed), `test/mt` 265/0, conformance 103/103, LSP conformance 40/40, golden CLI 323/323, golden diag/lint/format differ=0, docs/services/inspect smokes, bindings 29/0, reflection review 0/26, split_build full, watch_smoke 100 rebuilds, strict types 0, format_lint clean (1101 files), tools/guard tests and the strict/ratchet refactor guard.
 

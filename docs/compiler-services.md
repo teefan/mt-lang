@@ -99,8 +99,9 @@ readback or validation fails.
   output or sidecar evidence are conservatively hashed as possible inputs;
   a mode bit alone never proves an output, and a non-executable file is not
   excluded merely because a same-named sidecar exists.  The package's own
-  `std`/compiler-standard library headers and unresolved quoted
-  system headers from standard-library raw modules are external toolchain
+  `std`/compiler-standard library headers and unresolved quoted headers that
+  resolve in compiler `std` or platform system/toolchain include directories
+  (or are included by standard-library raw modules) are external toolchain
   inputs, not project-relative build inputs (so base/current logical paths
   stay stable and no host path leaks into results).  Ordinary pure-Milk-Tea
   packages with no declared `build.sources` skip this broad scan and remain
@@ -123,7 +124,7 @@ readback or validation fails.
   "schema": "mtc.query.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.50.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.51.0", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {
     "package": "inventory",
     "package_kind": "library",
@@ -200,9 +201,22 @@ and shadowed locals never create edges.  Compiler builtin type-construction
 syntax (`array[T, N](...)`, `str(data = ..., len = ...)`, and other builtin
 type constructors) is not treated as an unresolved call edge, while genuine
 indirect calls, callable fields and dynamic dispatch remain unresolved.
-Unresolved indirect calls or callable value uses keep `coverage_gaps`
-non-empty and `complete:false`; method references also remain incomplete
-while unresolved dynamic/callable dispatch exists in the project.  Same-named
+Statically tracked callable values, callable struct fields, event
+subscriptions, parameter transfers and interface/`dyn` dispatch produce
+`possible` edges with reasons such as `callable-local`, `callable-field`,
+`callable-argument`, `event-dispatch`, `dynamic-dispatch` and
+`method-candidates`; callees responses still report `query/possible-callees`
+for possible-only edges, while callers no longer report an unresolved gap when
+every observed assignment is closed.  Unresolved indirect/callable edges stay
+fail-closed when a callback parameter has no project call sites, a callable
+field has no observed assignment or its owner type is tainted, or an external
+plugin boundary cannot be enumerated.  Unresolved project call edges keep
+method/interface-method callers incomplete (`query/indirect-callers-possible`)
+and force impact fallback (`unresolved-call-edges`).  Query/context/impact
+facts walk non-external project modules plus external declaration symbols;
+source-available standard-library bodies are not walked there, so standard
+library internals do not fan out project-wide gaps (allocation explanations
+load external-source facts separately; see §8).  Same-named
 methods are keyed by owner type (`module.Type.method`), aliases resolve
 through the importing module, and generic specialization calls resolve to the
 generic declaration with a `specialized-*` reason (no synthetic backend symbol is exposed).
@@ -533,13 +547,17 @@ files in the snapshot and are never read via links outside allowed roots.
 
 `--max-bytes N` is a hard cap on the complete UTF-8 **success** response,
 including JSON escaping and the trailing LF, for `json`, `markdown` and
-`human`.  The minimum supported budget is **1536 bytes**; below that the
+`human`.  Budget truncation is an intentional deterministic output bound, not
+a semantic gap: it keeps priority order (target, direct callers/callees/tests,
+types, control flow, deeper related nodes), reserves omission metadata,
+shrinks evidence categories progressively (excerpt full -> 8-line excerpt ->
+no excerpt, halves lists, reduces nodes), sets `complete:false` with
+`budget.truncated:true` and `budget.omitted` counts while `coverage_gaps` may
+remain empty.  The minimum supported budget is **1536 bytes**; below that the
 command fails with `context/budget-too-small` and an actionable message.  A
 target/signature that cannot fit even with all optional evidence removed
 also fails explicitly instead of emitting truncated JSON.  The renderer
-reserves omission metadata, shrinks evidence categories progressively
-(excerpt full -> 8-line excerpt -> no excerpt, halves lists, reduces nodes)
-and reports:
+reports:
 
 ```json
 "budget": {
@@ -557,7 +575,10 @@ and reports:
 `context/unresolved-call`, `context/indirect-callers-possible`,
 `context/possible-dynamic-dispatch`, `context/missing-body`,
 `context/traversal-limit`).  A truncated or gap-bearing response still has
-`ok:true` but `complete:false`; failed budget requests use `ok:false`.  Long
+`ok:true` but `complete:false`; failed budget requests use `ok:false`.  The
+fixed traversal node bound (512) and depth bound (default 2, max 16) are
+fail-closed limits: hitting the node bound emits `context/traversal-limit` and
+`complete:false` rather than silently omitting remaining graph nodes.  Long
 functions are excerpted at line boundaries with `truncated`/`omitted_lines`,
 never mid-token.  The default between human and Markdown is a concise report;
 Markdown uses dynamic backtick fence lengths longer than any backtick run in
@@ -643,7 +664,13 @@ Fallback reasons are stable: `manifest-changed`, `lockfile-changed`,
 `platform-file-changed`, `unclassified-source-change`,
 `build-inputs-incomplete`, `unclassified-build-input`, `callable-value`,
 `unresolved-call-edges`, `external-missing-body`,
-`external-interface-changed`, `attribute-changed`, `traversal-limit`.  When
+`external-interface-changed`, `attribute-changed`, `traversal-limit`.
+Statically resolved callable/local/field/event/`dyn` call edges are `possible`
+edges and do not trigger `unresolved-call-edges`; truly unknown indirect
+calls, unobserved callable fields, uncalled callback parameters and external
+plugin callback surfaces remain conservative fallback triggers.  Project
+query facts intentionally do not walk standard-library source bodies, so
+library-internal placeholder edges do not cause project-wide fallbacks.  When
 exact build-input coverage cannot be established (unreadable asset, missing
 local header, unlistable directory, or unreadable manifest/lock), the report
 adds `build-inputs-incomplete` and conservatively marks any unclassified
@@ -661,9 +688,21 @@ Analysis is strictly read-only with respect to project files, Git index and
 worktree.  Package resolution for these services never fetches or materializes
 remote dependencies: local path dependencies work offline, while Git/registry
 dependencies require an existing lock/cache and fail explicitly with guidance
-to run `mtc deps lock` or use `--locked`/`--frozen`.  Errors are diagnostic
-codes such as `impact/target-error`, `impact/base-error`,
-`impact/base-target-error`, `impact/stale-snapshot`.
+to run `mtc deps lock` or use `--locked`/`--frozen`.  When the base revision
+cannot be analyzed by the current compiler (for example an old sibling HEAD
+uses a now-unknown attribute or a temporary-string rule that is now an error),
+revision mode fails closed with one predictable structured result: exit 1,
+JSON `ok:false`,`complete:false` with the normal schema/scope/compiler
+envelope and a `diagnostics` array whose first entry is synthetic
+`impact/base-error` ("base revision could not be analyzed by the current
+compiler; see the base diagnostics below") followed by the base snapshot's
+compiler diagnostics (project-relative paths, no absolute paths); human mode
+prints those diagnostics and exits 1.  Unreadable/stale base or current
+snapshots yield `impact/stale-snapshot`, and `verify --changed --since REV`
+applies the same base-error preflight (`impact/base-error` plus base
+diagnostics) before running stages.  Other errors are diagnostic codes such
+as `impact/target-error`, `impact/base-error`, `impact/base-target-error`,
+`impact/stale-snapshot`.
 
 ---
 
@@ -826,7 +865,7 @@ A proposed preview document is deterministic and versioned:
   "schema": "mtc.repair.v1",
   "ok": true,
   "complete": true,
-  "compiler": {"version": "0.50.0", "commit": "unknown", "target": "linux-x86_64"},
+  "compiler": {"version": "0.51.0", "commit": "unknown", "target": "linux-x86_64"},
   "scope": {"package": "scorelib", "package_kind": "library", "entry": "src/score.mt",
     "root_module": "score", "source_root": "src", "platform": "linux",
     "target": "linux-x86_64", "dependencies": []},
@@ -1204,26 +1243,69 @@ existing `mtc.check.v1` diagnostics array.
   is closed-world and shared with contract proof: an unclassified `mt_*` call
   is an unknown effect (never silently treated as allocation-free), while an
   explicit audited allocation-free compiler/runtime primitive contributes no
-  allocation.  Each allocation has a kind (`heap`, `scratch` or
+  allocation.  The audited runtime/support table covers fs, process, terminal,
+  durable-fs, TLS, zlib, SHA/random, atomics/sync/threads, stdio helpers and
+  Clay create/open/text vs allocation-free config/element/state/layout/query
+  helpers.  Libc stdio/time is audited: `time`/`strftime`/`clock`/`difftime`
+  are allocation-free queries while libc stdio and timezone-initializing
+  `localtime`/`gmtime`/`mktime` may allocate.  Foreign functions bound through
+  simple or inline `c.<target>` mappings are classified by that C binding
+  target (`foreign_mapping_target` unwraps call-like mapping expressions such
+  as `std.raygui.set_style`'s `= c.GuiSetStyle(...)`, alongside `std.math.atan2`
+  lowering to audited `mt_math_atan2`), matching lowered-IR classification.
+  The external-C library policy is explicit in `lowering/allocation_effect.mt`:
+  raylib/raygui (heap `Load*`, `GenImage*`, image copy/resize/export/clipboard
+  and memory helpers; allocation-free draw/begin/end/clear/set/get/measure/
+  camera/wait/color/text and non-`GuiLoad*` raygui widgets/state queries),
+  cJSON (parse/print/create/duplicate/add/replace/insert/set may allocate;
+  get/has/is/delete/detach/compare/version/minify free), zstd (create/
+  compress/decompress/init/CCtx/DCtx/flush/endstream may allocate; free/error/
+  size/bound/param/version/capacity helpers free), sqlite3 (open/exec/prepare/
+  step/bind-text/blob/column-text/blob/expanded-sql/mprintf/snprintf/malloc/
+  realloc/get_table/module/config/serialize may allocate; version/close/
+  finalize/reset/clear/free/error/rowid/changes/interrupt/busy/authorizer/
+  bind-scalar/column-scalar/sql/readonly/limit/vfs queries free), curl
+  (global/easy/multi/share init, setopt/perform, escape/unescape, add_handle,
+  slist_append, formadd, mime/url construction may allocate; cleanup/getinfo/
+  strerror/reset/pause/remove_handle/info_read/fdset/timeout/free/version/url/
+  mime accessors free), and pcre2 (compile/match/jit/context/match-data/
+  serialization/substring/pattern-conversion/maketables/duplicate may
+  allocate; free/error-message/ovector/pattern-info/config/getter accessors
+  free).  Unlisted external C symbols and unclassified `mt_*` helpers remain
+  unknown and fail closed.  Each allocation has a kind (`heap`, `scratch` or
   `compiler-temp`), operation, detail, path and source line; lowering retains
   line granularity for synthesized sites.  `paths` list semantic call chains
   whose steps carry symbol identity plus the exact canonical query call-edge
   `call_site` (path and range) where one exists, ending at either a project
   direct allocation or a standard-library/external boundary summarized by
-  walking its lowered IR call graph.  The explanation carries `instances`
-  (matched linkage names), `direct_allocations`, `paths`, and a `summary`
-  (`direct_allocation`, `may_allocate`, `allocation_kinds`).  `complete` is
-  false when a reachable call is unresolved, a callee cannot be classified, or
-  an IR summary reaches an indirect, unclassified runtime or non-runtime
-  external call; gaps carry `explain/unresolved-call`,
-  `explain/allocation-unclassified` or `explain/allocation-unknown`.  Paths,
-  direct sites, depth, unknown entries and gaps are bounded (`64` paths, `64`
-  direct sites, depth `8`, `24` gaps, `24` unknown entries) and truncation sets
-  `complete:false` with `explain/allocation-path-limit`,
-  `explain/allocation-direct-limit`, `explain/allocation-depth-limit` or the
-  corresponding limit gap.  A function with no reachable allocation reports an
-  empty direct list and no paths with `complete:true` when coverage is closed.
-  This topic is an explanation, not a contract proof; see `contracts` below.
+  walking its lowered IR call graph.  Allocation explanations load
+  source-available external facts (`facts.build_facts_with_external_sources`)
+  so statically tracked callbacks forwarded through standard-library source
+  implementations (for example a project comparator passed to
+  `std.vec.Vec.sort_by`) resolve to `possible` call edges and do not leave a
+  false `explain/allocation-unknown`; external parameters with no observed
+  project callable value resolve closed-world with no target, while tainted or
+  observed callbacks propagate targets.  `paths` are deduplicated by
+  allocation-leaf identity (kind/operation/detail/path/line), so distinct call
+  chains reaching the same allocation site report one deterministic canonical
+  path, and function expansion is memoized per symbol so shared call DAGs stay
+  linear.  The explanation carries `instances` (matched linkage names),
+  `direct_allocations`, `paths`, and a `summary` (`direct_allocation`,
+  `may_allocate`, `allocation_kinds`).  `complete` is false when a reachable
+  call is unresolved, a callee cannot be classified, or an IR summary reaches
+  an indirect, unclassified runtime or non-runtime external call; gaps carry
+  `explain/unresolved-call`, `explain/allocation-unclassified` or
+  `explain/allocation-unknown`.  Paths, direct sites, depth, unknown entries
+  and gaps are bounded (`1024` paths, `128` direct sites, depth `16`, `64` gaps,
+  `64` unknown entries) and truncation sets `complete:false` with
+  `explain/allocation-path-limit`, `explain/allocation-direct-limit`,
+  `explain/allocation-depth-limit` or the corresponding limit gap; exceeding
+  real distinct leaf/allocation counts beyond a bound remains explicitly
+  fail-closed.  A function with no reachable allocation reports an empty direct
+  list and no paths with `complete:true` when coverage is closed.  This topic
+  is an explanation, not a contract proof; contract proof is independent of
+  report limits and remains fail-closed for indirect calls (see `contracts`
+  below).
 - **`ownership`** reports parameter and receiver roles (`owned`,
   `borrowed-reference`, `borrowed-span`, `borrowed-text-view`,
   `borrowed-c-string`, `borrowed-interface`, `owned-text`, `value`), local and
@@ -1327,6 +1409,11 @@ be a loaded non-external module).  The preview:
 - removes the declaration, its attached contiguous `##` documentation and the
   separating blank lines from the source module, inserting the same block at
   the end of the destination with canonical two-blank-line separation;
+- rewrites references inside the moved declaration to source-module types,
+  values and functions, imported module aliases and destination-module
+  symbols, adding the required destination imports with deterministic
+  collision-free aliases (avoiding destination imports and identifiers used
+  by the moved declaration) and keeping recursive self-references local;
 - rewrites every proven `call`, `method_call` or `value_reference` edge that
   targets the declaration to a qualified reference through the destination
   module's import alias, adding `import <destination> as <alias>` wherever the
@@ -1347,7 +1434,8 @@ nested/method/type/value, external or test, no body),
 `refactor/visibility` (private move), `refactor/same-module`,
 `refactor/unknown-module`, `refactor/collision` (destination already declares
 the name in any namespace), `refactor/unsupported-reference` (unsupported edge
-kind or uncertain reference), `refactor/edit-conflict`,
+kind, uncertain reference, or private source-module dependency including
+private member methods), `refactor/edit-conflict`,
 `refactor/validation-failed` and `refactor/invalid-plan`/`stale-plan`.
 Preview is read-only and validated through the workspace overlay.
 

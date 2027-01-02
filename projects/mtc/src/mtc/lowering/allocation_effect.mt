@@ -245,6 +245,48 @@ function is_heap_clay_helper(callee: str) -> bool:
     )
 
 
+function is_safe_clay_helper(callee: str) -> bool:
+    return (
+        callee == "mt_clay_abi_version"
+        or callee == "mt_clay_config_init"
+        or callee == "mt_clay_input_init"
+        or callee == "mt_clay_element_init"
+        or callee == "mt_clay_text_style_init"
+        or callee == "mt_clay_command_init"
+        or callee == "mt_clay_abi_layout"
+        or callee == "mt_clay_min_arena_bytes"
+        or callee == "mt_clay_destroy"
+        or callee == "mt_clay_state"
+        or callee == "mt_clay_set_measure"
+        or callee == "mt_clay_reset_measure_cache"
+        or callee == "mt_clay_begin"
+        or callee == "mt_clay_end"
+        or callee == "mt_clay_close"
+        or callee == "mt_clay_fail"
+        or callee == "mt_clay_hovered"
+        or callee == "mt_clay_depth"
+        or callee == "mt_clay_pointer_over"
+        or callee == "mt_clay_bounds"
+        or callee == "mt_clay_scroll"
+        or callee == "mt_clay_set_scroll"
+        or callee == "mt_clay_pointer_state"
+        or callee == "mt_clay_layout_size"
+        or callee == "mt_clay_command_count"
+        or callee == "mt_clay_command_at"
+        or callee == "mt_clay_command_text"
+        or callee == "mt_clay_generation"
+        or callee == "mt_clay_error"
+        or callee == "mt_clay_error_text"
+    )
+
+
+function is_heap_stdio_helper(callee: str) -> bool:
+    return (
+        callee == "mt_stdio_write_stdout"
+        or callee == "mt_stdio_write_stderr"
+    )
+
+
 function is_heap_runtime_support(callee: str) -> bool:
     return (
         is_heap_fs_helper(callee)
@@ -254,6 +296,541 @@ function is_heap_runtime_support(callee: str) -> bool:
         or is_heap_tls_helper(callee)
         or is_heap_zlib_helper(callee)
         or is_heap_clay_helper(callee)
+        or is_heap_stdio_helper(callee)
+    )
+
+
+function is_heap_libc_stdio(callee: str) -> bool:
+    return (
+        callee == "puts"
+        or callee == "printf"
+        or callee == "fprintf"
+        or callee == "sprintf"
+        or callee == "snprintf"
+        or callee == "vprintf"
+        or callee == "vfprintf"
+        or callee == "vsprintf"
+        or callee == "vsnprintf"
+        or callee == "fputc"
+        or callee == "putc"
+        or callee == "putchar"
+        or callee == "fputs"
+        or callee == "fwrite"
+        or callee == "fread"
+        or callee == "fopen"
+        or callee == "freopen"
+        or callee == "tmpfile"
+        or callee == "tmpnam"
+        or callee == "fflush"
+        or callee == "fclose"
+        or callee == "fgets"
+        or callee == "fgetc"
+        or callee == "getc"
+        or callee == "getchar"
+        or callee == "perror"
+        or callee == "sscanf"
+        or callee == "scanf"
+        or callee == "fscanf"
+        or callee == "vsscanf"
+        or callee == "vscanf"
+        or callee == "vfscanf"
+        or callee == "strtod"
+        or callee == "strtof"
+        or callee == "strtold"
+        or callee == "localtime"
+        or callee == "gmtime"
+        or callee == "mktime"
+    )
+
+
+function is_safe_libc_audited(callee: str) -> bool:
+    return (
+        callee == "getenv"
+        or callee == "atoi"
+        or callee == "atol"
+        or callee == "atoll"
+        or callee == "strtol"
+        or callee == "strtoul"
+        or callee == "strtoll"
+        or callee == "strtoull"
+        or callee == "free"
+        or callee == "strcmp"
+        or callee == "strncmp"
+        or callee == "strcpy"
+        or callee == "strncpy"
+        or callee == "strcat"
+        or callee == "strncat"
+        or callee == "strchr"
+        or callee == "strrchr"
+        or callee == "strstr"
+        or callee == "time"
+        or callee == "strftime"
+        or callee == "clock"
+        or callee == "difftime"
+    )
+
+
+function is_heap_cjson(callee: str) -> bool:
+    if callee.starts_with("cJSON_Parse") or callee.starts_with("cJSON_Print"):
+        return true
+    if callee.starts_with("cJSON_Create") or callee.starts_with("cJSON_Duplicate"):
+        return true
+    if callee.starts_with("cJSON_AddItemReference"):
+        return true
+    if callee == "cJSON_AddItemToObject" or callee == "cJSON_ReplaceItemInObject":
+        return true
+    if callee == "cJSON_ReplaceItemInArray" or callee == "cJSON_ReplaceItemViaPointer":
+        return true
+    if callee == "cJSON_InsertItemInArray" or callee == "cJSON_SetValuestring":
+        return true
+    if callee == "cJSON_AddNumberToObject" or callee == "cJSON_AddStringToObject":
+        return true
+    if callee == "cJSON_AddBoolToObject" or callee == "cJSON_AddNullToObject":
+        return true
+    if callee == "cJSON_AddTrueToObject" or callee == "cJSON_AddFalseToObject":
+        return true
+    if callee == "cJSON_AddItemReferenceToObject" or callee == "cJSON_AddItemReferenceToArray":
+        return true
+    return false
+
+
+function is_safe_cjson(callee: str) -> bool:
+    if callee == "cJSON_Version" or callee == "cJSON_InitHooks":
+        return true
+    if callee == "cJSON_Delete" or callee == "cJSON_free":
+        return true
+    if callee.starts_with("cJSON_Get") or callee.starts_with("cJSON_Has"):
+        return true
+    if callee.starts_with("cJSON_Is"):
+        return true
+    if callee == "cJSON_AddItemToArray" or callee == "cJSON_AddItemToObjectCS":
+        return true
+    if callee.starts_with("cJSON_Detach") or callee.starts_with("cJSON_DeleteItem"):
+        return true
+    if callee == "cJSON_Minify" or callee == "cJSON_Compare":
+        return true
+    return false
+
+
+function is_heap_zstd(callee: str) -> bool:
+    if callee.starts_with("ZSTD_create"):
+        return true
+    if callee.starts_with("ZSTD_compress") and callee != "ZSTD_compressBound":
+        return true
+    if callee.starts_with("ZSTD_decompress") and callee != "ZSTD_decompressBound":
+        return true
+    if callee == "ZSTD_flushStream" or callee == "ZSTD_endStream":
+        return true
+    if callee.starts_with("ZSTD_init"):
+        return true
+    if callee.starts_with("ZSTD_CCtx_") or callee.starts_with("ZSTD_DCtx_"):
+        return true
+    return false
+
+
+function is_safe_zstd(callee: str) -> bool:
+    if callee.starts_with("ZSTD_free"):
+        return true
+    if callee == "ZSTD_isError" or callee == "ZSTD_getErrorName":
+        return true
+    if callee == "ZSTD_getErrorCode" or callee == "ZSTD_getErrorString":
+        return true
+    if callee == "ZSTD_versionNumber" or callee == "ZSTD_versionString":
+        return true
+    if (
+        callee == "ZSTD_getFrameContentSize"
+        or callee == "ZSTD_getDecompressedSize"
+        or callee == "ZSTD_findFrameCompressedSize"
+        or callee == "ZSTD_compressBound"
+        or callee == "ZSTD_decompressBound"
+    ):
+        return true
+    if (
+        callee == "ZSTD_minCLevel" or callee == "ZSTD_maxCLevel"
+        or callee == "ZSTD_defaultCLevel"
+    ):
+        return true
+    if (
+        callee == "ZSTD_CStreamInSize" or callee == "ZSTD_CStreamOutSize"
+        or callee == "ZSTD_DStreamInSize" or callee == "ZSTD_DStreamOutSize"
+    ):
+        return true
+    if callee == "ZSTD_cParam_getBounds" or callee == "ZSTD_dParam_getBounds":
+        return true
+    if callee.starts_with("ZSTD_sizeof_"):
+        return true
+    if callee.starts_with("ZSTD_getDictID"):
+        return true
+    return false
+
+
+function is_heap_sqlite3(callee: str) -> bool:
+    if callee == "sqlite3_open" or callee == "sqlite3_open16" or callee == "sqlite3_open_v2":
+        return true
+    if callee == "sqlite3_exec" or callee.starts_with("sqlite3_prepare"):
+        return true
+    if callee == "sqlite3_step":
+        return true
+    if callee.starts_with("sqlite3_bind_text") or callee.starts_with("sqlite3_bind_blob"):
+        return true
+    if callee == "sqlite3_bind_zeroblob" or callee == "sqlite3_bind_zeroblob64":
+        return true
+    if callee == "sqlite3_column_text" or callee == "sqlite3_column_text16":
+        return true
+    if callee == "sqlite3_column_blob":
+        return true
+    if callee == "sqlite3_expanded_sql":
+        return true
+    if callee == "sqlite3_mprintf" or callee == "sqlite3_vmprintf":
+        return true
+    if callee == "sqlite3_snprintf" or callee == "sqlite3_vsnprintf":
+        return true
+    if callee.starts_with("sqlite3_malloc") or callee.starts_with("sqlite3_realloc"):
+        return true
+    if callee == "sqlite3_get_table" or callee == "sqlite3_set_errmsg":
+        return true
+    if callee == "sqlite3_create_filename" or callee == "sqlite3_create_module":
+        return true
+    if callee == "sqlite3_create_module_v2" or callee == "sqlite3_declare_vtab":
+        return true
+    if callee == "sqlite3_overload_function" or callee == "sqlite3_initialize":
+        return true
+    if callee == "sqlite3_config" or callee == "sqlite3_db_config":
+        return true
+    if callee == "sqlite3_serialize" or callee == "sqlite3_deserialize":
+        return true
+    return false
+
+
+function is_safe_sqlite3(callee: str) -> bool:
+    if callee == "sqlite3_libversion" or callee == "sqlite3_sourceid":
+        return true
+    if callee == "sqlite3_libversion_number" or callee == "sqlite3_compileoption_used":
+        return true
+    if callee == "sqlite3_compileoption_get" or callee == "sqlite3_threadsafe":
+        return true
+    if callee == "sqlite3_close" or callee == "sqlite3_close_v2":
+        return true
+    if callee == "sqlite3_finalize" or callee == "sqlite3_reset":
+        return true
+    if callee == "sqlite3_clear_bindings":
+        return true
+    if callee == "sqlite3_free" or callee == "sqlite3_free_table" or callee == "sqlite3_free_filename":
+        return true
+    if callee == "sqlite3_errcode" or callee == "sqlite3_extended_errcode":
+        return true
+    if callee == "sqlite3_errmsg" or callee == "sqlite3_errmsg16" or callee == "sqlite3_errstr":
+        return true
+    if callee == "sqlite3_error_offset" or callee == "sqlite3_last_insert_rowid":
+        return true
+    if callee == "sqlite3_changes" or callee == "sqlite3_changes64":
+        return true
+    if callee == "sqlite3_total_changes" or callee == "sqlite3_total_changes64":
+        return true
+    if callee == "sqlite3_interrupt" or callee == "sqlite3_is_interrupted":
+        return true
+    if callee == "sqlite3_complete" or callee == "sqlite3_complete16":
+        return true
+    if callee == "sqlite3_busy_timeout" or callee == "sqlite3_setlk_timeout":
+        return true
+    if callee == "sqlite3_busy_handler" or callee == "sqlite3_set_authorizer":
+        return true
+    if callee == "sqlite3_set_last_insert_rowid":
+        return true
+    if callee == "sqlite3_bind_int" or callee == "sqlite3_bind_int64":
+        return true
+    if callee == "sqlite3_bind_double" or callee == "sqlite3_bind_null":
+        return true
+    if callee == "sqlite3_bind_parameter_count" or callee == "sqlite3_bind_parameter_name":
+        return true
+    if callee == "sqlite3_bind_parameter_index":
+        return true
+    if callee == "sqlite3_column_count" or callee == "sqlite3_column_name":
+        return true
+    if callee == "sqlite3_column_name16":
+        return true
+    if callee == "sqlite3_column_double" or callee == "sqlite3_column_int":
+        return true
+    if callee == "sqlite3_column_int64" or callee == "sqlite3_column_bytes":
+        return true
+    if callee == "sqlite3_column_type" or callee == "sqlite3_data_count":
+        return true
+    if callee == "sqlite3_column_value" or callee == "sqlite3_column_decltype":
+        return true
+    if callee == "sqlite3_sql" or callee == "sqlite3_stmt_readonly":
+        return true
+    if callee == "sqlite3_stmt_isexplain" or callee == "sqlite3_stmt_busy":
+        return true
+    if callee == "sqlite3_limit" or callee == "sqlite3_vfs_find":
+        return true
+    return false
+
+
+function is_heap_curl(callee: str) -> bool:
+    if callee == "curl_global_init" or callee == "curl_easy_init" or callee == "curl_easy_duphandle":
+        return true
+    if callee == "curl_easy_setopt" or callee == "curl_easy_perform":
+        return true
+    if callee == "curl_easy_escape" or callee == "curl_easy_unescape":
+        return true
+    if callee == "curl_multi_init" or callee == "curl_multi_perform":
+        return true
+    if callee == "curl_multi_add_handle" or callee == "curl_share_init":
+        return true
+    if callee == "curl_slist_append" or callee == "curl_formadd":
+        return true
+    if callee == "curl_mime_init" or callee == "curl_mime_addpart":
+        return true
+    if callee == "curl_mime_data" or callee == "curl_mime_filedata":
+        return true
+    if callee == "curl_url" or callee == "curl_url_set" or callee == "curl_url_dup":
+        return true
+    if callee == "curl_url_get" or callee == "curl_url_strerror":
+        return callee == "curl_url_get"
+    if callee == "curl_easy_header":
+        return true
+    return false
+
+
+function is_safe_curl(callee: str) -> bool:
+    if callee == "curl_global_cleanup" or callee == "curl_easy_cleanup":
+        return true
+    if callee == "curl_easy_getinfo" or callee == "curl_easy_strerror":
+        return true
+    if callee == "curl_easy_reset" or callee == "curl_easy_pause":
+        return true
+    if callee == "curl_multi_cleanup" or callee == "curl_multi_remove_handle":
+        return true
+    if callee == "curl_multi_strerror" or callee == "curl_multi_info_read":
+        return true
+    if callee == "curl_multi_fdset" or callee == "curl_multi_timeout":
+        return true
+    if callee == "curl_share_cleanup" or callee == "curl_slist_free_all":
+        return true
+    if callee == "curl_free" or callee == "curl_version" or callee == "curl_version_info":
+        return true
+    if callee == "curl_url_cleanup" or callee == "curl_mime_free":
+        return true
+    if callee == "curl_mime_name" or callee == "curl_mime_type":
+        return true
+    if callee == "curl_mime_filename" or callee == "curl_mime_encoder":
+        return true
+    if callee == "curl_mime_headers" or callee == "curl_mime_data_cb":
+        return true
+    return false
+
+
+function is_heap_pcre2(callee: str) -> bool:
+    if callee.starts_with("pcre2_compile_"):
+        return callee != "pcre2_compile_context_create_8"
+    if callee.starts_with("pcre2_compile_8") or callee.starts_with("pcre2_compile_16"):
+        return true
+    if callee.starts_with("pcre2_compile_32"):
+        return true
+    if callee.starts_with("pcre2_match_8") or callee.starts_with("pcre2_match_16"):
+        return true
+    if callee.starts_with("pcre2_match_32"):
+        return true
+    if callee.starts_with("pcre2_jit_compile") or callee.starts_with("pcre2_jit_match"):
+        return true
+    if callee.starts_with("pcre2_jit_stack_create"):
+        return true
+    if callee.starts_with("pcre2_match_data_create"):
+        return true
+    if callee.starts_with("pcre2_general_context_create") or callee.starts_with("pcre2_general_context_copy"):
+        return true
+    if callee.starts_with("pcre2_compile_context_create") or callee.starts_with("pcre2_compile_context_copy"):
+        return true
+    if callee.starts_with("pcre2_match_context_create") or callee.starts_with("pcre2_match_context_copy"):
+        return true
+    if callee.starts_with("pcre2_convert_context_create") or callee.starts_with("pcre2_convert_context_copy"):
+        return true
+    if callee.starts_with("pcre2_code_copy"):
+        return true
+    if callee.starts_with("pcre2_serialize_"):
+        return callee != "pcre2_serialize_get_number_of_codes_8"
+    if callee.starts_with("pcre2_substring_get") or callee.starts_with("pcre2_substring_list_get"):
+        return true
+    if callee.starts_with("pcre2_substitute_"):
+        return true
+    if callee.starts_with("pcre2_pattern_convert_"):
+        return true
+    if callee.starts_with("pcre2_maketables_"):
+        return callee != "pcre2_maketables_free_8"
+    if callee.starts_with("pcre2_duplicate_compile_options"):
+        return true
+    return false
+
+
+function is_safe_pcre2(callee: str) -> bool:
+    if callee.starts_with("pcre2_code_free") or callee.starts_with("pcre2_match_data_free"):
+        return true
+    if callee.starts_with("pcre2_general_context_free") or callee.starts_with("pcre2_compile_context_free"):
+        return true
+    if callee.starts_with("pcre2_match_context_free") or callee.starts_with("pcre2_convert_context_free"):
+        return true
+    if callee.starts_with("pcre2_jit_stack_free") or callee.starts_with("pcre2_jit_free_unused_memory"):
+        return true
+    if callee.starts_with("pcre2_maketables_free") or callee.starts_with("pcre2_converted_pattern_free"):
+        return true
+    if callee.starts_with("pcre2_substring_free") or callee.starts_with("pcre2_substring_list_free"):
+        return true
+    if callee.starts_with("pcre2_serialize_free") or callee.starts_with("pcre2_serialize_get_number_of_codes"):
+        return true
+    if callee.starts_with("pcre2_get_error_message"):
+        return true
+    if callee.starts_with("pcre2_get_ovector") or callee.starts_with("pcre2_get_match_data_size"):
+        return true
+    if callee.starts_with("pcre2_pattern_info") or callee.starts_with("pcre2_config"):
+        return true
+    if callee.starts_with("pcre2_substring_number_from_name"):
+        return true
+    if callee.starts_with("pcre2_substring_length_byname"):
+        return true
+    if callee.starts_with("pcre2_set_") or callee.starts_with("pcre2_jit_stack_assign"):
+        return true
+    if callee.starts_with("pcre2_get_startchar") or callee.starts_with("pcre2_get_mark"):
+        return true
+    if callee.starts_with("pcre2_get_subject") or callee.starts_with("pcre2_get_match_data"):
+        return true
+    if callee.starts_with("pcre2_get_ovector_count"):
+        return true
+    return false
+
+
+function is_heap_raylib(callee: str) -> bool:
+    if callee.starts_with("Load") or callee.starts_with("GenImage"):
+        return true
+    if callee.starts_with("ImageCopy") or callee.starts_with("ImageResize"):
+        return true
+    if callee.starts_with("ImageFormat") or callee.starts_with("ImageToPOT"):
+        return true
+    if callee.starts_with("ImageMipmaps") or callee.starts_with("ImageDither"):
+        return true
+    if callee.starts_with("ImageAlpha") or callee.starts_with("ImageBlur"):
+        return true
+    if callee.starts_with("ImageCrop") or callee.starts_with("ImageFromChannel"):
+        return true
+    if callee.starts_with("ImageRotate") or callee.starts_with("ImageFlip"):
+        return true
+    if callee.starts_with("ImageExtractPalette") or callee.starts_with("ImageText"):
+        return true
+    if callee.starts_with("ImageKernelConvolution") or callee.starts_with("ImageDraw"):
+        return true
+    if callee.starts_with("ImageColor") or callee.starts_with("ImageClearBackground"):
+        return true
+    if callee.starts_with("ImageResizeCanvas") or callee.starts_with("ImagePremultiplyAlpha"):
+        return true
+    if callee.starts_with("ImageUnpremultiplyAlpha"):
+        return true
+    if callee.starts_with("ImageRead") or callee.starts_with("CompressImage"):
+        return true
+    if callee == "InitWindow" or callee == "TakeScreenshot" or callee == "ExportImage":
+        return true
+    if callee.starts_with("ExportImage") or callee.starts_with("ExportMesh"):
+        return true
+    if callee == "GetClipboardText" or callee == "GetClipboardImage":
+        return true
+    if callee.starts_with("GetDirectoryFiles") or callee.starts_with("LoadDirectoryFiles"):
+        return true
+    if callee.starts_with("TextSplit") or callee.starts_with("TextJoin"):
+        return true
+    if callee.starts_with("TextReplace") or callee.starts_with("TextInsert"):
+        return true
+    if callee.starts_with("TextAppend"):
+        return true
+    if callee.starts_with("GuiLoad"):
+        return true
+    if callee.starts_with("rlLoad"):
+        return true
+    if callee.starts_with("rlRead"):
+        return true
+    if callee.starts_with("MemAlloc") or callee.starts_with("MemRealloc"):
+        return true
+    return false
+
+
+function is_safe_raylib_audited(callee: str) -> bool:
+    if callee.starts_with("Gui") and not callee.starts_with("GuiLoad"):
+        return true
+    if callee.starts_with("Draw") or callee.starts_with("rlDraw"):
+        return true
+    if callee.starts_with("Begin") or callee.starts_with("End"):
+        return true
+    if callee.starts_with("Clear") or callee.starts_with("Set"):
+        return true
+    if callee.starts_with("Get") or callee.starts_with("Is"):
+        return true
+    if callee.starts_with("Measure") or callee.starts_with("Check"):
+        return true
+    if callee.starts_with("UpdateCamera") or callee.starts_with("Wait"):
+        return true
+    if callee.starts_with("GuiButton") or callee.starts_with("GuiCheckBox"):
+        return true
+    if callee.starts_with("GuiToggle") or callee.starts_with("GuiLabel"):
+        return true
+    if callee.starts_with("GuiPanel") or callee.starts_with("GuiLine"):
+        return true
+    if callee.starts_with("GuiSlider") or callee.starts_with("GuiLabelButton"):
+        return true
+    if callee.starts_with("GuiComboBox") or callee.starts_with("GuiScrollPanel"):
+        return true
+    if callee.starts_with("GuiWindowBox") or callee.starts_with("GuiGroupBox"):
+        return true
+    if callee.starts_with("GuiSpinner") or callee.starts_with("GuiValueBox"):
+        return true
+    if callee.starts_with("rlDisable") or callee.starts_with("rlEnable"):
+        return true
+    if callee.starts_with("rlSet") or callee.starts_with("rlPush"):
+        return true
+    if callee.starts_with("rlPop") or callee.starts_with("rlBegin") or callee.starts_with("rlEnd"):
+        return true
+    if callee.starts_with("Color") or callee.starts_with("Fade"):
+        return true
+    if callee.starts_with("TextFormat") or callee.starts_with("TextTo") or callee.starts_with("TextLength"):
+        return true
+    if callee.starts_with("TextIsEqual") or callee.starts_with("TextFindIndex"):
+        return true
+    if callee.starts_with("TextCopy"):
+        return true
+    if callee == "UnloadImage" or callee == "UnloadTexture" or callee == "UnloadShader":
+        return true
+    if callee == "UnloadFont" or callee == "UnloadModel" or callee == "UnloadMesh":
+        return true
+    if callee == "UnloadSound" or callee == "UnloadMusicStream" or callee == "UnloadWave":
+        return true
+    if callee == "UnloadRenderTexture" or callee == "UnloadMaterial":
+        return true
+    if callee == "UnloadImageColors" or callee == "UnloadImagePalette":
+        return true
+    if callee == "UnloadVrStereoConfig" or callee == "UnloadAudioStream":
+        return true
+    if callee == "CloseWindow" or callee == "CloseAudioDevice" or callee == "CloseWindow":
+        return true
+    return false
+
+
+function is_heap_audited_external_c(callee: str) -> bool:
+    return (
+        is_heap_libc_stdio(callee)
+        or is_heap_cjson(callee)
+        or is_heap_zstd(callee)
+        or is_heap_sqlite3(callee)
+        or is_heap_curl(callee)
+        or is_heap_pcre2(callee)
+        or is_heap_raylib(callee)
+    )
+
+
+function is_safe_audited_external_c(callee: str) -> bool:
+    return (
+        is_safe_libc_audited(callee)
+        or is_safe_cjson(callee)
+        or is_safe_zstd(callee)
+        or is_safe_sqlite3(callee)
+        or is_safe_curl(callee)
+        or is_safe_pcre2(callee)
+        or is_safe_raylib_audited(callee)
     )
 
 
@@ -311,6 +888,10 @@ function classify_allocation(callee: str) -> CalleeEffect:
     if is_heap_runtime_support(callee):
         return alloc_effect(
             "heap", KIND_HEAP, "runtime support buffer allocated with malloc or realloc"
+        )
+    if is_heap_audited_external_c(callee):
+        return alloc_effect(
+            "heap", KIND_HEAP, "audited external C API may allocate heap state"
         )
     if (
         callee == "mt_parallel_for" or callee == "mt_spawn_all"
@@ -436,6 +1017,10 @@ function is_safe_compiler_primitive(callee: str) -> bool:
     if is_safe_sync_or_thread_primitive(callee):
         return true
     if is_safe_runtime_support(callee):
+        return true
+    if is_safe_clay_helper(callee):
+        return true
+    if is_safe_audited_external_c(callee):
         return true
     if (
         callee == "memcpy" or callee == "memmove" or callee == "memset"
@@ -581,68 +1166,125 @@ function scan_expr_calls(ep: ptr[ir.Expr], line: ptr_uint, sites: ref[vec.Vec[Ir
             push_call_site(sites, CALL_UNSUPPORTED, "", line, "unsupported-ir-node")
 
 
+function first_ir_line_in_span(statements: span[ir.Stmt]) -> ptr_uint:
+    var index: ptr_uint = 0
+    while index < statements.len:
+        let found = first_ir_line_in_stmt(unsafe: statements.data + index)
+        if found > 0:
+            return found
+        index += 1
+    return 0
+
+
+function first_ir_line_in_stmt(sp: ptr[ir.Stmt]) -> ptr_uint:
+    match unsafe: read(sp):
+        ir.Stmt.stmt_local as item:
+            return item.line
+        ir.Stmt.stmt_return as item:
+            return item.line
+        ir.Stmt.stmt_expression as item:
+            return item.line
+        ir.Stmt.stmt_block as item:
+            return first_ir_line_in_span(item.body)
+        ir.Stmt.stmt_while as item:
+            return first_ir_line_in_span(item.body)
+        ir.Stmt.stmt_for as item:
+            let init_line = first_ir_line_in_stmt(item.init)
+            if init_line > 0:
+                return init_line
+            let body_line = first_ir_line_in_span(item.body)
+            if body_line > 0:
+                return body_line
+            return first_ir_line_in_stmt(item.post)
+        ir.Stmt.stmt_if as item:
+            let then_line = first_ir_line_in_span(item.then_body)
+            if then_line > 0:
+                return then_line
+            match item.else_body:
+                Option.some as else_body:
+                    return first_ir_line_in_span(else_body.value)
+                Option.none:
+                    return 0
+        ir.Stmt.stmt_switch as item:
+            var case_index: ptr_uint = 0
+            while case_index < item.cases.len:
+                let case_data = unsafe: read(item.cases.data + case_index)
+                let case_line = first_ir_line_in_span(case_data.body)
+                if case_line > 0:
+                    return case_line
+                case_index += 1
+            return 0
+        _:
+            return 0
+
+
 function scan_stmt_calls(sp: ptr[ir.Stmt], line: ptr_uint, sites: ref[vec.Vec[IrCallSite]]) -> void:
     let stmt = unsafe: read(sp)
+    let own_line = first_ir_line_in_stmt(sp)
+    let base_line = if own_line > 0: own_line else: line
     match stmt:
         ir.Stmt.stmt_local as item:
-            scan_expr_calls(item.value, item.line, sites)
+            let use_line = if item.line > 0: item.line else: base_line
+            scan_expr_calls(item.value, use_line, sites)
         ir.Stmt.stmt_assignment as item:
-            scan_expr_calls(item.target, line, sites)
-            scan_expr_calls(item.value, line, sites)
+            scan_expr_calls(item.target, base_line, sites)
+            scan_expr_calls(item.value, base_line, sites)
         ir.Stmt.stmt_block as item:
             var i: ptr_uint = 0
             while i < item.body.len:
-                unsafe: scan_stmt_calls(item.body.data + i, line, sites)
+                unsafe: scan_stmt_calls(item.body.data + i, base_line, sites)
                 i += 1
         ir.Stmt.stmt_if as item:
-            scan_expr_calls(item.condition, line, sites)
+            scan_expr_calls(item.condition, base_line, sites)
             var i: ptr_uint = 0
             while i < item.then_body.len:
-                unsafe: scan_stmt_calls(item.then_body.data + i, line, sites)
+                unsafe: scan_stmt_calls(item.then_body.data + i, base_line, sites)
                 i += 1
             match item.else_body:
                 Option.some as else_body:
                     var ei: ptr_uint = 0
                     while ei < else_body.value.len:
-                        unsafe: scan_stmt_calls(else_body.value.data + ei, line, sites)
+                        unsafe: scan_stmt_calls(else_body.value.data + ei, base_line, sites)
                         ei += 1
                 Option.none:
                     pass
         ir.Stmt.stmt_switch as item:
-            scan_expr_calls(item.expression, line, sites)
+            scan_expr_calls(item.expression, base_line, sites)
             var ci: ptr_uint = 0
             while ci < item.cases.len:
                 unsafe:
                     let sc = read(item.cases.data + ci)
                     if sc.value != null:
-                        scan_expr_calls(ptr[ir.Expr]<-sc.value, line, sites)
+                        scan_expr_calls(ptr[ir.Expr]<-sc.value, base_line, sites)
                     var bi: ptr_uint = 0
                     while bi < sc.body.len:
-                        scan_stmt_calls(sc.body.data + bi, line, sites)
+                        scan_stmt_calls(sc.body.data + bi, base_line, sites)
                         bi += 1
                 ci += 1
         ir.Stmt.stmt_while as item:
-            scan_expr_calls(item.condition, line, sites)
+            scan_expr_calls(item.condition, base_line, sites)
             var i: ptr_uint = 0
             while i < item.body.len:
-                unsafe: scan_stmt_calls(item.body.data + i, line, sites)
+                unsafe: scan_stmt_calls(item.body.data + i, base_line, sites)
                 i += 1
         ir.Stmt.stmt_for as item:
-            scan_stmt_calls(item.init, line, sites)
-            scan_expr_calls(item.condition, line, sites)
-            scan_stmt_calls(item.post, line, sites)
+            scan_stmt_calls(item.init, base_line, sites)
+            scan_expr_calls(item.condition, base_line, sites)
+            scan_stmt_calls(item.post, base_line, sites)
             var i: ptr_uint = 0
             while i < item.body.len:
-                unsafe: scan_stmt_calls(item.body.data + i, line, sites)
+                unsafe: scan_stmt_calls(item.body.data + i, base_line, sites)
                 i += 1
         ir.Stmt.stmt_static_assert as item:
-            scan_expr_calls(item.condition, line, sites)
-            scan_expr_calls(item.message, line, sites)
+            scan_expr_calls(item.condition, base_line, sites)
+            scan_expr_calls(item.message, base_line, sites)
         ir.Stmt.stmt_return as item:
             if item.value != null:
-                unsafe: scan_expr_calls(ptr[ir.Expr]<-item.value, item.line, sites)
+                let use_line = if item.line > 0: item.line else: base_line
+                unsafe: scan_expr_calls(ptr[ir.Expr]<-item.value, use_line, sites)
         ir.Stmt.stmt_expression as item:
-            scan_expr_calls(item.expression, item.line, sites)
+            let use_line = if item.line > 0: item.line else: base_line
+            scan_expr_calls(item.expression, use_line, sites)
         ir.Stmt.stmt_break:
             pass
         ir.Stmt.stmt_continue:
@@ -652,14 +1294,15 @@ function scan_stmt_calls(sp: ptr[ir.Stmt], line: ptr_uint, sites: ref[vec.Vec[Ir
         ir.Stmt.stmt_label:
             pass
         _:
-            push_call_site(sites, CALL_UNSUPPORTED, "", line, "unsupported-ir-node")
+            push_call_site(sites, CALL_UNSUPPORTED, "", base_line, "unsupported-ir-node")
 
 
 public function scan_function_calls(func: ir.Function) -> vec.Vec[IrCallSite]:
     var sites = vec.Vec[IrCallSite].create()
+    let fallback = first_ir_line_in_span(func.body)
     var i: ptr_uint = 0
     while i < func.body.len:
-        unsafe: scan_stmt_calls(func.body.data + i, 0, ref_of(sites))
+        unsafe: scan_stmt_calls(func.body.data + i, fallback, ref_of(sites))
         i += 1
     return sites
 

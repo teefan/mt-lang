@@ -441,6 +441,46 @@ function header_in_dir(dir: str, header_name: str) -> Option[string.String]:
     return Option[string.String].none
 
 
+function header_exists_in_system_dir(dir: str, header_name: str) -> bool:
+    match header_in_dir(dir, header_name):
+        Option.some as found:
+            found.value.release()
+            return true
+        Option.none:
+            return false
+
+
+## True when an unresolved quoted header is provided by the platform's standard
+## system/toolchain include directories rather than the project tree.
+public function system_header_in_include_paths(
+    header_name: str,
+    platform: resolver.Platform,
+) -> bool:
+    match platform:
+        resolver.Platform.linux:
+            if header_exists_in_system_dir("/usr/local/include", header_name):
+                return true
+            if header_exists_in_system_dir("/usr/include", header_name):
+                return true
+            if header_exists_in_system_dir("/usr/include/x86_64-linux-gnu", header_name):
+                return true
+            if header_exists_in_system_dir("/usr/include/aarch64-linux-gnu", header_name):
+                return true
+        resolver.Platform.windows:
+            if header_exists_in_system_dir("/usr/x86_64-w64-mingw32/include", header_name):
+                return true
+            if header_exists_in_system_dir("/usr/i686-w64-mingw32/include", header_name):
+                return true
+        resolver.Platform.wasm:
+            if header_exists_in_system_dir("/usr/share/wasi-sysroot/include", header_name):
+                return true
+            if header_exists_in_system_dir("/usr/lib/wasi-sysroot/include", header_name):
+                return true
+        resolver.Platform.android:
+            pass
+    return false
+
+
 ## Locate a quoted C header using the module source directories, module roots,
 ## compiler_flag include paths and binding include directories, mirroring the C
 ## compiler's search surface closely enough to fingerprint the file it will use.

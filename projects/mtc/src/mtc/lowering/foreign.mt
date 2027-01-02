@@ -271,8 +271,8 @@ public function lower_foreign_call_direct(
                 linkage_name = tc,
                 ty = cstr_ty,
                 value = lowered,
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             cstr_temps.push(tc)
             lowered = lowering.alloc_expr(ir.Expr.expr_name(
@@ -370,8 +370,8 @@ function bind_foreign_public_aliases(
                                 linkage_name = tcp,
                                 ty = declared_ty,
                                 value = public_ir,
-                                line = 0,
-                                source_path = "",
+                                line = ctx.current_line,
+                                source_path = ctx.analysis.source_path,
                             ))
                             ctx.locals.push(lowering.LocalBinding(
                                 name = pub_alias,
@@ -506,8 +506,8 @@ public function lower_inline_foreign_mapping(
                         linkage_name = tc,
                         ty = temp_ty,
                         value = value4,
-                        line = 0,
-                        source_path = "",
+                        line = ctx.current_line,
+                        source_path = ctx.analysis.source_path,
                     ))
                     ctx.locals.push(lowering.LocalBinding(
                         name = param4.name,
@@ -1540,8 +1540,8 @@ public function wrap_foreign_cstr_frees(
                 linkage_name = rt,
                 ty = ret_ty,
                 value = result,
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             var hi: ptr_uint = 0
             while hi < cstr_temps.len():
@@ -1562,7 +1562,9 @@ public function wrap_foreign_cstr_frees(
         return lowering.alloc_expr(ir.Expr.expr_stmt_expr(setup = setup.as_span(), result = result, ty = ret_ty))
 
     if types.is_void(ret_ty):
-        setup.push(ir.Stmt.stmt_expression(expression = result, line = 0, source_path = ""))
+        setup.push(ir.Stmt.stmt_expression(
+            expression = result, line = ctx.current_line, source_path = ctx.analysis.source_path,
+        ))
         var fi: ptr_uint = 0
         while fi + 1 < cstr_temps.len():
             setup.push(lowering.free_cstr_temp_stmt(lowering.cstr_temp_name(cstr_temps, fi)))
@@ -1576,8 +1578,8 @@ public function wrap_foreign_cstr_frees(
         linkage_name = rt,
         ty = ret_ty,
         value = result,
-        line = 0,
-        source_path = "",
+        line = ctx.current_line,
+        source_path = ctx.analysis.source_path,
     ))
     var fj: ptr_uint = 0
     while fj < cstr_temps.len():

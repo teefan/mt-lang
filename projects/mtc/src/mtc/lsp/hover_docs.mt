@@ -400,9 +400,15 @@ public function builtin_type(name: str) -> Option[HoverDoc]:
             docs = "4-component integer vector. Fields: `.x`, `.y`, `.z`, `.w`. Supports component-wise arithmetic.",
         ))
     if name.equal("mat3"):
-        return Option[HoverDoc].some(value = HoverDoc(signature = "type mat3", docs = "3×3 column-major float matrix. Columns: `.col0`–`.col2` (each `vec3`). Supports `identity`, `transpose` via `std.linear_algebra`."))
+        return Option[HoverDoc].some(value = HoverDoc(
+            signature = "type mat3",
+            docs = "3×3 column-major float matrix. Columns: `.col0`–`.col2` (each `vec3`). Supports `identity`, `transpose` via `std.linear_algebra`.",
+        ))
     if name.equal("mat4"):
-        return Option[HoverDoc].some(value = HoverDoc(signature = "type mat4", docs = "4×4 column-major float matrix. Columns: `.col0`–`.col3` (each `vec4`). Supports `identity`, `transpose` via `std.linear_algebra`."))
+        return Option[HoverDoc].some(value = HoverDoc(
+            signature = "type mat4",
+            docs = "4×4 column-major float matrix. Columns: `.col0`–`.col3` (each `vec4`). Supports `identity`, `transpose` via `std.linear_algebra`.",
+        ))
     if name.equal("quat"):
         return Option[HoverDoc].some(value = HoverDoc(
             signature = "type quat",

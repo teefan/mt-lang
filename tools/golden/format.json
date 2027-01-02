@@ -1198,8 +1198,8 @@
           "sha256": "33fb0387a23cc6946249e7dca2101f924de3f42590338c0b33fa5d07a33d1ff1"
         },
         "examples/raylib/shapes/math_angle_rotation.mt": {
-          "digest": "bced3a0733e63755a322fd2e67c79031353cb1eb2a281e37d3f018db91689483",
-          "sha256": "bced3a0733e63755a322fd2e67c79031353cb1eb2a281e37d3f018db91689483"
+          "digest": "075b0e1a71ee82f59db2736dc2bc324d616598500df5cfbd10f9a601fc3c4a59",
+          "sha256": "075b0e1a71ee82f59db2736dc2bc324d616598500df5cfbd10f9a601fc3c4a59"
         },
         "examples/raylib/shapes/math_sine_cosine.mt": {
           "digest": "e5b890c3c13d357a3e2919b465ec1ac9b861d16943657cb2e84574593b7d6d51",
@@ -1322,8 +1322,8 @@
           "sha256": "b5ea7473f73a8efc00c5af03c947d6b1d61f1d3bd476a97e5f077cee46e1246b"
         },
         "examples/raylib/text/unicode_emojis.mt": {
-          "digest": "fb23c1c9da33057e9b31e6443595d7829afd59a87d8f86236f684fd4f10da538",
-          "sha256": "fb23c1c9da33057e9b31e6443595d7829afd59a87d8f86236f684fd4f10da538"
+          "digest": "aaa714eff63f62d97bbf42588eb8bbdb97a59b393562594ae5913bd8bf21ceaa",
+          "sha256": "aaa714eff63f62d97bbf42588eb8bbdb97a59b393562594ae5913bd8bf21ceaa"
         },
         "examples/raylib/text/unicode_ranges.mt": {
           "digest": "ec049735d86f956166b6e70394ff2b63b5fb8c31e2f85382fcb4adb47b9f805e",
@@ -5060,8 +5060,8 @@
           "sha256": "33fb0387a23cc6946249e7dca2101f924de3f42590338c0b33fa5d07a33d1ff1"
         },
         "examples/raylib/shapes/math_angle_rotation.mt": {
-          "digest": "bced3a0733e63755a322fd2e67c79031353cb1eb2a281e37d3f018db91689483",
-          "sha256": "bced3a0733e63755a322fd2e67c79031353cb1eb2a281e37d3f018db91689483"
+          "digest": "075b0e1a71ee82f59db2736dc2bc324d616598500df5cfbd10f9a601fc3c4a59",
+          "sha256": "075b0e1a71ee82f59db2736dc2bc324d616598500df5cfbd10f9a601fc3c4a59"
         },
         "examples/raylib/shapes/math_sine_cosine.mt": {
           "digest": "e5b890c3c13d357a3e2919b465ec1ac9b861d16943657cb2e84574593b7d6d51",
@@ -5184,8 +5184,8 @@
           "sha256": "b5ea7473f73a8efc00c5af03c947d6b1d61f1d3bd476a97e5f077cee46e1246b"
         },
         "examples/raylib/text/unicode_emojis.mt": {
-          "digest": "fb23c1c9da33057e9b31e6443595d7829afd59a87d8f86236f684fd4f10da538",
-          "sha256": "fb23c1c9da33057e9b31e6443595d7829afd59a87d8f86236f684fd4f10da538"
+          "digest": "aaa714eff63f62d97bbf42588eb8bbdb97a59b393562594ae5913bd8bf21ceaa",
+          "sha256": "aaa714eff63f62d97bbf42588eb8bbdb97a59b393562594ae5913bd8bf21ceaa"
         },
         "examples/raylib/text/unicode_ranges.mt": {
           "digest": "ec049735d86f956166b6e70394ff2b63b5fb8c31e2f85382fcb4adb47b9f805e",
@@ -8922,7 +8922,7 @@
           "sha256": "0370fe8b112b514a5bb8f60cacfc2a344c50d64831994e532f3ab5cd473d30df"
         },
         "examples/raylib/shapes/math_angle_rotation.mt": {
-          "digest": "bced3a0733e63755a322fd2e67c79031353cb1eb2a281e37d3f018db91689483",
+          "digest": "075b0e1a71ee82f59db2736dc2bc324d616598500df5cfbd10f9a601fc3c4a59",
           "sha256": "769e40b6bfc6e75a4feef46d593a325f0e71c271907bbdb4aba6094139634e5c"
         },
         "examples/raylib/shapes/math_sine_cosine.mt": {
@@ -9046,7 +9046,7 @@
           "sha256": "198f38a35706e00d9849f7cb2435b0aca94e1cadca8967ffff719f66e9492650"
         },
         "examples/raylib/text/unicode_emojis.mt": {
-          "digest": "fb23c1c9da33057e9b31e6443595d7829afd59a87d8f86236f684fd4f10da538",
+          "digest": "aaa714eff63f62d97bbf42588eb8bbdb97a59b393562594ae5913bd8bf21ceaa",
           "sha256": "983784fe48be5a95a8ba19e5035e1d86f053ab482db0a63fbef2fd80a9758710"
         },
         "examples/raylib/text/unicode_ranges.mt": {

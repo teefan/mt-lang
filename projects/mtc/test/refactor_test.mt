@@ -551,3 +551,367 @@ function test_refactor_transaction_conflict_stale_and_rollback() -> void:
     var restored_b = read_in(root.as_str(), "sub/b.mt")
     defer: restored_b.release()
     expect_eq(restored_b.as_str(), "beta\n")
+
+
+@[test]
+function test_refactor_move_rewrites_moved_body_dependencies_and_multiline_signature() -> void:
+    var root = make_temp("mt-refactor-move-deps-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"movedeps\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/source.mt",
+        "import std.vec as vec\n\n"
+        "public const LIMIT: int = 3\n\n"
+        "public struct Item:\n"
+        "    value: int\n\n"
+        "public function helper(x: int) -> int:\n"
+        "    return x + LIMIT\n\n"
+        "## Builds item totals.\n"
+        "public function build(\n"
+        "    count: int,\n"
+        ") -> int:\n"
+        "    var local = vec.Vec[Item].create()\n"
+        "    local.push(Item(value = helper(count)))\n"
+        "    return count + LIMIT\n",
+    )
+    write_in(
+        root.as_str(), "src/vec.mt",
+        "public const SHADOW: int = 1\n",
+    )
+    write_in(
+        root.as_str(), "src/destination.mt",
+        "import vec as vec\n\n"
+        "public const BASE: int = 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "dependency move fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "source.build") else:
+        expect(false, "symbol selected")
+        return
+    var plan = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "destination", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    if not plan.ok:
+        if plan.diagnostics.len() > 0:
+            let first = plan.diagnostics.get(0) else:
+                expect(false, "dependency move preview failed")
+                return
+            expect(false, unsafe: read(first).message.as_str())
+        expect(false, "dependency move preview failed")
+        return
+    expect(plan.ok, "dependency move preview succeeds")
+    expect(plan.complete, "dependency move preview complete")
+    var result = transaction.apply_file_plans(plan.files.as_span(), plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "dependency move apply succeeds")
+    var source = read_in(root.as_str(), "src/source.mt")
+    defer: source.release()
+    expect(not source.as_str().contains_substring("public function build"), "moved declaration removed")
+    var destination = read_in(root.as_str(), "src/destination.mt")
+    defer: destination.release()
+    expect(destination.as_str().contains_substring("import source as source"), "source module imported")
+    expect(
+        destination.as_str().contains_substring("import std.vec as vec_refactor"),
+        "conflicting vec alias renamed",
+    )
+    expect(
+        destination.as_str().contains_substring(
+            "public function build(\n    count: int,\n) -> int:\n"
+            "    var local = vec_refactor.Vec[source.Item].create()\n"
+            "    local.push(source.Item(value = source.helper(count)))\n"
+            "    return count + source.LIMIT\n",
+        ),
+        destination.as_str(),
+    )
+    var applied = snapshot_mod.open_snapshot(ref_of(target))
+    defer: applied.release()
+    expect(not applied.has_errors(), "dependency move checks cleanly")
+
+
+@[test]
+function test_refactor_move_handles_non_ascii_lines_during_import_cleanup() -> void:
+    var root = make_temp("mt-refactor-move-utf8-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"moveutf8\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/source.mt",
+        "public function moved() -> int:\n"
+        "    return 1\n",
+    )
+    write_in(
+        root.as_str(), "src/target.mt",
+        "public const BASE: int = 0\n",
+    )
+    write_in(
+        root.as_str(), "src/caller.mt",
+        "import source as source\n\n"
+        "public function use() -> int:\n"
+        "    var m = \"\"\n"
+        "    m = \"Đợi\"\n"
+        "    if m.len > 0:\n"
+        "        return source.moved()\n"
+        "    return 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "utf8 move fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "source.moved") else:
+        expect(false, "symbol selected")
+        return
+    var plan = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "target", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    expect(plan.ok, "utf8 move preview succeeds")
+    var result = transaction.apply_file_plans(plan.files.as_span(), plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "utf8 move apply succeeds")
+    var caller = read_in(root.as_str(), "src/caller.mt")
+    defer: caller.release()
+    expect(caller.as_str().contains_substring("m = \"Đợi\""), "non-ASCII source preserved")
+    expect(caller.as_str().contains_substring("target.moved()"), "call rewritten")
+    expect(not caller.as_str().contains_substring("import source as source"), "old import removed")
+    var applied = snapshot_mod.open_snapshot(ref_of(target))
+    defer: applied.release()
+    expect(not applied.has_errors(), "utf8 move checks cleanly")
+
+
+@[test]
+function test_refactor_move_refuses_private_source_dependencies() -> void:
+    var root = make_temp("mt-refactor-move-private-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"moveprivate\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/source.mt",
+        "function hidden() -> int:\n"
+        "    return 1\n\n\n"
+        "public function exposed() -> int:\n"
+        "    return hidden()\n",
+    )
+    write_in(
+        root.as_str(), "src/target.mt",
+        "public const BASE: int = 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "private dependency fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "source.exposed") else:
+        expect(false, "symbol selected")
+        return
+    var plan = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "target", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    expect(not plan.ok, "private dependency refused")
+    expect(
+        diagnostic_code_present(plan.diagnostics, "refactor/unsupported-reference"),
+        "private dependency reports unsupported-reference",
+    )
+
+
+@[test]
+function test_refactor_move_refuses_private_method_source_dependencies() -> void:
+    var root = make_temp("mt-refactor-move-private-method-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"moveprivmethod\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/source.mt",
+        "public struct Counter:\n"
+        "    value: int\n\n\n"
+        "extending Counter:\n"
+        "    function bump() -> int:\n"
+        "        return this.value + 1\n\n\n"
+        "public function measure(counter: ref[Counter]) -> int:\n"
+        "    return counter.bump()\n",
+    )
+    write_in(
+        root.as_str(), "src/target.mt",
+        "public const BASE: int = 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "private method dependency fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "source.measure") else:
+        expect(false, "symbol selected")
+        return
+    var plan = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "target", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    expect(not plan.ok, "private method dependency refused")
+    expect(
+        diagnostic_code_present(plan.diagnostics, "refactor/unsupported-reference"),
+        "private method dependency reports unsupported-reference",
+    )
+
+
+@[test]
+function test_refactor_move_import_alias_avoids_moved_parameter_shadowing() -> void:
+    var root = make_temp("mt-refactor-move-alias-shadow-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"movealiasshadow\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/source.mt",
+        "public struct Item:\n"
+        "    value: int\n\n\n"
+        "extending Item:\n"
+        "    public editable function get() -> int:\n"
+        "        return this.value\n\n\n"
+        "public function wrap(source: ref[Item]) -> Item:\n"
+        "    return Item(value = source.get())\n",
+    )
+    write_in(
+        root.as_str(), "src/target.mt",
+        "public const BASE: int = 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "alias shadow fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "source.wrap") else:
+        expect(false, "symbol selected")
+        return
+    var plan = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "target", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    if not plan.ok:
+        if plan.diagnostics.len() > 0:
+            let first = plan.diagnostics.get(0) else:
+                expect(false, "alias shadow move preview failed")
+                return
+            expect(false, unsafe: read(first).message.as_str())
+        expect(false, "alias shadow move preview failed")
+        return
+    expect(plan.ok, "alias shadow move preview succeeds")
+    var result = transaction.apply_file_plans(plan.files.as_span(), plan.plan_id.as_str())
+    defer: result.release()
+    expect(result.ok, "alias shadow move apply succeeds")
+    var destination = read_in(root.as_str(), "src/target.mt")
+    defer: destination.release()
+    expect(
+        destination.as_str().contains_substring("import source as source_refactor"),
+        destination.as_str(),
+    )
+    expect(
+        destination.as_str().contains_substring(
+            "public function wrap(source: ref[source_refactor.Item]) -> source_refactor.Item:\n"
+            "    return source_refactor.Item(value = source.get())\n",
+        ),
+        destination.as_str(),
+    )
+    var applied = snapshot_mod.open_snapshot(ref_of(target))
+    defer: applied.release()
+    expect(not applied.has_errors(), "alias shadow move checks cleanly")
+
+
+@[test]
+function test_refactor_signature_and_move_refuse_uncertain_callbacks() -> void:
+    var root = make_temp("mt-refactor-uncertain-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"uncertain\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/entry.mt",
+        "public function target(value: int) -> int:\n"
+        "    return value\n\n\n"
+        "function invoke(cb: fn(value: int) -> int, x: int) -> int:\n"
+        "    return cb(x)\n\n\n"
+        "public function use(x: int) -> int:\n"
+        "    return invoke(target, x)\n",
+    )
+    write_in(
+        root.as_str(), "src/dest.mt",
+        "public function placeholder() -> int:\n    return 0\n",
+    )
+    let target_opt = open_refactor_target(ref_of(root))
+    var target = target_opt else:
+        expect(false, "target resolved")
+        return
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "uncertain fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let symbol_index = selected_symbol(ref_of(facts), "entry.target") else:
+        expect(false, "target selected")
+        return
+    var renames = vec.Vec[str].create()
+    defer: renames.release()
+    renames.push("value=item")
+    var plan = signature_mod.preview_signature(
+        ref_of(snapshot), ref_of(facts), symbol_index,
+        renames.as_span(), span[str](), span[str](), "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: plan.release()
+    expect(not plan.ok, "possible callback call refuses signature rewrite")
+    expect(diagnostic_code_present(plan.diagnostics, "refactor/unsupported-reference"), "signature uncertain code")
+    expect_eq(int<-plan.files.len(), 0)
+    var moved = move_mod.preview_move(
+        ref_of(snapshot), ref_of(facts), symbol_index, "dest", "test", 4096,
+        target.package_root.as_str(), target.platform, "auto", target.roots_span(),
+    )
+    defer: moved.release()
+    expect(not moved.ok, "possible callback call refuses move")
+    expect(diagnostic_code_present(moved.diagnostics, "refactor/unsupported-reference"), "move uncertain code")
+    expect_eq(int<-moved.files.len(), 0)

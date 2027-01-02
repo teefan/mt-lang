@@ -1,12 +1,12 @@
 # M7 Behavioral Contracts - Design Review
 
-Status: **design review only; no implementation.**  This document records the
-M7 language design review required before any compiler-enforced behavioral
-contracts are implemented.  It targets released **0.49.0** (`e66b608c`,
-`v0.49.0`) and builds on the facts and service contracts shipped through M6.
-Approval of this document is required before M7 implementation begins; nothing
-in this tree implements `no_heap`, `pure`, or `no_escape`.  This review adds no
-parser, compiler, runtime, CLI, golden, seed, version, or release change.
+Status: **implemented in 0.50.0; Session 399 closure notes appended.**  This
+document records the M7 language design review required before
+compiler-enforced behavioral contracts were implemented.  Sections 0–10 are
+the historical design review against **0.49.0** (`e66b608c`, `v0.49.0`);
+Appendix B records the shipped shared classifier, external-C policy and
+Session 399 fail-closed contract closures.  `no_heap` is implemented; `pure`
+and `no_escape` remain deferred.
 
 ## 0. Recommendation
 
@@ -924,3 +924,127 @@ Temporary fixtures (not committed) against installed `mtc 0.49.0`:
 | Struct-contained returned view / ptr to local | ownership `complete:true`, `escapes:false` | `no_escape` needs a new analysis |
 | `@[bogus]`, `@[no_heap(1)]` user attr | `mtc check` accepts; `mtc inspect` rejects unknown | Attribute validation must move into semantic check |
 | Interface-loaded stub source | interface formatter retains attrs, bodies replaced by `pass` | Never prove contracts from interface stubs |
+
+
+## Appendix B — Session 399 fail-closed contract closure (2027-01-02)
+
+This appendix records the implemented contract boundaries that close the
+remaining post-0.50.0 compiler-services gaps without weakening soundness.
+
+### Shared allocation classifier and audited external-C policy
+
+- `lowering/allocation_effect.classify_callee` is the single classifier used by
+  both `@[no_heap]` proof and `mtc explain allocations`.  It classifies direct
+  compiler/runtime allocation primitives (heap, scratch, compiler-temp), the
+  audited runtime/support helpers (fs, process, terminal, durable-fs, TLS,
+  zlib, SHA/random, atomics/sync/threads, stdio, Clay create/open/text vs
+  allocation-free config/element/state/layout/query helpers), and explicit
+  audited external C libraries.
+- Audited libc/external policy is table-driven rather than ad hoc: libc stdio
+  and timezone-initializing `localtime`/`gmtime`/`mktime` may allocate, while
+  `time`/`strftime`/`clock`/`difftime` are allocation-free queries; raylib/
+  raygui heap loads/images/copies/exports/clipboard/memory may allocate while
+  draw/begin/end/clear/set/get/measure/camera/wait/color/text and
+  non-`GuiLoad*` raygui widgets/queries are safe; cJSON, zstd, sqlite3, curl and
+  pcre2 have explicit may-allocate versus allocation-free API sets documented
+  in `docs/compiler-services.md` §8.  Unlisted external C targets and
+  unclassified `mt_*` names remain `CLASS_UNKNOWN` (`external-call` or
+  `unclassified-runtime-call`), never silently allocation-free.
+- Foreign wrappers are classified by their `c.<target>` binding, including
+  inline call-expression mappings (`foreign_mapping_target` unwraps
+  call/named/unsafe/specialization forms), so e.g. `std.math.atan2` and
+  `std.raygui.set_style` share the exact lowered-IR classification.
+- `@[no_heap]` proof is a closed lowered-IR traversal and remains independent
+  of report limits.  It fails closed (`contract/unknown-effect`) for raw and
+  projected foreign calls outside the audited policy, indirect `proc` calls,
+  callable fields, `dyn` dispatch and unresolved IR nodes.  That includes
+  indirect update loops: `while`/`for` bodies that call a `proc`/callable field
+  are `contract/unknown-effect` even when query facts can infer a single
+  possible target for explanatory purposes.  Direct allocation violations
+  report `contract/no-heap` with the shared classifier kind and witness chain.
+  Regression coverage: `contract_test.mt` (`test_no_heap_fail_closed_effects`,
+  `test_no_heap_external_c_policy_shared_with_explain`,
+  `test_no_heap_runtime_support_audit`, `test_no_heap_definite_allocation_classes_and_recursion`,
+  `test_no_heap_unclassified_runtime_and_atomic_helper`) and `explain_test.mt`
+  (`test_explain_allocations_policy_callbacks_and_paths`).
+
+### Allocation explanation path bounds and callback resolution
+
+- `explain allocations` uses source-available external query facts to resolve
+  statically tracked callbacks forwarded through standard-library source
+  implementations (e.g. project comparator passed to `std.vec.Vec.sort_by`).
+  Only project-observed callable targets create `possible` edges; external
+  source parameter chains with no observed project callable value resolve
+  closed-world with no target, and tainted/observed values propagate targets.
+  This removes false `explain/allocation-unknown` gaps without treating
+  unknown external callbacks as safe.
+- Paths are deduplicated by allocation-leaf identity
+  (kind/operation/detail/path/line) and function expansion is memoized per
+  symbol, so realistic update loops and shared call DAGs report one
+  deterministic canonical path per allocation site instead of exhausting a
+  combinatorial path bound.  Bounds are 1024 paths, 128 direct sites, depth 16,
+  64 gaps and 64 unknown entries; actual truncation still sets `complete:false`
+  with `explain/allocation-path-limit` / `explain/allocation-direct-limit` /
+  `explain/allocation-depth-limit` (fail-closed).  Regression:
+  `test_explain_allocations_policy_callbacks_and_paths` covers deterministic
+  leaf dedupe, callback field/parameter loops, std.vec callback forwarding,
+  and the audited external-C classifications.
+
+### Query, context, impact and inspect fail-closed contracts
+
+- Query facts resolve statically tracked callable local values, callable
+  struct fields (observed initializers/assignments), parameter transfers,
+  event subscriptions/emits and interface/`dyn` dispatch to `possible` edges
+  (`callable-local`, `callable-field`, `callable-argument`, `event-dispatch`,
+  `dynamic-dispatch`, `method-candidates`) when all observed sources are
+  closed.  They intentionally remain `unresolved`/fail-closed for callback
+  parameters with no project call sites, unobserved callable fields, tainted
+  owner types and external plugin callable surfaces (e.g. TeaEngine `GameApi`
+  fields populated by an external game shared library).  Unresolved project
+  call edges still make method/interface-method `query callers` incomplete
+  (`query/indirect-callers-possible`) and force `impact` conservative fallback
+  (`unresolved-call-edges`).  Query/context/impact facts walk project modules
+  plus external declaration symbols; standard-library source bodies are not
+  walked there so their internal placeholder edges do not fan out project-wide
+  gaps.  Regression: `query_services_test.mt`
+  (`test_query_callbacks_fields_params_events_and_dynamic_dispatch`,
+  `test_query_unobserved_callable_field_fails_closed`,
+  `test_builtin_type_constructors_and_dynamic_calls`).
+- `mtc impact --since REV` and `verify --changed --since REV` analyze the base
+  revision through the current compiler; if base analysis errors, they fail
+  closed with structured JSON (`ok:false`, `complete:false`, schema/scope/
+  compiler, diagnostics beginning with `impact/base-error` followed by the base
+  compiler diagnostics) or human diagnostics and exit 1, never an opaque
+  crash/empty result; stale base/current snapshots report
+  `impact/stale-snapshot`.  Regression: services smoke
+  `exercise_impact_base_compile_error`.
+- `mtc context` has two distinct completeness bounds: budget truncation is a
+  deterministic output priority bound (`complete:false`, `budget.truncated`
+  and `budget.omitted`, possibly with empty `coverage_gaps`) that never emits
+  partial JSON/Markdown; fixed depth (default 2/max 16) and node (512) limits
+  stop expansion fail-closed with `context/traversal-limit`.  Semantic gaps
+  (`context/unresolved-call`, `context/indirect-callers-possible`,
+  `context/possible-dynamic-dispatch`, `context/missing-body`) stay separate.
+  Regression: services smoke context budget cases and context tests.
+- `mtc refactor change-signature` and `mtc refactor move` fail closed on any
+  incoming non-proven (`possible`/`unresolved`) call or value-reference edge
+  targeting the declaration: preview refuses with
+  `refactor/unsupported-reference` ("declaration has an uncertain
+  call/reference ... would be incomplete") and no edits.  Statically resolved
+  callback callers therefore produce intentional refusals rather than guessing
+  which named call sites need rewriting (e.g. newly resolved possible callers
+  of `app.draw` through `app_shell.run` callback parameters).  Regression:
+  `refactor_test.mt` `test_refactor_signature_and_move_refuse_uncertain_callbacks`.
+- `mtc repair` ambiguity is an intentional fail-closed preview contract:
+  multiple eligible edits exit 1 with `ok:false`, `status:"ambiguous"`,
+  `diagnostics[0].code = "repair/ambiguous-target"` and deterministic
+  `candidates` (no `plan_id` until `--select N` picks one); out-of-range
+  selection is `repair/invalid-selection`, stale plans `repair/stale-plan`.
+  Existing smoke tests (`repair ambiguous`, repair workflow guards) lock this.
+- `mtc inspect` on a library package without an umbrella entry reports the
+  full active package module set (37 modules for TeaEngine/engine) while
+  preserving `root_module`/`entry` selection; packages with an explicit entry
+  or `<source_root>/<package_name>.mt` umbrella keep entry-anchored import
+  graph semantics.  Regression: `inspect_test.mt`
+  `test_inspect_library_package_without_umbrella_covers_full_module_set` and
+  `tools/inspect_smoke.sh` library package case.

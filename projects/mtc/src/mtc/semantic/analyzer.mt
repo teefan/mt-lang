@@ -5191,10 +5191,14 @@ function resolve_type_at_mode(
         return wrap_nullable(base, t.nullable)
 
     if t.is_dyn:
-        return wrap_nullable(
-            types.named_type(name = "dyn", module_name = "", linkage_name = Option[str].none),
-            t.nullable,
-        )
+        let iface_qname = t.dyn_interface
+        let iface_name = dyn_interface_declared_name(iface_qname)
+        var dyn_args = vec.Vec[types.Type].create()
+        var dyn_i: ptr_uint = 0
+        while dyn_i < iface_qname.type_arguments.len:
+            dyn_args.push(resolve_type(ctx, unsafe: iface_qname.type_arguments.data + dyn_i))
+            dyn_i += 1
+        return wrap_nullable(types.dyn_type(iface = iface_name, args = dyn_args.as_span()), t.nullable)
 
     if t.is_tuple:
         var elems = vec.Vec[types.Type].create()
@@ -5617,6 +5621,12 @@ public function qname_to_string(q: ast.QualifiedName) -> string.String:
 
 public function qname_to_str(q: ast.QualifiedName) -> str:
     return qname_to_string(q).as_str()
+
+
+function dyn_interface_declared_name(q: ast.QualifiedName) -> str:
+    if q.parts.len == 0:
+        return ""
+    return unsafe: read(q.parts.data + (q.parts.len - 1))
 
 
 public function is_primitive_type_name(name: str) -> bool:
@@ -10223,7 +10233,12 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 return types.primitive("ptr_uint")
             ast.Expr.expr_expression_list:
                 return infer_tuple_literal(ctx, scope, ep)
-            ast.Expr.expr_range:
+            ast.Expr.expr_range as rg:
+                let range_saved_hint = ctx.expected_type_hint
+                ctx.expected_type_hint = types.primitive("ptr_uint")
+                let _range_start = infer_expr(ctx, scope, rg.start_expr)
+                let _range_end = infer_expr(ctx, scope, rg.end_expr)
+                ctx.expected_type_hint = range_saved_hint
                 return types.Type.ty_error
             ast.Expr.expr_named as nm:
                 return infer_expr(ctx, scope, nm.value)
@@ -12128,6 +12143,8 @@ function infer_and_check_call(
 
     check_own_consuming_call(ctx, scope, callee, effective_args)
     check_str_construction_unsafe(ctx, scope, callee)
+    if callee_constructs_str(ctx, scope, callee):
+        return types.Type.ty_str
 
     match try_imported_call(ctx, scope, callee, effective_args, arg_span, any_named):
         Option.some as imported:
@@ -13330,7 +13347,7 @@ function check_adapt_call(ctx: ref[Context], type_args: span[ast.TypeArgument]) 
     unsafe:
         arg_ref = read(type_args.data + 0).value
     let iface_qname = unsafe: read(arg_ref).name
-    let iface_name = qname_to_str(iface_qname)
+    let iface_name = dyn_interface_declared_name(iface_qname)
     var dyn_args = vec.Vec[types.Type].create()
     var di: ptr_uint = 0
     while di < iface_qname.type_arguments.len:
@@ -14267,6 +14284,8 @@ public function generic_receiver_has_method(ctx: ref[Context], t: types.Type, me
 ## `state.ready` on an `own[SleepState]` resolves the field.
 public function project_pointer_receiver(t: types.Type) -> types.Type:
     match t:
+        types.Type.ty_nullable as nl:
+            return project_pointer_receiver(unsafe: read(nl.base))
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             if g_bp.name == "ref" and g_bp.args.len >= 1:
@@ -16560,9 +16579,18 @@ function check_call(
                         return ty.value
                     Option.none:
                         pass
-                # A local value (e.g. a proc) of the same name shadows the
-                # function; its arity/parameter types are not statically known.
+                # A local callable value shadows a module function; preserve
+                # the declared function type's return type so downstream
+                # expression inference (and tooling queries) stay accurate.
                 if scope_get(scope, id.name) != null:
+                    let local_ty_ptr = scope_get(scope, id.name)
+                    if local_ty_ptr != null:
+                        match read(local_ty_ptr):
+                            types.Type.ty_function as local_fn:
+                                let fn_payload = read(local_fn.payload)
+                                return read(fn_payload.return_type)
+                            _:
+                                pass
                     return types.Type.ty_error
                 let sigp = ctx.functions.get(id.name)
                 if sigp == null:

@@ -104,6 +104,17 @@ extending OldImportInfo:
         this.alias.release()
 
 
+struct PlannedImport:
+    module_name: string.String
+    alias: string.String
+
+
+extending PlannedImport:
+    public editable function release() -> void:
+        this.module_name.release()
+        this.alias.release()
+
+
 function empty_move_plan(options_key: str) -> RefactorMovePlan:
     return RefactorMovePlan(
         ok = false,
@@ -184,6 +195,28 @@ function release_old_imports(items: ref[vec.Vec[OldImportInfo]]) -> void:
             read(item).release()
         index += 1
     items.release()
+
+
+function release_planned_imports(items: ref[vec.Vec[PlannedImport]]) -> void:
+    var index: ptr_uint = 0
+    while index < items.len():
+        let item = items.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    items.release()
+
+
+function release_move_text_edits(edits: ref[vec.Vec[transaction.RefactorEdit]]) -> void:
+    var index: ptr_uint = 0
+    while index < edits.len():
+        let item = edits.get(index) else:
+            break
+        unsafe:
+            read(item).release()
+        index += 1
+    edits.release()
 
 
 function find_pending_index(files: ref[vec.Vec[PendingFile]], path_rel: str) -> Option[ptr_uint]:
@@ -306,6 +339,267 @@ function choose_import_alias(file: ast.SourceFile, destination_module: str) -> s
         candidate.append_format(f"#{suffix}")
         suffix += 1
     return candidate
+
+
+function source_import_target(file: ast.SourceFile, alias: str) -> Option[string.String]:
+    var index: ptr_uint = 0
+    while index < file.imports.len:
+        let decl = unsafe: read(file.imports.data + index)
+        index += 1
+        match decl:
+            ast.Decl.decl_import as imported:
+                var candidate = import_alias_text(imported.alias_name, imported.path.parts)
+                let matches = candidate.as_str().equal(alias)
+                candidate.release()
+                if matches:
+                    return Option[string.String].some(value = import_module_name(imported.path.parts))
+            _:
+                pass
+    return Option[string.String].none()
+
+
+function planned_import_alias(
+    planned: ref[vec.Vec[PlannedImport]],
+    module_name: str,
+) -> Option[string.String]:
+    var index: ptr_uint = 0
+    while index < planned.len():
+        let item_ptr = planned.get(index) else:
+            break
+        let item = unsafe: read(item_ptr)
+        if item.module_name.as_str().equal(module_name):
+            return Option[string.String].some(value = string.String.from_str(item.alias.as_str()))
+        index += 1
+    return Option[string.String].none()
+
+
+function planned_alias_occupied(planned: ref[vec.Vec[PlannedImport]], alias: str) -> bool:
+    var index: ptr_uint = 0
+    while index < planned.len():
+        let item_ptr = planned.get(index) else:
+            break
+        if unsafe: read(item_ptr).alias.as_str().equal(alias):
+            return true
+        index += 1
+    return false
+
+
+function identifier_used_in_text(text: str, name: str) -> bool:
+    var index: ptr_uint = 0
+    while index < text.len:
+        if not refactor_source.identifier_byte(text.byte_at(index)):
+            index += 1
+            continue
+        let start = index
+        while index < text.len and refactor_source.identifier_byte(text.byte_at(index)):
+            index += 1
+        if index - start == name.len and text.slice(start, index - start).equal(name):
+            return true
+    return false
+
+
+function planned_import_occupied(
+    planned: ref[vec.Vec[PlannedImport]],
+    file: ast.SourceFile,
+    alias: str,
+    avoid_text: str,
+) -> bool:
+    return (
+        alias_occupied(file, alias)
+        or planned_alias_occupied(planned, alias)
+        or identifier_used_in_text(avoid_text, alias)
+    )
+
+
+function ensure_planned_import(
+    planned: ref[vec.Vec[PlannedImport]],
+    file: ast.SourceFile,
+    module_name: str,
+    avoid_text: str,
+) -> string.String:
+    match planned_import_alias(planned, module_name):
+        Option.some as existing:
+            return existing.value
+        Option.none:
+            pass
+    match existing_import_alias(file, module_name):
+        Option.some as existing:
+            return existing.value
+        Option.none:
+            pass
+    let base = refactor_source.last_segment(module_name)
+    var candidate = string.String.from_str(base)
+    if planned_import_occupied(planned, file, candidate.as_str(), avoid_text):
+        candidate.release()
+        candidate = string.String.create()
+        candidate.append(base)
+        candidate.append("_refactor")
+        var suffix: ptr_uint = 2
+        while planned_import_occupied(planned, file, candidate.as_str(), avoid_text):
+            candidate.release()
+            candidate = string.String.create()
+            candidate.append(base)
+            candidate.append("_refactor")
+            candidate.append_format(f"#{suffix}")
+            suffix += 1
+    planned.push(PlannedImport(
+        module_name = string.String.from_str(module_name),
+        alias = string.String.from_str(candidate.as_str()),
+    ))
+    return candidate
+
+
+function add_planned_imports_edit(
+    files: ref[vec.Vec[PendingFile]],
+    snapshot: ref[snapshot_mod.Snapshot],
+    module_name: str,
+    file: ast.SourceFile,
+    source: str,
+    planned: span[PlannedImport],
+) -> Option[string.String]:
+    if planned.len == 0:
+        return Option[string.String].none()
+    var offset: ptr_uint = 0
+    var has_imports = false
+    if file.imports.len > 0:
+        has_imports = true
+        let last_decl = unsafe: read(file.imports.data + (file.imports.len - 1))
+        match last_decl:
+            ast.Decl.decl_import as imported:
+                offset = refactor_source.after_line_offset(source, imported.line)
+            _:
+                offset = 0
+    var replacement = string.String.create()
+    defer: replacement.release()
+    if offset > 0 and source.byte_at(offset - 1) != 10:
+        replacement.push_byte(10)
+    var index: ptr_uint = 0
+    while index < planned.len:
+        let item = unsafe: read(planned.data + index)
+        index += 1
+        replacement.append("import ")
+        replacement.append(item.module_name.as_str())
+        replacement.append(" as ")
+        replacement.append(item.alias.as_str())
+        replacement.push_byte(10)
+    if not has_imports:
+        replacement.push_byte(10)
+        replacement.push_byte(10)
+    let pos = refactor_source.position_at_offset(source, offset)
+    let edit = transaction.make_edit(
+        offset, offset, replacement.as_str(), pos.line, pos.column,
+    )
+    return add_edit_for_module(files, snapshot, module_name, edit)
+
+
+function identifier_end_at(source: str, start: ptr_uint) -> ptr_uint:
+    var end = start
+    while end < source.len and refactor_source.identifier_byte(source.byte_at(end)):
+        end += 1
+    return end
+
+
+struct ReferenceRootInfo:
+    kind: str
+    start: ptr_uint
+
+
+function classify_reference_root(source: str, token_start: ptr_uint) -> ReferenceRootInfo:
+    var cursor = token_start
+    while cursor > 0 and (
+        source.byte_at(cursor - 1) == 32 or source.byte_at(cursor - 1) == 9
+    ):
+        cursor -= 1
+    if cursor == 0 or source.byte_at(cursor - 1) != 46:
+        return ReferenceRootInfo(kind = "bare", start = token_start)
+    cursor -= 1
+    while cursor > 0 and (
+        source.byte_at(cursor - 1) == 32 or source.byte_at(cursor - 1) == 9
+    ):
+        cursor -= 1
+    while true:
+        while true:
+            var before = cursor
+            while before > 0 and (
+                source.byte_at(before - 1) == 32 or source.byte_at(before - 1) == 9
+            ):
+                before -= 1
+            if before == 0 or source.byte_at(before - 1) != 93:
+                break
+            var scan = before
+            var depth: ptr_uint = 0
+            var matched = false
+            while scan > 0:
+                scan -= 1
+                let value = source.byte_at(scan)
+                if value == 93:
+                    depth += 1
+                else if value == 91:
+                    if depth > 0:
+                        depth -= 1
+                    if depth == 0:
+                        matched = true
+                        cursor = scan
+                        break
+            if not matched:
+                return ReferenceRootInfo(kind = "complex", start = token_start)
+        let ident_end = cursor
+        while cursor > 0 and refactor_source.identifier_byte(source.byte_at(cursor - 1)):
+            cursor -= 1
+        if cursor == ident_end:
+            return ReferenceRootInfo(kind = "complex", start = token_start)
+        var look = cursor
+        while look > 0 and (
+            source.byte_at(look - 1) == 32 or source.byte_at(look - 1) == 9
+        ):
+            look -= 1
+        if look > 0 and source.byte_at(look - 1) == 46:
+            cursor = look - 1
+            while cursor > 0 and (
+                source.byte_at(cursor - 1) == 32 or source.byte_at(cursor - 1) == 9
+            ):
+                cursor -= 1
+            continue
+        return ReferenceRootInfo(kind = "chain", start = cursor)
+
+
+function qualifier_prefix_end(source: str, root_end: ptr_uint) -> ptr_uint:
+    var pos = root_end
+    while pos < source.len and (
+        source.byte_at(pos) == 32 or source.byte_at(pos) == 9
+    ):
+        pos += 1
+    if pos < source.len and source.byte_at(pos) == 46:
+        pos += 1
+        while pos < source.len and (
+            source.byte_at(pos) == 32 or source.byte_at(pos) == 9
+        ):
+            pos += 1
+    return pos
+
+
+function append_move_text_edit(
+    edits: ref[vec.Vec[transaction.RefactorEdit]],
+    start: ptr_uint,
+    end: ptr_uint,
+    replacement: str,
+) -> Option[string.String]:
+    var index: ptr_uint = 0
+    while index < edits.len():
+        let item_ptr = edits.get(index) else:
+            break
+        let item = unsafe: read(item_ptr)
+        index += 1
+        if item.start_byte == start and item.end_byte == end:
+            if item.replacement.as_str().equal(replacement):
+                return Option[string.String].none()
+            var conflict = string.String.from_str("conflicting reference rewrites")
+            return Option[string.String].some(value = conflict)
+        if item.start_byte < end and start < item.end_byte:
+            var overlap = string.String.from_str("overlapping reference rewrites")
+            return Option[string.String].some(value = overlap)
+    edits.push(transaction.make_edit(start, end, replacement, 1, 1))
+    return Option[string.String].none()
 
 
 function add_import_edit(
@@ -571,7 +865,7 @@ function import_line_ranges(
         let trimmed = refactor_source.trim_ascii_span(content)
         var is_import = false
         if trimmed.end - trimmed.start >= 6:
-            is_import = content.slice(trimmed.start, 6).equal("import")
+            is_import = content.starts_with_at(trimmed.start, "import")
         if is_import:
             let range_end = if line_end < candidate_source.len: line_end + 1 else: line_end
             ranges.push(refactor_source.RefactorSourceRange(
@@ -847,6 +1141,196 @@ public function preview_move(
     return plan
 
 
+function rewrite_moved_decl(
+    snapshot: ref[snapshot_mod.Snapshot],
+    facts: ref[symbols.FactSet],
+    sym: symbols.Symbol,
+    source_mod: snapshot_mod.ModuleInfo,
+    dest_mod: snapshot_mod.ModuleInfo,
+    destination_module: str,
+    decl_start: ptr_uint,
+    decl_content_end: ptr_uint,
+    moved_text: ref[string.String],
+    pending_files: ref[vec.Vec[PendingFile]],
+) -> Option[string.String]:
+    let source = source_mod.source
+    let source_file = source_mod.source_file
+    let dest_file = dest_mod.source_file
+    let source_idx = facts.find_module(sym.module_name.as_str()) else:
+        return Option[string.String].some(value = string.String.from_str(
+            "source module facts are unavailable",
+        ))
+    let source_facts_ptr = facts.module_at(source_idx) else:
+        return Option[string.String].some(value = string.String.from_str(
+            "source module facts are unavailable",
+        ))
+    let source_facts = unsafe: read(source_facts_ptr)
+    var planned = vec.Vec[PlannedImport].create()
+    defer: release_planned_imports(ref_of(planned))
+    var edits = vec.Vec[transaction.RefactorEdit].create()
+    defer: release_move_text_edits(ref_of(edits))
+    var index: ptr_uint = 0
+    while index < facts.edges.len():
+        let edge_ptr = facts.edges.get(index) else:
+            break
+        let edge = unsafe: read(edge_ptr)
+        index += 1
+        if not edge.source.as_str().equal(sym.qualified_name.as_str()):
+            continue
+        if not edge.module_name.as_str().equal(sym.module_name.as_str()):
+            continue
+        if edge.start_offset < decl_start or edge.end_offset > decl_content_end:
+            continue
+        if edge.target.as_str().len == 0:
+            continue
+        if edge.target.as_str().equal(sym.qualified_name.as_str()):
+            continue
+        let target_idx = facts.find_qname(edge.target.as_str()) else:
+            continue
+        let target_ptr = facts.symbols.get(target_idx) else:
+            continue
+        let target_sym = unsafe: read(target_ptr)
+        let target_module = target_sym.module_name.as_str()
+        if (
+            target_module.equal(sym.module_name.as_str())
+            and not target_sym.is_public
+        ):
+            var private_message = string.String.from_str(
+                "moved declaration references private source declaration '",
+            )
+            private_message.append(target_sym.qualified_name.as_str())
+            private_message.append("'")
+            return Option[string.String].some(value = private_message)
+        var root_start: ptr_uint = edge.start_offset
+        var root_end: ptr_uint = 0
+        if edge.kind == "type_reference":
+            root_start = edge.start_offset
+            root_end = identifier_end_at(source, root_start)
+            if root_end <= root_start:
+                continue
+        else:
+            let root_info = classify_reference_root(source, edge.start_offset)
+            root_start = root_info.start
+            if root_info.kind == "complex":
+                if target_module.equal(sym.module_name.as_str()):
+                    var method_alias = ensure_planned_import(
+                        ref_of(planned), dest_file, sym.module_name.as_str(),
+                        moved_text.as_str(),
+                    )
+                    method_alias.release()
+                continue
+            root_end = identifier_end_at(source, root_start)
+            if root_end <= root_start:
+                continue
+        if root_start < decl_start or root_end > decl_content_end:
+            var range_message = string.String.from_str(
+                "reference qualifier lies outside the moved declaration",
+            )
+            return Option[string.String].some(value = range_message)
+        var root_owned = string.String.from_str(
+            source.slice(root_start, root_end - root_start),
+        )
+        defer: root_owned.release()
+        let root_text = root_owned.as_str()
+        match source_import_target(source_file, root_text):
+            Option.some as imported_owned:
+                var imported_target = imported_owned.value
+                defer: imported_target.release()
+                if imported_target.as_str().equal(destination_module):
+                    let prefix_end = qualifier_prefix_end(source, root_end)
+                    if prefix_end <= root_end or prefix_end > edge.end_offset:
+                        return Option[string.String].some(value = string.String.from_str(
+                            "module-qualified reference has no member qualifier",
+                        ))
+                    if prefix_end > decl_content_end:
+                        return Option[string.String].some(value = string.String.from_str(
+                            "reference qualifier lies outside the moved declaration",
+                        ))
+                    match append_move_text_edit(
+                        ref_of(edits),
+                        root_start - decl_start,
+                        prefix_end - decl_start,
+                        "",
+                    ):
+                        Option.some as problem:
+                            return Option[string.String].some(value = problem.value)
+                        Option.none:
+                            pass
+                else:
+                    var dest_alias = ensure_planned_import(
+                        ref_of(planned), dest_file, target_module,
+                        moved_text.as_str(),
+                    )
+                    defer: dest_alias.release()
+                    if not root_text.equal(dest_alias.as_str()):
+                        match append_move_text_edit(
+                            ref_of(edits),
+                            root_start - decl_start,
+                            root_end - decl_start,
+                            dest_alias.as_str(),
+                        ):
+                            Option.some as problem:
+                                return Option[string.String].some(value = problem.value)
+                            Option.none:
+                                pass
+            Option.none:
+                let is_source_root = (
+                    source_facts.functions.contains(root_text)
+                    or source_facts.types.contains(root_text)
+                    or source_facts.values.contains(root_text)
+                )
+                if is_source_root:
+                    var source_alias = ensure_planned_import(
+                        ref_of(planned), dest_file, sym.module_name.as_str(),
+                        moved_text.as_str(),
+                    )
+                    defer: source_alias.release()
+                    var replacement = string.String.create()
+                    defer: replacement.release()
+                    replacement.append(source_alias.as_str())
+                    replacement.push_byte(46)
+                    replacement.append(root_text)
+                    match append_move_text_edit(
+                        ref_of(edits),
+                        root_start - decl_start,
+                        root_end - decl_start,
+                        replacement.as_str(),
+                    ):
+                        Option.some as problem:
+                            return Option[string.String].some(value = problem.value)
+                        Option.none:
+                            pass
+                else if target_module.equal(sym.module_name.as_str()):
+                    var source_alias = ensure_planned_import(
+                        ref_of(planned), dest_file, sym.module_name.as_str(),
+                        moved_text.as_str(),
+                    )
+                    source_alias.release()
+    if edits.len() > 0:
+        var rewritten = string.String.create()
+        match transaction.apply_edits(moved_text.as_str(), edits.as_span(), ref_of(rewritten)):
+            Option.some as error:
+                rewritten.release()
+                return Option[string.String].some(value = error.value)
+            Option.none:
+                pass
+        moved_text.release()
+        read(moved_text) = rewritten
+    match add_planned_imports_edit(
+        pending_files,
+        snapshot,
+        destination_module,
+        dest_file,
+        dest_mod.source,
+        planned.as_span(),
+    ):
+        Option.some as error:
+            return Option[string.String].some(value = error.value)
+        Option.none:
+            pass
+    return Option[string.String].none()
+
+
 function preview_move_checked(
     plan: ref[RefactorMovePlan],
     snapshot: ref[snapshot_mod.Snapshot],
@@ -910,6 +1394,17 @@ function preview_move_checked(
         source_mod.source, decl_start, decl_content_end,
     )
     defer: moved_text.release()
+    match rewrite_moved_decl(
+        snapshot, facts, sym, source_mod, dest_mod, destination_module,
+        decl_start, decl_content_end, ref_of(moved_text), ref_of(pending_files),
+    ):
+        Option.some as problem:
+            refuse_move(ref_of(plan), sym.path_rel.as_str(), sym.line, sym.column,
+                "refactor/unsupported-reference", problem.value.as_str())
+            problem.value.release()
+            return
+        Option.none:
+            pass
     var remove_edit = transaction.make_edit(
         remove_range.start, remove_range.end, "", decl_start_line, 1,
     )

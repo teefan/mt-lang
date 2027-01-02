@@ -122,15 +122,19 @@ function module_is_external(loaded: loader.LoadedModule, compiler_roots: vec.Vec
     return module_is_stdlib_path(abs_path.as_str(), compiler_roots)
 
 
-function build_module_entries(
+function build_module_entries_skipping(
     ctx: ref[inspect_ctx.Context],
     program: ref[loader.Program],
+    skip_module: str,
 ) -> void:
     var index: ptr_uint = 0
     while index < program.modules.len():
         let module_ptr = program.modules.get(index) else:
             break
         let loaded = unsafe: read(module_ptr)
+        if skip_module.len > 0 and loaded.module_name.as_str().equal(skip_module):
+            index += 1
+            continue
         var abs_path = loader.absolute_path(loaded.path.as_str())
         defer: abs_path.release()
         var relative = inspect_ctx.relative_path_text(abs_path.as_str(), ctx.path_root.as_str())
@@ -142,6 +146,13 @@ function build_module_entries(
             is_external = is_external,
         ))
         index += 1
+
+
+function build_module_entries(
+    ctx: ref[inspect_ctx.Context],
+    program: ref[loader.Program],
+) -> void:
+    build_module_entries_skipping(ctx, program, "")
 
 
 function copy_program_errors(ctx: ref[inspect_ctx.Context], program: ref[loader.Program]) -> void:
@@ -470,18 +481,23 @@ function write_header(
     output.append("],\"modules\":[")
 
 
-function write_document(
+function write_document_with_root(
     output: ref[string.String],
     ctx: ref[inspect_ctx.Context],
     program: ref[loader.Program],
     platform: resolver.Platform,
     android_abi: str,
+    root_override: str,
+    path_override: str,
 ) -> void:
-    let root_name = program.root_module_name()
-    var root_entry = find_root_entry(ctx, root_name)
-    var root_path = ""
-    if root_entry != null:
-        root_path = unsafe: read(root_entry).path_rel.as_str()
+    var root_name = program.root_module_name()
+    if root_override.len > 0:
+        root_name = root_override
+    var root_path = path_override
+    if root_path.len == 0:
+        var root_entry = find_root_entry(ctx, root_name)
+        if root_entry != null:
+            root_path = unsafe: read(root_entry).path_rel.as_str()
     var project_indices = sorted_project_indices(ctx)
     defer: project_indices.release()
     var external_names = vec.Vec[string.String].create()
@@ -499,6 +515,59 @@ function write_document(
         write_module_json(output, ctx, entry)
         index += 1
     output.append("]}")
+
+
+function write_document(
+    output: ref[string.String],
+    ctx: ref[inspect_ctx.Context],
+    program: ref[loader.Program],
+    platform: resolver.Platform,
+    android_abi: str,
+) -> void:
+    write_document_with_root(output, ctx, program, platform, android_abi, "", "")
+
+
+## Inspect an already-loaded module graph with explicit root metadata.  Used
+## for library packages without an umbrella entry, where the loaded graph
+## covers the full active package module set while the document root remains
+## the selected primary module.
+public function inspect_loaded_program_with_abi(
+    program: ref[loader.Program],
+    path_root: str,
+    root_name: str,
+    root_path: str,
+    skip_module: str,
+    platform: resolver.Platform,
+    android_abi: str,
+) -> Outcome:
+    var compiler_roots = resolver.compiler_root_candidates()
+    var ctx = inspect_ctx.create_context(string.String.from_str(path_root), compiler_roots)
+    defer: inspect_ctx.release_context(ref_of(ctx))
+    build_module_entries_skipping(ref_of(ctx), ref_of(program), skip_module)
+    if program.diagnostic_error_count() > 0:
+        copy_program_errors(ref_of(ctx), ref_of(program))
+        return Outcome(
+            ok = false,
+            json = string.String.create(),
+            diagnostics = inspect_ctx.take_diagnostics(ref_of(ctx)),
+        )
+    var output = string.String.create()
+    write_document_with_root(
+        ref_of(output), ref_of(ctx), ref_of(program), platform, android_abi,
+        root_name, root_path,
+    )
+    if ctx.failed:
+        output.release()
+        return Outcome(
+            ok = false,
+            json = string.String.create(),
+            diagnostics = inspect_ctx.take_diagnostics(ref_of(ctx)),
+        )
+    return Outcome(
+        ok = true,
+        json = output,
+        diagnostics = inspect_ctx.take_diagnostics(ref_of(ctx)),
+    )
 
 
 ## Inspect the program rooted at `entry_path` with the given module roots,

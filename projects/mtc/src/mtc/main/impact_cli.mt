@@ -274,9 +274,18 @@ function run_revision_impact(
     defer: base_target.release()
     var base_snapshot = snapshot_mod.open_snapshot(ref_of(base_target))
     defer: base_snapshot.release()
+    if not base_snapshot.is_fresh():
+        return emit_bare_impact_failure(
+            json_mode, target.target_label.as_str(), "impact/stale-snapshot",
+            "source files changed while reading the base snapshot",
+        )
     if base_snapshot.has_errors():
         var diagnostics = vec.Vec[output_mod.Diagnostic].create()
         defer: output_mod.release_diagnostics(ref_of(diagnostics))
+        diagnostics.push(output_mod.create_diagnostic(
+            "", 0, 0, 0, "error", "impact/base-error",
+            "base revision could not be analyzed by the current compiler; see the base diagnostics below",
+        ))
         output_mod.collect_program_diagnostics(ref_of(base_snapshot), ref_of(diagnostics))
         if json_mode:
             var output = string.String.create()

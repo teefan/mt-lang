@@ -1036,45 +1036,18 @@ function line_at(lines: vec.Vec[str], index: ptr_uint) -> Option[str]:
     return Option[str].some(value = unsafe: read(entry))
 
 
-## Byte offset of character index `char_index` in `text` (clamped to the end).
-## Ruby strings index by character; the lexer's token columns are byte offsets
-## (`Token#column`), so every `line[...]` slice the host's wrap machinery makes
-## mixes byte indices with character slicing.  Reproducing that mixed model is
-## what keeps the wrapped text byte-identical on lines with multi-byte text.
-function byte_offset_of_char(text: str, char_index: ptr_uint) -> ptr_uint:
-    var chars: ptr_uint = 0
-    var i: ptr_uint = 0
-    while i < text.len:
-        if chars == char_index:
-            return i
-        let b = text.byte_at(i)
-        if b < 0x80 or b > 0xBF:
-            chars += 1
-        i += 1
-    return text.len
-
-
-function char_at(text: str, char_index: ptr_uint) -> ubyte:
-    let byte_index = byte_offset_of_char(text, char_index)
-    if byte_index >= text.len:
-        return 0
-    return text.byte_at(byte_index)
-
-
-## Ruby `text[start...stop]` by character index (nil slices become "").
-function char_slice(text: str, start_char: ptr_uint, stop_char: ptr_uint) -> str:
-    let start_byte = byte_offset_of_char(text, start_char)
+## Slice `text` between byte offsets from the lexer's 1-based byte columns.
+## Out-of-range or inverted ranges become "".
+function byte_slice(text: str, start_byte: ptr_uint, stop_byte: ptr_uint) -> str:
     if start_byte >= text.len:
         return ""
-    let stop_byte = byte_offset_of_char(text, stop_char)
-    if stop_byte <= start_byte:
+    let stop = if stop_byte > text.len: text.len else: stop_byte
+    if stop <= start_byte:
         return ""
-    return slice_span(text, start_byte, stop_byte)
+    return slice_span(text, start_byte, stop)
 
 
-## Ruby `text[start..]` by character index (nil slices become "").
-function char_slice_from(text: str, start_char: ptr_uint) -> str:
-    let start_byte = byte_offset_of_char(text, start_char)
+function byte_slice_from(text: str, start_byte: ptr_uint) -> str:
     if start_byte >= text.len:
         return ""
     return slice_span(text, start_byte, text.len)
@@ -2176,7 +2149,7 @@ function build_long_line_wrap_candidate(
         let comma_token_entry = line_tokens.get(comma_token_index) else:
             break
         let comma_token = unsafe: read(comma_token_entry)
-        let argument = char_slice(line, current_start, comma_token.column - 1).trim_ascii_whitespace()
+        let argument = byte_slice(line, current_start, comma_token.column - 1).trim_ascii_whitespace()
         if argument.len == 0:
             arguments.release()
             return Option[WrapCandidate].none
@@ -2184,7 +2157,7 @@ function build_long_line_wrap_candidate(
         current_start = comma_token.column
         comma_index += 1
 
-    let final_argument = char_slice(line, current_start, close_token.column - 1).trim_ascii_whitespace()
+    let final_argument = byte_slice(line, current_start, close_token.column - 1).trim_ascii_whitespace()
     if final_argument.len == 0:
         arguments.release()
         return Option[WrapCandidate].none
@@ -2230,19 +2203,19 @@ function build_compact_delimited_group_text(
 
     let inner_chars = utf8_char_count(item_indent) + content_chars
     let prefix_chars = (
-        utf8_char_count(char_slice(line, 0, candidate.start_char))
+        utf8_char_count(byte_slice(line, 0, candidate.start_char))
         + utf8_char_count(candidate.opening_delimiter)
     )
     let suffix_chars = (
         utf8_char_count(indent)
         + utf8_char_count(candidate.closing_delimiter)
-        + utf8_char_count(char_slice_from(line, candidate.end_char))
+        + utf8_char_count(byte_slice_from(line, candidate.end_char))
     )
     if inner_chars > max_line_length or prefix_chars > max_line_length or suffix_chars > max_line_length:
         return Option[string.String].none
 
     var output = string.String.create()
-    append_to(ref_of(output), char_slice(line, 0, candidate.start_char))
+    append_to(ref_of(output), byte_slice(line, 0, candidate.start_char))
     append_to(ref_of(output), candidate.opening_delimiter)
     append_to(ref_of(output), "\n")
     append_to(ref_of(output), item_indent)
@@ -2257,7 +2230,7 @@ function build_compact_delimited_group_text(
     append_to(ref_of(output), "\n")
     append_to(ref_of(output), indent)
     append_to(ref_of(output), candidate.closing_delimiter)
-    append_to(ref_of(output), char_slice_from(line, candidate.end_char))
+    append_to(ref_of(output), byte_slice_from(line, candidate.end_char))
     append_to(ref_of(output), line_terminator)
     return Option[string.String].some(value = output)
 
@@ -2270,7 +2243,7 @@ function build_wrapped_delimited_group_text(
     line_terminator: str,
 ) -> string.String:
     var output = string.String.create()
-    append_to(ref_of(output), char_slice(line, 0, candidate.start_char))
+    append_to(ref_of(output), byte_slice(line, 0, candidate.start_char))
     append_to(ref_of(output), candidate.opening_delimiter)
     append_to(ref_of(output), "\n")
 
@@ -2286,7 +2259,7 @@ function build_wrapped_delimited_group_text(
 
     append_to(ref_of(output), indent)
     append_to(ref_of(output), candidate.closing_delimiter)
-    append_to(ref_of(output), char_slice_from(line, candidate.end_char))
+    append_to(ref_of(output), byte_slice_from(line, candidate.end_char))
     append_to(ref_of(output), line_terminator)
     return output
 
@@ -2339,7 +2312,7 @@ function build_wrapped_logical_chain_text(
     line_terminator: str,
 ) -> string.String:
     var output = string.String.create()
-    append_to(ref_of(output), char_slice(line, 0, candidate.start_char))
+    append_to(ref_of(output), byte_slice(line, 0, candidate.start_char))
     append_to(ref_of(output), "(\n")
 
     let first_segment_entry = candidate.segments.get(0) else:
@@ -2363,7 +2336,7 @@ function build_wrapped_logical_chain_text(
 
     append_to(ref_of(output), indent)
     append_to(ref_of(output), ")")
-    append_to(ref_of(output), char_slice_from(line, candidate.end_char))
+    append_to(ref_of(output), byte_slice_from(line, candidate.end_char))
     append_to(ref_of(output), line_terminator)
     return output
 
@@ -2410,7 +2383,7 @@ function logical_chain_wrap_candidate(line: str, line_tokens: vec.Vec[token_mod.
         return Option[ChainCandidate].none
     let expression_start_token = unsafe: read(expression_start_token_entry)
     let start_char = expression_start_token.column - 1
-    if char_at(line, start_char) == '(':
+    if start_char < line.len and line.byte_at(start_char) == '(':
         return Option[ChainCandidate].none
 
     var nested_group_depth: int = 0
@@ -2430,7 +2403,7 @@ function logical_chain_wrap_candidate(line: str, line_tokens: vec.Vec[token_mod.
                 nested_group_depth -= 1
         else if token.kind == tk.TokenKind.tk_and or token.kind == tk.TokenKind.tk_or:
             if nested_group_depth == 0:
-                let segment_text = char_slice(line, current_start, token.column - 1).trim_ascii_whitespace()
+                let segment_text = byte_slice(line, current_start, token.column - 1).trim_ascii_whitespace()
                 if segment_text.len == 0:
                     operators.release()
                     segments.release()
@@ -2447,7 +2420,7 @@ function logical_chain_wrap_candidate(line: str, line_tokens: vec.Vec[token_mod.
         segments.release()
         return Option[ChainCandidate].none
 
-    let final_segment = char_slice(line, current_start, colon_token.column - 1).trim_ascii_whitespace()
+    let final_segment = byte_slice(line, current_start, colon_token.column - 1).trim_ascii_whitespace()
     if final_segment.len == 0:
         operators.release()
         segments.release()

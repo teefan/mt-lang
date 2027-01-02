@@ -17,6 +17,9 @@ import mtc.loader.module_loader as loader
 import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
 import mtc.main as main
+import mtc.query.project as project_mod
+import mtc.query.snapshot as snapshot_mod
+import mtc.semantic.analyzer as analyzer
 
 
 function option_error(message: str) -> int:
@@ -77,7 +80,7 @@ function resolve_platform_default(
 ) -> int:
     var abs_owned = loader.absolute_path(path)
     defer: abs_owned.release()
-    match package_manifest.load_package_for(abs_owned.as_str()):
+    match package_manifest.load_package_manifest_for(abs_owned.as_str()):
         Result.failure as failure:
             if explicit_platform:
                 var error = failure.error
@@ -114,6 +117,47 @@ function resolve_platform_default(
     return 0
 
 
+function inspect_library_package_full(
+    input: str,
+    include_paths: span[str],
+    platform: resolver.Platform,
+    platform_explicit: bool,
+    locked: bool,
+    frozen: bool,
+    android_abi: str,
+) -> int:
+    let target_opt = project_mod.resolve_target(
+        Option[str].some(value = input), include_paths, platform,
+        platform_explicit, locked, frozen,
+    ) else as error:
+        defer: error.release()
+        main.eprint_line(error.as_str())
+        return 1
+    var target = target_opt
+    defer: target.release()
+    analyzer.set_strict_attribute_validation(false)
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    analyzer.set_strict_attribute_validation(true)
+    defer: snapshot.release()
+    var outcome = inspect_mod.inspect_loaded_program_with_abi(
+        ref_of(snapshot.program),
+        target.path_root.as_str(),
+        target.root_module.as_str(),
+        target.entry_rel.as_str(),
+        "__mt_snapshot_root",
+        platform,
+        android_abi,
+    )
+    defer: outcome.release()
+    if outcome.ok:
+        stdio_print_json(outcome.json.as_str())
+        return 0
+    print_outcome_diagnostics(ref_of(outcome))
+    if outcome.diagnostics.len() == 0:
+        main.eprint_line("inspect failed")
+    return 1
+
+
 public function inspect_command(args: span[str]) -> int:
     var roots = vec.Vec[str].create()
     defer: roots.release()
@@ -123,6 +167,14 @@ public function inspect_command(args: span[str]) -> int:
     defer: rest.release()
     let tail = unsafe: span[str](data = args.data + 1, len = args.len - 1)
     main.split_include_pairs(tail, ref_of(roots), ref_of(rest))
+    var query_roots = vec.Vec[str].create()
+    defer: query_roots.release()
+    var query_root_index: ptr_uint = 0
+    while query_root_index < roots.len():
+        let query_root_ptr = roots.get(query_root_index) else:
+            break
+        query_roots.push(unsafe: read(query_root_ptr))
+        query_root_index += 1
 
     var platform = resolver.Platform.linux
     var platform_explicit = false
@@ -204,10 +256,52 @@ public function inspect_command(args: span[str]) -> int:
     defer: entry_owner.release()
     var source_root_owner = string.String.create()
     defer: source_root_owner.release()
-    let effective = main.effective_source_path(
-        input, ref_of(roots), ref_of(entry_owner), ref_of(source_root_owner)
-    ) else:
-        return 1
+    var effective: str = ""
+    var resolved_library_entry = false
+    var library_full_package = false
+    if fs.is_directory(input):
+        var abs_input = loader.absolute_path(input)
+        defer: abs_input.release()
+        match package_manifest.load_package_manifest_for(abs_input.as_str()):
+            Result.success as loaded:
+                match loaded.value:
+                    Option.some as package_opt:
+                        var package = package_opt.value
+                        defer: package.release()
+                        if package.kind == package_manifest.PackageKind.library:
+                            match package_manifest.find_library_umbrella(
+                                package.source_root.as_str(), package.name.as_str(), platform,
+                            ):
+                                Option.some as umbrella_opt:
+                                    var umbrella = umbrella_opt.value
+                                    defer: umbrella.release()
+                                    entry_owner.append(umbrella.as_str())
+                                    effective = entry_owner.as_str()
+                                    resolved_library_entry = true
+                                Option.none:
+                                    match package_manifest.find_library_primary(
+                                        package.source_root.as_str(), package.name.as_str(), platform,
+                                    ):
+                                        Option.some as primary_opt:
+                                            var primary = primary_opt.value
+                                            defer: primary.release()
+                                            entry_owner.append(primary.as_str())
+                                            effective = entry_owner.as_str()
+                                            resolved_library_entry = true
+                                            library_full_package = true
+                                        Option.none:
+                                            pass
+                    Option.none:
+                        pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+    if not resolved_library_entry:
+        let resolved = main.effective_source_path(
+            input, ref_of(roots), ref_of(entry_owner), ref_of(source_root_owner)
+        ) else:
+            return 1
+        effective = resolved
     if not fs.exists(effective):
         var missing = string.String.create()
         defer: missing.release()
@@ -215,6 +309,11 @@ public function inspect_command(args: span[str]) -> int:
         missing.append(input)
         main.eprint_line(missing.as_str())
         return 1
+    if library_full_package:
+        return inspect_library_package_full(
+            input, query_roots.as_span(), platform, platform_explicit,
+            locked, frozen, android_abi.as_str(),
+        )
 
     var outcome = inspect_mod.inspect_path_with_abi(
         effective, roots.as_span(), platform, android_abi.as_str()

@@ -54,7 +54,13 @@ function main() -> int:
                 x = center.x + float<-math.cos(double<-radians) * (LINE_LENGTH + 20.0),
                 y = center.y + float<-math.sin(double<-radians) * (LINE_LENGTH + 20.0),
             )
-            rl.draw_text(text.cstr_as_str(rl.text_format("%d°", angles[index])), int<-text_position.x, int<-text_position.y, 20, color)
+            rl.draw_text(
+                text.cstr_as_str(rl.text_format("%d°", angles[index])),
+                int<-text_position.x,
+                int<-text_position.y,
+                20,
+                color,
+            )
             index += 1
 
         let animated_radians = total_angle * DEG_TO_RAD

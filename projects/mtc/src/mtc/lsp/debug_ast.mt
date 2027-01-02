@@ -456,7 +456,12 @@ function render_type_node(target: ref[string.String], t: ast.TypeRef, prefix: st
             var prefix_buf_420 = string.String.create()
             defer: prefix_buf_420.release()
             while i < t.arguments.len:
-                render_type_child(target, unsafe: read(t.arguments.data + i), join_prefix_3(ref_of(prefix_buf_420), prefix, cp, (if last == 0: "   " else: "│  ")), i == t.arguments.len - 1)
+                render_type_child(
+                    target,
+                    unsafe: read(t.arguments.data + i),
+                    join_prefix_3(ref_of(prefix_buf_420), prefix, cp, (if last == 0: "   " else: "│  ")),
+                    i == t.arguments.len - 1,
+                )
                 i += 1
         if t.nullable:
             render_bool_leaf(target, prefix + cp, true, "nullable", true)

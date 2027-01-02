@@ -13,6 +13,7 @@ import std.string as string
 import std.toml as toml
 import std.vec as vec
 
+import mtc.loader.path_resolver as resolver
 import mtc.target as target_mod
 
 const DEFAULT_SOURCE_ROOT: str = "src"
@@ -79,6 +80,102 @@ function source_root_in_manifest(package_dir: str, manifest_path: str) -> Option
         Result.failure as failure:
             var read_error = failure.error
             read_error.release()
+            return Option[string.String].none
+
+
+function platform_eligible_file(path: str, platform: resolver.Platform) -> bool:
+    match resolver.platform_suffix_for_path(path):
+        Option.some as suffix:
+            if suffix.value == platform:
+                return true
+            if platform == resolver.Platform.android and suffix.value == resolver.Platform.linux:
+                return true
+            return false
+        Option.none:
+            return true
+
+
+function relative_or_same(path: str, root: str) -> string.String:
+    match path_ops.relative_path(path, root):
+        Option.some as rel:
+            return rel.value
+        Option.none:
+            return string.String.from_str(path)
+
+
+function path_has_ignored_component(rel: str) -> bool:
+    var start: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i <= rel.len:
+        if i == rel.len or rel.byte_at(i) == 47:
+            let component = rel.slice(start, i - start)
+            if component.len > 0 and component.byte_at(0) == 46:
+                return true
+            if (
+                component.equal("build") or component.equal("dist")
+                or component.equal("out") or component.equal("tmp")
+                or component.equal("target") or component.equal("node_modules")
+            ):
+                return true
+            start = i + 1
+        i += 1
+    return false
+
+
+## Find the primary source file of a library package (no build.entry): prefer
+## `<source_root>/<package_name>.mt` (or its platform variant), else the
+## lexicographically first eligible module under the source root.
+public function find_library_umbrella(
+    source_root: str,
+    package_name: str,
+    platform: resolver.Platform,
+) -> Option[string.String]:
+    var candidate = path_ops.join(source_root, package_name)
+    defer: candidate.release()
+    var with_ext = string.String.create()
+    defer: with_ext.release()
+    with_ext.append(candidate.as_str())
+    with_ext.append(".mt")
+    var resolved = resolver.resolve_source_path(with_ext.as_str(), platform)
+    if fs.is_file(resolved.as_str()):
+        return Option[string.String].some(value = resolved)
+    resolved.release()
+    return Option[string.String].none()
+
+
+public function find_library_primary(
+    source_root: str,
+    package_name: str,
+    platform: resolver.Platform,
+) -> Option[string.String]:
+    match find_library_umbrella(source_root, package_name, platform):
+        Option.some as found:
+            return Option[string.String].some(value = found.value)
+        Option.none:
+            pass
+
+    match fs.list_files_recursive(source_root):
+        Result.success as payload:
+            var entries = payload.value
+            defer: entries.release()
+            var best: Option[string.String] = Option[string.String].none
+            var index: ptr_uint = 0
+            while index < entries.len():
+                let name = entries.get(index) else:
+                    break
+                if not name.ends_with(".mt") or not platform_eligible_file(name, platform):
+                    index += 1
+                    continue
+                var rel = relative_or_same(name, source_root)
+                defer: rel.release()
+                if path_has_ignored_component(rel.as_str()):
+                    index += 1
+                    continue
+                if not best.is_some():
+                    best = Option[string.String].some(value = string.String.from_str(name))
+                index += 1
+            return best
+        Result.failure:
             return Option[string.String].none
 
 ## The package identity and build settings the build CLI consumes — the subset

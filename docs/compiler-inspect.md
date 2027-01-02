@@ -19,7 +19,21 @@ mtc inspect PATH|PACKAGE --format json [--platform linux|windows|wasm|android]
 ```
 
 - `PATH` is a `.mt` source file; `PACKAGE` is a directory containing
-  `package.toml` with a `[build] entry` (resolved like `mtc build`).
+  `package.toml` (resolved like `mtc build`).  File inputs and packages with an
+  explicit `[build] entry` keep entry-anchored semantics: the module graph is
+  the entry's transitive import closure with the entry as `root_module`/`entry`.
+  Library packages without `[build] entry` first look for the conventional
+  umbrella module `<source_root>/<package_name>.mt` (including its platform
+  variant); when present it is the entry and keeps the same entry-anchored
+  semantics.  When no umbrella module exists (for example `TeaEngine/engine`),
+  `inspect` resolves the lexicographically first eligible module under the
+  source root as the reported `root_module`/`entry`, but loads and reports the
+  full active package module set with the same snapshot loading as `query
+  project`/`check` instead of only that module's import graph.  The full set
+  follows snapshot active-module selection (including loaded package test
+  modules) with generated/snapshot-root helper modules filtered; all package
+  module paths and declarations are emitted deterministically while
+  `root_module`/`entry` remain the selected primary module.
 - `--format json` is the only supported format and may be omitted (default
   `json`).  Any other format is a CLI error.  `--format=json` is accepted.
 - `-I DIR` / `--include-path DIR` adds a module root (repeatable).
@@ -77,7 +91,7 @@ inspection leaves stdout empty and exits `1`.
 
 - `schema` is exactly `mtc.inspect.v1`.  Consumers reject every other value.
 - `compiler.version` is the compiler CLI version
-  (`mtc version`, currently `0.50.0`).
+  (`mtc version`, currently `0.51.0`).
 - `compiler.commit` is the toolchain identity from `MT_LANG_COMMIT` when set,
   otherwise `"unknown"`.  It is never read from a source-tree path or the
   filesystem.
@@ -197,8 +211,9 @@ explicit unresolved named objects instead of dropping data.
 ## Attribute validation and typed arguments
 
 Every attribute application on inspected declarations and fields is resolved to
-either a declared `attribute` in the defining module (or an imported module
-through its import alias) or a compiler builtin (`packed`, `align`,
+either a declared `attribute` in the defining module, a user `attribute`
+declared by another loaded project module for a bare selector, an imported
+module through its import alias, or a compiler builtin (`packed`, `align`,
 `deprecated`, `test`, `expect_fatal`, `panic_handler`, `naked`, `interrupt`,
 `section`, `export`, `link_name`, `used`, `no_heap`).  The reserved contract
 names `pure` and `no_escape` are recognized for validation but rejected as not

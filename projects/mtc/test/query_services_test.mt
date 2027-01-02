@@ -2341,8 +2341,9 @@ function test_query_relationships_implementations_and_coverage() -> void:
     match indirect_callers:
         Option.some as text:
             defer: text.value.release()
-            expect(text.value.as_str().contains_substring("\"complete\":false"))
-            expect(text.value.as_str().contains_substring("query/indirect-callers-possible"))
+            expect(text.value.as_str().contains_substring("\"complete\":true"))
+            expect(text.value.as_str().contains_substring("\"caller\":\"app.callable_value_use\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"callable-local\""))
         Option.none:
             expect(false, "indirect callers")
     var user_fn = resolve_mod.resolve_symbol(
@@ -2359,10 +2360,10 @@ function test_query_relationships_implementations_and_coverage() -> void:
     match unresolved_callees:
         Option.some as text:
             defer: text.value.release()
-            expect(text.value.as_str().contains_substring("\"callee\":null"))
-            expect(text.value.as_str().contains_substring("\"certainty\":\"unresolved\""))
-            expect(text.value.as_str().contains_substring("\"reason\":\"indirect-call\""))
-            expect(text.value.as_str().contains_substring("query/unresolved-callees"))
+            expect(text.value.as_str().contains_substring("\"callee\":\"app.callable_target\""))
+            expect(text.value.as_str().contains_substring("\"certainty\":\"possible\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"callable-local\""))
+            expect(not text.value.as_str().contains_substring("query/unresolved-callees"))
         Option.none:
             expect(false, "unresolved callees")
     var dyn_fn = resolve_mod.resolve_symbol(
@@ -2376,7 +2377,7 @@ function test_query_relationships_implementations_and_coverage() -> void:
         "callees", "app.dyn_call", true, ref_of(snapshot), ref_of(facts),
         dyn_idx, 32768,
     )
-    expect_discovery_text(dyn_callees, "dynamic callee", 32768, "\"callee\":null")
+    expect_discovery_text(dyn_callees, "dynamic callee", 32768, "\"callee\":\"app.Greeter.greet\"")
     let dyn_callees_more = discovery_mod.render_relation(
         "callees", "app.dyn_call", true, ref_of(snapshot), ref_of(facts),
         dyn_idx, 32768,
@@ -2384,8 +2385,10 @@ function test_query_relationships_implementations_and_coverage() -> void:
     match dyn_callees_more:
         Option.some as text:
             defer: text.value.release()
-            expect(text.value.as_str().contains_substring("\"certainty\":\"unresolved\""))
-            expect(text.value.as_str().contains_substring("query/unresolved-callees"))
+            expect(text.value.as_str().contains_substring("\"certainty\":\"possible\""))
+            expect(text.value.as_str().contains_substring("\"reason\":\"dynamic-dispatch\""))
+            expect(text.value.as_str().contains_substring("\"callee\":\"app.Fr.greet\""))
+            expect(not text.value.as_str().contains_substring("query/unresolved-callees"))
         Option.none:
             expect(false, "dynamic callee detail")
 
@@ -2682,3 +2685,206 @@ function test_query_budget_retry_ladder_and_long_relative_operands() -> void:
     expect(replayed.as_str().contains_substring("unit0.other"))
     expect(replayed.as_str().contains_substring("unit11.other"))
     expect(not replayed.as_str().contains_substring("\"selected\""))
+
+
+@[test]
+function test_build_inputs_classify_system_headers_as_external() -> void:
+    var root = make_temp("mt-system-headers-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"syshdr\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\ncompiler_flags = [\"-Isrc\"]\n",
+    )
+    write_in(
+        root.as_str(), "src/main.mt",
+        "import raw\n\n\nfunction main() -> int:\n    return raw.mt_probe()\n",
+    )
+    write_in(
+        root.as_str(), "src/raw.mt",
+        "external\n\ninclude \"unistd.h\"\n\n\nexternal function mt_probe() -> int\n",
+    )
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors())
+    expect(snapshot.build_inputs.complete, snapshot.build_inputs.error.as_str())
+
+
+function fixture_symbol_index(facts: ref[symbols.FactSet], name: str) -> ptr_uint:
+    var resolved = resolve_mod.resolve_symbol(ref_of(facts), name, Option[ptr_uint].none)
+    defer: resolved.release()
+    match resolved.selected:
+        Option.some as found:
+            return found.value
+        Option.none:
+            expect(false, "missing fixture symbol")
+            return 0
+
+
+@[test]
+function test_query_callbacks_fields_params_events_and_dynamic_dispatch() -> void:
+    var root = make_temp("mt-query-callbacks-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"cbapp\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/cbapp.mt",
+        "interface Greeter:\n"
+        "    function greet() -> int\n\n"
+        "struct Fr implements Greeter:\n"
+        "    prefix: int\n\n"
+        "extending Fr:\n"
+        "    public function greet() -> int:\n"
+        "        return this.prefix\n\n"
+        "event ticked[4](int)\n\n"
+        "function twice(x: int) -> int:\n"
+        "    return x * 2\n\n"
+        "function on_ticked(value: int) -> void:\n"
+        "    let _ = value\n\n"
+        "struct CallbackBox:\n"
+        "    apply: fn(x: int) -> int\n\n"
+        "public function invoke_box(x: int) -> int:\n"
+        "    let box = CallbackBox(apply = twice)\n"
+        "    return box.apply(x)\n\n"
+        "public function invoke_param(cb: fn(x: int) -> int, x: int) -> int:\n"
+        "    return cb(x)\n\n"
+        "public function pass_callback(x: int) -> int:\n"
+        "    return invoke_param(twice, x)\n\n"
+        "public function use_event(value: int) -> bool:\n"
+        "    let sub = ticked.subscribe(on_ticked) else:\n"
+        "        return false\n"
+        "    ticked.emit(value)\n"
+        "    let _ = sub\n"
+        "    return true\n\n"
+        "public function dyn_call(g: dyn[Greeter]) -> int:\n"
+        "    return g.greet()\n",
+    )
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "callback fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+
+    let twice_idx = fixture_symbol_index(ref_of(facts), "cbapp.twice")
+    var twice_callers = discovery_mod.render_relation(
+        "callers", "cbapp.twice", true, ref_of(snapshot), ref_of(facts),
+        twice_idx, 32768,
+    )
+    match twice_callers:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"complete\":true"), rendered)
+            expect(rendered.contains_substring("\"caller\":\"cbapp.invoke_box\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"callable-field\""), rendered)
+            expect(rendered.contains_substring("\"caller\":\"cbapp.invoke_param\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"callable-local\""), rendered)
+            expect(not rendered.contains_substring("query/indirect-callers-possible"), rendered)
+        Option.none:
+            expect(false, "twice callers")
+
+    let box_idx = fixture_symbol_index(ref_of(facts), "cbapp.invoke_box")
+    let box_callees = discovery_mod.render_relation(
+        "callees", "cbapp.invoke_box", true, ref_of(snapshot), ref_of(facts),
+        box_idx, 32768,
+    )
+    match box_callees:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"callee\":\"cbapp.twice\""), rendered)
+            expect(rendered.contains_substring("\"certainty\":\"possible\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"callable-field\""), rendered)
+            expect(rendered.contains_substring("query/possible-callees"), rendered)
+            expect(not rendered.contains_substring("query/unresolved-callees"), rendered)
+        Option.none:
+            expect(false, "invoke_box callees")
+
+    let param_idx = fixture_symbol_index(ref_of(facts), "cbapp.invoke_param")
+    let param_callees = discovery_mod.render_relation(
+        "callees", "cbapp.invoke_param", true, ref_of(snapshot), ref_of(facts),
+        param_idx, 32768,
+    )
+    match param_callees:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"callee\":\"cbapp.twice\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"callable-local\""), rendered)
+            expect(not rendered.contains_substring("query/unresolved-callees"), rendered)
+        Option.none:
+            expect(false, "invoke_param callees")
+
+    let event_fn_idx = fixture_symbol_index(ref_of(facts), "cbapp.on_ticked")
+    let event_callers = discovery_mod.render_relation(
+        "callers", "cbapp.on_ticked", true, ref_of(snapshot), ref_of(facts),
+        event_fn_idx, 32768,
+    )
+    match event_callers:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"complete\":true"), rendered)
+            expect(rendered.contains_substring("\"caller\":\"cbapp.use_event\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"event-dispatch\""), rendered)
+        Option.none:
+            expect(false, "event callers")
+
+    let greet_idx = fixture_symbol_index(ref_of(facts), "cbapp.Fr.greet")
+    let greet_callers = discovery_mod.render_relation(
+        "callers", "cbapp.Fr.greet", true, ref_of(snapshot), ref_of(facts),
+        greet_idx, 32768,
+    )
+    match greet_callers:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"complete\":true"), rendered)
+            expect(rendered.contains_substring("\"caller\":\"cbapp.dyn_call\""), rendered)
+            expect(rendered.contains_substring("\"reason\":\"dynamic-dispatch\""), rendered)
+        Option.none:
+            expect(false, "dynamic caller")
+
+
+@[test]
+function test_query_unobserved_callable_field_fails_closed() -> void:
+    var root = make_temp("mt-query-unknown-field-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"unknowncb\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(
+        root.as_str(), "src/unknowncb.mt",
+        "struct UnobservedBox:\n"
+        "    apply: fn(x: int) -> int\n\n"
+        "public function unknown_field(x: int) -> int:\n"
+        "    let box: UnobservedBox = zero[UnobservedBox]\n"
+        "    return box.apply(x)\n",
+    )
+    var target = target_for(root.as_str())
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    expect(not snapshot.has_errors(), "unknown field fixture checks cleanly")
+    var facts = facts_mod.build_facts(ref_of(snapshot))
+    defer: facts.release()
+    let unknown_idx = fixture_symbol_index(ref_of(facts), "unknowncb.unknown_field")
+    let unknown_callees = discovery_mod.render_relation(
+        "callees", "unknowncb.unknown_field", true, ref_of(snapshot), ref_of(facts),
+        unknown_idx, 32768,
+    )
+    match unknown_callees:
+        Option.some as text:
+            defer: text.value.release()
+            let rendered = text.value.as_str()
+            expect(rendered.contains_substring("\"callee\":null"), rendered)
+            expect(rendered.contains_substring("\"reason\":\"callable-field\""), rendered)
+            expect(rendered.contains_substring("query/unresolved-callees"), rendered)
+        Option.none:
+            expect(false, "unknown field callees")

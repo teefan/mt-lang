@@ -1,5 +1,21 @@
 # Milk Tea implementation handoff
 
+## 0.51.0 release
+
+- **Release:** version `0.51.0` (AI-first compiler-services gap closure and fail-closed contract completion, Sessions 398–399). Tag `v0.51.0` / GitHub release published after this commit is pushed.
+- **Artifact:** `dist/mtc-0.51.0-linux-x86_64.tar.gz` (14,901,656 bytes, SHA-256 `c2ab1f92c7de19d5ed93016d17042b56e65bedfc3ee55973bc8cb6fc5655038a`, `mtc 0.51.0`, linux x86_64); clean-path release smoke, deterministic repackage (identical SHA-256), Ubuntu 24.04 and Arch container smokes, and local install to `~/.local/opt/mtc/0.51.0` passed.
+- **Seed:** `vendor/bootstrap/linux-x86_64/mtc` (11,215,312 bytes, SHA-256 `620870276646c8ba78c6adb2d1c064821931322f792ce8dacdee554626149b2c`).
+- **Contents:** ships the Session 399 gap closure on top of Session 398 dogfooding: shared allocation classifier/external-C policy (runtime/stdio/Clay + libc/raylib-raygui/cJSON/zstd/sqlite3/curl/pcre2), foreign `c.<target>` mapping unwrapping, source-available standard-library callback resolution and leaf-deduped memoized deterministic allocation paths, callable/field/parameter/event/dyn query resolution (references/callers 39/61→54/61, impact 22/61→47/61), structured `impact/base-error`/`impact/stale-snapshot` revision handling, full library-package `inspect` module sets, and fail-closed contracts/regressions for context budget/traversal, repair ambiguity, indirect update-loop `@[no_heap]`, and uncertain callback refactoring; includes `dyn[...]` interface declared-name canonicalization restoring golden diagnostics differ=0 and the reviewed ratchet baseline refresh (`duplicated_lines` 13354, `total_code` 232875).
+- **Verification (0.51.0 seed/stage2):** full `tools/bootstrap.sh` fixed point (`stage2.c == stage3.c`, 38 test file(s), 0 failed); `test/mt` 265/0; conformance 103/103; LSP conformance 40/40; imported bindings 29 verified / changed 0 / new 0; strict-types 0; refactor guard strict/ratchet ok; golden CLI 323/323 (41 version-bearing rows re-recorded for 0.51.0, differ=0; version-only diff verified); golden diag/lint/format differ=0; `format_lint` 1101 files clean; `services_smoke` OK; inspect smoke OK; `docs_smoke` self=ok; `split_build` ok (full); `watch_smoke` 100 rebuilds OK; `reflection_review` 0/26; `tools_check` tools syntax ok; `guard_tests` 15/0; `dev_build` + `strict_c` `-Werror` ok; `git diff --check` clean. Hosted CI verification follows the release push.
+- **Version hygiene:** bumped authored `cli_help.VERSION` and help banner, README/docs/Docker/skill/inspect version references, and re-recorded the 41 version-bearing golden CLI rows to `0.51.0`.
+
+## Post-0.50.0 dogfooding (included in 0.51.0, Session 398)
+
+- **Scope:** completed the AI-first compiler-services dogfooding pass across 33 Milk Tea packages in 20 sibling checkouts; no commit, tag, release, seed change or sibling-checkout edit by this session.
+- **Fixes:** source fixes with regressions for `inspect` (library package resolution, bare user attributes, multiline ranges), build inputs (system headers), allocation explanations (synthesized-IR line attribution, foreign `c.<target>` classification), query references (receiver walking), `refactor move` (private member refusal, UTF-8 import scanning, moved-declaration alias shadowing), and tidy formatter UTF-8 byte/character width (examples and LSP files reformatted; reviewed golden format rows); refactor baseline refreshed (`duplicated_lines` 13041, `total_code` 229530).
+- **Dogfood result:** 33/33 check/inspect/project/verify quick; 61 selected symbols across query/context/impact/explain; move/rename/repair apply verified on disposable copies; `@[no_heap]` proven on Boba `affine_transform_point` and correctly rejected on update-loop paths; honest remaining gaps documented in `docs/self-host-plan.md` Session 398.
+- **Verification:** dev tests 38/0, bootstrap fixed point, `test/mt` 265/0, golden CLI 323/323 differ=0, golden diag/lint/format differ=0, format_lint 1101 clean, strict_c, services/inspect/docs smokes, strict/ratchet refactor guard, `git diff --check` clean.
+
 ## 0.50.0 release
 
 - **Release:** version `0.50.0` (M7 behavioral contracts: `@[no_heap]` proof and `mtc explain contracts`). Tag `v0.50.0` / GitHub release published after this commit is pushed.

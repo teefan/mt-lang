@@ -17,11 +17,11 @@ const EXPLAIN_SCHEMA: str = "mtc.explain.v1"
 const KIND_HEAP: ubyte = 1
 const KIND_SCRATCH: ubyte = 2
 const KIND_TEMP: ubyte = 4
-const MAX_PATHS: ptr_uint = 64
-const MAX_DEPTH: ptr_uint = 8
-const MAX_UNKNOWN: ptr_uint = 24
-const MAX_GAPS: ptr_uint = 24
-const MAX_DIRECT_SITES: ptr_uint = 64
+const MAX_PATHS: ptr_uint = 1024
+const MAX_DEPTH: ptr_uint = 16
+const MAX_UNKNOWN: ptr_uint = 64
+const MAX_GAPS: ptr_uint = 64
+const MAX_DIRECT_SITES: ptr_uint = 128
 
 
 struct AllocSite:
@@ -94,6 +94,8 @@ struct AllocAnalysis:
     stack: vec.Vec[ptr_uint]
     path_stack: vec.Vec[PathStep]
     path_strings: vec.Vec[string.String]
+    path_expanded: vec.Vec[ptr_uint]
+    indirect_fn_source: map_mod.Map[ptr_uint, ptr_uint]
 
 
 function empty_site() -> AllocSite:
@@ -192,6 +194,190 @@ function module_path_for_ir(
             return inferred
 
 
+function is_resolved_indirect_reason(reason: str) -> bool:
+    return (
+        reason == "callable-local"
+        or reason == "callable-field"
+        or reason == "dynamic-dispatch"
+        or reason == "method-candidates"
+        or reason == "event-dispatch"
+    )
+
+
+function index_indirect_sources(ctx: ref[AllocAnalysis]) -> void:
+    var seen = map_mod.Map[str, ptr_uint].create()
+    defer: seen.release()
+    var i: ptr_uint = 0
+    while i < ctx.facts.edges.len():
+        let eptr = ctx.facts.edges.get(i) else:
+            break
+        let edge = unsafe: read(eptr)
+        i += 1
+        if not (edge.kind == "call" or edge.kind == "method_call"):
+            continue
+        var interesting = edge.certainty == "unresolved"
+        if edge.certainty == "possible" and is_resolved_indirect_reason(edge.reason):
+            interesting = true
+        if edge.target.as_str().len == 0:
+            interesting = true
+        if not interesting:
+            continue
+        let key = edge.source.as_str()
+        if seen.get(key) != null:
+            continue
+        let found = ctx.facts.find_qname(key)
+        match found:
+            Option.none:
+                seen.set(key, ctx.facts.symbols.len())
+            Option.some as sym_idx:
+                if sym_idx.value >= ctx.facts.symbols.len():
+                    continue
+                let sym_ptr = ctx.facts.symbols.get(sym_idx.value) else:
+                    continue
+                let sym = unsafe: read(sym_ptr)
+                seen.set(key, sym_idx.value)
+                var matched = explain_types.symbol_ir_indices(ctx.prog, sym)
+                var mi: ptr_uint = 0
+                while mi < matched.len():
+                    let fp = matched.get(mi) else:
+                        break
+                    let fn_index = unsafe: read(fp)
+                    mi += 1
+                    ctx.indirect_fn_source.set(fn_index, sym_idx.value)
+                matched.release()
+
+
+function apply_indirect_plan(
+    ctx: ref[AllocAnalysis],
+    func: ir.Function,
+    facts: ref[effect_mod.FunctionEffectFacts],
+    source_sym_idx: ptr_uint,
+) -> void:
+    let sym_ptr = ctx.facts.symbols.get(source_sym_idx) else:
+        return
+    let source_sym = unsafe: read(sym_ptr)
+    let source_name = source_sym.qualified_name.as_str()
+    var unresolved_count: ptr_uint = 0
+    var target_qnames = vec.Vec[str].create()
+    defer: target_qnames.release()
+    var sites = vec.Vec[string.String].create()
+    defer:
+        var si: ptr_uint = 0
+        while si < sites.len():
+            let sp = sites.get(si) else:
+                break
+            unsafe: read(sp).release()
+            si += 1
+        sites.release()
+    var i: ptr_uint = 0
+    while i < ctx.facts.edges.len():
+        let eptr = ctx.facts.edges.get(i) else:
+            break
+        let edge = unsafe: read(eptr)
+        i += 1
+        if not (edge.kind == "call" or edge.kind == "method_call"):
+            continue
+        if edge.source.as_str() != source_name:
+            continue
+        var resolved = false
+        if edge.certainty == "possible" and is_resolved_indirect_reason(edge.reason):
+            resolved = edge.target.as_str().len > 0
+        if not resolved:
+            if edge.certainty != "proven" or edge.target.as_str().len == 0:
+                unresolved_count += 1
+            continue
+        var key = string.String.create()
+        key.append(edge.reason)
+        key.push_byte(58)
+        key.append_format(f"#{edge.line}:#{edge.column}")
+        var dup = false
+        var si: ptr_uint = 0
+        while si < sites.len():
+            let sp = sites.get(si) else:
+                break
+            if unsafe: read(sp).as_str() == key.as_str():
+                dup = true
+                break
+            si += 1
+        if dup:
+            key.release()
+        else:
+            sites.push(key)
+        var target_str = edge.target.as_str()
+        var known_target = false
+        var ti: ptr_uint = 0
+        while ti < target_qnames.len():
+            let tp = target_qnames.get(ti) else:
+                break
+            if unsafe: read(tp) == target_str:
+                known_target = true
+                break
+            ti += 1
+        if not known_target:
+            target_qnames.push(target_str)
+    if unresolved_count > 0 or sites.len() == 0:
+        return
+    var indirect_unknowns: ptr_uint = 0
+    var ui: ptr_uint = 0
+    while ui < facts.unknowns.len():
+        let up = facts.unknowns.get(ui) else:
+            break
+        if unsafe: read(up).reason == "indirect-call":
+            indirect_unknowns += 1
+        ui += 1
+    if indirect_unknowns != sites.len():
+        return
+    var ti: ptr_uint = 0
+    while ti < target_qnames.len():
+        let tp = target_qnames.get(ti) else:
+            break
+        let target_name = unsafe: read(tp)
+        ti += 1
+        let found = ctx.facts.find_qname(target_name)
+        match found:
+            Option.none:
+                pass
+            Option.some as target_sym_idx:
+                if target_sym_idx.value >= ctx.facts.symbols.len():
+                    continue
+                let target_ptr = ctx.facts.symbols.get(target_sym_idx.value) else:
+                    continue
+                let target_sym = unsafe: read(target_ptr)
+                var matched = explain_types.symbol_ir_indices(ctx.prog, target_sym)
+                var mi: ptr_uint = 0
+                while mi < matched.len():
+                    let fp = matched.get(mi) else:
+                        break
+                    let callee_fn = unsafe: read(fp)
+                    mi += 1
+                    var exists = false
+                    var ci: ptr_uint = 0
+                    while ci < facts.callees.len():
+                        let cp = facts.callees.get(ci) else:
+                            break
+                        if unsafe: read(cp).callee_index == callee_fn:
+                            exists = true
+                            break
+                        ci += 1
+                    if not exists:
+                        facts.callees.push(effect_mod.CalleeEdge(
+                            callee_index = callee_fn, callee = "", line = 0,
+                        ))
+                matched.release()
+    var kept = vec.Vec[effect_mod.UnknownEffect].create()
+    ui = 0
+    while ui < facts.unknowns.len():
+        let up = facts.unknowns.get(ui) else:
+            break
+        let unk = unsafe: read(up)
+        ui += 1
+        if unk.reason == "indirect-call":
+            continue
+        kept.push(unk)
+    facts.unknowns.release()
+    facts.unknowns = kept
+
+
 function ensure_fn_facts(ctx: ref[AllocAnalysis], fn_index: ptr_uint) -> void:
     let fptr = ctx.fn_facts.get(fn_index) else:
         return
@@ -208,7 +394,10 @@ function ensure_fn_facts(ctx: ref[AllocAnalysis], fn_index: ptr_uint) -> void:
     let fn_ptr = unsafe: ctx.prog.functions.data + fn_index
     let func = unsafe: read(fn_ptr)
     let path_rel = module_path_for_ir(ref_of(ctx), func.source_module, func.linkage_name)
-    let facts = effect_mod.collect_effect_facts(func, ref_of(ctx.by_linkage))
+    var facts = effect_mod.collect_effect_facts(func, ref_of(ctx.by_linkage))
+    let source_lookup = ctx.indirect_fn_source.get(fn_index)
+    if source_lookup != null:
+        apply_indirect_plan(ref_of(ctx), func, ref_of(facts), unsafe: read(source_lookup))
     var i: ptr_uint = 0
     while i < facts.direct.len():
         let site_ptr = facts.direct.get(i) else:
@@ -297,8 +486,10 @@ function compute_symbol_summary(ctx: ref[AllocAnalysis], sym_idx: ptr_uint) -> p
         while di < facts.direct.len():
             let site_ptr = facts.direct.get(di) else:
                 break
-            let site = unsafe: read(site_ptr)
+            var site = unsafe: read(site_ptr)
             di += 1
+            if site.line == 0:
+                site.line = sym.line
             var duplicate = false
             var di2: ptr_uint = 0
             while di2 < summary.direct.len():
@@ -351,8 +542,10 @@ function compute_symbol_summary(ctx: ref[AllocAnalysis], sym_idx: ptr_uint) -> p
         while di < facts.direct.len():
             let site_ptr = facts.direct.get(di) else:
                 break
-            let site = unsafe: read(site_ptr)
+            var site = unsafe: read(site_ptr)
             di += 1
+            if site.line == 0:
+                site.line = sym.line
             summary.mask = summary.mask | site.mask
             if not summary.has_sample:
                 summary.has_sample = true
@@ -458,7 +651,36 @@ function path_has_symbol(stack: vec.Vec[ptr_uint], sym_idx: ptr_uint) -> bool:
     return false
 
 
+function path_matches_leaf(ctx: ref[AllocAnalysis], existing: ref[AllocPath]) -> bool:
+    let existing_count = existing.steps.len()
+    let current_count = ctx.path_stack.len()
+    if existing_count == 0 or current_count == 0:
+        return false
+    let ep = existing.steps.get(existing_count - 1) else:
+        return false
+    let sp = ctx.path_stack.get(current_count - 1) else:
+        return false
+    let a = unsafe: read(ep)
+    let b = unsafe: read(sp)
+    if not a.is_leaf or not b.is_leaf:
+        return false
+    return (
+        a.leaf_kind == b.leaf_kind
+        and a.leaf_operation == b.leaf_operation
+        and a.leaf_detail == b.leaf_detail
+        and a.leaf_path == b.leaf_path
+        and a.leaf_line == b.leaf_line
+    )
+
+
 function append_current_path(ctx: ref[AllocAnalysis]) -> void:
+    var pi: ptr_uint = 0
+    while pi < ctx.paths.len():
+        let existing = ctx.paths.get(pi) else:
+            break
+        if path_matches_leaf(ref_of(ctx), ref_of(unsafe: read(existing))):
+            return
+        pi += 1
     if ctx.paths.len() >= MAX_PATHS:
         ctx.paths_truncated = true
         return
@@ -530,7 +752,11 @@ function visit_callee(
                 let _ = ctx.stack.pop()
                 let _ = ctx.path_stack.pop()
         return
-    let effect = effect_mod.classify_callee(callee.name.as_str())
+    let classification_name = if callee.foreign_target.len() > 0:
+        callee.foreign_target.as_str()
+    else:
+        callee.name.as_str()
+    let effect = effect_mod.classify_callee(classification_name)
     if effect.status == effect_mod.CLASS_ALLOC:
         var step = empty_step()
         step.symbol_idx = callee_idx
@@ -540,7 +766,7 @@ function visit_callee(
         step.is_leaf = true
         step.leaf_kind = effect.kind
         step.leaf_mask = effect.mask
-        step.leaf_operation = callee.name.as_str()
+        step.leaf_operation = classification_name
         step.leaf_detail = effect.detail
         step.leaf_path = module_relative_path(
             ref_of(ctx), callee.module_name.as_str(), callee.path_rel.as_str(),
@@ -562,6 +788,12 @@ function visit_callee(
 function visit_function_calls(
     ctx: ref[AllocAnalysis], sym_idx: ptr_uint, depth: ptr_uint,
 ) -> void:
+    let expanded_ptr = ctx.path_expanded.get(sym_idx) else:
+        return
+    if unsafe: read(expanded_ptr) != 0:
+        return
+    unsafe:
+        read(expanded_ptr) = 1
     if ctx.paths.len() >= MAX_PATHS:
         ctx.paths_truncated = true
         return
@@ -582,7 +814,14 @@ function visit_function_calls(
             continue
         if edge.source.as_str() != caller.qualified_name.as_str():
             continue
-        if edge.certainty != "proven" or edge.target.as_str().len == 0:
+        var edge_resolved = edge.certainty == "proven"
+        if (
+            edge.certainty == "possible"
+            and is_resolved_indirect_reason(edge.reason)
+            and edge.target.as_str().len > 0
+        ):
+            edge_resolved = true
+        if not edge_resolved or edge.target.as_str().len == 0:
             var gap_message = string.String.create()
             defer: gap_message.release()
             gap_message.append("call in ")
@@ -613,6 +852,7 @@ function visit_function_calls(
 
 function release_alloc_analysis(a: ref[AllocAnalysis]) -> void:
     a.by_linkage.release()
+    a.indirect_fn_source.release()
     var i: ptr_uint = 0
     while i < a.fn_facts.len():
         let fp = a.fn_facts.get(i) else:
@@ -623,6 +863,7 @@ function release_alloc_analysis(a: ref[AllocAnalysis]) -> void:
         facts.unknowns.release()
         i += 1
     a.fn_facts.release()
+    a.path_expanded.release()
     a.visit_stamp.release()
     a.summary_cache.release()
     i = 0
@@ -931,6 +1172,8 @@ public function render_allocations(
         stack = vec.Vec[ptr_uint].create(),
         path_stack = vec.Vec[PathStep].create(),
         path_strings = vec.Vec[string.String].create(),
+        path_expanded = vec.Vec[ptr_uint].create(),
+        indirect_fn_source = map_mod.Map[ptr_uint, ptr_uint].create(),
     )
     defer: release_alloc_analysis(ref_of(ctx))
     var fi: ptr_uint = 0
@@ -946,6 +1189,11 @@ public function render_allocations(
         ))
         ctx.visit_stamp.push(0)
         fi += 1
+    var si: ptr_uint = 0
+    while si < facts.symbols.len():
+        ctx.path_expanded.push(0)
+        si += 1
+    index_indirect_sources(ref_of(ctx))
     let summary_index = compute_symbol_summary(ref_of(ctx), symbol_index)
     let summary_ptr = ctx.summaries.get(summary_index) else:
         return render_allocations_failure(

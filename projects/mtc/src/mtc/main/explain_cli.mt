@@ -300,7 +300,10 @@ function run_explain_target(
             let code = emit_snapshot_failure(json_mode, ref_of(snapshot))
             snapshot.release()
             return code
-        var facts = facts_mod.build_facts(ref_of(snapshot))
+        var facts = if topic == "allocations":
+            facts_mod.build_facts_with_external_sources(ref_of(snapshot))
+        else:
+            facts_mod.build_facts(ref_of(snapshot))
         if not snapshot.is_fresh():
             facts.release()
             snapshot.release()

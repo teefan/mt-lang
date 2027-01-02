@@ -83,6 +83,22 @@ function resolve_attribute(
             return AttrResolution(found = true, builtin = false, module_name = owner, declaration = local_decl)
         if is_builtin_attribute(simple_name):
             return AttrResolution(found = true, builtin = true, module_name = empty, declaration = null)
+        var module_index: ptr_uint = 0
+        while module_index < ctx.modules.len():
+            let entry_ptr = ctx.modules.get(module_index) else:
+                break
+            module_index += 1
+            let entry = unsafe: read(entry_ptr)
+            if entry.name.equal(module_name):
+                continue
+            let candidate_file = unsafe: read(entry.loaded).source_file
+            let imported_decl = find_attribute_decl(candidate_file, simple_name)
+            if imported_decl != null:
+                var owner = string.String.from_str(entry.name)
+                return AttrResolution(
+                    found = true, builtin = false, module_name = owner,
+                    declaration = imported_decl,
+                )
         var message = string.String.create()
         defer: message.release()
         message.append("unknown attribute '")

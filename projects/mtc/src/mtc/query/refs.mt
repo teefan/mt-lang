@@ -21,6 +21,328 @@ struct OwnerRef:
     kind: str
 
 
+## A statically tracked callable value.  `targets` are direct target symbols;
+## `dep_binding` and `dep_return` name a binding or a function return summary
+## that still has to be merged by the fixed-point resolver.  `tainted` keeps
+## unresolved escapes fail-closed.
+struct CallableSource:
+    targets: vec.Vec[ptr_uint]
+    tainted: bool
+    callable: bool
+    dep_binding: Option[ptr_uint]
+    dep_return: Option[ptr_uint]
+    dep_field: Option[ptr_uint]
+
+
+struct BindingHint:
+    ## "none", "type", "named", "builtin", "type_param", "dynamic", "event", "callable"
+    kind: str
+    ty: types.Type
+    module: str
+    name: str
+    iface: Option[ptr_uint]
+    call_return: ptr[types.Type]?
+
+
+struct CalleeInfo:
+    ## "none", "function", "method", "field", "construction", "local",
+    ## "dynamic", "event", "builtin", "unknown"
+    kind: str
+    symbol_index: ptr_uint
+    binding_id: ptr_uint
+    member_name: str
+    iface: Option[ptr_uint]
+    event: Option[ptr_uint]
+
+
+struct EdgeRange:
+    start: ptr_uint
+    end: ptr_uint
+
+
+struct BindingInfo:
+    name: str
+    hint: BindingHint
+    source: CallableSource
+    is_param: bool
+    param_callee: Option[ptr_uint]
+    param_index: ptr_uint
+
+
+struct PendingSite:
+    ## "local", "field", "dynamic", "receiver", "event-emit"
+    kind_code: str
+    template: symbols.Edge
+    binding_id: ptr_uint
+    field_idx: ptr_uint
+    iface_idx: Option[ptr_uint]
+    event_idx: Option[ptr_uint]
+    member_name: str
+
+
+struct PendingDowngrade:
+    edge_start: ptr_uint
+    edge_end: ptr_uint
+    resolved_reason: str
+    ## "binding", "transfer", "field", "return", "event"
+    owner_kind: str
+    owner_index: ptr_uint
+
+
+struct FieldSummary:
+    field_idx: ptr_uint
+    observed: bool
+    source: CallableSource
+
+
+struct ParamTransfer:
+    callee_idx: ptr_uint
+    param_index: ptr_uint
+    source: CallableSource
+
+
+struct ReturnSummary:
+    func_idx: ptr_uint
+    observed: bool
+    source: CallableSource
+
+
+struct EventSummary:
+    event_idx: ptr_uint
+    observed: bool
+    source: CallableSource
+
+
+struct SharedResolution:
+    bindings: vec.Vec[BindingInfo]
+    pending: vec.Vec[PendingSite]
+    downgrades: vec.Vec[PendingDowngrade]
+    fields: vec.Vec[FieldSummary]
+    transfers: vec.Vec[ParamTransfer]
+    returns: vec.Vec[ReturnSummary]
+    events: vec.Vec[EventSummary]
+    tainted_types: vec.Vec[string.String]
+
+
+function callable_source_create() -> CallableSource:
+    return CallableSource(
+        targets = vec.Vec[ptr_uint].create(),
+        tainted = false,
+        callable = false,
+        dep_binding = Option[ptr_uint].none,
+        dep_return = Option[ptr_uint].none,
+        dep_field = Option[ptr_uint].none,
+    )
+
+
+function callable_source_release(src: ref[CallableSource]) -> void:
+    src.targets.release()
+
+
+function callable_source_add_target(src: ref[CallableSource], target: ptr_uint) -> bool:
+    var index: ptr_uint = 0
+    while index < src.targets.len():
+        let item = src.targets.get(index) else:
+            break
+        if unsafe: read(item) == target:
+            return false
+        index += 1
+    src.targets.push(target)
+    return true
+
+
+function callable_source_merge_into_impl(
+    dst: ref[CallableSource],
+    src: ref[CallableSource],
+    taint_dep_conflicts: bool,
+) -> bool:
+    var changed = false
+    var index: ptr_uint = 0
+    while index < src.targets.len():
+        let item = src.targets.get(index) else:
+            break
+        if callable_source_add_target(ref_of(dst), unsafe: read(item)):
+            changed = true
+        index += 1
+    if src.tainted and not dst.tainted:
+        dst.tainted = true
+        changed = true
+    if src.callable and not dst.callable:
+        dst.callable = true
+        changed = true
+    match src.dep_binding:
+        Option.some as sid:
+            match dst.dep_binding:
+                Option.some as did:
+                    if (
+                        did.value != sid.value
+                        and taint_dep_conflicts
+                        and not dst.tainted
+                    ):
+                        dst.tainted = true
+                        changed = true
+                Option.none:
+                    dst.dep_binding = Option[ptr_uint].some(value = sid.value)
+                    changed = true
+        Option.none:
+            pass
+    match src.dep_return:
+        Option.some as rid:
+            match dst.dep_return:
+                Option.some as did:
+                    if (
+                        did.value != rid.value
+                        and taint_dep_conflicts
+                        and not dst.tainted
+                    ):
+                        dst.tainted = true
+                        changed = true
+                Option.none:
+                    dst.dep_return = Option[ptr_uint].some(value = rid.value)
+                    changed = true
+        Option.none:
+            pass
+    match src.dep_field:
+        Option.some as fid:
+            match dst.dep_field:
+                Option.some as did:
+                    if (
+                        did.value != fid.value
+                        and taint_dep_conflicts
+                        and not dst.tainted
+                    ):
+                        dst.tainted = true
+                        changed = true
+                Option.none:
+                    dst.dep_field = Option[ptr_uint].some(value = fid.value)
+                    changed = true
+        Option.none:
+            pass
+    return changed
+
+
+function callable_source_merge_into(dst: ref[CallableSource], src: ref[CallableSource]) -> bool:
+    return callable_source_merge_into_impl(dst, src, true)
+
+
+function callable_source_has_value(src: ref[CallableSource]) -> bool:
+    if src.targets.len() > 0 or src.tainted:
+        return true
+    match src.dep_binding:
+        Option.some:
+            return true
+        Option.none:
+            pass
+    match src.dep_return:
+        Option.some:
+            return true
+        Option.none:
+            pass
+    match src.dep_field:
+        Option.some:
+            return true
+        Option.none:
+            pass
+    return false
+
+
+function binding_hint_none() -> BindingHint:
+    return BindingHint(
+        kind = "none", ty = types.Type.ty_error, module = "", name = "",
+        iface = Option[ptr_uint].none, call_return = null,
+    )
+
+
+function shared_resolution_create() -> SharedResolution:
+    return SharedResolution(
+        bindings = vec.Vec[BindingInfo].create(),
+        pending = vec.Vec[PendingSite].create(),
+        downgrades = vec.Vec[PendingDowngrade].create(),
+        fields = vec.Vec[FieldSummary].create(),
+        transfers = vec.Vec[ParamTransfer].create(),
+        returns = vec.Vec[ReturnSummary].create(),
+        events = vec.Vec[EventSummary].create(),
+        tainted_types = vec.Vec[string.String].create(),
+    )
+
+
+function shared_resolution_release(shared: ref[SharedResolution]) -> void:
+    var index: ptr_uint = 0
+    while index < shared.bindings.len():
+        let ptr = shared.bindings.get(index) else:
+            break
+        callable_source_release(ref_of(unsafe: read(ptr).source))
+        index += 1
+    shared.bindings.release()
+    index = 0
+    while index < shared.pending.len():
+        let ptr = shared.pending.get(index) else:
+            break
+        release_edge_owned(ref_of(unsafe: read(ptr).template))
+        index += 1
+    shared.pending.release()
+    shared.downgrades.release()
+    index = 0
+    while index < shared.fields.len():
+        let ptr = shared.fields.get(index) else:
+            break
+        callable_source_release(ref_of(unsafe: read(ptr).source))
+        index += 1
+    shared.fields.release()
+    index = 0
+    while index < shared.transfers.len():
+        let ptr = shared.transfers.get(index) else:
+            break
+        callable_source_release(ref_of(unsafe: read(ptr).source))
+        index += 1
+    shared.transfers.release()
+    index = 0
+    while index < shared.returns.len():
+        let ptr = shared.returns.get(index) else:
+            break
+        callable_source_release(ref_of(unsafe: read(ptr).source))
+        index += 1
+    shared.returns.release()
+    index = 0
+    while index < shared.events.len():
+        let ptr = shared.events.get(index) else:
+            break
+        callable_source_release(ref_of(unsafe: read(ptr).source))
+        index += 1
+    shared.events.release()
+    index = 0
+    while index < shared.tainted_types.len():
+        let ptr = shared.tainted_types.get(index) else:
+            break
+        unsafe:
+            read(ptr).release()
+        index += 1
+    shared.tainted_types.release()
+
+
+function release_edge_owned(edge: ref[symbols.Edge]) -> void:
+    edge.source.release()
+    edge.target.release()
+    edge.module_name.release()
+    edge.path_rel.release()
+
+
+function edge_clone(template: ref[symbols.Edge], target: str, certainty: str, reason: str) -> symbols.Edge:
+    return symbols.Edge(
+        source = string.String.from_str(template.source.as_str()),
+        target = string.String.from_str(target),
+        kind = template.kind,
+        certainty = certainty,
+        reason = reason,
+        module_name = string.String.from_str(template.module_name.as_str()),
+        path_rel = string.String.from_str(template.path_rel.as_str()),
+        line = template.line,
+        column = template.column,
+        start_offset = template.start_offset,
+        end_offset = template.end_offset,
+    )
+
+
 struct WalkContext:
     facts: ref[symbols.FactSet]
     snapshot: ref[snapshot_mod.Snapshot]
@@ -28,9 +350,10 @@ struct WalkContext:
     module: ptr[snapshot_mod.ModuleInfo]
     mf: ptr[symbols.ModuleFacts]
     view: ref[inspect_source.SourceView]
-    scopes: vec.Vec[vec.Vec[str]]
+    scopes: vec.Vec[vec.Vec[ptr_uint]]
     type_params: vec.Vec[str]
     container: string.String
+    shared: ref[SharedResolution]
 
 
 function walk_context_release(ctx: ref[WalkContext]) -> void:
@@ -47,7 +370,7 @@ function walk_context_release(ctx: ref[WalkContext]) -> void:
 
 
 function scope_enter(ctx: ref[WalkContext]) -> void:
-    ctx.scopes.push(vec.Vec[str].create())
+    ctx.scopes.push(vec.Vec[ptr_uint].create())
 
 
 function scope_leave(ctx: ref[WalkContext]) -> void:
@@ -59,35 +382,70 @@ function scope_leave(ctx: ref[WalkContext]) -> void:
             pass
 
 
-function scope_bind(ctx: ref[WalkContext], name: str) -> void:
-    if name.len == 0 or name.equal("_"):
-        return
-    let top = ctx.scopes.last() else:
-        scope_enter(ref_of(ctx))
-        let created = ctx.scopes.last() else:
-            return
+function scope_bind_info(
+    ctx: ref[WalkContext],
+    name: str,
+    hint: BindingHint,
+    source: CallableSource,
+    is_param: bool,
+    param_callee: Option[ptr_uint],
+    param_index: ptr_uint,
+) -> ptr_uint:
+    let id = ctx.shared.bindings.len()
+    ctx.shared.bindings.push(BindingInfo(
+        name = name,
+        hint = hint,
+        source = source,
+        is_param = is_param,
+        param_callee = param_callee,
+        param_index = param_index,
+    ))
+    if name.len > 0 and not name.equal("_"):
+        let top = ctx.scopes.last() else:
+            scope_enter(ref_of(ctx))
+            let created = ctx.scopes.last() else:
+                return id
+            unsafe:
+                read(created).push(id)
+            return id
         unsafe:
-            read(created).push(name)
-        return
-    unsafe:
-        read(top).push(name)
+            read(top).push(id)
+    return id
 
 
-function scope_is_local(ctx: ref[WalkContext], name: str) -> bool:
+function scope_bind(ctx: ref[WalkContext], name: str) -> void:
+    let _ = scope_bind_info(
+        ref_of(ctx), name, binding_hint_none(), callable_source_create(),
+        false, Option[ptr_uint].none, ptr_uint<-0,
+    )
+
+
+function scope_lookup_binding(ctx: ref[WalkContext], name: str) -> Option[ptr_uint]:
     var index = ctx.scopes.len()
     while index > 0:
         index -= 1
         let frame_ptr = ctx.scopes.get(index) else:
             break
         let frame = unsafe: read(frame_ptr)
-        var item_index: ptr_uint = 0
-        while item_index < frame.len():
+        var item_index = frame.len()
+        while item_index > 0:
+            item_index -= 1
             let item = frame.get(item_index) else:
                 break
-            if unsafe: read(item).equal(name):
-                return true
-            item_index += 1
-    return false
+            let id = unsafe: read(item)
+            let binding = ctx.shared.bindings.get(id) else:
+                continue
+            if unsafe: read(binding).name.equal(name):
+                return Option[ptr_uint].some(value = id)
+    return Option[ptr_uint].none
+
+
+function scope_is_local(ctx: ref[WalkContext], name: str) -> bool:
+    match scope_lookup_binding(ref_of(ctx), name):
+        Option.some:
+            return true
+        Option.none:
+            return false
 
 
 function type_params_enter(ctx: ref[WalkContext]) -> ptr_uint:
@@ -241,6 +599,11 @@ function owner_from_type(
             return OwnerRef(module = "", name = "", kind = "dynamic")
         types.Type.ty_dyn_vtable:
             return OwnerRef(module = "", name = "", kind = "dynamic")
+        types.Type.ty_var as v:
+            return OwnerRef(module = "", name = v.name, kind = "type_param")
+        types.Type.ty_event as ev:
+            let payload = unsafe: read(ev.payload)
+            return OwnerRef(module = "", name = payload.name, kind = "event")
         _:
             return OwnerRef(module = "", name = "", kind = "none")
 
@@ -351,6 +714,1840 @@ function resolve_field_symbol(
     qname.push_byte(46)
     qname.append(member_name)
     return ctx.facts.find_qname(qname.as_str())
+
+
+function type_is_callable(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_function:
+            return true
+        types.Type.ty_nullable as nl:
+            return type_is_callable(unsafe: read(nl.base))
+        _:
+            return false
+
+
+function resolve_dynamic_interface_text(ctx: ref[WalkContext], text: str) -> Option[ptr_uint]:
+    if text.len == 0:
+        return Option[ptr_uint].none
+    match ctx.facts.find_qname(text):
+        Option.some as found:
+            let sym_ptr = fact_symbol_ptr(ctx.facts, found.value)
+            if unsafe: read(sym_ptr).kind == "interface":
+                return Option[ptr_uint].some(value = found.value)
+            return Option[ptr_uint].none
+        Option.none:
+            pass
+    let module_name = unsafe: read(ctx.module).name
+    var current_q = string.String.create()
+    defer: current_q.release()
+    current_q.append(module_name)
+    current_q.push_byte(46)
+    current_q.append(text)
+    match ctx.facts.find_qname(current_q.as_str()):
+        Option.some as found:
+            let sym_ptr = fact_symbol_ptr(ctx.facts, found.value)
+            if unsafe: read(sym_ptr).kind == "interface":
+                return Option[ptr_uint].some(value = found.value)
+        Option.none:
+            pass
+    var dot: ptr_uint = 0
+    var found_dot = false
+    var index: ptr_uint = 0
+    while index < text.len:
+        if text.byte_at(index) == 46:
+            dot = index
+            found_dot = true
+            break
+        index += 1
+    if found_dot:
+        let alias = text.slice(0, dot)
+        let rest = text.slice(dot + 1, text.len - dot - 1)
+        let mf = unsafe: read(ctx.mf)
+        let target_ptr = mf.imports.get(alias)
+        if target_ptr != null:
+            let target_index = unsafe: read(target_ptr)
+            let modinfo_ptr = ctx.snapshot.modules.get(target_index)
+            if modinfo_ptr != null:
+                let target_name = unsafe: read(modinfo_ptr).name
+                var q = string.String.create()
+                defer: q.release()
+                q.append(target_name)
+                q.push_byte(46)
+                q.append(rest)
+                match ctx.facts.find_qname(q.as_str()):
+                    Option.some as found:
+                        let sym_ptr = fact_symbol_ptr(ctx.facts, found.value)
+                        if unsafe: read(sym_ptr).kind == "interface":
+                            return Option[ptr_uint].some(value = found.value)
+                    Option.none:
+                        pass
+    return Option[ptr_uint].none
+
+
+function hint_from_type(ctx: ref[WalkContext], t: types.Type) -> BindingHint:
+    match t:
+        types.Type.ty_primitive as p:
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = "", name = p.name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_str:
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = "", name = "str",
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_var as v:
+            return BindingHint(
+                kind = "type_param", ty = types.Type.ty_error, module = "", name = v.name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_function as f:
+            let payload = unsafe: read(f.payload)
+            return BindingHint(
+                kind = "callable", ty = t, module = "", name = payload.name,
+                iface = Option[ptr_uint].none, call_return = payload.return_type,
+            )
+        types.Type.ty_event as ev:
+            let payload = unsafe: read(ev.payload)
+            return BindingHint(
+                kind = "event", ty = t, module = "", name = payload.name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_nullable as nl:
+            return hint_from_type(ref_of(ctx), unsafe: read(nl.base))
+        types.Type.ty_dyn as d:
+            let payload = unsafe: read(d.payload)
+            let iface = resolve_dynamic_interface_text(ref_of(ctx), payload.iface)
+            return BindingHint(
+                kind = "dynamic", ty = t, module = "", name = payload.iface,
+                iface = iface, call_return = null,
+            )
+        types.Type.ty_dyn_vtable as d:
+            let payload = unsafe: read(d.payload)
+            let iface = resolve_dynamic_interface_text(ref_of(ctx), payload.interface_name)
+            return BindingHint(
+                kind = "dynamic", ty = t, module = "", name = payload.interface_name,
+                iface = iface, call_return = null,
+            )
+        types.Type.ty_named as n:
+            let payload = unsafe: read(n.payload)
+            var module_name = payload.module_name
+            if module_name.len == 0:
+                module_name = unsafe: read(ctx.module).name
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = module_name,
+                name = payload.name, iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_imported as im:
+            let payload = unsafe: read(im.payload)
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = payload.module_name,
+                name = payload.name, iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_opaque as op:
+            let payload = unsafe: read(op.payload)
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = payload.module_name,
+                name = payload.name, iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_generic as g:
+            match project_pointer_type(t):
+                Option.some as element:
+                    return hint_from_type(ref_of(ctx), element.value)
+                Option.none:
+                    pass
+            let payload = unsafe: read(g.payload)
+            if payload.name.equal("Option"):
+                return BindingHint(
+                    kind = "named", ty = types.Type.ty_error, module = "std.option",
+                    name = "Option", iface = Option[ptr_uint].none, call_return = null,
+                )
+            if payload.name.equal("Result"):
+                return BindingHint(
+                    kind = "named", ty = types.Type.ty_error, module = "std.result",
+                    name = "Result", iface = Option[ptr_uint].none, call_return = null,
+                )
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = "", name = payload.name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_tuple:
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = "", name = "tuple",
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        types.Type.ty_variant_arm_payload as v:
+            let payload = unsafe: read(v.payload)
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = payload.module_name,
+                name = payload.variant_name, iface = Option[ptr_uint].none, call_return = null,
+            )
+        _:
+            return binding_hint_none()
+
+
+function hint_from_type_symbol(ctx: ref[WalkContext], symbol_index: ptr_uint) -> BindingHint:
+    let sym = unsafe: read(fact_symbol_ptr(ctx.facts, symbol_index))
+    if sym.kind == "type_alias":
+        match ctx.facts.find_module(sym.module_name.as_str()):
+            Option.some as module_index:
+                let modinfo_ptr = ctx.snapshot.modules.get(module_index.value) else:
+                    return binding_hint_none()
+                let modinfo = unsafe: read(modinfo_ptr)
+                let analysis = unsafe: read(modinfo.analysis)
+                let alias_ptr = analysis.type_alias_types.get(sym.name.as_str()) else:
+                    return binding_hint_none()
+                return hint_from_type(ref_of(ctx), unsafe: read(alias_ptr))
+            Option.none:
+                return binding_hint_none()
+    if is_type_kind(sym.kind) or sym.kind == "interface":
+        return BindingHint(
+            kind = "named", ty = types.Type.ty_error, module = "",
+            name = sym.qualified_name.as_str(),
+            iface = Option[ptr_uint].none, call_return = null,
+        )
+    return binding_hint_none()
+
+
+function hint_from_type_ref(ctx: ref[WalkContext], tref: ast.TypeRef) -> BindingHint:
+    if tref.is_dyn:
+        let iface = resolve_type_qname(ref_of(ctx), tref.dyn_interface)
+        var iface_name = ""
+        if tref.dyn_interface.parts.len > 0:
+            iface_name = unsafe: read(tref.dyn_interface.parts.data + (tref.dyn_interface.parts.len - 1))
+        return BindingHint(
+            kind = "dynamic", ty = types.Type.ty_error, module = "", name = iface_name,
+            iface = iface, call_return = null,
+        )
+    if tref.is_fn or tref.is_proc:
+        return BindingHint(
+            kind = "callable", ty = types.Type.ty_error, module = "", name = "",
+            iface = Option[ptr_uint].none, call_return = null,
+        )
+    if tref.is_tuple:
+        return BindingHint(
+            kind = "named", ty = types.Type.ty_error, module = "", name = "tuple",
+            iface = Option[ptr_uint].none, call_return = null,
+        )
+    if tref.name.parts.len == 1:
+        let name = unsafe: read(tref.name.parts.data + 0)
+        if type_param_is_active(ref_of(ctx), name):
+            return BindingHint(
+                kind = "type_param", ty = types.Type.ty_error, module = "", name = name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+        if (
+            name.equal("ptr") or name.equal("own") or name.equal("const_ptr")
+            or name.equal("ref") or name.equal("span") or name.equal("const_span")
+            or name.equal("atomic") or name.equal("Option") or name.equal("Result")
+            or name.equal("array") or name.equal("str_buffer") or name.equal("Task")
+            or name.equal("SoA") or name.equal("simd")
+        ):
+            if tref.arguments.len > 0:
+                if (
+                    name.equal("ptr") or name.equal("own") or name.equal("const_ptr")
+                ):
+                    return hint_from_type_ref(
+                        ref_of(ctx), unsafe: read(tref.arguments.data + 0),
+                    )
+                if (
+                    name.equal("ref") or name.equal("span") or name.equal("const_span")
+                    or name.equal("Option") or name.equal("Result") or name.equal("Task")
+                    or name.equal("SoA")
+                ):
+                    return hint_from_type_ref(
+                        ref_of(ctx),
+                        unsafe: read(tref.arguments.data + (tref.arguments.len - 1)),
+                    )
+            if name.equal("Option"):
+                return BindingHint(
+                    kind = "named", ty = types.Type.ty_error, module = "std.option",
+                    name = "Option", iface = Option[ptr_uint].none, call_return = null,
+                )
+            if name.equal("Result"):
+                return BindingHint(
+                    kind = "named", ty = types.Type.ty_error, module = "std.result",
+                    name = "Result", iface = Option[ptr_uint].none, call_return = null,
+                )
+            return BindingHint(
+                kind = "named", ty = types.Type.ty_error, module = "", name = name,
+                iface = Option[ptr_uint].none, call_return = null,
+            )
+    match resolve_type_qname(ref_of(ctx), tref.name):
+        Option.some as found:
+            return hint_from_type_symbol(ref_of(ctx), found.value)
+        Option.none:
+            return binding_hint_none()
+
+
+function owner_text_for_hint(hint: BindingHint) -> string.String:
+    var result = string.String.create()
+    if hint.module.len > 0:
+        result.append(hint.module)
+        result.push_byte(46)
+    result.append(hint.name)
+    return result
+
+
+function hint_resolve_method(
+    ctx: ref[WalkContext],
+    hint: BindingHint,
+    member_name: str,
+) -> Option[ptr_uint]:
+    if hint.kind == "type":
+        return resolve_method_for_type(ref_of(ctx), hint.ty, member_name, 0)
+    if hint.kind == "named":
+        var text = owner_text_for_hint(hint)
+        defer: text.release()
+        return method_lookup_text(ref_of(ctx), text.as_str(), member_name)
+    return Option[ptr_uint].none
+
+
+function hint_resolve_field(
+    ctx: ref[WalkContext],
+    hint: BindingHint,
+    member_name: str,
+) -> Option[ptr_uint]:
+    if hint.kind == "type":
+        let owner = owner_from_type(ref_of(ctx), hint.ty, 0)
+        if owner.kind == "named" and owner.name.len > 0:
+            var text = owner_type_text(ref_of(ctx), owner)
+            defer: text.release()
+            return resolve_field_symbol(ref_of(ctx), text.as_str(), member_name)
+        return Option[ptr_uint].none
+    if hint.kind == "named":
+        var text = owner_text_for_hint(hint)
+        defer: text.release()
+        return resolve_field_symbol(ref_of(ctx), text.as_str(), member_name)
+    return Option[ptr_uint].none
+
+
+function hint_is_builtin_receiver(hint: BindingHint) -> bool:
+    if hint.kind == "type":
+        return type_is_builtin_receiver(hint.ty, 0)
+    if hint.kind == "named" and hint.module.len == 0:
+        return is_builtin_type_name(hint.name)
+    return false
+
+
+function hint_from_binding(ctx: ref[WalkContext], binding_id: ptr_uint) -> BindingHint:
+    let binding = ctx.shared.bindings.get(binding_id) else:
+        return binding_hint_none()
+    return unsafe: read(binding).hint
+
+
+function receiver_identifier_hint(ctx: ref[WalkContext], receiver: ptr[ast.Expr]) -> BindingHint:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                match scope_lookup_binding(ref_of(ctx), id.name):
+                    Option.some as found:
+                        return hint_from_binding(ref_of(ctx), found.value)
+                    Option.none:
+                        pass
+            _:
+                pass
+    return binding_hint_none()
+
+
+function expression_identifier_hint(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> BindingHint:
+    return receiver_identifier_hint(ref_of(ctx), ep)
+
+
+function recorded_owner_hint(ctx: ref[WalkContext], receiver: ptr[ast.Expr]) -> BindingHint:
+    let recv_ty = recorded_expr_type(ref_of(ctx), receiver)
+    match recv_ty:
+        types.Type.ty_error:
+            pass
+        _:
+            return hint_from_type(ref_of(ctx), recv_ty)
+    return receiver_identifier_hint(ref_of(ctx), receiver)
+
+
+function fn_sig_lookup(ctx: ref[WalkContext], symbol_index: ptr_uint) -> Option[analyzer.FnSig]:
+    let sym = unsafe: read(fact_symbol_ptr(ctx.facts, symbol_index))
+    match ctx.facts.find_module(sym.module_name.as_str()):
+        Option.some as module_index:
+            let modinfo_ptr = ctx.snapshot.modules.get(module_index.value) else:
+                return Option[analyzer.FnSig].none()
+            let modinfo = unsafe: read(modinfo_ptr)
+            let analysis = unsafe: read(modinfo.analysis)
+            if sym.kind == "function":
+                let sig_ptr = analysis.functions.get(sym.name.as_str()) else:
+                    return Option[analyzer.FnSig].none()
+                return Option[analyzer.FnSig].some(value = unsafe: read(sig_ptr))
+            if sym.kind == "method":
+                var key = string.String.create()
+                defer: key.release()
+                key.append(sym.owner_type.as_str())
+                key.push_byte(46)
+                key.append(sym.name.as_str())
+                let sig_ptr = analysis.method_sigs.get(key.as_str()) else:
+                    var short_key = string.String.create()
+                    defer: short_key.release()
+                    let owner_text = sym.owner_type.as_str()
+                    var short_start: ptr_uint = 0
+                    var scan: ptr_uint = 0
+                    while scan < owner_text.len:
+                        if owner_text.byte_at(scan) == 46:
+                            short_start = scan + 1
+                        scan += 1
+                    short_key.append(owner_text.slice(short_start, owner_text.len - short_start))
+                    short_key.push_byte(46)
+                    short_key.append(sym.name.as_str())
+                    let short_ptr = analysis.method_sigs.get(short_key.as_str()) else:
+                        return Option[analyzer.FnSig].none()
+                    return Option[analyzer.FnSig].some(value = unsafe: read(short_ptr))
+                return Option[analyzer.FnSig].some(value = unsafe: read(sig_ptr))
+        Option.none:
+            pass
+    return Option[analyzer.FnSig].none()
+
+
+function current_function_symbol(ctx: ref[WalkContext]) -> Option[ptr_uint]:
+    return ctx.facts.find_qname(ctx.container.as_str())
+
+
+function field_entry_lookup(
+    ctx: ref[WalkContext],
+    symbol_index: ptr_uint,
+    field_name: str,
+) -> Option[ptr[analyzer.FieldEntry]]:
+    let sym = unsafe: read(fact_symbol_ptr(ctx.facts, symbol_index))
+    match ctx.facts.find_module(sym.module_name.as_str()):
+        Option.some as module_index:
+            let modinfo_ptr = ctx.snapshot.modules.get(module_index.value) else:
+                return Option[ptr[analyzer.FieldEntry]].none()
+            let modinfo = unsafe: read(modinfo_ptr)
+            let analysis = unsafe: read(modinfo.analysis)
+            let fields_ptr = analysis.structs.get(sym.name.as_str()) else:
+                return Option[ptr[analyzer.FieldEntry]].none()
+            let fields = unsafe: read(fields_ptr)
+            var index: ptr_uint = 0
+            while index < fields.len:
+                if unsafe: read(fields.data + index).name.equal(field_name):
+                    return Option[ptr[analyzer.FieldEntry]].some(value = unsafe: fields.data + index)
+                index += 1
+        Option.none:
+            pass
+    return Option[ptr[analyzer.FieldEntry]].none()
+
+
+function struct_fields_lookup(
+    ctx: ref[WalkContext],
+    symbol_index: ptr_uint,
+) -> span[analyzer.FieldEntry]:
+    let sym = unsafe: read(fact_symbol_ptr(ctx.facts, symbol_index))
+    match ctx.facts.find_module(sym.module_name.as_str()):
+        Option.some as module_index:
+            let modinfo_ptr = ctx.snapshot.modules.get(module_index.value) else:
+                return span[analyzer.FieldEntry]()
+            let modinfo = unsafe: read(modinfo_ptr)
+            let analysis = unsafe: read(modinfo.analysis)
+            let fields_ptr = analysis.structs.get(sym.name.as_str()) else:
+                return span[analyzer.FieldEntry]()
+            return unsafe: read(fields_ptr)
+        Option.none:
+            pass
+    return span[analyzer.FieldEntry]()
+
+
+function resolve_type_text_qname_text(ctx: ref[WalkContext], text: str) -> Option[ptr_uint]:
+    return resolve_dynamic_interface_text(ref_of(ctx), text)
+
+
+function callee_info_none() -> CalleeInfo:
+    return CalleeInfo(
+        kind = "none", symbol_index = ptr_uint<-0, binding_id = ptr_uint<-0,
+        member_name = "", iface = Option[ptr_uint].none, event = Option[ptr_uint].none,
+    )
+
+
+function event_symbol_for_receiver(
+    ctx: ref[WalkContext],
+    receiver: ptr[ast.Expr],
+    recv_ty: types.Type,
+) -> Option[ptr_uint]:
+    var event_name = ""
+    match recv_ty:
+        types.Type.ty_event as ev:
+            let payload = unsafe: read(ev.payload)
+            event_name = payload.name
+        _:
+            pass
+    if event_name.len == 0:
+        unsafe:
+            match read(receiver):
+                ast.Expr.expr_identifier as id:
+                    if not scope_is_local(ref_of(ctx), id.name):
+                        event_name = id.name
+                _:
+                    pass
+    if event_name.len == 0:
+        return Option[ptr_uint].none
+    match ctx.facts.find_qname(event_name):
+        Option.some as found:
+            let sym_ptr = fact_symbol_ptr(ctx.facts, found.value)
+            if unsafe: read(sym_ptr).kind == "event":
+                return Option[ptr_uint].some(value = found.value)
+        Option.none:
+            pass
+    let module_name = unsafe: read(ctx.module).name
+    var qualified = string.String.create()
+    defer: qualified.release()
+    qualified.append(module_name)
+    qualified.push_byte(46)
+    qualified.append(event_name)
+    match ctx.facts.find_qname(qualified.as_str()):
+        Option.some as found:
+            let sym_ptr = fact_symbol_ptr(ctx.facts, found.value)
+            if unsafe: read(sym_ptr).kind == "event":
+                return Option[ptr_uint].some(value = found.value)
+        Option.none:
+            pass
+    let mf = unsafe: read(ctx.mf)
+    let value_ptr = mf.values.get(event_name)
+    if value_ptr != null:
+        let value_index = unsafe: read(value_ptr)
+        let sym_ptr = fact_symbol_ptr(ctx.facts, value_index)
+        if unsafe: read(sym_ptr).kind == "event":
+            return Option[ptr_uint].some(value = value_index)
+    return Option[ptr_uint].none
+
+
+function dynamic_interface_for_type(ctx: ref[WalkContext], t: types.Type) -> Option[ptr_uint]:
+    match t:
+        types.Type.ty_dyn as d:
+            let payload = unsafe: read(d.payload)
+            return resolve_dynamic_interface_text(ref_of(ctx), payload.iface)
+        types.Type.ty_dyn_vtable as d:
+            let payload = unsafe: read(d.payload)
+            return resolve_dynamic_interface_text(ref_of(ctx), payload.interface_name)
+        types.Type.ty_nullable as nl:
+            return dynamic_interface_for_type(ref_of(ctx), unsafe: read(nl.base))
+        _:
+            return Option[ptr_uint].none()
+
+
+function peek_callee_info(ctx: ref[WalkContext], callee: ptr[ast.Expr]) -> CalleeInfo:
+    match unsafe: read(callee):
+        ast.Expr.expr_specialization as sp:
+            return peek_callee_info(ref_of(ctx), sp.callee)
+        ast.Expr.expr_unsafe as u:
+            return peek_callee_info(ref_of(ctx), u.expression)
+        ast.Expr.expr_named as named:
+            return peek_callee_info(ref_of(ctx), named.value)
+        ast.Expr.expr_identifier as id:
+            match scope_lookup_binding(ref_of(ctx), id.name):
+                Option.some as found:
+                    var info = callee_info_none()
+                    info.kind = "local"
+                    info.binding_id = found.value
+                    info.member_name = id.name
+                    return info
+                Option.none:
+                    pass
+            let mf = unsafe: read(ctx.mf)
+            let fn_index = mf.functions.get(id.name)
+            if fn_index != null:
+                var info = callee_info_none()
+                info.kind = "function"
+                info.symbol_index = unsafe: read(fn_index)
+                return info
+            let type_index = mf.types.get(id.name)
+            if type_index != null:
+                var info = callee_info_none()
+                info.kind = "construction"
+                info.symbol_index = unsafe: read(type_index)
+                return info
+            if is_builtin_call_like(id.name):
+                var info = callee_info_none()
+                info.kind = "builtin"
+                info.member_name = id.name
+                return info
+            return callee_info_none()
+        ast.Expr.expr_member_access as ma:
+            match imported_alias_module(ref_of(ctx), ma.receiver):
+                Option.some as target_module:
+                    let mf2_ptr = ctx.facts.modules.get(target_module.value) else:
+                        return callee_info_none()
+                    let mf2 = unsafe: read(mf2_ptr)
+                    let fn_index = mf2.functions.get(ma.member_name)
+                    if fn_index != null:
+                        var info = callee_info_none()
+                        info.kind = "function"
+                        info.symbol_index = unsafe: read(fn_index)
+                        return info
+                    let type_index = mf2.types.get(ma.member_name)
+                    if type_index != null:
+                        var info = callee_info_none()
+                        info.kind = "construction"
+                        info.symbol_index = unsafe: read(type_index)
+                        return info
+                    return callee_info_none()
+                Option.none:
+                    pass
+            # Static type receiver: `Type.method(...)`.
+            match resolve_type_expr(ref_of(ctx), ma.receiver):
+                Option.some as receiver_text:
+                    let owner_text = receiver_text.value
+                    match method_lookup_text(ref_of(ctx), owner_text.as_str(), ma.member_name):
+                        Option.some as found:
+                            let info = callee_info_none()
+                            var result = info
+                            result.kind = "method"
+                            result.symbol_index = found.value
+                            return result
+                        Option.none:
+                            pass
+                    match find_static_member_symbol(ref_of(ctx), owner_text.as_str(), ma.member_name):
+                        Option.some as found:
+                            let member_sym = unsafe: read(fact_symbol_ptr(ctx.facts, found.value))
+                            if member_sym.kind == "field":
+                                var info = callee_info_none()
+                                info.kind = "field"
+                                info.symbol_index = found.value
+                                info.member_name = ma.member_name
+                                return info
+                        Option.none:
+                            pass
+                    match ctx.facts.find_qname(owner_text.as_str()):
+                        Option.some as owner_symbol:
+                            if is_type_kind(unsafe: read(fact_symbol_ptr(ctx.facts, owner_symbol.value)).kind):
+                                var info = callee_info_none()
+                                info.kind = "construction"
+                                info.symbol_index = owner_symbol.value
+                                return info
+                        Option.none:
+                            pass
+                    var info = callee_info_none()
+                    info.kind = "unknown"
+                    info.member_name = ma.member_name
+                    return info
+                Option.none:
+                    pass
+            let recv_ty = recorded_expr_type(ref_of(ctx), ma.receiver)
+            match event_symbol_for_receiver(ref_of(ctx), ma.receiver, recv_ty):
+                Option.some as event_index:
+                    var info = callee_info_none()
+                    info.kind = "event"
+                    info.event = Option[ptr_uint].some(value = event_index.value)
+                    info.member_name = ma.member_name
+                    return info
+                Option.none:
+                    pass
+            match resolve_method_for_type(ref_of(ctx), recv_ty, ma.member_name, 0):
+                Option.some as found:
+                    var info = callee_info_none()
+                    info.kind = "method"
+                    info.symbol_index = found.value
+                    return info
+                Option.none:
+                    pass
+            let owner = owner_from_type(ref_of(ctx), recv_ty, 0)
+            if owner.kind == "dynamic":
+                var info = callee_info_none()
+                info.kind = "dynamic"
+                info.iface = dynamic_interface_for_type(ref_of(ctx), recv_ty)
+                info.member_name = ma.member_name
+                return info
+            if owner.kind == "named" and owner.name.len > 0:
+                var text = owner_type_text(ref_of(ctx), owner)
+                defer: text.release()
+                match resolve_field_symbol(ref_of(ctx), text.as_str(), ma.member_name):
+                    Option.some as field_index:
+                        var info = callee_info_none()
+                        info.kind = "field"
+                        info.symbol_index = field_index.value
+                        info.member_name = ma.member_name
+                        return info
+                    Option.none:
+                        pass
+                if ma.member_name.equal("with") or type_is_builtin_receiver(recv_ty, 0):
+                    var info = callee_info_none()
+                    info.kind = "builtin"
+                    info.member_name = ma.member_name
+                    return info
+            # Missing/opaque receiver type: use lexical binding hints.
+            let hint = recorded_owner_hint(ref_of(ctx), ma.receiver)
+            if hint.kind == "dynamic":
+                var info = callee_info_none()
+                info.kind = "dynamic"
+                info.iface = hint.iface
+                info.member_name = ma.member_name
+                return info
+            if hint.kind == "type":
+                match resolve_method_for_type(ref_of(ctx), hint.ty, ma.member_name, 0):
+                    Option.some as found:
+                        var info = callee_info_none()
+                        info.kind = "method"
+                        info.symbol_index = found.value
+                        return info
+                    Option.none:
+                        pass
+            match hint_resolve_method(ref_of(ctx), hint, ma.member_name):
+                Option.some as found:
+                    var info = callee_info_none()
+                    info.kind = "method"
+                    info.symbol_index = found.value
+                    return info
+                Option.none:
+                    pass
+            match hint_resolve_field(ref_of(ctx), hint, ma.member_name):
+                Option.some as field_index:
+                    var info = callee_info_none()
+                    info.kind = "field"
+                    info.symbol_index = field_index.value
+                    info.member_name = ma.member_name
+                    return info
+                Option.none:
+                    pass
+            if hint.kind == "type" and type_is_builtin_receiver(hint.ty, 0):
+                var info = callee_info_none()
+                info.kind = "builtin"
+                info.member_name = ma.member_name
+                return info
+            if hint_is_builtin_receiver(hint) or ma.member_name.equal("with"):
+                var info = callee_info_none()
+                info.kind = "builtin"
+                info.member_name = ma.member_name
+                return info
+            var info = callee_info_none()
+            info.kind = "unknown"
+            info.member_name = ma.member_name
+            return info
+        _:
+            return callee_info_none()
+
+
+function source_from_expr(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> CallableSource:
+    match unsafe: read(ep):
+        ast.Expr.expr_identifier as id:
+            match scope_lookup_binding(ref_of(ctx), id.name):
+                Option.some as binding_found:
+                    let binding_ptr = ctx.shared.bindings.get(binding_found.value) else:
+                        return callable_source_create()
+                    let binding = unsafe: read(binding_ptr)
+                    var source = callable_source_create()
+                    source.dep_binding = Option[ptr_uint].some(value = binding_found.value)
+                    source.callable = (
+                        binding.hint.kind == "callable"
+                        or binding.source.callable or binding.source.tainted
+                    )
+                    if binding.hint.kind == "type" and type_is_callable(binding.hint.ty):
+                        source.callable = true
+                    return source
+                Option.none:
+                    pass
+            let mf = unsafe: read(ctx.mf)
+            let fn_index = mf.functions.get(id.name)
+            if fn_index != null:
+                var source = callable_source_create()
+                source.callable = true
+                let _ = callable_source_add_target(
+                    ref_of(source), unsafe: read(fn_index),
+                )
+                return source
+            var source = callable_source_create()
+            if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                source.callable = true
+                source.tainted = true
+            return source
+        ast.Expr.expr_member_access as ma:
+            var source = callable_source_create()
+            match imported_alias_module(ref_of(ctx), ma.receiver):
+                Option.some as target_module:
+                    let mf2_ptr = ctx.facts.modules.get(target_module.value) else:
+                        return source
+                    let mf2 = unsafe: read(mf2_ptr)
+                    let fn_idx = mf2.functions.get(ma.member_name)
+                    if fn_idx != null:
+                        source.callable = true
+                        let _ = callable_source_add_target(
+                            ref_of(source), unsafe: read(fn_idx),
+                        )
+                        return source
+                    let type_idx = mf2.types.get(ma.member_name)
+                    if type_idx != null:
+                        return source
+                Option.none:
+                    pass
+            var recv_ty = recorded_expr_type(ref_of(ctx), ma.receiver)
+            match project_pointer_type(recv_ty):
+                Option.some as inner:
+                    recv_ty = inner.value
+                Option.none:
+                    pass
+            var owner = owner_from_type(ref_of(ctx), recv_ty, 0)
+            if owner.kind != "named" or owner.name.len == 0:
+                let hint = recorded_owner_hint(ref_of(ctx), ma.receiver)
+                match hint_resolve_method(ref_of(ctx), hint, ma.member_name):
+                    Option.some as found:
+                        source.callable = true
+                        let _ = callable_source_add_target(ref_of(source), found.value)
+                        return source
+                    Option.none:
+                        pass
+                match hint_resolve_field(ref_of(ctx), hint, ma.member_name):
+                    Option.some as found:
+                        source.callable = true
+                        source.dep_field = Option[ptr_uint].some(value = found.value)
+                        return source
+                    Option.none:
+                        pass
+                if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                    source.callable = true
+                    source.tainted = true
+                return source
+            var owner_text = owner_type_text(ref_of(ctx), owner)
+            defer: owner_text.release()
+            match method_lookup_text(ref_of(ctx), owner_text.as_str(), ma.member_name):
+                Option.some as found:
+                    source.callable = true
+                    let _ = callable_source_add_target(ref_of(source), found.value)
+                    return source
+                Option.none:
+                    pass
+            match resolve_field_symbol(ref_of(ctx), owner_text.as_str(), ma.member_name):
+                Option.some as found:
+                    source.callable = true
+                    source.dep_field = Option[ptr_uint].some(value = found.value)
+                    return source
+                Option.none:
+                    pass
+            if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                source.callable = true
+                source.tainted = true
+            return source
+        ast.Expr.expr_specialization as sp:
+            return source_from_expr(ref_of(ctx), sp.callee)
+        ast.Expr.expr_call as call:
+            var source = callable_source_create()
+            let info = peek_callee_info(ref_of(ctx), call.callee)
+            if info.kind == "function" or info.kind == "method":
+                match fn_sig_lookup(ref_of(ctx), info.symbol_index):
+                    Option.some as sig:
+                        if type_is_callable(sig.value.return_type):
+                            source.callable = true
+                            source.dep_return = Option[ptr_uint].some(value = info.symbol_index)
+                            return source
+                    Option.none:
+                        pass
+            # A call through a local callback value may itself return a callable.
+            if info.kind == "local":
+                unsafe:
+                    match read(call.callee):
+                        ast.Expr.expr_identifier as id:
+                            match scope_lookup_binding(ref_of(ctx), id.name):
+                                Option.some as bf:
+                                    let binding_ptr = ctx.shared.bindings.get(bf.value) else:
+                                        return source
+                                    let binding = unsafe: read(binding_ptr)
+                                    if binding.hint.call_return != null:
+                                        let ret_ptr = binding.hint.call_return else:
+                                            return source
+                                        let ret_ty = unsafe: read(ret_ptr)
+                                        if type_is_callable(ret_ty):
+                                            source.callable = true
+                                            source.tainted = true
+                                            return source
+                                Option.none:
+                                    pass
+                        _:
+                            pass
+            if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                source.callable = true
+                source.tainted = true
+            return source
+        ast.Expr.expr_prefix_cast as pc:
+            let target_ty = recorded_expr_type(ref_of(ctx), ep)
+            var source = source_from_expr(ref_of(ctx), pc.expression)
+            if type_is_callable(target_ty):
+                source.callable = true
+                if not callable_source_has_value(ref_of(source)):
+                    source.tainted = true
+            return source
+        ast.Expr.expr_unsafe as u:
+            var source = source_from_expr(ref_of(ctx), u.expression)
+            if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                source.callable = true
+                if not callable_source_has_value(ref_of(source)):
+                    source.tainted = true
+            return source
+        ast.Expr.expr_named as named:
+            return source_from_expr(ref_of(ctx), named.value)
+        ast.Expr.expr_if as cond:
+            var left = source_from_expr(ref_of(ctx), cond.then_expr)
+            var right = source_from_expr(ref_of(ctx), cond.else_expr)
+            defer: callable_source_release(ref_of(right))
+            let _ = callable_source_merge_into(ref_of(left), ref_of(right))
+            return left
+        ast.Expr.expr_detach as det:
+            return source_from_expr(ref_of(ctx), det.expression)
+        ast.Expr.expr_await as await_expr:
+            return source_from_expr(ref_of(ctx), await_expr.expression)
+        _:
+            var source = callable_source_create()
+            if type_is_callable(recorded_expr_type(ref_of(ctx), ep)):
+                source.callable = true
+                source.tainted = true
+            return source
+
+
+function hint_for_expr_value(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> BindingHint:
+    let rec_ty = recorded_expr_type(ref_of(ctx), ep)
+    match rec_ty:
+        types.Type.ty_error:
+            pass
+        _:
+            return hint_from_type(ref_of(ctx), rec_ty)
+    match unsafe: read(ep):
+        ast.Expr.expr_unsafe as u:
+            return hint_for_expr_value(ref_of(ctx), u.expression)
+        ast.Expr.expr_named as named:
+            return hint_for_expr_value(ref_of(ctx), named.value)
+        ast.Expr.expr_specialization as sp:
+            return hint_for_expr_value(ref_of(ctx), sp.callee)
+        ast.Expr.expr_prefix_cast as pc:
+            return hint_from_type_ref(ref_of(ctx), unsafe: read(pc.target_type))
+        ast.Expr.expr_identifier as id:
+            match scope_lookup_binding(ref_of(ctx), id.name):
+                Option.some as found:
+                    return hint_from_binding(ref_of(ctx), found.value)
+                Option.none:
+                    pass
+        ast.Expr.expr_member_access as ma:
+            let receiver_hint = recorded_owner_hint(ref_of(ctx), ma.receiver)
+            match hint_resolve_method(ref_of(ctx), receiver_hint, ma.member_name):
+                Option.some as method_index:
+                    match fn_sig_lookup(ref_of(ctx), method_index.value):
+                        Option.some as sig:
+                            return hint_from_type(ref_of(ctx), sig.value.return_type)
+                        Option.none:
+                            pass
+                Option.none:
+                    pass
+        ast.Expr.expr_call as call:
+            let info = peek_callee_info(ref_of(ctx), call.callee)
+            if info.kind == "function" or info.kind == "method":
+                match fn_sig_lookup(ref_of(ctx), info.symbol_index):
+                    Option.some as sig:
+                        return hint_from_type(ref_of(ctx), sig.value.return_type)
+                    Option.none:
+                        pass
+            if info.kind == "construction":
+                return hint_from_type_symbol(ref_of(ctx), info.symbol_index)
+            if info.kind == "local":
+                unsafe:
+                    match read(call.callee):
+                        ast.Expr.expr_identifier as id:
+                            match scope_lookup_binding(ref_of(ctx), id.name):
+                                Option.some as bf:
+                                    let binding_ptr = ctx.shared.bindings.get(bf.value) else:
+                                        return binding_hint_none()
+                                    let binding = unsafe: read(binding_ptr)
+                                    if binding.hint.call_return != null:
+                                        let ret_ptr = binding.hint.call_return else:
+                                            return binding.hint
+                                        return hint_from_type(ref_of(ctx), unsafe: read(ret_ptr))
+                                    return binding.hint
+                                Option.none:
+                                    pass
+                        _:
+                            pass
+        _:
+            pass
+    return binding_hint_none()
+
+
+function shared_mark_type_tainted(ctx: ref[WalkContext], t: types.Type) -> void:
+    let owner = owner_from_type(ref_of(ctx), t, 0)
+    if owner.kind != "named" or owner.name.len == 0:
+        return
+    var text = owner_type_text(ref_of(ctx), owner)
+    defer: text.release()
+    var index: ptr_uint = 0
+    while index < ctx.shared.tainted_types.len():
+        let item = ctx.shared.tainted_types.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(text.as_str()):
+            return
+        index += 1
+    ctx.shared.tainted_types.push(string.String.from_str(text.as_str()))
+
+
+function shared_type_is_tainted(ctx: ref[WalkContext], owner_text: str) -> bool:
+    var index: ptr_uint = 0
+    while index < ctx.shared.tainted_types.len():
+        let item = ctx.shared.tainted_types.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(owner_text):
+            return true
+        index += 1
+    return false
+
+
+function template_edge(
+    ctx: ref[WalkContext],
+    target: str,
+    kind: str,
+    certainty: str,
+    reason: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+) -> symbols.Edge:
+    var start: ptr_uint = 0
+    var end: ptr_uint = 0
+    if line > 0:
+        start = inspect_source.line_column_offset(ctx.view, line, column)
+        end = start + length
+        if end > ctx.view.source.len:
+            end = ctx.view.source.len
+    let sym = unsafe: read(ctx.module)
+    return symbols.Edge(
+        source = string.String.from_str(ctx.container.as_str()),
+        target = string.String.from_str(target),
+        kind = kind,
+        certainty = certainty,
+        reason = reason,
+        module_name = string.String.from_str(sym.name),
+        path_rel = string.String.from_str(sym.path_rel.as_str()),
+        line = line,
+        column = column,
+        start_offset = start,
+        end_offset = end,
+    )
+
+
+function emit_pending_call(
+    ctx: ref[WalkContext],
+    target: str,
+    kind: str,
+    reason: str,
+    line: ptr_uint,
+    column: ptr_uint,
+    length: ptr_uint,
+    kind_code: str,
+    binding_id: ptr_uint,
+    field_idx: ptr_uint,
+    iface_idx: Option[ptr_uint],
+    event_idx: Option[ptr_uint],
+    member_name: str,
+) -> ptr_uint:
+    let template = template_edge(
+        ref_of(ctx), target, kind, "unresolved", reason, line, column, length,
+    )
+    let index = ctx.shared.pending.len()
+    ctx.shared.pending.push(PendingSite(
+        kind_code = kind_code,
+        template = template,
+        binding_id = binding_id,
+        field_idx = field_idx,
+        iface_idx = iface_idx,
+        event_idx = event_idx,
+        member_name = member_name,
+    ))
+    return index
+
+
+function shared_record_downgrade(
+    ctx: ref[WalkContext],
+    range: EdgeRange,
+    resolved_reason: str,
+    owner_kind: str,
+    owner_index: ptr_uint,
+) -> void:
+    if range.end <= range.start:
+        return
+    ctx.shared.downgrades.push(PendingDowngrade(
+        edge_start = range.start,
+        edge_end = range.end,
+        resolved_reason = resolved_reason,
+        owner_kind = owner_kind,
+        owner_index = owner_index,
+    ))
+
+
+function record_param_transfer(
+    ctx: ref[WalkContext],
+    callee_idx: ptr_uint,
+    param_index: ptr_uint,
+    arg: ast.Argument,
+    range: EdgeRange,
+) -> void:
+    var source = source_from_expr(ref_of(ctx), arg.arg_value)
+    source.callable = true
+    if not callable_source_has_value(ref_of(source)):
+        source.tainted = true
+    let index = ctx.shared.transfers.len()
+    ctx.shared.transfers.push(ParamTransfer(
+        callee_idx = callee_idx,
+        param_index = param_index,
+        source = source,
+    ))
+    shared_record_downgrade(
+        ref_of(ctx), range, "callable-argument", "transfer", index,
+    )
+
+
+function record_call_arguments(
+    ctx: ref[WalkContext],
+    callee_idx: ptr_uint,
+    args: span[ast.Argument],
+    ranges: span[EdgeRange],
+) -> void:
+    let sig_opt = fn_sig_lookup(ref_of(ctx), callee_idx)
+    match sig_opt:
+        Option.some as sig:
+            var arg_index: ptr_uint = 0
+            while arg_index < args.len:
+                let arg = unsafe: read(args.data + arg_index)
+                var param_index = arg_index
+                var matched = false
+                match arg.arg_name:
+                    Option.some as arg_name:
+                        var search: ptr_uint = 0
+                        while search < sig.value.params.len:
+                            let p = unsafe: read(sig.value.params.data + search)
+                            if p.name.equal(arg_name.value):
+                                param_index = search
+                                matched = true
+                                break
+                            search += 1
+                        if not matched:
+                            arg_index += 1
+                            continue
+                    Option.none:
+                        pass
+                if param_index < sig.value.params.len:
+                    let param = unsafe: read(sig.value.params.data + param_index)
+                    if type_is_callable(param.ty):
+                        var range = EdgeRange(start = ptr_uint<-0, end = ptr_uint<-0)
+                        if arg_index < ranges.len:
+                            range = unsafe: read(ranges.data + arg_index)
+                        record_param_transfer(
+                            ref_of(ctx), callee_idx, param_index, arg, range,
+                        )
+                arg_index += 1
+        Option.none:
+            pass
+
+
+function record_struct_initializer(
+    ctx: ref[WalkContext],
+    type_symbol_index: ptr_uint,
+    args: span[ast.Argument],
+    ranges: span[EdgeRange],
+) -> void:
+    let fields = struct_fields_lookup(ref_of(ctx), type_symbol_index)
+    if fields.len == 0:
+        return
+    let type_sym = unsafe: read(fact_symbol_ptr(ctx.facts, type_symbol_index))
+    var arg_index: ptr_uint = 0
+    var positional: ptr_uint = 0
+    while arg_index < args.len:
+        let arg = unsafe: read(args.data + arg_index)
+        var field_index: ptr_uint = 0
+        var found = false
+        match arg.arg_name:
+            Option.some as arg_name:
+                var search: ptr_uint = 0
+                while search < fields.len:
+                    let fld = unsafe: read(fields.data + search)
+                    if fld.name.equal(arg_name.value):
+                        field_index = search
+                        found = true
+                        break
+                    search += 1
+            Option.none:
+                if positional < fields.len:
+                    field_index = positional
+                    found = true
+                positional += 1
+        if found:
+            let fld = unsafe: read(fields.data + field_index)
+            var field_qname = string.String.create()
+            defer: field_qname.release()
+            field_qname.append(type_sym.qualified_name.as_str())
+            field_qname.push_byte(46)
+            field_qname.append(fld.name)
+            match ctx.facts.find_qname(field_qname.as_str()):
+                Option.some as field_found:
+                    if type_is_callable(fld.ty) or type_is_callable(recorded_expr_type(ref_of(ctx), arg.arg_value)):
+                        var source = source_from_expr(ref_of(ctx), arg.arg_value)
+                        source.callable = true
+                        if not callable_source_has_value(ref_of(source)):
+                            source.tainted = true
+                        let summary_index = ctx.shared.fields.len()
+                        ctx.shared.fields.push(FieldSummary(
+                            field_idx = field_found.value,
+                            observed = true,
+                            source = source,
+                        ))
+                        if arg_index < ranges.len:
+                            let range = unsafe: read(ranges.data + arg_index)
+                            shared_record_downgrade(
+                                ref_of(ctx), range, "callable-field-value", "field", summary_index,
+                            )
+                Option.none:
+                    pass
+        arg_index += 1
+
+
+function record_return_value_opt(ctx: ref[WalkContext], value: ptr[ast.Expr]?, range: EdgeRange) -> void:
+    let p = value else:
+        return
+    record_return_value(ctx, p, range)
+
+
+function record_return_value(
+    ctx: ref[WalkContext],
+    value: ptr[ast.Expr],
+    range: EdgeRange,
+) -> void:
+    let fn_opt = current_function_symbol(ref_of(ctx))
+    match fn_opt:
+        Option.some as fn_index:
+            let value_ty = recorded_expr_type(ref_of(ctx), value)
+            if not type_is_callable(value_ty):
+                let source_test = source_from_expr(ref_of(ctx), value)
+                let callable_value = source_test.callable
+                var source = source_test
+                callable_source_release(ref_of(source))
+                if not callable_value:
+                    return
+            var source = source_from_expr(ref_of(ctx), value)
+            source.callable = true
+            if not callable_source_has_value(ref_of(source)):
+                source.tainted = true
+            let return_index = ctx.shared.returns.len()
+            ctx.shared.returns.push(ReturnSummary(
+                func_idx = fn_index.value,
+                observed = true,
+                source = source,
+            ))
+            shared_record_downgrade(
+                ref_of(ctx), range, "callable-return", "return", return_index,
+            )
+        Option.none:
+            pass
+
+
+function record_event_subscription(
+    ctx: ref[WalkContext],
+    event_idx: ptr_uint,
+    arg: ast.Argument,
+    range: EdgeRange,
+) -> void:
+    var source = source_from_expr(ref_of(ctx), arg.arg_value)
+    source.callable = true
+    if not callable_source_has_value(ref_of(source)):
+        source.tainted = true
+    let event_index = ctx.shared.events.len()
+    ctx.shared.events.push(EventSummary(
+        event_idx = event_idx,
+        observed = true,
+        source = source,
+    ))
+    shared_record_downgrade(
+        ref_of(ctx), range, "event-callback", "event", event_index,
+    )
+
+
+function record_field_assignment(
+    ctx: ref[WalkContext],
+    field_idx: ptr_uint,
+    value: ptr[ast.Expr],
+    range: EdgeRange,
+) -> void:
+    let fld_sym = unsafe: read(fact_symbol_ptr(ctx.facts, field_idx))
+    var source = source_from_expr(ref_of(ctx), value)
+    if not type_is_callable(recorded_expr_type(ref_of(ctx), value)) and not source.callable:
+        callable_source_release(ref_of(source))
+        return
+    source.callable = true
+    if not callable_source_has_value(ref_of(source)):
+        source.tainted = true
+    let summary_index = ctx.shared.fields.len()
+    ctx.shared.fields.push(FieldSummary(
+        field_idx = field_idx,
+        observed = true,
+        source = source,
+    ))
+    let _ = fld_sym
+    shared_record_downgrade(
+        ref_of(ctx), range, "callable-field-value", "field", summary_index,
+    )
+
+
+function shared_add_tainted_text(shared: ref[SharedResolution], text: str) -> void:
+    var index: ptr_uint = 0
+    while index < shared.tainted_types.len():
+        let item = shared.tainted_types.get(index) else:
+            break
+        if unsafe: read(item).as_str().equal(text):
+            return
+        index += 1
+    shared.tainted_types.push(string.String.from_str(text))
+
+
+function shared_mark_expr_tainted(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> void:
+    var text = string.String.create()
+    defer: text.release()
+    let ty = recorded_expr_type(ref_of(ctx), ep)
+    match ty:
+        types.Type.ty_error:
+            let hint = hint_for_expr_value(ref_of(ctx), ep)
+            if hint.kind == "named" and hint.name.len > 0:
+                let owner = OwnerRef(module = hint.module, name = hint.name, kind = "named")
+                text = owner_type_text(ref_of(ctx), owner)
+        _:
+            let owner = owner_from_type(ref_of(ctx), ty, 0)
+            if owner.kind == "named" and owner.name.len > 0:
+                text = owner_type_text(ref_of(ctx), owner)
+    if text.len() == 0:
+        return
+    match ctx.facts.find_qname(text.as_str()):
+        Option.some as found:
+            let sym = unsafe: read(fact_symbol_ptr(ctx.facts, found.value))
+            if sym.kind == "struct" or sym.kind == "union":
+                shared_add_tainted_text(ctx.shared, text.as_str())
+        Option.none:
+            pass
+
+
+function push_cloned_template_edge(
+    facts: ref[symbols.FactSet],
+    template: ref[symbols.Edge],
+    target: str,
+    certainty: str,
+    reason: str,
+) -> void:
+    let edge = unsafe: read(template)
+    facts.edges.push(symbols.Edge(
+        source = string.String.from_str(edge.source.as_str()),
+        target = string.String.from_str(target),
+        kind = edge.kind,
+        certainty = certainty,
+        reason = reason,
+        module_name = string.String.from_str(edge.module_name.as_str()),
+        path_rel = string.String.from_str(edge.path_rel.as_str()),
+        line = edge.line,
+        column = edge.column,
+        start_offset = edge.start_offset,
+        end_offset = edge.end_offset,
+    ))
+
+
+function binding_owner_is_external(
+    facts: ref[symbols.FactSet],
+    binding: ref[BindingInfo],
+) -> bool:
+    match binding.param_callee:
+        Option.some as callee:
+            let sym_ptr = fact_symbol_ptr(ref_of(facts), callee.value)
+            return unsafe: read(sym_ptr).is_external
+        Option.none:
+            return false
+
+
+function transfer_callee_is_external(
+    facts: ref[symbols.FactSet],
+    transfer: ref[ParamTransfer],
+) -> bool:
+    let sym_ptr = fact_symbol_ptr(ref_of(facts), transfer.callee_idx)
+    return unsafe: read(sym_ptr).is_external
+
+
+function pending_source_is_external(facts: ref[symbols.FactSet], source: str) -> bool:
+    match facts.find_qname(source):
+        Option.some as found:
+            let sym_ptr = fact_symbol_ptr(ref_of(facts), found.value)
+            return unsafe: read(sym_ptr).is_external
+        Option.none:
+            return false
+
+
+function shared_binding_transfer_matches(
+    binding: ref[BindingInfo],
+    transfer: ref[ParamTransfer],
+) -> bool:
+    if not binding.is_param:
+        return false
+    match binding.param_callee:
+        Option.some as callee:
+            if callee.value != transfer.callee_idx:
+                return false
+        Option.none:
+            return false
+    return binding.param_index == transfer.param_index
+
+
+function resolve_source_dependencies(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+    src: ref[CallableSource],
+) -> bool:
+    var changed = false
+    match src.dep_binding:
+        Option.some as dep:
+            let binding_ptr = shared.bindings.get(dep.value)
+            if binding_ptr == null:
+                if not src.tainted:
+                    src.tainted = true
+                    changed = true
+            else:
+                if callable_source_merge_into(
+                    src, ref_of(unsafe: read(binding_ptr).source),
+                ):
+                    changed = true
+        Option.none:
+            pass
+    match src.dep_return:
+        Option.some as dep:
+            var observed = false
+            var ri: ptr_uint = 0
+            while ri < shared.returns.len():
+                let rp = shared.returns.get(ri) else:
+                    break
+                let ret = unsafe: read(rp)
+                if ret.func_idx == dep.value and ret.observed:
+                    observed = true
+                    if callable_source_merge_into(src, ref_of(unsafe: read(rp).source)):
+                        changed = true
+                ri += 1
+            if not observed and not src.tainted:
+                src.tainted = true
+                changed = true
+        Option.none:
+            pass
+    match src.dep_field:
+        Option.some as dep:
+            var observed = false
+            var fi: ptr_uint = 0
+            while fi < shared.fields.len():
+                let fp = shared.fields.get(fi) else:
+                    break
+                let field = unsafe: read(fp)
+                if field.field_idx == dep.value and field.observed:
+                    observed = true
+                    if callable_source_merge_into(src, ref_of(unsafe: read(fp).source)):
+                        changed = true
+                fi += 1
+            if not observed and not src.tainted:
+                src.tainted = true
+                changed = true
+        Option.none:
+            pass
+    return changed
+
+
+function shared_resolve_sources(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+) -> void:
+    var iterations: ptr_uint = 0
+    var changed = true
+    while changed and iterations < 128:
+        changed = false
+        iterations += 1
+        # Merge parameter transfers into their parameter bindings.
+        var ti: ptr_uint = 0
+        while ti < shared.transfers.len():
+            let tp = shared.transfers.get(ti) else:
+                break
+            if resolve_source_dependencies(
+                facts, ref_of(shared), ref_of(unsafe: read(tp).source),
+            ):
+                changed = true
+            var bi: ptr_uint = 0
+            while bi < shared.bindings.len():
+                let bp = shared.bindings.get(bi) else:
+                    break
+                if shared_binding_transfer_matches(
+                    ref_of(unsafe: read(bp)), ref_of(unsafe: read(tp)),
+                ):
+                    if callable_source_merge_into_impl(
+                        ref_of(unsafe: read(bp).source),
+                        ref_of(unsafe: read(tp).source),
+                        not transfer_callee_is_external(
+                            ref_of(facts), ref_of(unsafe: read(tp)),
+                        ),
+                    ):
+                        changed = true
+                bi += 1
+            ti += 1
+        # Resolve binding dependencies.  Parameter callbacks with no observed
+        # project call site remain fail-closed unknown.
+        var bj: ptr_uint = 0
+        while bj < shared.bindings.len():
+            let bp = shared.bindings.get(bj) else:
+                break
+            let binding = unsafe: read(bp)
+            if binding.is_param:
+                var matched = false
+                var mi: ptr_uint = 0
+                while mi < shared.transfers.len():
+                    let mp = shared.transfers.get(mi) else:
+                        break
+                    if shared_binding_transfer_matches(
+                        ref_of(unsafe: read(bp)), ref_of(unsafe: read(mp)),
+                    ):
+                        matched = true
+                        break
+                    mi += 1
+                if (
+                    not matched
+                    and not binding.source.tainted
+                    and not binding_owner_is_external(ref_of(facts), ref_of(binding))
+                ):
+                    unsafe: read(bp).source.tainted = true
+                    changed = true
+            if resolve_source_dependencies(
+                facts, ref_of(shared), ref_of(unsafe: read(bp).source),
+            ):
+                changed = true
+            bj += 1
+        # Resolve return/field/event sources.
+        var ri: ptr_uint = 0
+        while ri < shared.returns.len():
+            let rp = shared.returns.get(ri) else:
+                break
+            if resolve_source_dependencies(
+                facts, ref_of(shared), ref_of(unsafe: read(rp).source),
+            ):
+                changed = true
+            ri += 1
+        var fi: ptr_uint = 0
+        while fi < shared.fields.len():
+            let fp = shared.fields.get(fi) else:
+                break
+            if resolve_source_dependencies(
+                facts, ref_of(shared), ref_of(unsafe: read(fp).source),
+            ):
+                changed = true
+            fi += 1
+        var ei: ptr_uint = 0
+        while ei < shared.events.len():
+            let ep = shared.events.get(ei) else:
+                break
+            if resolve_source_dependencies(
+                facts, ref_of(shared), ref_of(unsafe: read(ep).source),
+            ):
+                changed = true
+            ei += 1
+    if changed:
+        # Fail closed on dependency cycles that did not stabilize.
+        var bi: ptr_uint = 0
+        while bi < shared.bindings.len():
+            let bp = shared.bindings.get(bi) else:
+                break
+            unsafe: read(bp).source.tainted = true
+            bi += 1
+
+
+function apply_pending_downgrades(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+) -> void:
+    var di: ptr_uint = 0
+    while di < shared.downgrades.len():
+        let dp = shared.downgrades.get(di) else:
+            break
+        let downgrade = unsafe: read(dp)
+        var resolved = false
+        match downgrade.owner_kind:
+            "binding":
+                let sp = shared.bindings.get(downgrade.owner_index)
+                if sp != null:
+                    let src = unsafe: read(sp).source
+                    resolved = src.callable and not src.tainted and callable_source_has_value(ref_of(src))
+            "transfer":
+                let sp = shared.transfers.get(downgrade.owner_index)
+                if sp != null:
+                    let src = unsafe: read(sp).source
+                    resolved = src.callable and not src.tainted and callable_source_has_value(ref_of(src))
+            "field":
+                let sp = shared.fields.get(downgrade.owner_index)
+                if sp != null:
+                    let src = unsafe: read(sp).source
+                    resolved = src.callable and not src.tainted and callable_source_has_value(ref_of(src))
+            "return":
+                let sp = shared.returns.get(downgrade.owner_index)
+                if sp != null:
+                    let src = unsafe: read(sp).source
+                    resolved = src.callable and not src.tainted and callable_source_has_value(ref_of(src))
+            "event":
+                let sp = shared.events.get(downgrade.owner_index)
+                if sp != null:
+                    let src = unsafe: read(sp).source
+                    resolved = src.callable and not src.tainted and callable_source_has_value(ref_of(src))
+            _:
+                pass
+        if resolved:
+            var ei: ptr_uint = downgrade.edge_start
+            while ei < downgrade.edge_end and ei < facts.edges.len():
+                let ep = facts.edges.get(ei) else:
+                    break
+                let edge = unsafe: read(ep)
+                if edge.kind == "value_reference":
+                    if (
+                        edge.reason == "callable-value"
+                        or edge.reason == "imported-callable-value"
+                        or edge.reason == "global-callable"
+                    ):
+                        unsafe: read(ep).reason = downgrade.resolved_reason
+                ei += 1
+        di += 1
+
+
+function candidate_methods_by_name(
+    facts: ref[symbols.FactSet],
+    member_name: str,
+) -> vec.Vec[ptr_uint]:
+    var result = vec.Vec[ptr_uint].create()
+    var index: ptr_uint = 0
+    while index < facts.symbols.len():
+        let sp = facts.symbols.get(index) else:
+            break
+        let sym = unsafe: read(sp)
+        if (
+            (sym.kind == "method" or sym.kind == "interface_method")
+            and sym.name.as_str().equal(member_name)
+        ):
+            add_unique_target(ref_of(result), index)
+        index += 1
+    return result
+
+
+function add_unique_target(targets: ref[vec.Vec[ptr_uint]], index: ptr_uint) -> void:
+    var i: ptr_uint = 0
+    while i < targets.len():
+        let item = targets.get(i) else:
+            break
+        if unsafe: read(item) == index:
+            return
+        i += 1
+    targets.push(index)
+
+
+function resolve_dynamic_targets(
+    facts: ref[symbols.FactSet],
+    iface_opt: Option[ptr_uint],
+    member_name: str,
+) -> vec.Vec[ptr_uint]:
+    var targets = vec.Vec[ptr_uint].create()
+    match iface_opt:
+        Option.none:
+            return targets
+        Option.some as iface_found:
+            let isym_ptr = fact_symbol_ptr(ref_of(facts), iface_found.value)
+            let iface_qname = unsafe: read(isym_ptr).qualified_name.as_str()
+            match symbols.find_method_symbol(ref_of(facts), iface_qname, member_name):
+                Option.some as found:
+                    add_unique_target(ref_of(targets), found.value)
+                Option.none:
+                    pass
+            var ei: ptr_uint = 0
+            while ei < facts.edges.len():
+                let ep = facts.edges.get(ei) else:
+                    break
+                let edge = unsafe: read(ep)
+                if (
+                    edge.kind == "type_reference"
+                    and edge.reason == "implementation"
+                    and edge.target.as_str().equal(iface_qname)
+                ):
+                    let source_type = edge.source.as_str()
+                    match symbols.find_method_symbol(ref_of(facts), source_type, member_name):
+                        Option.some as found:
+                            add_unique_target(ref_of(targets), found.value)
+                        Option.none:
+                            pass
+                ei += 1
+    return targets
+
+
+function emit_pending_resolution(
+    facts: ref[symbols.FactSet],
+    template: ref[symbols.Edge],
+    targets: ref[vec.Vec[ptr_uint]],
+    certainty: str,
+    reason: str,
+) -> void:
+    var i: ptr_uint = 0
+    while i < targets.len():
+        let tp = targets.get(i) else:
+            break
+        let target_idx = unsafe: read(tp)
+        let sym_ptr = fact_symbol_ptr(ref_of(facts), target_idx)
+        let qname = unsafe: read(sym_ptr).qualified_name.as_str()
+        push_cloned_template_edge(ref_of(facts), template, qname, certainty, reason)
+        i += 1
+
+
+function field_symbol_owner_tainted(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+    field_idx: ptr_uint,
+) -> bool:
+    let sym_ptr = fact_symbol_ptr(ref_of(facts), field_idx)
+    let owner = unsafe: read(sym_ptr).owner_type.as_str()
+    var i: ptr_uint = 0
+    while i < shared.tainted_types.len():
+        let tp = shared.tainted_types.get(i) else:
+            break
+        if unsafe: read(tp).as_str().equal(owner):
+            return true
+        i += 1
+    return false
+
+
+function resolve_pending_sites(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+) -> void:
+    var pi: ptr_uint = 0
+    while pi < shared.pending.len():
+        let pp = shared.pending.get(pi) else:
+            break
+        let pending = unsafe: read(pp)
+        let template_ptr = ref_of(unsafe: read(pp).template)
+        var resolved = false
+        var kind = "call"
+        var reason = pending.template.reason
+        match pending.kind_code:
+            "local":
+                let bp = shared.bindings.get(pending.binding_id)
+                if bp == null:
+                    pass
+                else:
+                    let binding = unsafe: read(bp)
+                    if binding.param_callee.is_none() and binding.is_param and not binding.source.tainted:
+                        # A callback parameter with no callee (closure parameter)
+                        # stays fail-closed.
+                        pass
+                    else:
+                        let src = binding.source
+                        if not src.tainted:
+                            if src.targets.len() > 0:
+                                emit_pending_resolution(
+                                    ref_of(facts), template_ptr, ref_of(src.targets),
+                                    "possible", "callable-local",
+                                )
+                                resolved = true
+                            else if binding.is_param and not callable_source_has_value(ref_of(src)):
+                                # Parameter with zero project call sites: closed-world
+                                # has no target.
+                                resolved = true
+                            else if (
+                                src.targets.len() == 0 and not src.tainted
+                                and pending_source_is_external(
+                                    ref_of(facts), pending.template.source.as_str(),
+                                )
+                            ):
+                                # Source-available standard-library internals forward
+                                # callbacks only from observed project call sites; no
+                                # observed callable value means no target in this package.
+                                resolved = true
+            "field":
+                if field_symbol_owner_tainted(
+                    ref_of(facts), ref_of(shared), pending.field_idx,
+                ):
+                    pass
+                else:
+                    var combined = callable_source_create()
+                    var observed = false
+                    var fi: ptr_uint = 0
+                    while fi < shared.fields.len():
+                        let fp = shared.fields.get(fi) else:
+                            break
+                        let summary = unsafe: read(fp)
+                        if summary.field_idx == pending.field_idx and summary.observed:
+                            observed = true
+                            let _ = callable_source_merge_into(
+                                ref_of(combined), ref_of(unsafe: read(fp).source),
+                            )
+                        fi += 1
+                    if observed and not combined.tainted:
+                        kind = "method_call"
+                        reason = "callable-field"
+                        emit_pending_resolution(
+                            ref_of(facts), template_ptr, ref_of(combined.targets),
+                            "possible", reason,
+                        )
+                        resolved = true
+                    callable_source_release(ref_of(combined))
+            "dynamic":
+                var targets = resolve_dynamic_targets(
+                    ref_of(facts), pending.iface_idx, pending.member_name,
+                )
+                if targets.len() > 0:
+                    kind = "method_call"
+                    reason = "dynamic-dispatch"
+                    emit_pending_resolution(
+                        ref_of(facts), template_ptr, ref_of(targets),
+                        "possible", reason,
+                    )
+                    resolved = true
+                targets.release()
+            "receiver":
+                var targets = candidate_methods_by_name(ref_of(facts), pending.member_name)
+                if targets.len() > 0:
+                    kind = "method_call"
+                    reason = "method-candidates"
+                    emit_pending_resolution(
+                        ref_of(facts), template_ptr, ref_of(targets),
+                        "possible", reason,
+                    )
+                    resolved = true
+                targets.release()
+            "event-emit":
+                var combined = callable_source_create()
+                match pending.event_idx:
+                    Option.some as event_found:
+                        var ei: ptr_uint = 0
+                        while ei < shared.events.len():
+                            let ep = shared.events.get(ei) else:
+                                break
+                            let summary = unsafe: read(ep)
+                            if summary.event_idx == event_found.value and summary.observed:
+                                let _ = callable_source_merge_into(
+                                    ref_of(combined), ref_of(unsafe: read(ep).source),
+                                )
+                            ei += 1
+                        if not combined.tainted:
+                            kind = "call"
+                            reason = "event-dispatch"
+                            if combined.targets.len() > 0:
+                                emit_pending_resolution(
+                                    ref_of(facts), template_ptr, ref_of(combined.targets),
+                                    "possible", reason,
+                                )
+                            resolved = true
+                    Option.none:
+                        pass
+                callable_source_release(ref_of(combined))
+            _:
+                pass
+        if not resolved:
+            # Keep the placeholder edge byte-for-byte as an honest gap.
+            let edge = unsafe: read(template_ptr)
+            push_cloned_template_edge(
+                ref_of(facts), template_ptr, edge.target.as_str(),
+                edge.certainty, edge.reason,
+            )
+        pi += 1
+
+
+function resolve_shared_calls(
+    facts: ref[symbols.FactSet],
+    shared: ref[SharedResolution],
+) -> void:
+    shared_resolve_sources(ref_of(facts), ref_of(shared))
+    apply_pending_downgrades(ref_of(facts), ref_of(shared))
+    resolve_pending_sites(ref_of(facts), ref_of(shared))
 
 
 function owner_qname_of_symbol(facts: ref[symbols.FactSet], idx: ptr_uint) -> string.String:
@@ -740,6 +2937,7 @@ function handle_member_call(
                         ref_of(ctx), found.value, "method_call", "static-method-call",
                         line, column, member_name.len,
                     )
+                    walk_expr(ref_of(ctx), receiver)
                     return
                 Option.none:
                     pass
@@ -759,44 +2957,69 @@ function handle_member_call(
                                 )
                             Option.none:
                                 pass
+                        walk_expr(ref_of(ctx), receiver)
                         return
                     if member_sym.kind == "enum_member" or member_sym.kind == "flags_member":
                         emit_member_symbol_edge(
                             ref_of(ctx), member_idx.value, "enum-member",
                             line, column, member_name.len,
                         )
+                        walk_expr(ref_of(ctx), receiver)
                         return
                     if member_sym.kind == "field":
                         emit_member_symbol_edge(
                             ref_of(ctx), member_idx.value, "field-access",
                             line, column, member_name.len,
                         )
-                        emit_edge(
-                            ref_of(ctx), "", "call", "unresolved", "callable-field",
-                            line, column, member_name.len,
+                        let _ = emit_pending_call(
+                            ref_of(ctx), "", "call", "callable-field",
+                            line, column, member_name.len, "field",
+                            ptr_uint<-0, member_idx.value,
+                            Option[ptr_uint].none(), Option[ptr_uint].none(),
+                            member_name,
                         )
+                        walk_expr(ref_of(ctx), receiver)
                         return
                     emit_member_symbol_edge(
                         ref_of(ctx), member_idx.value, "static-member",
                         line, column, member_name.len,
                     )
+                    walk_expr(ref_of(ctx), receiver)
                     return
                 Option.none:
                     pass
             if ctx.facts.find_qname(owner.as_str()).is_none():
                 # Builtin/type-like receiver with no method symbol (e.g. a
                 # language-level `with` or primitive helper).
+                walk_expr(ref_of(ctx), receiver)
                 return
             emit_edge(
                 ref_of(ctx), "", "call", "unresolved", reason_prefix + "unknown-static-call",
                 line, column, member_name.len,
             )
+            walk_expr(ref_of(ctx), receiver)
             return
         Option.none:
             pass
 
     # 3. Instance method / callable field receiver.
     let recv_ty = recorded_expr_type(ref_of(ctx), receiver)
+    match event_symbol_for_receiver(ref_of(ctx), receiver, recv_ty):
+        Option.some as event_found:
+            if member_name.equal("emit"):
+                let _ = emit_pending_call(
+                    ref_of(ctx), "", "call", "event-dispatch",
+                    line, column, member_name.len, "event-emit",
+                    ptr_uint<-0, ptr_uint<-0,
+                    Option[ptr_uint].none(),
+                    Option[ptr_uint].some(value = event_found.value),
+                    member_name,
+                )
+            walk_expr(ref_of(ctx), receiver)
+            return
+        Option.none:
+            pass
+    var handled = false
     match resolve_method_for_type(ref_of(ctx), recv_ty, member_name, 0):
         Option.some as method_idx:
             emit_construction_or_call(
@@ -804,37 +3027,101 @@ function handle_member_call(
                 reason_prefix + "method-call",
                 line, column, member_name.len,
             )
+            handled = true
         Option.none:
-            let owner = owner_from_type(ref_of(ctx), recv_ty, 0)
-            if owner.kind == "dynamic":
-                emit_edge(
-                    ref_of(ctx), "", "call", "unresolved", "dynamic-dispatch",
+            pass
+    let owner = owner_from_type(ref_of(ctx), recv_ty, 0)
+    if not handled and owner.kind == "dynamic":
+        let iface = dynamic_interface_for_type(ref_of(ctx), recv_ty)
+        let _ = emit_pending_call(
+            ref_of(ctx), "", "call", "dynamic-dispatch",
+            line, column, member_name.len, "dynamic",
+            ptr_uint<-0, ptr_uint<-0, iface,
+            Option[ptr_uint].none(), member_name,
+        )
+        handled = true
+    if not handled and owner.kind == "named" and owner.name.len > 0:
+        var text = owner_type_text(ref_of(ctx), owner)
+        defer: text.release()
+        match resolve_field_symbol(ref_of(ctx), text.as_str(), member_name):
+            Option.some as field_idx:
+                emit_member_symbol_edge(
+                    ref_of(ctx), field_idx.value, "field-access",
                     line, column, member_name.len,
                 )
-            else if owner.kind == "named" and owner.name.len > 0:
-                var text = owner_type_text(ref_of(ctx), owner)
-                defer: text.release()
-                match resolve_field_symbol(ref_of(ctx), text.as_str(), member_name):
-                    Option.some as field_idx:
-                        emit_member_symbol_edge(
-                            ref_of(ctx), field_idx.value, "callable-field",
-                            line, column, member_name.len,
-                        )
-                        emit_edge(
-                            ref_of(ctx), "", "call", "unresolved", "callable-field",
-                            line, column, member_name.len,
-                        )
-                    Option.none:
-                        if not type_is_builtin_receiver(recv_ty, 0):
-                            emit_edge(
-                                ref_of(ctx), "", "call", "unresolved", "unknown-receiver",
-                                line, column, member_name.len,
-                            )
-            else if not type_is_builtin_receiver(recv_ty, 0):
-                emit_edge(
-                    ref_of(ctx), "", "call", "unresolved", "unknown-receiver",
-                    line, column, member_name.len,
+                let _ = emit_pending_call(
+                    ref_of(ctx), "", "call", "callable-field",
+                    line, column, member_name.len, "field",
+                    ptr_uint<-0, field_idx.value,
+                    Option[ptr_uint].none(), Option[ptr_uint].none(),
+                    member_name,
                 )
+                handled = true
+            Option.none:
+                pass
+    if not handled:
+        let hint = recorded_owner_hint(ref_of(ctx), receiver)
+        if hint.kind == "dynamic":
+            let _ = emit_pending_call(
+                ref_of(ctx), "", "call", "dynamic-dispatch",
+                line, column, member_name.len, "dynamic",
+                ptr_uint<-0, ptr_uint<-0, hint.iface,
+                Option[ptr_uint].none(), member_name,
+            )
+            handled = true
+        if not handled and hint.kind == "type":
+            match resolve_method_for_type(ref_of(ctx), hint.ty, member_name, 0):
+                Option.some as method_idx:
+                    emit_construction_or_call(
+                        ref_of(ctx), method_idx.value, "method_call",
+                        reason_prefix + "method-call",
+                        line, column, member_name.len,
+                    )
+                    handled = true
+                Option.none:
+                    pass
+        if not handled:
+            match hint_resolve_method(ref_of(ctx), hint, member_name):
+                Option.some as method_idx:
+                    emit_construction_or_call(
+                        ref_of(ctx), method_idx.value, "method_call",
+                        reason_prefix + "method-call",
+                        line, column, member_name.len,
+                    )
+                    handled = true
+                Option.none:
+                    pass
+        if not handled:
+            match hint_resolve_field(ref_of(ctx), hint, member_name):
+                Option.some as field_idx:
+                    emit_member_symbol_edge(
+                        ref_of(ctx), field_idx.value, "field-access",
+                        line, column, member_name.len,
+                    )
+                    let _ = emit_pending_call(
+                        ref_of(ctx), "", "call", "callable-field",
+                        line, column, member_name.len, "field",
+                        ptr_uint<-0, field_idx.value,
+                        Option[ptr_uint].none(), Option[ptr_uint].none(),
+                        member_name,
+                    )
+                    handled = true
+                Option.none:
+                    pass
+    if not handled:
+        if member_name.equal("with") or type_is_builtin_receiver(recv_ty, 0):
+            handled = true
+        else:
+            let hint = recorded_owner_hint(ref_of(ctx), receiver)
+            if hint_is_builtin_receiver(hint):
+                handled = true
+    if not handled:
+        let _ = emit_pending_call(
+            ref_of(ctx), "", "call", reason_prefix + "unknown-receiver",
+            line, column, member_name.len, "receiver",
+            ptr_uint<-0, ptr_uint<-0,
+            Option[ptr_uint].none(), Option[ptr_uint].none(), member_name,
+        )
     walk_expr(ref_of(ctx), receiver)
 
 
@@ -906,6 +3193,8 @@ function is_builtin_call_like(id_name: str) -> bool:
         return true
     if id_name.equal("attributes_of") or id_name.equal("members_of") or id_name.equal("attribute_arg"):
         return true
+    if id_name.equal("has_attribute") or id_name.equal("callable_of") or id_name.equal("static_assert"):
+        return true
     if id_name.equal("read") or id_name.equal("volatile_read") or id_name.equal("volatile_write"):
         return true
     if id_name.equal("ptr_of") or id_name.equal("const_ptr_of") or id_name.equal("ref_of"):
@@ -930,10 +3219,19 @@ function walk_identifier_call(
     has_specialization: bool,
 ) -> void:
     if scope_is_local(ref_of(ctx), id_name):
-        emit_edge(
-            ref_of(ctx), "", "call", "unresolved", "indirect-call",
-            line, column, id_name.len,
-        )
+        match scope_lookup_binding(ref_of(ctx), id_name):
+            Option.some as binding_found:
+                let _ = emit_pending_call(
+                    ref_of(ctx), "", "call", "indirect-call",
+                    line, column, id_name.len, "local",
+                    binding_found.value, ptr_uint<-0,
+                    Option[ptr_uint].none(), Option[ptr_uint].none(), id_name,
+                )
+            Option.none:
+                emit_edge(
+                    ref_of(ctx), "", "call", "unresolved", "indirect-call",
+                    line, column, id_name.len,
+                )
         return
     let mf = unsafe: read(ctx.mf)
     let fn_ptr = mf.functions.get(id_name)
@@ -973,7 +3271,12 @@ function walk_identifier_call(
     )
 
 
-function walk_call(ctx: ref[WalkContext], callee: ptr[ast.Expr], args: span[ast.Argument]) -> void:
+function walk_call(
+    ctx: ref[WalkContext],
+    call_expr: ptr[ast.Expr],
+    callee: ptr[ast.Expr],
+    args: span[ast.Argument],
+) -> void:
     var actual_callee = callee
     var has_specialization = false
     unsafe:
@@ -1003,11 +3306,52 @@ function walk_call(ctx: ref[WalkContext], callee: ptr[ast.Expr], args: span[ast.
                     line, column, 0,
                 )
                 walk_expr(ref_of(ctx), actual_callee)
+    var ranges = vec.Vec[EdgeRange].create()
+    defer: ranges.release()
     var ai: ptr_uint = 0
     while ai < args.len:
         let arg = unsafe: read(args.data + ai)
+        let start = ctx.facts.edges.len()
         walk_expr(ref_of(ctx), arg.arg_value)
+        let finish = ctx.facts.edges.len()
+        ranges.push(EdgeRange(start = start, end = finish))
         ai += 1
+    let info = peek_callee_info(ref_of(ctx), actual_callee)
+    if info.kind == "function" or info.kind == "method":
+        record_call_arguments(
+            ref_of(ctx), info.symbol_index, args, ranges.as_span(),
+        )
+    else if info.kind == "construction":
+        record_struct_initializer(
+            ref_of(ctx), info.symbol_index, args, ranges.as_span(),
+        )
+    else if info.kind == "event":
+        match info.event:
+            Option.some as event_found:
+                if (
+                    args.len > 0 and ranges.len() > 0
+                    and (info.member_name.equal("subscribe")
+                    or info.member_name.equal("subscribe_once"))
+                ):
+                    let range_ptr = ranges.get(0) else:
+                        return
+                    record_event_subscription(
+                        ref_of(ctx), event_found.value,
+                        unsafe: read(args.data),
+                        unsafe: read(range_ptr),
+                    )
+            Option.none:
+                pass
+    else if info.kind == "local":
+        let bp = ctx.shared.bindings.get(info.binding_id)
+        if bp != null:
+            let binding = unsafe: read(bp)
+            if binding.source.tainted:
+                shared_mark_expr_tainted(ref_of(ctx), call_expr)
+    else if info.kind == "builtin":
+        pass
+    else if info.kind == "unknown":
+        shared_mark_expr_tainted(ref_of(ctx), call_expr)
 
 
 function walk_member_expr(
@@ -1079,13 +3423,22 @@ function walk_member_expr(
                     pass
             # A generic specialization member like `Vec[int].none` resolves to
             # the type's arm through the same static lookup above; if absent,
-            # fall through to receiver walking only when it is not a type.
+            # try a static method reference used as a value.
+            match method_lookup_text(ref_of(ctx), owner.as_str(), member_name):
+                Option.some as found:
+                    emit_symbol_edge_by_index(
+                        ref_of(ctx), found.value, "value_reference", "proven",
+                        "callable-value", line, column, member_name.len,
+                    )
+                Option.none:
+                    pass
             return
         Option.none:
             pass
     # Instance field/member access.
     let recv_ty = recorded_expr_type(ref_of(ctx), receiver)
     let owner = owner_from_type(ref_of(ctx), recv_ty, 0)
+    var field_found = false
     if owner.kind == "named" and owner.name.len > 0:
         var text = owner_type_text(ref_of(ctx), owner)
         defer: text.release()
@@ -1099,6 +3452,38 @@ function walk_member_expr(
                     reason = "variant-arm"
                 emit_member_symbol_edge(
                     ref_of(ctx), member_idx.value, reason, line, column, member_name.len,
+                )
+                field_found = true
+            Option.none:
+                pass
+    if not field_found:
+        let hint = recorded_owner_hint(ref_of(ctx), receiver)
+        match hint_resolve_field(ref_of(ctx), hint, member_name):
+            Option.some as member_idx:
+                emit_member_symbol_edge(
+                    ref_of(ctx), member_idx.value, "field-access",
+                    line, column, member_name.len,
+                )
+                field_found = true
+            Option.none:
+                pass
+    if not field_found:
+        match resolve_method_for_type(ref_of(ctx), recv_ty, member_name, 0):
+            Option.some as method_idx:
+                emit_symbol_edge_by_index(
+                    ref_of(ctx), method_idx.value, "value_reference", "proven",
+                    "callable-value", line, column, member_name.len,
+                )
+                field_found = true
+            Option.none:
+                pass
+    if not field_found:
+        let hint = recorded_owner_hint(ref_of(ctx), receiver)
+        match hint_resolve_method(ref_of(ctx), hint, member_name):
+            Option.some as method_idx:
+                emit_symbol_edge_by_index(
+                    ref_of(ctx), method_idx.value, "value_reference", "proven",
+                    "callable-value", line, column, member_name.len,
                 )
             Option.none:
                 pass
@@ -1142,7 +3527,7 @@ function walk_expr(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> void:
             ast.Expr.expr_member_access as ma:
                 walk_member_expr(ref_of(ctx), ma.receiver, ma.member_name, ma.line, ma.column)
             ast.Expr.expr_call as call:
-                walk_call(ref_of(ctx), call.callee, call.args)
+                walk_call(ref_of(ctx), ep, call.callee, call.args)
             ast.Expr.expr_index_access as ix:
                 walk_expr(ref_of(ctx), ix.receiver)
                 walk_expr(ref_of(ctx), ix.index)
@@ -1179,7 +3564,14 @@ function walk_expr(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> void:
                 var pi: ptr_uint = 0
                 while pi < pr.method_params.len:
                     let param = read(pr.method_params.data + pi)
-                    scope_bind(ref_of(ctx), param.name)
+                    let hint = hint_from_type_ref(ref_of(ctx), param.param_type)
+                    var source = callable_source_create()
+                    if hint.kind == "callable" or type_is_callable(hint.ty):
+                        source.callable = true
+                    let _ = scope_bind_info(
+                        ref_of(ctx), param.name, hint, source, true,
+                        Option[ptr_uint].none(), ptr_uint<-0,
+                    )
                     walk_type_ref(ref_of(ctx), param.param_type, "parameter-type")
                     pi += 1
                 let ret = pr.return_type
@@ -1204,6 +3596,7 @@ function walk_expr(ctx: ref[WalkContext], ep: ptr[ast.Expr]) -> void:
             ast.Expr.expr_prefix_cast as pc:
                 walk_type_ref(ref_of(ctx), read(pc.target_type), "cast-type")
                 walk_expr(ref_of(ctx), pc.expression)
+                shared_mark_expr_tainted(ref_of(ctx), ep)
             ast.Expr.expr_unsafe as un:
                 walk_expr(ref_of(ctx), un.expression)
             ast.Expr.expr_sizeof as sz:
@@ -1236,6 +3629,24 @@ function bind_pattern_bindings(ctx: ref[WalkContext], pattern: ast.Expr) -> void
             scope_bind(ref_of(ctx), id.name)
         _:
             pass
+
+
+function recorded_expr_type_opt(ctx: ref[WalkContext], ep: ptr[ast.Expr]?) -> types.Type:
+    let p = ep else:
+        return types.Type.ty_error
+    return recorded_expr_type(ctx, p)
+
+
+function hint_for_expr_opt(ctx: ref[WalkContext], ep: ptr[ast.Expr]?) -> BindingHint:
+    let p = ep else:
+        return binding_hint_none()
+    return hint_for_expr_value(ctx, p)
+
+
+function source_from_expr_opt(ctx: ref[WalkContext], ep: ptr[ast.Expr]?) -> CallableSource:
+    let p = ep else:
+        return callable_source_create()
+    return source_from_expr(ctx, p)
 
 
 function walk_expr_opt(ctx: ref[WalkContext], ep: ptr[ast.Expr]?) -> void:
@@ -1283,8 +3694,34 @@ function walk_stmt(ctx: ref[WalkContext], sp: ast.Stmt) -> void:
             let declared_type = loc.stmt_type
             if declared_type != null:
                 walk_type_ref(ref_of(ctx), unsafe: read(declared_type), "local-type")
-            walk_expr_opt(ref_of(ctx), loc.value)
-            scope_bind(ref_of(ctx), loc.name)
+            var range = EdgeRange(
+                start = ctx.facts.edges.len(), end = ctx.facts.edges.len(),
+            )
+            var value_ty = types.Type.ty_error
+            if loc.value != null:
+                walk_expr_opt(ref_of(ctx), loc.value)
+                value_ty = recorded_expr_type_opt(ref_of(ctx), loc.value)
+            range.end = ctx.facts.edges.len()
+            var hint = binding_hint_none()
+            if declared_type != null:
+                hint = hint_from_type_ref(ref_of(ctx), unsafe: read(declared_type))
+            else if loc.value != null:
+                hint = hint_for_expr_opt(ref_of(ctx), loc.value)
+            var source = callable_source_create()
+            if loc.value != null:
+                source = source_from_expr_opt(ref_of(ctx), loc.value)
+            let hint_callable = hint.kind == "callable" or type_is_callable(hint.ty)
+            if hint_callable or type_is_callable(value_ty) or source.callable or source.tainted:
+                source.callable = true
+                if loc.value != null and not callable_source_has_value(ref_of(source)):
+                    source.tainted = true
+            let binding_id = scope_bind_info(
+                ref_of(ctx), loc.name, hint, source, false,
+                Option[ptr_uint].none(), ptr_uint<-0,
+            )
+            shared_record_downgrade(
+                ref_of(ctx), range, "callable-binding", "binding", binding_id,
+            )
             match loc.destructure_bindings:
                 Option.some as bindings:
                     var bi: ptr_uint = 0
@@ -1305,7 +3742,74 @@ function walk_stmt(ctx: ref[WalkContext], sp: ast.Stmt) -> void:
                 scope_leave(ref_of(ctx))
         ast.Stmt.stmt_assignment as assign:
             walk_expr(ref_of(ctx), assign.target)
+            let assign_start = ctx.facts.edges.len()
             walk_expr(ref_of(ctx), assign.value)
+            let assign_range = EdgeRange(
+                start = assign_start, end = ctx.facts.edges.len(),
+            )
+            match unsafe: read(assign.target):
+                ast.Expr.expr_identifier as target_id:
+                    match scope_lookup_binding(ref_of(ctx), target_id.name):
+                        Option.some as binding_found:
+                            let bp = ctx.shared.bindings.get(binding_found.value)
+                            if bp != null:
+                                let value_ty = recorded_expr_type(
+                                    ref_of(ctx), assign.value,
+                                )
+                                if (
+                                    type_is_callable(unsafe: read(bp).hint.ty)
+                                    or unsafe: read(bp).hint.kind == "callable"
+                                    or type_is_callable(value_ty)
+                                ):
+                                    var incoming = source_from_expr(
+                                        ref_of(ctx), assign.value,
+                                    )
+                                    incoming.callable = true
+                                    if not callable_source_has_value(ref_of(incoming)):
+                                        incoming.tainted = true
+                                    let _ = callable_source_merge_into(
+                                        ref_of(unsafe: read(bp).source),
+                                        ref_of(incoming),
+                                    )
+                                    shared_record_downgrade(
+                                        ref_of(ctx), assign_range, "callable-binding",
+                                        "binding", binding_found.value,
+                                    )
+                                    callable_source_release(ref_of(incoming))
+                        Option.none:
+                            pass
+                ast.Expr.expr_member_access as ma:
+                    let recv_ty = recorded_expr_type(ref_of(ctx), ma.receiver)
+                    var field_opt = Option[ptr_uint].none()
+                    let owner = owner_from_type(ref_of(ctx), recv_ty, 0)
+                    if owner.kind == "named" and owner.name.len > 0:
+                        var text = owner_type_text(ref_of(ctx), owner)
+                        defer: text.release()
+                        match resolve_field_symbol(
+                            ref_of(ctx), text.as_str(), ma.member_name,
+                        ):
+                            Option.some as found:
+                                field_opt = Option[ptr_uint].some(value = found.value)
+                            Option.none:
+                                pass
+                    if field_opt == Option[ptr_uint].none:
+                        let hint = recorded_owner_hint(ref_of(ctx), ma.receiver)
+                        match hint_resolve_field(
+                            ref_of(ctx), hint, ma.member_name,
+                        ):
+                            Option.some as found:
+                                field_opt = Option[ptr_uint].some(value = found.value)
+                            Option.none:
+                                pass
+                    match field_opt:
+                        Option.some as found:
+                            record_field_assignment(
+                                ref_of(ctx), found.value, assign.value, assign_range,
+                            )
+                        Option.none:
+                            pass
+                _:
+                    pass
         ast.Stmt.stmt_if as iff:
             var bi: ptr_uint = 0
             while bi < iff.branches.len:
@@ -1362,7 +3866,12 @@ function walk_stmt(ctx: ref[WalkContext], sp: ast.Stmt) -> void:
                 scope_leave(ref_of(ctx))
                 ai += 1
         ast.Stmt.stmt_ret as r:
+            let ret_start = ctx.facts.edges.len()
             walk_expr_opt(ref_of(ctx), r.value)
+            let ret_range = EdgeRange(
+                start = ret_start, end = ctx.facts.edges.len(),
+            )
+            record_return_value_opt(ref_of(ctx), r.value, ret_range)
         ast.Stmt.stmt_break:
             pass
         ast.Stmt.stmt_continue:
@@ -1449,6 +3958,17 @@ function walk_function_like(
     bind_this: bool,
 ) -> void:
     container_for_symbol(ref_of(ctx), qualified)
+    let fn_opt = current_function_symbol(ref_of(ctx))
+    var sig_opt = Option[analyzer.FnSig].none()
+    match fn_opt:
+        Option.some as fn_index:
+            match fn_sig_lookup(ref_of(ctx), fn_index.value):
+                Option.some as sig:
+                    sig_opt = Option[analyzer.FnSig].some(value = sig.value)
+                Option.none:
+                    pass
+        Option.none:
+            pass
     let tp_saved = type_params_enter(ref_of(ctx))
     bind_type_params(ref_of(ctx), type_params)
     walk_type_param_constraints(ref_of(ctx), type_params)
@@ -1463,11 +3983,39 @@ function walk_function_like(
     if body_ptr != null:
         scope_enter(ref_of(ctx))
         if bind_this:
-            scope_bind(ref_of(ctx), "this")
+            var this_hint = binding_hint_none()
+            match fn_opt:
+                Option.some as fn_index:
+                    let owner_sym = unsafe: read(fact_symbol_ptr(ctx.facts, fn_index.value))
+                    if owner_sym.owner_type.len > 0:
+                        this_hint = BindingHint(
+                            kind = "named", ty = types.Type.ty_error, module = "",
+                            name = owner_sym.owner_type.as_str(),
+                            iface = Option[ptr_uint].none(), call_return = null,
+                        )
+                Option.none:
+                    pass
+            let _ = scope_bind_info(
+                ref_of(ctx), "this", this_hint, callable_source_create(),
+                false, Option[ptr_uint].none(), ptr_uint<-0,
+            )
         pi = 0
         while pi < params.len:
             let param = unsafe: read(params.data + pi)
-            scope_bind(ref_of(ctx), param.name)
+            var hint = hint_from_type_ref(ref_of(ctx), param.param_type)
+            match sig_opt:
+                Option.some as sig:
+                    if pi < sig.value.params.len:
+                        let entry = unsafe: read(sig.value.params.data + pi)
+                        hint = hint_from_type(ref_of(ctx), entry.ty)
+                Option.none:
+                    pass
+            var source = callable_source_create()
+            if hint.kind == "callable" or type_is_callable(hint.ty):
+                source.callable = true
+            let _ = scope_bind_info(
+                ref_of(ctx), param.name, hint, source, true, fn_opt, pi,
+            )
             pi += 1
         walk_stmt(ref_of(ctx), unsafe: read(body_ptr))
         scope_leave(ref_of(ctx))
@@ -1742,15 +4290,19 @@ function walk_impl_list(ctx: ref[WalkContext], impl_list: span[ast.QualifiedName
         index += 1
 
 
-## Populate reference, call, construction, member and type-use edges for every
-## non-external module in the snapshot.
-public function populate_fact_edges(facts: ref[symbols.FactSet], snapshot: ref[snapshot_mod.Snapshot]) -> void:
+function populate_fact_edges_scoped(
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+    include_external: bool,
+) -> void:
+    var shared = shared_resolution_create()
+    defer: shared_resolution_release(ref_of(shared))
     var module_index: ptr_uint = 0
     while module_index < snapshot.modules.len():
         let mod_ptr = snapshot.modules.get(module_index) else:
             break
         let modinfo = unsafe: read(mod_ptr)
-        if not modinfo.is_external:
+        if include_external or not modinfo.is_external:
             let mf_ptr = facts.modules.get(module_index) else:
                 module_index += 1
                 continue
@@ -1763,9 +4315,10 @@ public function populate_fact_edges(facts: ref[symbols.FactSet], snapshot: ref[s
                 module = mod_ptr,
                 mf = mf_ptr,
                 view = ref_of(view),
-                scopes = vec.Vec[vec.Vec[str]].create(),
+                scopes = vec.Vec[vec.Vec[ptr_uint]].create(),
                 type_params = vec.Vec[str].create(),
                 container = string.String.create(),
+                shared = ref_of(shared),
             )
             defer: walk_context_release(ref_of(ctx))
             let file = modinfo.source_file
@@ -1775,4 +4328,20 @@ public function populate_fact_edges(facts: ref[symbols.FactSet], snapshot: ref[s
                 walk_decl(ref_of(ctx), decl, "")
                 decl_index += 1
         module_index += 1
+    resolve_shared_calls(ref_of(facts), ref_of(shared))
     symbols.sort_fact_edges(ref_of(facts))
+
+
+## Populate reference, call, construction, member and type-use edges for every
+## non-external module in the snapshot.
+public function populate_fact_edges(facts: ref[symbols.FactSet], snapshot: ref[snapshot_mod.Snapshot]) -> void:
+    populate_fact_edges_scoped(facts, snapshot, false)
+
+
+## Include source-available external modules when a consumer resolves callbacks
+## through standard-library implementations (allocation explanations).
+public function populate_fact_edges_including_external(
+    facts: ref[symbols.FactSet],
+    snapshot: ref[snapshot_mod.Snapshot],
+) -> void:
+    populate_fact_edges_scoped(facts, snapshot, true)

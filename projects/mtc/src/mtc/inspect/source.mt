@@ -138,9 +138,39 @@ public function leading_spaces(text: str) -> ptr_uint:
     return index
 
 
+function delimiter_depth_after(text: str, starting_depth: int) -> int:
+    var depth = starting_depth
+    var quote: ubyte = 0
+    var escaped = false
+    var index: ptr_uint = 0
+    while index < text.len:
+        let value = text.byte_at(index)
+        index += 1
+        if quote != 0:
+            if escaped:
+                escaped = false
+            else if value == 92:
+                escaped = true
+            else if value == quote:
+                quote = 0
+            continue
+        if value == 35:
+            break
+        if value == 34 or value == 39:
+            quote = value
+            continue
+        if value == 40 or value == 91 or value == 123:
+            depth += 1
+        else if value == 41 or value == 93 or value == 125:
+            if depth > 0:
+                depth -= 1
+    return depth
+
+
 ## Last non-blank line belonging to a block declaration starting on `start_line`.
-## Continuation lines are indented more deeply than the declaration header;
-## blank lines between declarations are not counted.
+## Continuation lines are indented more deeply than the declaration header, or
+## close a delimiters-open multi-line declaration header; blank lines between
+## declarations are not counted.
 public function block_end_line(view: ref[SourceView], start_line: ptr_uint) -> ptr_uint:
     if start_line == 0 or start_line > line_count(view):
         return start_line
@@ -148,6 +178,7 @@ public function block_end_line(view: ref[SourceView], start_line: ptr_uint) -> p
     var last = start_line
     var line = start_line + 1
     let count = line_count(view)
+    var header_depth = delimiter_depth_after(line_text(view, start_line), 0)
     while line <= count:
         let text = line_text(view, line)
         let trimmed = text.trim_ascii_whitespace()
@@ -155,7 +186,14 @@ public function block_end_line(view: ref[SourceView], start_line: ptr_uint) -> p
             line += 1
             continue
         if leading_spaces(text) <= base:
-            break
+            if header_depth <= 0:
+                break
+            header_depth = delimiter_depth_after(text, header_depth)
+            last = line
+            line += 1
+            continue
+        if header_depth > 0:
+            header_depth = delimiter_depth_after(text, header_depth)
         last = line
         line += 1
     return last

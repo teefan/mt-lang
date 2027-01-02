@@ -3662,14 +3662,14 @@ function exercise_selective_test_execution(root: str, self_bin: str) -> void:
     let ambiguous_selection = object_object(ambiguous_object, "selection", "selective ambiguous call fallback")
     let ambiguous_reasons = object_array(ambiguous_selection, "reason_codes", "selective ambiguous call fallback")
     if (
-        not object_bool(ambiguous_selection, "fallback_required", "selective ambiguous call fallback")
-        or not array_has_string(ambiguous_reasons, "unresolved-call-edges")
-        or object_number_int(ambiguous_selection, "selected_test_files", "selective ambiguous call fallback") != 2
+        object_bool(ambiguous_selection, "fallback_required", "selective ambiguous call fallback")
+        or array_has_string(ambiguous_reasons, "unresolved-call-edges")
+        or object_number_int(ambiguous_selection, "selected_test_files", "selective ambiguous call fallback") != 1
         or object_number_int(ambiguous_selection, "full_test_files", "selective ambiguous call fallback") != 2
     ):
-        common_mod.die(1, "selective ambiguous call fallback: expected full fallback")
+        common_mod.die(1, "selective ambiguous call fallback: expected resolved callback selection")
     let ambiguous_test = stage_by_name(ambiguous_object, "test", "selective ambiguous call fallback")
-    require_test_counters(ambiguous_test, "selective ambiguous call fallback", 2, 2, 2)
+    require_test_counters(ambiguous_test, "selective ambiguous call fallback", 1, 1, 1)
 
 
 function json_first_diag_code(value: json.Value, label: str) -> string.String:
@@ -5152,11 +5152,13 @@ function exercise_query_discovery_cases(root: str, self_bin: str) -> void:
     if (
         object_bool(cu_object, "complete", "query callees unresolved")
         or array_len(cu_array) != 1
-        or not array_has_string_field(cu_array, "certainty", "unresolved")
-        or not array_has_string_field(cu_array, "reason", "indirect-call")
-        or not array_has_string_field(cu_gaps, "code", "query/unresolved-callees")
+        or not array_has_string_field(cu_array, "certainty", "possible")
+        or not array_has_string_field(cu_array, "reason", "callable-local")
+        or not array_has_string_field(cu_array, "callee", "app.callable_target")
+        or not array_has_string_field(cu_gaps, "code", "query/possible-callees")
+        or array_has_string_field(cu_gaps, "code", "query/unresolved-callees")
     ):
-        common_mod.die(1, "query callees unresolved: coverage contract failed")
+        common_mod.die(1, "query callees unresolved: resolved callback contract failed")
     let callers_value_use = run_cli(
         pkg.as_str(), self_bin,
         array[str, 5]("query", "callers", "app.callable_target", "--format", "json").as_span(),
@@ -5165,12 +5167,17 @@ function exercise_query_discovery_cases(root: str, self_bin: str) -> void:
     let cv_value = parse_json_capture(ref_of(callers_value_use), "query callers value", 0)
     defer: json.release_value(cv_value)
     let cv_object = require_object(cv_value, "query callers value")
+    let cv_array = object_array(cv_object, "callers", "query callers value")
     let cv_gaps = object_array(cv_object, "coverage_gaps", "query callers value")
     if (
-        object_bool(cv_object, "complete", "query callers value")
-        or not array_has_string_field(cv_gaps, "code", "query/indirect-callers-possible")
+        not object_bool(cv_object, "complete", "query callers value")
+        or array_len(cv_array) != 1
+        or not array_has_string_field(cv_array, "caller", "app.callable_value_use")
+        or not array_has_string_field(cv_array, "certainty", "possible")
+        or not array_has_string_field(cv_array, "reason", "callable-local")
+        or array_len(cv_gaps) != 0
     ):
-        common_mod.die(1, "query callers value: indirect coverage gap missing")
+        common_mod.die(1, "query callers value: resolved callback caller contract failed")
 
     # Implementations: proven mappings, unknown dispatch, no-results,
     # unsupported target and negative lookup.
@@ -6734,6 +6741,58 @@ function exercise_explain_contracts(base: str, self_bin: str) -> void:
         common_mod.die(1, "explain contracts: read-only query changed project files")
 
 
+function exercise_impact_base_compile_error(root: str, self_bin: str) -> void:
+    var repo_path = path_ops.join(root, "basebroken")
+    var repo = string.String.from_str(repo_path.as_str())
+    repo_path.release()
+    defer: repo.release()
+    write_repo_file(
+        repo.as_str(), "package.toml",
+        "[package]\nname = \"brokenapp\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
+    )
+    write_repo_file(
+        repo.as_str(), "src/main.mt",
+        "@[serializable]\npublic struct Thing:\n    value: int\n\n\nfunction main() -> int:\n    return 0\n",
+    )
+    run_git(repo.as_str(), array[str, 2]("init", "-q").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.email", "smoke@example.invalid").as_span())
+    run_git(repo.as_str(), array[str, 3]("config", "user.name", "Smoke").as_span())
+    run_git(repo.as_str(), array[str, 2]("add", ".").as_span())
+    git_commit(repo.as_str())
+    write_repo_file(
+        repo.as_str(), "src/main.mt",
+        "public struct Thing:\n    value: int\n\n\nfunction main() -> int:\n    return 0\n",
+    )
+    var impact_capture = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 6]("impact", "--since", "HEAD", "--format", "json", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(impact_capture))
+    let impact_value = parse_json_capture(ref_of(impact_capture), "impact base compile error", 1)
+    defer: json.release_value(impact_value)
+    let impact_object = require_object(impact_value, "impact base compile error")
+    if object_bool(impact_object, "ok", "impact base compile error"):
+        common_mod.die(1, "impact base compile error: expected failure envelope")
+    let impact_diags = object_array(impact_object, "diagnostics", "impact base compile error")
+    if not array_has_string_field(impact_diags, "code", "impact/base-error"):
+        common_mod.die(1, "impact base compile error: missing impact/base-error")
+    if not array_has_string_field(impact_diags, "code", "sema/error"):
+        common_mod.die(1, "impact base compile error: missing base sema/error")
+    if impact_capture.stdout.as_str().contains_substring(root):
+        common_mod.die(1, "impact base compile error: absolute temp path leaked")
+    var verify_capture = run_cli(
+        repo.as_str(), self_bin,
+        array[str, 7]("verify", "--changed", "--since", "HEAD", "--format", "json", ".").as_span(),
+    )
+    defer: common_mod.release_capture_result(ref_of(verify_capture))
+    let verify_value = parse_json_capture(ref_of(verify_capture), "verify base compile error", 1)
+    defer: json.release_value(verify_value)
+    let verify_object = require_object(verify_value, "verify base compile error")
+    let verify_diags = object_array(verify_object, "diagnostics", "verify base compile error")
+    if not array_has_string_field(verify_diags, "code", "impact/base-error"):
+        common_mod.die(1, "verify base compile error: missing impact/base-error")
+
+
 public function run(args: span[str]) -> int:
     var self_arg: Option[str] = Option[str].none
     var index: ptr_uint = 2
@@ -6771,6 +6830,7 @@ public function run(args: span[str]) -> int:
     git_commit(fixture.repo.as_str())
     exercise_help(root.as_str(), self_path.as_str())
     exercise_explain_contracts(temp.as_str(), self_path.as_str())
+    exercise_impact_base_compile_error(temp.as_str(), self_path.as_str())
     exercise_query_and_context(root.as_str(), self_path.as_str(), fixture.repo.as_str())
     exercise_impact_verify(root.as_str(), self_path.as_str(), fixture.repo.as_str())
     exercise_asset_inputs(temp.as_str(), self_path.as_str())

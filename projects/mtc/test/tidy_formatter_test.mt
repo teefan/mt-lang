@@ -456,6 +456,19 @@ function test_tidy_measures_multibyte_lines_in_characters() -> void:
 
 
 @[test]
+function test_tidy_wrap_preserves_tokens_after_multibyte_text() -> void:
+    let source = "function draw(ctx: int, rs_name: str, re_name: str, route_cost: int) -> void:\n    ui.text(ctx, f\"#{rs_name} -> #{re_name}: #{route_cost} đoạn đường bộ\", clay_text(15, ROUTE_CYAN))\n"
+    var formatted = format_tidy_at(source, 80)
+    defer: formatted.release()
+    expect(formatted.as_str().contains_substring("ROUTE_CYAN"), formatted.as_str())
+    expect(not formatted.as_str().contains_substring("ROUT("), formatted.as_str())
+    expect(tidy.regenerated_source_is_valid(formatted.as_str()))
+    var second = format_tidy_at(formatted.as_str(), 80)
+    defer: second.release()
+    expect_eq(second.as_str(), formatted.as_str())
+
+
+@[test]
 function test_tidy_capsule_wrap_is_idempotent_at_71_72_73_and_neighbors() -> void:
     ## Derived from `examples/box3d/capsule_stack.mt`: a broad constructor
     ## spanning a trailing-comma wrap boundary.  Before the pending-comma

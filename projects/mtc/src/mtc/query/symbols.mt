@@ -21,6 +21,7 @@ public struct Symbol:
     owner_type: string.String
     path_rel: string.String
     signature: string.String
+    foreign_target: string.String
     doc: string.String
     is_public: bool
     is_external: bool
@@ -46,6 +47,7 @@ extending Symbol:
         this.owner_type.release()
         this.path_rel.release()
         this.signature.release()
+        this.foreign_target.release()
         this.doc.release()
 
 public struct Edge:
@@ -428,6 +430,7 @@ function make_symbol(
         owner_type = owner_type,
         path_rel = string.String.from_str(path_rel),
         signature = signature,
+        foreign_target = empty_string(),
         doc = doc,
         is_public = visibility,
         is_external = module_is_external,
@@ -448,6 +451,47 @@ function make_symbol(
 
 function empty_string() -> string.String:
     return string.String.create()
+
+
+function foreign_mapping_target(expr: ptr[ast.Expr]) -> Option[string.String]:
+    let node = unsafe: read(expr)
+    match node:
+        ast.Expr.expr_member_access as item:
+            let receiver = unsafe: read(item.receiver)
+            match receiver:
+                ast.Expr.expr_identifier:
+                    return Option[string.String].some(
+                        value = string.String.from_str(item.member_name),
+                    )
+                _:
+                    return Option[string.String].none
+        ast.Expr.expr_identifier as item:
+            return Option[string.String].some(value = string.String.from_str(item.name))
+        ast.Expr.expr_call as item:
+            return foreign_mapping_target(item.callee)
+        ast.Expr.expr_unsafe as item:
+            return foreign_mapping_target(item.expression)
+        ast.Expr.expr_named as item:
+            return foreign_mapping_target(item.value)
+        ast.Expr.expr_specialization as item:
+            return foreign_mapping_target(item.callee)
+        _:
+            return Option[string.String].none
+
+
+function set_symbol_foreign_target(
+    facts: ref[FactSet], index: ptr_uint, target: Option[string.String],
+) -> void:
+    match target:
+        Option.some as name:
+            let sym_ptr = symbol_ptr_at(facts, index)
+            var sym = unsafe: read(sym_ptr)
+            sym.foreign_target.release()
+            sym.foreign_target = name.value
+            unsafe:
+                read(sym_ptr) = sym
+        Option.none:
+            pass
 
 
 function symbol_visibility_for(decl: ast.Decl) -> bool:
@@ -561,6 +605,11 @@ function build_decl_symbols(
                 inspect_source.block_end_line(view, item.line), item.attrs, doc,
                 true, false, false,
             )
+            if item.mapping != null:
+                let mapping_ptr = unsafe: ptr[ast.Expr]<-item.mapping
+                set_symbol_foreign_target(
+                    ref_of(facts), idx, foreign_mapping_target(mapping_ptr),
+                )
             if prefix.len == 0:
                 mf.functions.set(unsafe: read(symbol_ptr_at(facts, idx)).name.as_str(), idx)
         ast.Decl.decl_foreign_function as item:
@@ -580,6 +629,9 @@ function build_decl_symbols(
                 parent, owner, sig, view, source, item.line, 1,
                 inspect_source.block_end_line(view, item.line), item.attrs, doc,
                 item.visibility, false, false,
+            )
+            set_symbol_foreign_target(
+                ref_of(facts), idx, foreign_mapping_target(item.mapping),
             )
             if prefix.len == 0:
                 mf.functions.set(unsafe: read(symbol_ptr_at(facts, idx)).name.as_str(), idx)

@@ -506,6 +506,15 @@ function test_no_heap_fail_closed_effects() -> void:
         "    return g.speak()\n"
         "\n"
         "@[no_heap]\n"
+        "public function loop_update(cb: proc(x: int) -> int, n: int) -> int:\n"
+        "    var total = n\n"
+        "    var i = 0\n"
+        "    while i < 4:\n"
+        "        total += cb(total)\n"
+        "        i += 1\n"
+        "    return total\n"
+        "\n"
+        "@[no_heap]\n"
         "public function proc_capture(x: int) -> int:\n"
         "    let cb = proc(y: int) -> int: y + x\n"
         "    return cb(1)\n"
@@ -537,12 +546,13 @@ function test_no_heap_fail_closed_effects() -> void:
     let outcome = driver_mod.lower_checked_for_platform(program, resolver.Platform.linux)
     expect(outcome.failed)
     expect(outcome_diags_have_locations(outcome, root.as_str()))
-    expect_eq(int<-outcome_diag_count(outcome), 8)
+    expect_eq(int<-outcome_diag_count(outcome), 9)
     expect(outcome_has_diag(outcome, "contract/unknown-effect", "raw_call"))
     expect(outcome_has_diag(outcome, "contract/unknown-effect", "projected_call"))
     expect(outcome_has_diag(outcome, "contract/unknown-effect", "proc_call"))
     expect(outcome_has_diag(outcome, "contract/unknown-effect", "callable_field"))
     expect(outcome_has_diag(outcome, "contract/unknown-effect", "dyn_call"))
+    expect(outcome_has_diag(outcome, "contract/unknown-effect", "loop_update"))
     expect(outcome_has_diag(outcome, "contract/no-heap", "proc_capture"))
     expect(outcome_has_diag(outcome, "contract/no-heap", "mt_async_alloc"))
     expect(outcome_has_diag(outcome, "contract/no-heap", "async_bad"))
@@ -555,6 +565,69 @@ function test_no_heap_fail_closed_effects() -> void:
                     expect(verdict_has_unknown_reason(verdict.value, "raw_ext"))
                 Option.none:
                     expect(false, "start_detach verdict")
+        Option.none:
+            expect(false, "contract proof")
+
+
+@[test]
+function test_no_heap_external_c_policy_shared_with_explain() -> void:
+    var root = make_temp("mtc-contract-external-policy-")
+    defer: cleanup_temp(ref_of(root))
+    write_in(
+        root.as_str(), "main.mt",
+        "external function GuiSetStyle(a: int, b: int, c: int) -> void\n"
+        "external function GuiLoadStyle() -> int\n"
+        "external function cJSON_Parse() -> int\n"
+        "external function time() -> int\n"
+        "external function strftime() -> int\n"
+        "external function localtime() -> int\n"
+        "\n"
+        "foreign function style_call(a: int, b: int, c: int) -> void = GuiSetStyle(a, b, c)\n"
+        "\n"
+        "@[no_heap]\n"
+        "public function external_safe(a: int) -> int:\n"
+        "    style_call(1, 2, a)\n"
+        "    return time() + strftime() + a\n"
+        "\n"
+        "@[no_heap]\n"
+        "public function localtime_bad(a: int) -> int:\n"
+        "    return localtime() + a\n"
+        "\n"
+        "@[no_heap]\n"
+        "public function gui_load_bad() -> int:\n"
+        "    return GuiLoadStyle()\n"
+        "\n"
+        "@[no_heap]\n"
+        "public function cjson_bad() -> int:\n"
+        "    return cJSON_Parse()\n",
+    )
+    var repo = repo_root()
+    defer: repo.release()
+    var roots = vec.Vec[str].create()
+    defer: roots.release()
+    roots.push(root.as_str())
+    roots.push(repo.as_str())
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_error_count(), 0)
+    let outcome = driver_mod.lower_checked_for_platform(program, resolver.Platform.linux)
+    expect(outcome.failed)
+    expect_eq(int<-outcome_diag_count(outcome), 3)
+    expect(outcome_has_diag(outcome, "contract/no-heap", "localtime_bad"))
+    expect(outcome_has_diag(outcome, "contract/no-heap", "localtime"))
+    expect(outcome_has_diag(outcome, "contract/no-heap", "gui_load_bad"))
+    expect(outcome_has_diag(outcome, "contract/no-heap", "GuiLoadStyle"))
+    expect(outcome_has_diag(outcome, "contract/no-heap", "cjson_bad"))
+    expect(outcome_has_diag(outcome, "contract/no-heap", "cJSON_Parse"))
+    match lowering_mod.outcome_contract_proof(outcome):
+        Option.some as proof:
+            match find_proof_verdict(proof.value, "main.external_safe"):
+                Option.some as verdict:
+                    expect_eq(verdict.value.status, "proven")
+                Option.none:
+                    expect(false, "external_safe verdict")
         Option.none:
             expect(false, "contract proof")
 

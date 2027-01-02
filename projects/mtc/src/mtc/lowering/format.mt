@@ -636,8 +636,8 @@ public function build_format_string_dynamic(
                     linkage_name = temp_c,
                     ty = temp_ty,
                     value = temp_val,
-                    line = 0,
-                    source_path = "",
+                    line = ctx.current_line,
+                    source_path = ctx.analysis.source_path,
                 ))
                 temps.push(temp_c)
                 plans.push(plan)
@@ -663,8 +663,8 @@ public function build_format_string_dynamic(
                             arguments = hook_args.as_span(),
                             ty = ptr_uint_ty,
                         )),
-                        line = 0,
-                        source_path = "",
+                        line = ctx.current_line,
+                        source_path = ctx.analysis.source_path,
                     ))
                     expected_lengths.push(len_c)
                 else:
@@ -680,8 +680,8 @@ public function build_format_string_dynamic(
         linkage_name = cap_name,
         ty = ptr_uint_ty,
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-static_len, ty = ptr_uint_ty)),
-        line = 0,
-        source_path = "",
+        line = ctx.current_line,
+        source_path = ctx.analysis.source_path,
     ))
     var ai: ptr_uint = 0
     while ai < temps.len():
@@ -745,16 +745,16 @@ public function build_format_string_dynamic(
             arguments = make_args.as_span(),
             ty = str_ty,
         )),
-        line = 0,
-        source_path = "",
+        line = ctx.current_line,
+        source_path = ctx.analysis.source_path,
     ))
     output.push(ir.Stmt.stmt_local(
         name = off_name,
         linkage_name = off_name,
         ty = ptr_uint_ty,
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
-        line = 0,
-        source_path = "",
+        line = ctx.current_line,
+        source_path = ctx.analysis.source_path,
     ))
 
     # Pass 2: append each part in order.
@@ -1162,8 +1162,8 @@ function build_format_sink_parts(
                     linkage_name = temp_c,
                     ty = temp_ty,
                     value = temp_val,
-                    line = 0,
-                    source_path = "",
+                    line = ctx.current_line,
+                    source_path = ctx.analysis.source_path,
                 ))
                 var kind = 1
                 if plan.len_kind == 2:
@@ -1190,8 +1190,8 @@ function build_format_sink_parts(
                             arguments = hook_args.as_span(),
                             ty = ptr_uint_ty,
                         )),
-                        line = 0,
-                        source_path = "",
+                        line = ctx.current_line,
+                        source_path = ctx.analysis.source_path,
                     ))
                     expected_length = len_c
                 result_parts.push(FormatSinkPart(
@@ -1262,8 +1262,8 @@ function copy_format_sink_parts(
                     arguments = make_args.as_span(),
                     ty = str_ty,
                 )),
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             let append_callee = if is_cstr_part: "mt_format_append_cstr" else: "mt_format_append_str"
             setup.push(ir.Stmt.stmt_expression(
@@ -1276,8 +1276,8 @@ function copy_format_sink_parts(
                     ),
                     ty = ptr_uint_ty,
                 )),
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             var release_args = vec.Vec[ir.Expr].create()
             unsafe:
@@ -1288,8 +1288,8 @@ function copy_format_sink_parts(
                     arguments = release_args.as_span(),
                     ty = void_ty,
                 )),
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             part.temp = copy_c
             part.plan = FormatPlan(
@@ -1472,8 +1472,8 @@ function format_sink_buffer_part_stmts(
             linkage_name = output_name,
             ty = string_ty,
             value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = string_ty, fields = fields.as_span())),
-            line = 0,
-            source_path = "",
+            line = ctx.current_line,
+            source_path = ctx.analysis.source_path,
         ))
         var hook_args = vec.Vec[ir.Expr].create()
         unsafe:
@@ -1488,8 +1488,8 @@ function format_sink_buffer_part_stmts(
                 arguments = hook_args.as_span(),
                 ty = void_ty,
             )),
-            line = 0,
-            source_path = "",
+            line = ctx.current_line,
+            source_path = ctx.analysis.source_path,
         ))
         let output_len = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = output_value,
@@ -1510,8 +1510,8 @@ function format_sink_buffer_part_stmts(
                 arguments = fatal_args.as_span(),
                 ty = void_ty,
             )),
-            line = 0,
-            source_path = "",
+            line = ctx.current_line,
+            source_path = ctx.analysis.source_path,
         ))
         stmts.push(ir.Stmt.stmt_if(
             condition = lowering.alloc_expr(ir.Expr.expr_binary(
@@ -1658,8 +1658,8 @@ function emit_format_sink_dynamic(
                 linkage_name = offset_name,
                 ty = ptr_uint_ty,
                 value = offset_init,
-                line = 0,
-                source_path = "",
+                line = ctx.current_line,
+                source_path = ctx.analysis.source_path,
             ))
             var view_fields = vec.Vec[ir.AggregateField].create()
             view_fields.push(ir.AggregateField(name = "data", value = buf.data_pointer))
@@ -1752,8 +1752,8 @@ public function try_lower_fmt_format_expr(
         linkage_name = out_temp,
         ty = string_ty,
         value = out_init,
-        line = 0,
-        source_path = "",
+        line = ctx.current_line,
+        source_path = ctx.analysis.source_path,
     ))
     let out_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = out_temp,
@@ -1770,8 +1770,8 @@ public function try_lower_fmt_format_expr(
         let part = unsafe: read(sink_parts.data + i)
         setup_ptr.push(ir.Stmt.stmt_expression(
             expression = format_sink_string_append_call(part, sink_ptr),
-            line = 0,
-            source_path = "",
+            line = ctx.current_line,
+            source_path = ctx.analysis.source_path,
         ))
         i += 1
     let _ = void_ty

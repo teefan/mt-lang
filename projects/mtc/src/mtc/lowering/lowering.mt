@@ -1843,6 +1843,11 @@ function async_body_always_terminates(body_ptr: ptr[ast.Stmt]?) -> bool:
 ## outer stack is saved, replaced by a fresh empty one for the duration of the
 ## body, and restored afterwards.
 public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast.Stmt]?) -> span[ir.Stmt]:
+    let saved_current_line = ctx.current_line
+    let saved_current_column = ctx.current_column
+    defer:
+        ctx.current_line = saved_current_line
+        ctx.current_column = saved_current_column
     let saved = ctx.defer_stack
     let saved_flow = ctx.flow_scopes
     let saved_param_cleanups = ctx.pending_param_cleanups

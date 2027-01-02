@@ -88,6 +88,32 @@ grep -q '"path":"src/main.mt"' "$TMP_DIR/pkg.json"
 grep -q '"name":"demo.types"' "$TMP_DIR/pkg.json"
 grep -q '"qualified_name":"demo.types.Health"' "$TMP_DIR/pkg.json"
 
+# Library package directory resolution without [build] entry.
+mkdir -p "$TMP_DIR/libpkg/src"
+cat >"$TMP_DIR/libpkg/package.toml" <<'EOF'
+[package]
+name = "inspect_lib"
+version = "0.1.0"
+kind = "library"
+source_root = "src"
+EOF
+cat >"$TMP_DIR/libpkg/src/helper.mt" <<'EOF'
+public function twice(x: int) -> int:
+    return x * 2
+EOF
+cat >"$TMP_DIR/libpkg/src/z_extra.mt" <<'EOF'
+public function extra_value() -> int:
+    return 7
+EOF
+"$MTC" inspect "$TMP_DIR/libpkg" --format json >"$TMP_DIR/libpkg.json" 2>"$TMP_DIR/libpkg.err"
+if [ -s "$TMP_DIR/libpkg.err" ]; then
+    fail "library package inspect wrote stderr"
+fi
+grep -q '"root_module":"helper"' "$TMP_DIR/libpkg.json"
+grep -q '"qualified_name":"helper.twice"' "$TMP_DIR/libpkg.json"
+grep -q '"name":"z_extra","path":"src/z_extra.mt"' "$TMP_DIR/libpkg.json"
+grep -q '"qualified_name":"z_extra.extra_value"' "$TMP_DIR/libpkg.json"
+
 # Malformed CLI options and usage errors.
 expect_command_failure bad-format "$MTC" inspect test/inspect/example.mt --format yaml
 expect_command_failure missing-format-value "$MTC" inspect test/inspect/example.mt --format

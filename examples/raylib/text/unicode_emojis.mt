@@ -71,7 +71,10 @@ function main() -> int:
         EmojiMessage(text = "Îți mulțumesc că ai ales raylib. Și sper să ai o zi bună!", language = "Romanian"),
         EmojiMessage(text = "Я люблю raylib!", language = "Russian"),
         EmojiMessage(text = "Voix ambiguë d’un cœur qui au zéphyr préfère les jattes de kiwi", language = "French"),
-        EmojiMessage(text = "Benjamín pidió una bebida de kiwi y fresa; Noé pidió la más exquisita champaña.", language = "Spanish"),
+        EmojiMessage(
+            text = "Benjamín pidió una bebida de kiwi y fresa; Noé pidió la más exquisita champaña.",
+            language = "Spanish",
+        ),
         EmojiMessage(text = "Ταχύστη αλώπηξ βαφής ψημένη γη δρασκελίζει υπέρ νωθρού κυνός", language = "Greek"),
         EmojiMessage(text = "有理走遍天下，无理寸步难行。", language = "Chinese"),
         EmojiMessage(text = "猿も木から落ちる", language = "Japanese"),

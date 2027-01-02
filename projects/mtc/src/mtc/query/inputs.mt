@@ -631,7 +631,12 @@ function add_local_headers(
                     )
                 found.release()
             Option.none:
-                if not include_scan.quoted_header_from_std_module(program, header_name):
+                if (
+                    not include_scan.quoted_header_from_std_module(program, header_name)
+                    and not include_scan.system_header_in_include_paths(
+                        header_name, target.platform,
+                    )
+                ):
                     var message = string.String.from_str("local header not found: ")
                     message.append(header_name)
                     record_error(ref_of(set), message)

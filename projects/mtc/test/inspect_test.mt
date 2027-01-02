@@ -4,11 +4,15 @@
 import std.fs as fs
 import std.path as path_ops
 import std.string as string
+import std.vec as vec
 
 import mtc.cli_help as cli_help
 import mtc.inspect as inspect_mod
 import mtc.inspect.json as inspect_json
+import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
+import mtc.query.project as project_mod
+import mtc.query.snapshot as snapshot_mod
 
 
 function make_temp(prefix: str) -> string.String:
@@ -304,3 +308,115 @@ function test_inspect_private_declaration_and_cli_help() -> void:
     expect(outcome.json.as_str().contains_substring("\"name\":\"Secret\""))
     expect(outcome.json.as_str().contains_substring("\"visibility\":\"private\""))
     expect(cli_help.has_command("inspect"))
+
+
+@[test]
+function test_inspect_bare_user_attribute_resolves_loaded_module() -> void:
+    var root = make_temp("mtc-inspect-bare-attr-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "attrs.mt",
+        "public attribute[field] marked(value: int)\n",
+    )
+    write_in(
+        root.as_str(), "domain.mt",
+        "public struct Thing:\n"
+        "    @[marked(value = 7)]\n"
+        "    field: int\n",
+    )
+    write_in(
+        root.as_str(), "main.mt",
+        "import attrs\n"
+        "import domain\n\n"
+        "public function main() -> int:\n"
+        "    return 0\n",
+    )
+    var entry = path_ops.join(root.as_str(), "main.mt")
+    defer: entry.release()
+    let roots = array[str, 1](root.as_str())
+    var outcome = inspect_mod.inspect_path_with_abi(
+        entry.as_str(), roots.as_span(), resolver.Platform.linux, "",
+    )
+    defer: outcome.release()
+    expect(outcome.ok, outcome.json.as_str())
+    let text = outcome.json.as_str()
+    expect(
+        text.contains_substring(
+            "\"name\":\"marked\",\"module\":\"attrs\",\"qualified_name\":\"attrs.marked\"",
+        ),
+        text,
+    )
+    expect(text.contains_substring("\"type\":\"int\",\"value\":7"), text)
+
+
+@[test]
+function test_inspect_multiline_signature_range_covers_body() -> void:
+    var root = make_temp("mtc-inspect-multiline-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "multi.mt",
+        "public function compute(\n"
+        "    x: int,\n"
+        "    y: int,\n"
+        ") -> int:\n"
+        "    let z = x + y\n"
+        "    return z\n",
+    )
+    var outcome = inspect_fixture(root, "multi.mt")
+    defer: outcome.release()
+    expect(outcome.ok, outcome.json.as_str())
+    let text = outcome.json.as_str()
+    expect(text.contains_substring("\"qualified_name\":\"multi.compute\""), text)
+    expect(text.contains_substring("\"end\":{\"line\":6,\"column\":13,"), text)
+
+
+@[test]
+function test_inspect_library_package_without_umbrella_covers_full_module_set() -> void:
+    var root = make_temp("mtc-inspect-library-")
+    defer: remove_temp(ref_of(root))
+    write_in(
+        root.as_str(), "package.toml",
+        "[package]\nname = \"inspect_lib\"\nversion = \"0.1.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
+    )
+    write_in(root.as_str(), "src/alpha.mt", "public function alpha() -> int:\n    return 1\n")
+    write_in(root.as_str(), "src/beta.mt", "public function beta() -> int:\n    return 2\n")
+    write_in(
+        root.as_str(), "src/nested/gamma.mt",
+        "public function gamma() -> int:\n    return 3\n",
+    )
+    var source_root = path_ops.join(root.as_str(), "src")
+    defer: source_root.release()
+    expect(
+        package_manifest.find_library_umbrella(
+            source_root.as_str(), "inspect_lib", resolver.Platform.linux,
+        ).is_none(),
+        "library package without umbrella",
+    )
+    var primary = package_manifest.find_library_primary(
+        source_root.as_str(), "inspect_lib", resolver.Platform.linux,
+    ) else:
+        expect(false, "library primary")
+        return
+    defer: primary.release()
+    expect(primary.as_str().ends_with("src/alpha.mt"), primary.as_str())
+    var empty_roots = vec.Vec[str].create()
+    defer: empty_roots.release()
+    var target = project_mod.resolve_target(
+        Option[str].some(value = root.as_str()), empty_roots.as_span(),
+        resolver.Platform.linux, true, false, false,
+    ).expect("library target")
+    defer: target.release()
+    var snapshot = snapshot_mod.open_snapshot(ref_of(target))
+    defer: snapshot.release()
+    var outcome = inspect_mod.inspect_loaded_program_with_abi(
+        ref_of(snapshot.program), target.path_root.as_str(),
+        target.root_module.as_str(), target.entry_rel.as_str(),
+        "__mt_snapshot_root", resolver.Platform.linux, "",
+    )
+    defer: outcome.release()
+    expect(outcome.ok, outcome.json.as_str())
+    let text = outcome.json.as_str()
+    expect(text.contains_substring("\"root_module\":\"alpha\""), text)
+    expect(text.contains_substring("\"name\":\"alpha\",\"path\":\"src/alpha.mt\""), text)
+    expect(text.contains_substring("\"name\":\"beta\",\"path\":\"src/beta.mt\""), text)
+    expect(text.contains_substring("\"name\":\"nested.gamma\",\"path\":\"src/nested/gamma.mt\""), text)
